@@ -1,0 +1,2810 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a244bf-1402-7ac1-ba49-1b9f582854f5
+--------
+user
+.prompts/18-gpt-review-fixes-q3.md の指示を読んで、その通りに実行してください。PLAN.md (v4) / SCHEMA.md / AGENTS.md も先に読むこと。ハード制約（既存バランス数値の無変更）を厳守してください。コミットはしないでください。完了したら、指示書の「報告に含めること」を全て含む報告を最後に出力してください。
+codex
+指定の4ファイルを先に読み、既存のバランス数値を確認してから修正に入ります。
+exec
+/bin/bash -lc 'wc -l AGENTS.md PLAN.md SCHEMA.md .prompts/18-gpt-review-fixes-q3.md && cat AGENTS.md PLAN.md SCHEMA.md .prompts/18-gpt-review-fixes-q3.md && git status --short' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 1ms:
+   11 AGENTS.md
+  147 PLAN.md
+  156 SCHEMA.md
+   51 .prompts/18-gpt-review-fixes-q3.md
+  365 total
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+# 星屑サバイバル (hoshikuzu-survival) — 設計固定文書
+
+_このファイルが設計の正本。実装中に設計を変えたくなったら、まずここを更新し、.logs/ に理由を残す。_
+
+## コンセプト
+星煎餅工房を守る、5分で終わるミニ・ヴァンパイアサバイバーズ系ブラウザゲーム。
+プレイヤーは星煎餅マスコットを移動させるだけ。攻撃は自動。押し寄せる「焦げスライム」を
+「ありえない楽器」の武器で薙ぎ、落とす星屑（経験値）を拾ってレベルアップ、
+3択アップグレードでビルドを育てる。5分（300秒）生き残ればクリア。
+
+## v2 変更 (2026-12-05、品質ループ第1回 — 小浜の明示許可に基づく)
+- 小浜の許可: 「three.js とかも使っていいし、モデリングやアセットの GPT 生成もしていい。
+  使えるものはなんでも使っていい」。ゴールは商用級の品質であり、量産ではない。
+- 第1回の範囲は **見た目・手触り・音** のみ。コンテンツ量の拡張（ボス/イベント/敵種追加）は
+  第2回に分離し、この回ではやらない。
+- プラットフォーム変更: index.html + assets/（同一オリジンの相対パスのみ、外部リクエストは
+  引き続きゼロ）。総ページ重量は **2MB 以下**。ビルド不要は維持。
+- 素材: Codex の GPT 画像生成で作るスプライト群（プレイヤー/敵3種/星屑/タイトル絵/背景）。
+  原画は assets/src/ に保存し、ゲーム内では圧縮した WebP/PNG を使う。
+- 描画方式の判断: まず Canvas 2D スプライトで評価する。three.js への移行は「測れる利点」
+  を示せた場合のみ（この回の判断と根拠は .logs/quality-loop-1.md に記録）。
+- 手触りと音の追加仕様は SCHEMA.md の「手触り (feel)」「音 (sound)」節が正本。
+
+## v3 変更 (2026-12-05、品質ループ第2回 — コンテンツ)
+- 第2回の範囲は **コンテンツ量と300秒の起伏** のみ。見た目・音のシステムは作り直さない
+  （新規スプライトは第1回と同じ GPT 生成＋マゼンタキーイングのパイプラインで追加する）。
+  全体バランス数値の再調整は、新コンテンツが要求する分以外はやらない
+  （バランス調整は小浜の実プレイ データが出てから、第3回の主題）。
+- 追加要素（数値の正本は SCHEMA.md の「イベント/ボス (v3)」節）:
+  1. **240秒 ボス「大焦げゴーレム王」**: ゆっくり追尾、予告（点滅＋小シェイク）付き突進、
+     定期的に子分（スライム/米粒）4〜6体召喚、画面上に大きなHPバー。
+     倒せば大量の星屑＋結果画面に「ボス撃破！」行。300秒まで倒せなくてもクリア扱いで、
+     結果画面には両方の結末を区別して表示する。
+  2. **90秒 中間イベント「米粒ラッシュ」**: 約10秒間、全方位から米粒が波状に追加湧き。
+     バナー＋美咲のセリフで予告する。
+  3. **180秒 エリート**: 大型化＋色替えのゴーレム1体。撃破で大ジェムと
+     回復アイテム「回復おにぎり」（拾うと +30 HP）を落とす。
+     おにぎりは GPT 生成スプライトを使う（決定と理由は .logs/quality-loop-2.md）。
+  4. **150秒〜 新敵「焼き海苔カラス」**: 出現時にプレイヤーがいた位置へ直線で
+     画面を横切る。追尾とは違う動きの文法を持たせる。
+  5. **安いアニメーション**: 既存スプライトへのコード変換のみ（歩行の上下動/傾き、
+     被弾スカッシュ、ボスの呼吸スケール）。新規フレーム素材は作らない。
+     プール済み変換のみ、ホットパスで毎フレーム確保しない。
+  6. **?demo 追加**: ボス召喚ボタン、イベント発火ボタン（米粒ラッシュ/エリート）、
+     カラス出現ボタン。新要素は全て単体でテスト可能にする（ハーネス先行の原則）。
+- ページ重量の目標は **総計 3MB 以下**（新規スプライトの WebP を含む）。
+- 受け入れ基準 (v3): SCHEMA/PLAN 更新が先行していること、tests/regression.mjs が
+  新コンテンツ分まで拡張され全 PASS、?selftest の複数シード記録、?demo で新要素を
+  全て個別確認、GPT 独立レビュー通過、ボス/イベント場面のスクショで電話幅の
+  可読性確認、Pages 公開＋ライブ MD5 一致。
+
+## v4 変更 (2026-12-05、品質ループ第3回 — 武器進化＋エフェクト素材化＋見せ方修正)
+- 第3回の範囲は **武器進化、エフェクトの素材化、第2回で見つけた見せ方の問題2件の修正**。
+  **全体バランス数値（スポーン率/敵HP・スケール/XPカーブ/ボスHP）は一切変更しない**
+  （バランス調整は小浜の実プレイデータが出てから、第4回の主題。新規追加分の数値は
+  SCHEMA.md に新規分としてのみ書く）。
+- 追加・変更要素（数値の正本は SCHEMA.md の「武器進化 (v4)」「ボス登場演出 (v4)」
+  「カラス警告 (v4)」「エフェクト素材 (v4)」節）:
+  1. **武器進化**: 6武器それぞれに進化先を1つ。所持武器が Lv5 のとき、レベルアップの
+     3択に進化候補が含まれる（進化可能な武器があれば最低1枠は進化候補を保証）。
+     進化は Lv5 武器を置き換える別ティアで、名前とアイコン色で区別する。
+     ?demo で進化状態を直接装備してテスト可能にする。
+  2. **エフェクト素材化**: 撃破時の星型バーストと、レベルアップ時のリング/光柱を
+     GPT 生成スプライト化（第1回と同じスタイルアンカー＋マゼンタキーイング、
+     原画は assets/src/）。撃破とレベルアップに適用し、プールで再利用する。
+     進化アイコンのバッジはコード描画とする（決定と理由は .logs/quality-loop-3.md）。
+  3. **ボス登場演出の修正**: 240秒に警告バナー「警告：大焦げゴーレム王が近づいている！」
+     を約1.5秒表示し、その間ボスは画面上端から無敵状態で降下する。HPバーは
+     登場完了後にのみ表示する（ボスが自HPバーの下に隠れる瞬間をなくす）。
+  4. **カラスの視認性**: 出現の約0.5秒前に、侵入側の画面端に小さな矢印インジケータを
+     表示する。カラスのスプライトに控えめなドロップシャドウを付ける。
+- ページ重量の上限は **総計 3MB 以下** を維持（新規エフェクト素材の WebP を含む）。
+- 受け入れ基準 (v4): SCHEMA/PLAN 更新が先行していること、回帰テストが進化・ボス登場・
+  カラス警告まで拡張され全 PASS（第2回の37項目＋新規分）、?selftest 複数シードで
+  不変条件 全合格、?demo で進化6種を個別確認、GPT 独立レビュー通過、撃破/レベルアップ/
+  ボス登場場面のスクショ（電話幅）で before/after 比較、Pages 公開＋ライブ MD5 一致、
+  既存バランス数値が無変更であることの差分確認。
+
+## 確定仕様 (v1 スコープ — 広げない)
+- プラットフォーム: 単一 HTML + 素の JavaScript + Canvas 2D。ビルド不要、依存ゼロ。
+  GitHub Pages（リポジトリサブパス）で相対パス動作すること。（v2 で上記の通り変更）
+- 操作: PC = WASD / 矢印キー。スマホ = ドラッグ（仮想スティック的に指の方向へ移動）。
+  攻撃は完全自動。開始はタップ/クリック/キー。
+- 制限時間: 300秒でクリア画面（生存時間・撃破数・レベルを表示）。
+  HP 0 でゲームオーバー画面（同記録＋リトライボタン）。
+- 武器 6種（初期は星煎餅ブーメラン1種、残りはレベルアップ3択で取得/強化）:
+  1. 星煎餅ブーメラン — 最寄りの敵へ投げて戻る扇状の回転体
+  2. 真空ドラム — 一定間隔で自機中心の衝撃波（範囲＋ノックバック）
+  3. 液体金属マリンバ — 音符弾を全方位/ランダム方向へ連射
+  4. 星屑オーブ — 自機を周回する星（接触ダメージ）
+  5. 焼きたてレーザー — 最も近い敵へ周期的に直線ビーム
+  6. 粉糖スプレー — 前方（移動方向）扇範囲に持続小ダメージ
+- 敵 3種:
+  1. 焦げスライム（基本・追尾）
+  2. カチカチ煎餅ゴーレム（遅い・高HP・大きい）
+  3. すばしっこい米粒（速い・低HP・小さい）
+  時間経過でスポーン間隔短縮＋敵HPスケール（SCHEMA.md の式）。
+- アップグレード: レベルアップ時に3択提示しゲームは一時停止。
+  内容 = 新武器取得 / 既存武器強化（Lv5まで）/ 移動速度+ / 最大HP+と回復 / 吸引範囲+。
+- 美咲要素: くすみ花柄パレット（クリーム #f7f0e1、くすみピンク #d98a9e、セージ #9caf88、
+  星金 #d9a441、墨色 #3a2f2a）、星煎餅マスコット（v1 は Canvas描画、v2 から GPT 生成スプライトに差し替え）、
+  後輩口調のUI文と実況セリフ（開始/レベルアップ/被弾/クリア/敗北に各2〜3種ローテーション）。
+- 音: Web Audio の簡易合成音のみ（外部ファイルなし）。ミュートボタン必須。
+  音が出せない環境でも例外で止まらないこと。
+
+## 技術ルール（ノウハウ適用 — X_RESEARCH_ADOPTED_2026-12-05 由来）
+1. **シミュレーションと描画の分離**: sim（状態更新）と render（Canvas描画）を別モジュール/別関数に。
+   固定タイムステップ（1/60 蓄積方式）で更新し、描画は補間なしでよい。
+2. **オブジェクトプール**: 敵・弾・星屑はプールで再利用（毎フレームの大量確保をしない）。
+   空間分割は v1 では単純な距離チェック＋上限管理でよい（敵上限 300）。
+3. **?demo ハーネス先行**: `?demo` パラメータで調整ページを開く。
+   敵湧きなし、任意の武器を任意Lvで即発動、ダミー敵（不死・静止/移動切替）を置ける、
+   FPS と敵数とプール使用量を表示。本編より先に作り、最後まで残す。
+4. **データは SCHEMA.md の表が正本**: 武器/敵/アップグレードの数値はコード内に
+   ハードコードせず、単一のデータ定義オブジェクトから読む。
+5. **自己検証**: `?selftest` で自動プレイ（ランダム移動AI）によるスモークテストを実行し、
+   結果（到達秒数、撃破数、エラー有無）を画面に表示できること。
+6. **エラー可視化**: 起動失敗時は画面にエラーメッセージを表示（白画面で終わらない）。
+
+## 受け入れ基準 (v1 完了の定義)
+- [ ] トップページで即遊べる（サインアップなし、読み込み後1タップで開始）
+- [ ] 移動のみで遊べ、武器が自動で敵を倒し、星屑→レベルアップ→3択が回る
+- [ ] 300秒クリアと HP0 敗北の両エンドに到達できる
+- [ ] ?demo で全6武器を個別に発動確認できる
+- [ ] ?selftest がエラーなしで完走する
+- [ ] スマホ幅（390px）でも UI が崩れずドラッグ移動できる
+- [ ] ファイル総量 300KB 以下（単一HTML想定）、外部リクエストゼロ
+- [ ] GitHub Pages で公開され、ライブURLで開始〜レベルアップまで確認できる
+
+## やらないこと (v1)
+ボス、複数ステージ、セーブ/ランキング、画像・音声の外部素材、マルチプレイ。
+広げるのは実プレイの反応を見てから（出荷優先）。
+
+## やらないこと (品質ループ第1回)
+ボス、イベント、敵種・武器種の追加、ステージ追加、セーブ/ランキング。
+three.js への描画移行（測れる利点を示せない限り）。素材の他AI生成への差し替え
+（GPT 生成が使えない場合は失敗を報告し、勝手に代替しない）。
+
+## やらないこと (品質ループ第3回)
+全体バランス数値の変更（スポーン率/敵HP・スケール/XPカーブ/ボスHP 2400 を含む）、
+新武器種・新敵種の追加、ステージ追加、セーブ/ランキング、音の作り直し、
+進化の2段階化（進化は1武器につき1回のみ）。
+
+## やらないこと (品質ループ第2回)
+全体バランス数値の再調整（新コンテンツ分を除く）、見た目・音システムの作り直し、
+武器種の追加・武器進化（第3回候補）、ステージ追加、セーブ/ランキング、
+新規アニメーションフレーム素材の生成（コード変換で済ませる）。
+# SCHEMA — データ定義（この表が数値の正本）
+
+## 武器 (weapons) — Lv1基準、強化は倍率/個数追加
+| id | 名前 | 方式 | 基礎ダメージ | 間隔/速度 | 備考 |
+|---|---|---|---|---|---|
+| senbei | 星煎餅ブーメラン | 最寄りへ投擲→帰還 | 12 | 1.1秒 | Lvで本数+1 (最大3) |
+| vacuum | 真空ドラム | 自機中心AoE | 10 | 2.6秒 | 半径110px、ノックバック強 |
+| marimba | 液体金属マリンバ | ランダム方向連射 | 7 | 0.45秒 | Lvで同時発射数+ |
+| orb | 星屑オーブ | 周回衛星 | 9 | 回転 2.4rad/s | 半径64px、Lvで個数+1 (最大4) |
+| laser | 焼きたてレーザー | 最寄りへビーム | 22 | 2.2秒 | 貫通、0.25秒表示 |
+| sugar | 粉糖スプレー | 移動方向扇形 | 4/0.2秒 | 持続 | 半径90px・扇60度 |
+
+強化共通: Lv上昇ごとに ダメージ ×1.25（端数四捨五入）、Lv5 が上限。
+
+## 敵 (enemies)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| slime | 焦げスライム | 18 | 55 | 8 | 1 | 0秒〜 |
+| golem | 煎餅ゴーレム | 140 | 28 | 16 | 5 | 60秒〜 |
+| rice | 米粒 | 8 | 105 | 5 | 1 | 120秒〜 |
+
+- スポーン: 画面外周から。間隔 = max(0.35, 1.4 - 経過秒×0.0035) 秒。
+- 敵HPスケール: ×(1 + 経過秒/150)。
+- 同時上限 300体（超過分はスポーン保留）。
+
+## プレイヤー / 成長
+- HP 100、速度 165 px/s、吸引半径 70px、接触無敵時間 0.5秒。
+- 経験値: 次レベル必要量 = 5 + (Lv-1)×4。
+- アップグレード候補: weapons の未所持取得 / 所持武器の強化（Lv5未満）/
+  速度+8% / 最大HP+20＆即時20回復 / 吸引+25px。候補から重複なし3つを抽選。
+
+## 手触り (feel) — 品質ループ第1回で追加（この表が正本）
+| 項目 | 値 | 備考 |
+|---|---|---|
+| ヒットストップ（通常撃破） | 40ms | sim のみ停止、描画は継続 |
+| ヒットストップ（ゴーレム撃破） | 80ms | 同時多発時は上限 90ms でクランプ |
+| 被弾フラッシュ | 80ms 白フラッシュ | 敵スプライトに白を重ねる |
+| ノックバック | インパルス 140px/s、減衰 τ=0.12s | 真空ドラムは従来通り強め (320px/s) |
+| 死亡パーティクル | 星型 8〜14個、寿命 0.35〜0.6s | プール上限 400 |
+| ダメージ数字 | 上昇 40px/s、寿命 0.6s、12px | プール上限 60、?demo で ON/OFF 可 |
+| 画面シェイク | プレイヤー被弾時のみ 振幅 4px、150ms 減衰 | 撃破では揺らさない |
+| 発射フラッシュ | 60ms | ブーメラン/マリンバ/レーザーの発射元 |
+
+## 音 (sound) — 品質ループ第1回で追加
+- BGM: Web Audio 合成のみ（外部ファイルなし）。明るい長調のアルペジオループ、
+  約112 BPM、控えめな音量（ゲイン 0.15 以下）。開始タップ後にのみ再生（自動再生規制）。
+- SE: ヒット/撃破/被弾/レベルアップ/星屑回収を周波数と波形で重ね分けし、
+  同時発音は上限を設ける（過密時は間引く）。
+- ミュートボタンは従来通り必須。ミュート操作で WASD フォーカスを壊さない
+  （Issue #5 の修正を回帰させない）。
+
+## イベント / ボス (v3) — 品質ループ第2回で追加（この表が正本）
+
+### 新敵: 焼き海苔カラス (crow)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| crow | 焼き海苔カラス | 12 | 190 | 7 | 2 | 150秒〜 |
+
+- 動き: 出現時にプレイヤーがいた位置へ向けて方向を固定し、直線で画面を横切る。
+  方向の再設定はしない。画面外へ十分離れたら消滅（星屑は落とさない）。
+- スポーン: 通常スポーンの抽選に 150秒以降 20% の重みで混ざる（間隔式は従来通り）。
+
+### 中間イベント
+| 時刻 | イベント | 内容 |
+|---|---|---|
+| 90秒 | 米粒ラッシュ | 10秒間、通常スポーンに加えて米粒を 0.25秒間隔で画面外周の全方位から追加スポーン。開始時にバナー「米粒ラッシュ！」＋美咲セリフ1行を表示 |
+| 180秒 | エリートゴーレム | ゴーレムを 1.8倍スケール＋色替え（濃い焦げ色）で1体スポーン。HP は通常ゴーレムの ×12（時刻スケール適用後の値に掛ける）。撃破で大ジェム（星屑15）＋回復おにぎりを落とす |
+
+### 回復アイテム: 回復おにぎり (heal item)
+- 拾うと HP +30（最大HPを超えない）。エリート撃破位置に出現し、吸引対象にはならない
+  （プレイヤーが触れて取得）。出現から 20秒で消滅。スプライトは GPT 生成。
+
+### ボス: 大焦げゴーレム王 (boss)
+| 項目 | 値 |
+|---|---|
+| 出現 | 240秒に1回だけ（プレイヤー生存時のみ）。画面上端の外から登場 |
+| HP | 2400（固定。時刻スケールは掛けない） |
+| 速度 | 追尾 34 px/s |
+| 接触ダメージ | 20 |
+| 突進 | 6秒ごと: 0.7秒の予告（本体が点滅＋小シェイク 2px）→ 予告終了時点のプレイヤー位置へ 260 px/s で 0.8秒直進 |
+| 子分召喚 | 12秒ごと: スライム/米粒を合計 4〜6体、ボス周囲に召喚（敵上限 300 は尊重） |
+| 表示サイズ | 約 150px（スプライトをスケール描画） |
+| HPバー | 画面上部に常時表示（ボス生存中のみ）。名前「大焦げゴーレム王」併記 |
+| 撃破報酬 | 星屑 40 分のジェム群 ＋ 結果画面に「ボス撃破！」の行 |
+| 未撃破で 300秒 | 通常クリアとして扱い、結果画面に「ボスは倒せなかったけど生き残った！」の行 |
+
+- ボスHP 2400 の根拠: Lv10〜14・武器複数所持時の想定集中 DPS を約 55〜80 と見積もり、
+  回避しながらの実効命中率を加味して 30〜45秒で倒せる量に置いた（第3回で実測調整）。
+
+## アニメーション (v3) — コード変換のみ、新規フレームなし
+| 対象 | 変換 | 値 |
+|---|---|---|
+| 全敵 | 歩行ボブ | 上下 ±2px、周期は速度連動（約 6〜9Hz を種別で変える） |
+| 全敵 | 移動傾き | 移動方向の横成分で ±0.08 rad |
+| 全敵・プレイヤー | 被弾スカッシュ | 被弾後 120ms、縦 0.85倍/横 1.12倍へ減衰 |
+| ボス | 呼吸スケール | 1 ± 0.03、周期 2.4秒 |
+- いずれも render 側の変換のみ。プール済みオブジェクトの再利用を崩さず、
+  ホットパスで毎フレーム新規オブジェクトを確保しない。
+
+## 武器進化 (v4) — 品質ループ第3回で追加（この表が正本）
+
+前提: Lv5 ダメージ = 基礎 ×1.25^4（四捨五入）で senbei 29 / vacuum 24 / marimba 17 /
+orb 22 / laser 54 / sugar 10。進化は Lv5 の武器を置き換える別ティア（Lv の概念なし、
+追加強化の対象にならない）。狙いは実効 DPS +60〜80% ＋ 仕組みの捻り1つ。
+
+| 元武器 | 進化名 | ダメージ | 変更点（捻り） | 実効DPS根拠 |
+|---|---|---|---|---|
+| senbei | 巨大星煎餅ドリル | 34 | 弾サイズ ×1.8、貫通（進路上の敵を全てヒット）、帰還速度 ×1.35（turnAfter 短縮＋弾速増） | 単体 +17% だが貫通で群れ相手は命中数が跳ね上がり実効 +60% 級 |
+| vacuum | 真空ドラム・改 | 26 | 半径 110→150、0.25秒後に 60% ダメージ (16) の第2波 | 1周期 26+16=42 vs Lv5 24 で +75% |
+| marimba | マリンバ・ラプソディ | 19 | 同時発射数 = Lv5 の数 +2、最寄りの敵へ緩やかに誘導 (旋回 3.5 rad/s) | 発射数と単発の積で約 +56%、誘導で命中率が上がり実効 +70% 級 |
+| orb | 星屑コンステレーション | 25 | オーブ数 6（Lv5 は最大4）、半径 64→84 | 個数 +50% × 単発 +14% で約 +71% |
+| laser | ツイン・カリカリビーム | 48/本 | 最も近い敵2体へ同時2本。対象が1体しかいない場合は2本ともその対象に収束 | 2体相手で 96 相当、単体収束でも 96 vs 54 で +78% |
+| sugar | 粉糖ブリザード | 11/0.2秒 | 扇 60°→90°、半径 90→120、ヒットした敵に 30% 鈍足を 1秒付与（範囲内では更新） | 面積約2.7倍＋単発 +10%。単体火力より制圧力型 |
+
+- 進化の提示: 所持武器が Lv5 かつ未進化なら、その進化がレベルアップ候補プールに入る。
+  進化可能な武器が1つ以上ある場合、3択のうち最低1枠は進化候補にする（複数ある場合は
+  その中から抽選）。進化の選択肢は進化名で表示し、金色の「進化」バッジ＋武器ごとに
+  異なるアイコン色で通常の強化と区別する（バッジはコード描画。素材化しない）。
+- 進化後の武器は強化候補・新規取得候補のどちらにも出ない。進化は1武器につき1回のみ。
+- ?demo: 各武器の装備ボタンに進化状態を直接選べる操作を追加する（進化名で表示）。
+
+## ボス登場演出 (v4) — 第2回の見せ方問題への修正（この節が正本）
+- 240秒: 警告バナー「警告：大焦げゴーレム王が近づいている！」を 1.5秒表示する。
+  同時にボスは画面上端の外から 1.5秒かけて所定位置まで降下する（登場フェーズ）。
+- 登場フェーズ中: ボスは無敵（ダメージを受けない）、接触ダメージも突進も召喚もしない。
+- HPバーは登場完了後にのみ表示する。ボスが HPバーの下に隠れる瞬間を作らない。
+- 突進/召喚タイマーは登場完了時点から数え始める。ボスHP 2400 等の数値は無変更。
+
+## カラス警告 (v4) — 視認性の修正（この節が正本）
+- カラスのスポーンが決まったら、実スポーンの 0.5秒前に侵入側の画面端（カラスの
+  レーン位置）へ小さな三角/矢印インジケータを表示する。警告中はカラス本体は存在しない。
+- カラスのスプライト描画に、控えめなドロップシャドウ（本体の少し下に半透明の楕円）を付ける。
+- カラスの数値（HP/速度/接触/出現率）は無変更。
+
+## エフェクト素材 (v4) — GPT 生成（この節が正本）
+| id | 用途 | 使い方 |
+|---|---|---|
+| fx-burst | 撃破時の星型バースト | 敵撃破位置にプール済みインスタンスを出し、拡大＋フェードで 0.3秒表示。同時上限 40 |
+| fx-levelup | レベルアップのリング/光柱 | プレイヤー位置に拡がるリング＋上昇する光柱を 0.6秒表示 |
+- どちらも第1回と同じスタイルアンカー＋マゼンタキーイングで生成し、原画は assets/src/。
+- 進化アイコンのバッジはコード描画（小さな表示サイズではスプライトが潰れて読めないため）。
+
+## 不変条件 (invariants — テストで守る)
+- 武器は最大6種所持、各Lvは1〜5。
+- レベルアップ中は sim が停止する（敵も弾も動かない）。
+- 星屑はプール上限 500、超過時は最古を自動回収扱いにする。
+- 経過時間は 0〜300 の範囲外に出ない。300 到達で必ずクリア状態へ遷移。
+- (v3) ボスは 240秒に最大1体だけ出現する。ボスHPバーはボス生存中のみ表示される。
+- (v3) 米粒ラッシュは 85〜95秒の窓で1回だけ発火する。エリートは 180秒に1体だけ。
+- (v3) 回復おにぎりの回復で HP が最大HPを超えない。ボス撃破フラグは結果画面の
+  表示分岐に使われ、未撃破でも 300秒でクリアになる。
+- (v4) 進化は Lv5 の武器からのみ・1武器につき1回のみ。進化後の武器に強化候補は出ない。
+  進化可能な武器がある場合、レベルアップの3択には進化候補が最低1つ含まれる。
+- (v4) ボス登場フェーズ (240秒から1.5秒) の間、ボスは無敵で HPバーは表示されない。
+  HPバーが表示されるのは登場完了後のみ。
+- (v4) カラスは警告インジケータ表示 (0.5秒) が終わるまで出現しない。
+# 指示 18: GPT 独立レビュー (q3) の実在指摘の修正（Issue #8）
+
+GPT レビュー (gpt-6.2-sol) の指摘を親側が実ファイルで照合し、全て実在と判定した。
+以下だけを修正する。**既存バランス数値の変更は引き続き禁止**（進化の仕様解釈の
+是正と演出・テストの修正のみ）。
+
+## 修正1 (Major): ボス着地時に HPバーがボスの頭部を隠す
+- 現状: spawnBoss の entryTo = size/2 (75) で、着地した瞬間にボスのスプライト上端が
+  canvas y=0 に来る。同フレームで表示される HPバー (.encounter, top:8px, 中央84%)
+  がスプライト上部と重なる。
+- 修正: 着地位置 (entryTo) を、スプライト上端が .encounter パネル (HPバー) の
+  下端より下に来る位置まで下げる。パネル高は概算で約63px (top 8 + パディング +
+  ラベル行 + progress + マージン)。entryTo - size/2 が 76 以上になる値を
+  DATA.v4 に名前付きで追加し (例: entryClearance)、entryTo = size/2 + entryClearance
+  とする。ボスの追尾・突進などの挙動は変えない（着地後の移動は従来通り）。
+- 回帰テスト追加: 登場完了時点で boss.y - size/2 >= 70 をアサートする。
+
+## 修正2 (Major): 巨大星煎餅ドリルが復路で再ヒットしない
+- 現状: updateShots の senbei 処理で、ターンアラウンド時の shot.hit クリアが
+  非進化のときだけ行われている (`if (!shot.evolution && ...)`)。このため通常版は
+  往路+復路の2ヒット (29×2=58) なのに、ドリルは1ヒット (34) 止まりで、
+  SCHEMA の「単体 +17%」の根拠と食い違う。
+- 修正: ドリルもターンアラウンド時に hit 集合をクリアし、脚ごとに貫通ヒットを
+  許可する（往路で全貫通→復路でも全貫通、同一の脚では同一敵に1回だけ）。
+  これで単体は 34×2=68 vs 58 で +17% となり SCHEMA の記述と一致する。
+- 回帰テスト追加: ?demo でドリルのダミーが往路34＋復路34 (累計68) を受けることを
+  アサートする（既存の「単発34」の項目は lastDamage 基準で維持できるはずだが、
+  壊れる場合は累計の見方に合わせて更新し、理由を報告に書く）。
+
+## 修正3 (Minor): 真空ドラム・改の第2波リングが命中範囲より小さい
+- 現状: 第2波の drumWave 呼び出しで ringRange に通常版の 110 が渡され、
+  命中は 150 なのにリング描画が 110 までしか拡がらない。
+- 修正: 第2波のリング描画範囲を命中範囲 (進化の 150) に一致させる。
+  第1波の描画は現状が正しければ触らない。
+- 回帰テスト追加: 距離 110〜150 の帯域にいるダミーが第2波でダメージを受けることを
+  アサートする（描画範囲そのものはスクショ確認に委ねてよい）。
+
+## 修正4 (Minor): テストカバレッジの拡張（tests/regression.mjs と selftest アサーション）
+次を追加する。いずれも既存項目は壊さない:
+- レーザー進化: 敵3体を異なる距離に置き、最も近い2体にビームが当たること。
+- 粉糖進化: 鈍足中の敵の実移動速度が通常の約0.7倍になること、1秒後に回復すること。
+- マリンバ進化: 音符弾が進行方向外の敵へ 3.5 rad/s 以内の旋回で向きを変えること
+  （角度変化量のアサート）。
+- バランスガードの拡張: 既存の数値リストにプレイヤー (hp/speed/magnet/無敵時間)、
+  成長 (speedBonus/hpBonus/heal/magnetBonus)、敵の speed/contact/dust を追加する。
+
+## 報告に含めること
+- 修正ごとの変更箇所と内容、追加したテスト項目
+- node --check の結果（実ブラウザ再検証は親側が行う。確認済みと書かないこと）
+- SCHEMA.md の記述と実装の解釈が変わる点があれば明記する
+  （ドリルの単体DPS根拠は「34×2=68 vs 58 で +17%」として既存記述と整合するはず）
+ M AGENTS.md
+ M PLAN.md
+ M SCHEMA.md
+ M index.html
+ M tests/regression.mjs
+?? .logs/codex-run16.log
+?? .logs/codex-run17.log
+?? .logs/codex-run18.log
+?? .logs/codex-run19.log
+?? .logs/codex-run20.log
+?? .logs/gpt-review-q3-2026-12-05.md
+?? .logs/gpt-review-q3-run.py
+?? .logs/quality-loop-3.md
+?? .logs/v4-before-boss-spawn.png
+?? .logs/v4-demo-boss-intro.png
+?? .logs/v4-demo-crow-warning.png
+?? .logs/v4-demo-crow-warning2.png
+?? .logs/v4-demo-evolved-orb.png
+?? .logs/v4-ingame-burst.png
+?? .logs/v4-ingame-levelup.png
+?? .prompts/14-assets-effects-run.md
+?? .prompts/14-assets-effects.md
+?? .prompts/15-implementation-v4-run.md
+?? .prompts/15-implementation-v4.md
+?? .prompts/16-assets-effects-rekey.md
+?? .prompts/17-fix-demo-rush-test-race.md
+?? .prompts/18-gpt-review-fixes-q3.md
+?? assets/fx-burst.webp
+?? assets/fx-levelup.webp
+?? assets/src/fx-burst.png
+?? assets/src/fx-levelup.png
+
+exec
+/bin/bash -lc "rg -n 'entryTo|turnAfter|drumWave|lastDamage|balance|assert|homing|slow' tests/regression.mjs index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+tests/regression.mjs:503:        return target.damage === 42 && target.lastDamage === 16 && target.vx === 320;
+tests/regression.mjs:508:          target.damage === 96 && target.lastDamage === expectedDamage;
+tests/regression.mjs:510:      if (id === 'sugar' && target.slowUntil !== world.time+1) return false;
+tests/regression.mjs:512:      return target.lastDamage === expectedDamage;
+tests/regression.mjs:518:  check('v4: existing spawn, enemy HP, XP, boss and weapon balance unchanged', await page.evaluate(() => {
+index.html:196:      slowScale:0.7, slowLife:1, color:"#428580"}
+index.html:240:  tuning: { senbeiSpeed:360, turnAfter:0.44,
+index.html:314:    damage:0, lastDamage:0, flash:0, hurtAt:-Infinity, orbReady:0,
+index.html:316:    entryEnd:0, slowUntil:0,
+index.html:355:  enemy.lastDamage = damage;
+index.html:481:function drumWave(world, x, y, damage, range, ringRange, evolution) {
+index.html:531:    drumWave(world,x,y,damage,range,range,evolution);
+index.html:586:        if (evolution && enemy.active) enemy.slowUntil = world.time+evolution.slowLife;
+index.html:618:      const turnAfter = DATA.tuning.turnAfter/returnScale;
+index.html:619:      const returning = shot.age >= turnAfter;
+index.html:622:        if (!shot.evolution && previousAge < turnAfter) shot.hit.fill(0);
+index.html:725:    if (world.time < enemy.slowUntil) speed *= DATA.evolutions.sugar.slowScale;
+index.html:732:        enemy.y = enemy.entryFrom+(enemy.entryTo-enemy.entryFrom)*progress;
+index.html:736:        enemy.y = enemy.entryTo;
+index.html:809:    drumWave(world,wave.x,wave.y,wave.damage,evolution.range,DATA.weapons.vacuum.range,evolution);
+index.html:1543:          target.lastDamage !== damage[level-1]) {
+index.html:1654:    boss.entryTo = stats.size/2;
+index.html:1823:      behavior &&= target.damage === 42 && target.lastDamage === 16 && target.vx === 320;
+index.html:1828:      if (id === "sugar") behavior = target.slowUntil === 1;
+index.html:1834:    const single = id === "vacuum" ? shots[0]?.damage : target.lastDamage;
+index.html:1848:  const assert = (condition, message) => {
+index.html:1862:    checkContent(check,fixture,tick,assert);
+index.html:1873:      assert(maxed.enabled.size <= 6 && [...maxed.enabled].every(([id,state]) =>
+index.html:1876:    assert(maxed.enabled.size === 6 && ids.every(id => maxed.enabled.get(id)?.level === 5),
+index.html:1884:    assert(world.phase === "upgrade" && world.choices.slice().sort().join(",") === "hp,magnet,speed",
+index.html:1894:    assert(world.choices.length === 3 && !world.choices.includes(id),"Lv4で進化が提示されました");
+index.html:1897:    assert(!state.evolved,"Lv4で進化しました");
+index.html:1902:    assert(world.choices.length === 3 && world.choices.includes(id),"進化候補がありません");
+index.html:1904:    assert(state.evolved && state.level === 5,"進化が適用されません");
+index.html:1907:    assert(!world.choices.includes(id) && !world.choices.includes("senbei"),"進化後も候補に残りました");
+index.html:1911:    assert(state.next === Infinity,"2回目の進化が発生しました");
+index.html:1921:    assert(orb?.damage === 9,"Lv1 オーブが生成されません");
+index.html:1929:    assert(world.phase === "upgrade" && world.enabled.get("orb").level === 2 && snapshot() === frozen,
+index.html:1932:    assert(world.phase === "playing" && snapshot() === frozen,"再開前にオーブが変化しました");
+index.html:1935:    assert(world.ticks === 2 && orbiters.length === 3 && orbiters.every(shot =>
+index.html:1943:    assert(world.dust.used === 500 && world.xp === 0,"500個の時点でプールまたは XP が不正");
+index.html:1946:    assert(world.dust.used === 500 && active.length === 500 && world.xp === 5 &&
+index.html:1954:    assert(world.phase === "playing" && world.time < 300,"300秒より前にクリアしました");
+index.html:1959:    assert(world.phase === "clear" && world.time === 300 && world.ticks === 18000 &&
+index.html:1970:    assert(world.phase === "defeat" && world.player.hp === 0 && world.xp === 4 &&
+index.html:1973:  checkContent(check,fixture,tick,assert);
+index.html:1977:function checkContent(check, fixture, tick, assert) {
+index.html:1990:    assert(world.boss === null && panel.hidden,"早期出現またはHPバー表示");
+index.html:1995:    assert(world.bossSpawnedAt === 240 && boss?.hp === 2400 && boss.y < 0 &&
+index.html:1999:    assert(!panel.hidden && byId("game-canvas-boss-hp").value === 2400,"登場後にHPバーが出ません");
+index.html:2003:    assert(world.boss === null && world.bossDefeated && panel.hidden && world.dust.used > 1 &&
+index.html:2016:    assert(boss.x === x && boss.y === y && !boss.dashAimed,"予告中に移動");
+index.html:2021:    assert(boss.dashAimed && boss.headingY === heading &&
+index.html:2024:    assert(Math.abs(Math.hypot(boss.moveX,boss.moveY)-34) < 1e-9,"突進が0.8秒で終了しません");
+index.html:2027:    assert(world.enemies.used === beforeSummon+4,"子分の最小数が不一致");
+index.html:2030:    assert(world.enemies.used === 300,"召喚がプール上限を尊重しません");
+index.html:2038:    assert(world.rushStartedAt === null,"早期発火");
+index.html:2040:    assert(world.rushStartedAt >= earliest && world.rushStartedAt <= latest &&
+index.html:2044:    assert(commentaryLine(world) === lines.rush[0],"同じステップの実況でラッシュのセリフが消えました");
+index.html:2046:    assert(world.enemies.used === 1,"追加スポーンが早すぎます");
+index.html:2048:    assert(world.enemies.used === 2,"0.25秒経過時の追加スポーンなし");
+index.html:2050:    assert(commentaryLine(world) === lines.rush[0],"ラッシュのセリフの表示が2秒未満です");
+index.html:2052:    assert(commentaryLine(world) === world.line,"通常の実況表示に戻りません");
+index.html:2054:    assert(world.enemies.used === duration/interval && world.lineCounts.rush === 1 &&
+index.html:2061:    assert(world.enemies.used === 0,"早期出現");
+index.html:2064:    assert(elite.active && elite.elite && elite.hp === 140*(1+180/150)*12 &&
+index.html:2070:    assert(world.eliteSpawnedAt === 180 && world.enemies.used === 0 && world.heals.used === 1 &&
+index.html:2073:    assert(cornerDrop?.x === 0 && cornerDrop.y === world.height,"おにぎりがアリーナの外です");
+index.html:2078:    assert(world.heals.used === 0 && world.player.hp === 80,"可動範囲の角から取得できません");
+index.html:2082:    assert(insideDrop?.x === inside.x && insideDrop.y === inside.y,"アリーナ内の死亡位置が変わりました");
+index.html:2091:    assert(remote.active && remote.x === x && player.hp === 50,"吸引が発生");
+index.html:2094:    assert(player.hp === 80 && world.healEffect > 0 && world.lineCounts.heal === 1,"回復量または演出が不一致");
+index.html:2097:    assert(player.hp === player.maxHp,"最大HPを超過");
+index.html:2099:    assert(world.heals.used === 0,"20秒で消滅しません");
+index.html:2106:    assert(spawnEnemy(world).type !== "crow" && !world.crowWarnings.used,"解禁前に出現");
+index.html:2108:    assert(spawnEnemy(world)?.at === 150.5 && world.crowWarnings.used === 1,"解禁時に抽選されません");
+index.html:2110:    assert(spawnEnemy(world).type !== "crow" && world.crowWarnings.used === 1,"抽選の上端が不一致");
+index.html:2112:    assert(!world.enemies.items.some(enemy => enemy.active && enemy.type === "crow"),"警告中に出現");
+index.html:2115:    assert(crow && !world.crowWarnings.used,"警告終了時に出現しません");
+index.html:2119:    assert(crow.headingX === x && crow.headingY === y && !crow.active &&
+index.html:2129:    world.player.y = boss.entryTo;
+index.html:2133:    assert(boss.hp === 2400 && world.player.hp === 100 && panel.hidden && !warning.hidden &&
+index.html:2137:    assert(boss.y === boss.entryTo && !panel.hidden && warning.hidden,"降下終了時の表示が不一致");
+index.html:2143:    assert(world.boss?.active && world.phase === "clear" &&
+index.html:2243:  const assertions = selftest ? runGameAssertions() : [];
+index.html:2246:  const assertionReport = assertions.map(({name,passed,message}) =>
+index.html:2248:  const assertionsPassed = assertions.every(result => result.passed);
+index.html:2344:      updateText(result,`シード ${seed} ／ ${bossReport} ／ 自動プレイ ${status} ／ ${gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒 ／ ${assertionReport} ／ エラーなし`);
+index.html:2392:    if (!assertionsPassed) {
+index.html:2393:      result.textContent = assertionReport;
+
+exec
+/bin/bash -lc "sed -n '155,245p;470,500p;600,680p;708,760p;1770,1868p' index.html
+sed -n '1,75p;385,580p' tests/regression.mjs
+rg -n 'encounter|stepDemo|__' index.html | tail -35
+ls -a" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+        </div>
+        <output id="demo-status" aria-live="polite"></output>
+      </section>
+    </aside>
+  </div>
+  <output id="test" hidden></output>
+</div>
+</main>
+<script>
+"use strict";
+
+function showError(message) {
+  const error = document.getElementById("error");
+  error.textContent = `エラーが発生しました。 ${message}`;
+  error.hidden = false;
+  const result = document.getElementById("selftest");
+  const query = new URLSearchParams(location.search);
+  if (query.has("selftest") && !query.has("demo")) {
+    result.hidden = false;
+    const game = document.getElementById("game");
+    if (game.hidden) document.querySelector("main").append(result);
+    result.textContent = (result.textContent.split(" ／ エラー")[0] ||
+      "生存 0.0秒 ／ 撃破 0体 ／ Lv 1") + ` ／ エラーあり：${message}`;
+  }
+}
+window.addEventListener("error", event => showError(event.message));
+window.addEventListener("unhandledrejection", event => showError(event.reason));
+</script>
+<script>
+"use strict";
+
+const byId = id => document.getElementById(id);
+
+const DATA = {
+  evolutions: {
+    senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},
+    vacuum:{name:"真空ドラム・改", damage:26, range:150, secondDelay:0.25, secondScale:0.6, color:"#698448"},
+    marimba:{name:"マリンバ・ラプソディ", damage:19, extraCount:2, turnRate:3.5, color:"#8656a0"},
+    orb:{name:"星屑コンステレーション", damage:25, count:6, range:84, color:"#445fa4"},
+    laser:{name:"ツイン・カリカリビーム", damage:48, count:2, color:"#b75066"},
+    sugar:{name:"粉糖ブリザード", damage:11, spread:Math.PI/2, range:120,
+      slowScale:0.7, slowLife:1, color:"#428580"}
+  },
+  v4: {bossEntry:1.5, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
+  weapons: {
+    senbei: {name:"星煎餅ブーメラン", damage:12, interval:1.1, maxCount:3},
+    vacuum: {name:"真空ドラム", damage:10, interval:2.6, range:110},
+    marimba: {name:"液体金属マリンバ", damage:7, interval:0.45},
+    orb: {name:"星屑オーブ", damage:9, spin:2.4, range:64, maxCount:4},
+    laser: {name:"焼きたてレーザー", damage:22, interval:2.2, visibleFor:0.25},
+    sugar: {name:"粉糖スプレー", damage:4, interval:0.2, range:90, spread:Math.PI/3}
+  },
+  enemies: {
+    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},
+    golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},
+    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10},
+    crow: {name:"焼き海苔カラス", hp:12, speed:190, contact:7, dust:2, unlock:150,
+      radius:13, size:52, chance:0.2, exitMargin:52},
+    boss: {name:"大焦げゴーレム王", hp:2400, speed:34, contact:20, dust:40, unlock:240,
+      radius:55, size:150, dashEvery:6, warning:0.7, dashSpeed:260, dashLife:0.8,
+      warningShake:2, blinkHz:8, summonEvery:12, minMinions:4, maxMinions:6,
+      summonRadius:90, knockbackScale:0.15, gems:8, gemSpread:34}
+  },
+  events: {
+    rush:{start:90, earliest:85, latest:95, duration:10, interval:0.25, dialogueTime:2},
+    elite:{start:180, scale:1.8, hpMultiplier:12, dust:15, gemSize:28,
+      tint:"rgba(70,37,21,0.58)"},
+    heal:{amount:30, life:20, radius:11, size:36, effectLife:0.6, demoMissingHp:45, demoOffset:78}
+  },
+  animation: {bob:2, minHz:6, maxHz:9, tilt:0.08, squashLife:0.12,
+    squashX:1.12, squashY:0.85, breath:0.03, breathPeriod:2.4},
+  player: {hp:100, speed:165, magnet:70, invulnerability:0.5},
+  difficulty: {duration:300, spawnMin:0.35, spawnStart:1.4, spawnSlope:0.0035, hpScaleSeconds:150},
+  growth: {xpStart:5, xpPerLevel:4, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},
+  maxLevel:5, damageMultiplier:1.25,
+  limits: {enemies:300, shots:256, dust:500},
+  simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, pickupRadius:12},
+  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+  feel: {
+    killStop:0.04, golemStop:0.08, maxStop:0.09, hitFlash:0.08,
+    knockback:140, drumKnockback:320, knockbackTau:0.12,
+    stars:{capacity:400,min:8,max:14,lifeMin:0.35,lifeMax:0.6},
+    numbers:{capacity:60,speed:40,life:0.6,fontSize:12},
+    shake:{amplitude:4,life:0.15}, fireFlash:0.06
+  },
+  tuning: { senbeiSpeed:360, turnAfter:0.44,
+    senbeiFan:0.28, noteSpeed:260, noteLife:1.3, orbHitInterval:0.35,
+    orbSize:10, drumVisibleFor:0.32,
+    laserWidth:7, dragThreshold:5
+  }
+};
+  shot.life = life;
+  shot.age = 0;
+  shot.x = world.player.x;
+  shot.y = world.player.y;
+  shot.evolution = evolution;
+  shot.offset = 0;
+  return shot;
+}
+
+const isSugarShot = shot => shot.active && shot.kind === "sugar";
+
+function drumWave(world, x, y, damage, range, ringRange, evolution) {
+  const shot = newShot(world,"vacuum",0,damage,DATA.tuning.drumVisibleFor,evolution);
+  if (shot) {
+    shot.x = x;
+    shot.y = y;
+    shot.range = ringRange;
+  }
+  for (const enemy of world.enemies.items) {
+    if (enemy.active && Math.hypot(enemy.x-x,enemy.y-y) <= range+enemy.radius) {
+      strike(world,enemy,damage,x,y,DATA.feel.drumKnockback);
+    }
+  }
+}
+
+function laserBeam(world, target, damage, evolution, offset = 0) {
+  const angle = aim(world,target);
+  const shot = newShot(world,"laser",angle,damage,DATA.weapons.laser.visibleFor,evolution);
+  if (!shot) return;
+  shot.offset = offset;
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+    }
+  }
+  attacks[id](world,level,evolution?.damage ?? damageAt(DATA.weapons[id],level),evolution);
+}
+
+function updateShots(world, dt) {
+  const player = world.player;
+  for (const shot of world.shots.items) {
+    if (!shot.active) continue;
+    const previousAge = shot.age;
+    shot.age += dt;
+    if (shot.age >= shot.life) {
+      world.shots.release(shot);
+      continue;
+    }
+    let radius;
+    if (shot.kind === "senbei") {
+      const returnScale = shot.evolution?.returnScale ?? 1;
+      const turnAfter = DATA.tuning.turnAfter/returnScale;
+      const returning = shot.age >= turnAfter;
+      const speed = DATA.tuning.senbeiSpeed*(returning ? returnScale : 1);
+      if (returning) {
+        if (!shot.evolution && previousAge < turnAfter) shot.hit.fill(0);
+        const dx = player.x-shot.x, dy = player.y-shot.y;
+        if (Math.hypot(dx,dy) <= speed*dt) {
+          world.shots.release(shot);
+          continue;
+        }
+        shot.angle = Math.atan2(dy,dx);
+      }
+      shot.x += Math.cos(shot.angle)*speed*dt;
+      shot.y += Math.sin(shot.angle)*speed*dt;
+      radius = 12*(shot.evolution?.sizeScale ?? 1);
+      if (shot.evolution && Math.floor(previousAge*24) !== Math.floor(shot.age*24)) {
+        const trail = world.stars.take();
+        if (trail) {
+          trail.x = shot.x;
+          trail.y = shot.y;
+          trail.vx = 0;
+          trail.vy = 0;
+          trail.angle = shot.angle;
+          trail.life = trail.maxLife = 0.15;
+        }
+      }
+    } else if (shot.kind === "marimba") {
+      if (shot.evolution) {
+        const target = nearestEnemy(world,shot.x,shot.y);
+        if (target) {
+          const diff = Math.atan2(target.y-shot.y,target.x-shot.x)-shot.angle;
+          const turn = Math.atan2(Math.sin(diff),Math.cos(diff));
+          const limit = shot.evolution.turnRate*dt;
+          shot.angle += clamp(turn,-limit,limit);
+        }
+      }
+      shot.x += Math.cos(shot.angle)*DATA.tuning.noteSpeed*dt;
+      shot.y += Math.sin(shot.angle)*DATA.tuning.noteSpeed*dt;
+      radius = 5;
+    } else if (shot.kind === "orb") {
+      shot.angle += DATA.weapons.orb.spin*dt;
+      const range = shot.evolution?.range ?? DATA.weapons.orb.range;
+      shot.x = player.x + Math.cos(shot.angle)*range;
+      shot.y = player.y + Math.sin(shot.angle)*range;
+      radius = DATA.tuning.orbSize;
+    } else {
+      continue;
+    }
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active || shot.hit[enemy.index] || bossEntering(world,enemy)) continue;
+      if (Math.hypot(enemy.x-shot.x,enemy.y-shot.y) > radius + enemy.radius) continue;
+      if (shot.kind === "orb") {
+        if (world.time < enemy.orbReady) continue;
+        enemy.orbReady = world.time + DATA.tuning.orbHitInterval;
+      } else {
+        shot.hit[enemy.index] = 1;
+      }
+      strike(world,enemy,shot.damage);
+      if (shot.kind === "marimba") {
+        world.shots.release(shot);
+        break;
+      }
+    }
+  const player = world.player;
+  const length = Math.hypot(move.x,move.y);
+  const radius = DATA.simulation.playerRadius;
+  const speed = player.speed ?? DATA.player.speed;
+  if (length) {
+    player.angle = Math.atan2(move.y,move.x);
+    player.x = clamp(player.x + move.x/length*speed*dt,radius,world.width-radius);
+    player.y = clamp(player.y + move.y/length*speed*dt,radius,world.height-radius);
+  }
+  updateRush(world);
+  const friction = Math.exp(-dt/DATA.feel.knockbackTau);
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const dx = player.x-enemy.x, dy = player.y-enemy.y;
+    const distance = Math.hypot(dx,dy);
+    const type = DATA.enemies[enemy.type];
+    let speed = !enemy.dummy || (world.moving && distance > enemy.radius + radius) ? type.speed : 0;
+    if (world.time < enemy.slowUntil) speed *= DATA.evolutions.sugar.slowScale;
+    let directionX = distance ? dx/distance : 0;
+    let directionY = distance ? dy/distance : 0;
+    let knockback = true;
+    if (enemy.type === "boss") {
+      if (bossEntering(world,enemy)) {
+        const progress = 1-(enemy.entryEnd-world.time)/DATA.v4.bossEntry;
+        enemy.y = enemy.entryFrom+(enemy.entryTo-enemy.entryFrom)*progress;
+        continue;
+      }
+      if (enemy.entryEnd && !enemy.entryLanded) {
+        enemy.y = enemy.entryTo;
+        enemy.entryLanded = true;
+        continue;
+      }
+      if (world.time >= enemy.nextSummon) {
+        summonMinions(world,enemy);
+        enemy.nextSummon += type.summonEvery;
+      }
+      if (world.time >= enemy.nextDash) {
+        enemy.dashAimed = false;
+        enemy.dashStart = enemy.nextDash+type.warning;
+        enemy.dashEnd = enemy.dashStart+type.dashLife;
+        enemy.nextDash += type.dashEvery;
+      }
+      if (world.time < enemy.dashEnd && enemy.dashStart !== Infinity) {
+        if (world.time < enemy.dashStart) {
+          speed = 0;
+        } else {
+          if (!enemy.dashAimed) {
+            enemy.dashAimed = true;
+            enemy.headingX = directionX;
+            enemy.headingY = directionY;
+          }
+          speed = type.dashSpeed;
+          directionX = enemy.headingX;
+    }),
+    ...evolutions,
+    ...Object.keys(growthChoices)
+  ];
+  world.choices = [];
+  for (let i = 0; i < DATA.growth.choices; i++) {
+    const index = i === 0 && evolutions.length
+      ? candidates.indexOf(evolutions[Math.floor(world.random()*evolutions.length)])
+      : Math.floor(world.random()*candidates.length);
+    world.choices.push(candidates.splice(index,1)[0]);
+  }
+  world.levelup.x = world.player.x;
+  world.levelup.y = world.player.y;
+  world.levelup.life = DATA.v4.levelupLife;
+  world.soundEvents.add("level");
+  setPhase(world,"upgrade");
+}
+
+function chooseUpgrade(world, id) {
+  if (world.phase !== "upgrade" || !world.choices.includes(id)) return;
+  if (id.startsWith("evolve-")) {
+    const state = world.enabled.get(id.slice("evolve-".length));
+    if (!canEvolve(state)) return;
+    state.evolved = true;
+    state.next = world.time;
+  } else if (DATA.weapons[id]) {
+    const level = (world.enabled.get(id)?.level ?? 0)+1;
+    world.enabled.set(id,{level,next:world.time,evolved:false});
+  } else {
+    growthChoices[id].apply(world.player);
+  }
+  world.choices = [];
+  setPhase(world,"playing");
+  checkLevel(world);
+}
+
+function checkEvolutions() {
+  const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11};
+  return weaponIds.map(id => {
+    const world = createWorld(720,510,() => 0);
+    const {x,y} = world.player;
+    const target = addDummy(world,"golem",x+(id === "orb" ? 84 : 64),y);
+    const enabled = new Map();
+    const step = DATA.simulation.step;
+    const move = {x:0,y:0};
+    fire(world,id,5,true);
+    const shots = world.shots.items.filter(shot => shot.active);
+    let behavior = true;
+    if (id === "vacuum") {
+      behavior = target.damage === 26 && world.secondWaves.used === 1;
+      for (let i = 0; i < 14; i++) simulate(world,step,move,enabled);
+      behavior &&= target.damage === 26;
+      simulate(world,step,move,enabled);
+      behavior &&= target.damage === 42 && target.lastDamage === 16 && target.vx === 320;
+    } else {
+      if (id === "laser") {
+        behavior = shots.length === 2 && shots.every(shot => shot.damage === 48) && target.damage === 96;
+      }
+      if (id === "sugar") behavior = target.slowUntil === 1;
+      if (id === "marimba") behavior = shots.length === 7;
+      if (id === "orb") behavior = shots.length === 6 &&
+        shots.every(shot => Math.abs(Math.hypot(shot.x-x,shot.y-y)-84) < 1e-9);
+      for (let i = 0; i < 30 && !target.damage; i++) simulate(world,step,move,enabled);
+    }
+    const single = id === "vacuum" ? shots[0]?.damage : target.lastDamage;
+    return {name:DATA.evolutions[id].name,passed:behavior && single === expected[id],
+      message:"進化の単発ダメージまたは特殊効果が不一致"};
+  });
+}
+
+function runGameAssertions({contentOnly = false} = {}) {
+  const fixture = (random = () => 0) => {
+    const world = createGame(720,510,random,{});
+    setPhase(world,"playing");
+    world.nextSpawn = Infinity;
+    return world;
+  };
+  const tick = (world, x = 0) => simulate(world,1/60,{x,y:0},world.enabled);
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const results = [];
+  const check = (name, test) => {
+    try {
+      test();
+      results.push({name,passed:true});
+    } catch (error) {
+      results.push({name,passed:false,message:error.message});
+    }
+  };
+
+  if (contentOnly) {
+    checkContent(check,fixture,tick,assert);
+    return results;
+  }
+
+  const maxed = fixture();
+  const ids = ["senbei","vacuum","marimba","orb","laser","sugar"];
+  check("武器 Lv5・6種上限", () => {
+// 回帰テスト (dev-only。ゲーム本体 index.html は読み込むだけ)
+// 対象バグ (2026-12-05 iPhone実機で再現): プレイ中にフィールドをタップ/クリックすると
+//   「エラーが発生しました。 NotFoundError: The object can not be found here.」
+//   のバナーが出てゲームがフリーズする。
+// 根本原因: setupInput の pointerdown が canvas.setPointerCapture(pointerId) を
+//   無防備に呼ぶ。WebKit/WKWebView ではタッチの pointerId に対して
+//   NotFoundError を投げる (Chromium でも非アクティブな pointerId では同じ例外)。
+//   さらに frame() は #error 表示中ずっと早期 return するため、致命的でない
+//   ハンドラ例外でもメインループが永久停止していた。
+//
+// 使い方: node tests/regression.mjs [url-or-file]
+//   既定は隣の index.html (file://)。puppeteer-core と Chromium が必要。
+//   環境変数 PUPPETEER_EXECUTABLE_PATH でブラウザを指定できる。
+import puppeteer from 'puppeteer-core';
+
+const target = process.argv[2] ||
+  new URL('../index.html', import.meta.url).href;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+  if (!ok) failures++;
+};
+
+const browser = await puppeteer.launch({
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless: 'new', pipe: true, args: [
+    '--no-sandbox', '--disable-gpu',
+    // Keep the canvas readable when local WebP sprites are drawn under file://.
+    ...(target.startsWith('file:') ? ['--allow-file-access-from-files'] : []),
+  ],
+});
+
+async function newGamePage() {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  const pageerrors = [];
+  page.on('pageerror', e => pageerrors.push(String(e)));
+  await page.goto(target, { waitUntil: 'load' });
+  await page.click('#start');
+  await sleep(300);
+  return { page, pageerrors };
+}
+const clockText = page => page.$eval('#clock', el => el.textContent);
+const bannerVisible = page => page.$eval('#error', el => !el.hidden);
+async function clockAdvances(page, ms = 2000) {
+  const a = await clockText(page);
+  await sleep(ms);
+  const b = await clockText(page);
+  return { advances: a !== b, a, b };
+}
+// 金色ピクセル (プレイヤーの星 + 星屑) の x 中央値。最も金が多いフレームを採用。
+const bestGoldMedianX = page => page.evaluate(() => new Promise(resolve => {
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  let best = null, frames = 0;
+  const tick = () => {
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const xs = [];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (Math.abs(data[i] - 0xd9) < 18 && Math.abs(data[i + 1] - 0xa4) < 18 && Math.abs(data[i + 2] - 0x41) < 18) xs.push(x);
+    }
+    if (!best || xs.length > best.count) {
+      xs.sort((a, b) => a - b);
+      best = { median: xs.length ? xs[xs.length >> 1] : null, count: xs.length };
+    }
+    if (++frames < 24) requestAnimationFrame(tick); else resolve(best);
+  };
+  requestAnimationFrame(tick);
+}));
+
+function checkGoldMovement(name, before, after, matches) {
+  if (before.median === null || after.median === null) {
+    check(name, false, `missing gold pixels (before: ${before.count}, after: ${after.count})`);
+        await page.$eval('#demo-status', el => el.textContent.includes('四方から'));
+      await page.waitForFunction(() => window.demoSnapshot?.rice === true, {timeout:3000});
+      return announced;
+    },
+    elite: () => page.evaluate(() => window.demoSnapshot.elite),
+    crow: async () => {
+      const warning = await page.evaluate(() => window.demoSnapshot.crowWarning && !window.demoSnapshot.crow);
+      await page.waitForFunction(() => window.demoSnapshot.crow);
+      return warning;
+    },
+    heal: () => page.evaluate(() => window.demoSnapshot.heal),
+  };
+  for (const [id, result] of Object.entries(demoResults)) {
+    await page.click(`#demo-${id}`);
+    const label = await page.$eval(`#demo-${id}`, el => el.textContent);
+    await page.waitForFunction(label => document.querySelector('#feedback').textContent === label + '！',
+      {timeout:3000}, label);
+    check(`v3: demo button ${id}`, await result());
+  }
+  check('v3: elite renders from the same tinted canvas without filter', await page.evaluate(() => {
+    const world = createWorld(720, 510);
+    addEnemy(world, 'golem', 100, 100, {elite: true});
+    const draws = [];
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const drawImage = ctx.drawImage.bind(ctx);
+    ctx.drawImage = (image, ...args) => {
+      draws.push(image);
+      drawImage(image, ...args);
+    };
+    const cached = eliteSprite;
+    if (!(cached instanceof HTMLCanvasElement) || 'filter' in ctx) return false;
+    const base = document.createElement('canvas');
+    base.width = cached.width;
+    base.height = cached.height;
+    const baseContext = base.getContext('2d');
+    baseContext.drawImage(sprites['enemy-golem'], 0, 0);
+    const original = baseContext.getImageData(0, 0, base.width, base.height).data;
+    const tinted = cached.getContext('2d').getImageData(0, 0, cached.width, cached.height).data;
+    const changed = original.some((value, index) => index % 4 === 0 &&
+      original[index + 3] === 255 && tinted[index + 3] === 255 && value > tinted[index]);
+    if (!changed) return false;
+    render(ctx, world);
+    render(ctx, world);
+    return draws.filter(image => image === cached).length === 2 && !draws.includes(sprites['enemy-golem']);
+  }));
+  check('v3: boss fallback is 150px with a 55px collision radius', await page.evaluate(() => {
+    const world = createWorld(720, 510);
+    const boss = spawnBoss(world);
+    const ctx = document.createElement('canvas').getContext('2d');
+    const corners = [];
+    const arcTo = ctx.arcTo.bind(ctx);
+    ctx.arcTo = (x, y, ...args) => {
+      corners.push([x, y]);
+      arcTo(x, y, ...args);
+    };
+    render(ctx, world);
+    return corners.length === 4 && corners.every(([x, y]) => Math.abs(x) === 75 && Math.abs(y) === 75)
+      && boss.radius === 55;
+  }));
+  check('v4: missing effect sprites render fallbacks without roundRect', await page.evaluate(() => {
+    const world = createGame(720, 510, () => 0, {});
+    const target = addEnemy(world, 'slime', 100, 100);
+    strike(world, target, target.hp);
+    world.xp = 5;
+    checkLevel(world);
+    const ctx = document.createElement('canvas').getContext('2d');
+    render(ctx, world);
+    return world.bursts.used === 1 && world.levelup.life === 0.6 &&
+      !imageReady(sprites['fx-burst']) && !imageReady(sprites['fx-levelup']);
+  }));
+  check('v3: demo fallback no pageerror / no banner', pageerrors.length === 0 &&
+    !(await bannerVisible(page)), pageerrors.join(' | '));
+  await page.close();
+}
+
+// ---- 9. v4 進化のデモ操作、進化候補、既存数値の回帰ガード ----
+{
+  const page = await browser.newPage();
+  const url = new URL(target);
+  url.search = '?demo';
+  await page.goto(url.href);
+  await page.evaluate(() => {
+    const step = simulate;
+    simulate = (world, dt, move, enabled) => {
+      // ボタン操作は実物を使い、発動以降の時刻をテストで制御する。
+      window.evolutionDemo ??= {
+        world, enabled,
+        tick: () => step(world, dt, {x:0,y:0}, enabled),
+      };
+    };
+  });
+  await page.waitForFunction(() => window.evolutionDemo);
+  const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11};
+  for (const [id, damage] of Object.entries(expected)) {
+    await page.evaluate(id => {
+      const {world, enabled} = window.evolutionDemo;
+      enabled.clear();
+      world.enemies.clear();
+      world.shots.clear();
+      world.secondWaves.clear();
+      world.random = () => 0;
+      const {x,y} = world.player;
+      window.evolutionDummy = addDummy(world,'golem',x+(id === 'orb' ? 84 : 64),y);
+    }, id);
+    await page.select(`#level-${id}`, 'evolved');
+    await page.click(`[data-weapon="${id}"]`);
+    const recorded = await page.evaluate((id, expectedDamage) => {
+      const {world, enabled, tick} = window.evolutionDemo;
+      const target = window.evolutionDummy;
+      tick();
+      if (!enabled.get(id)?.evolved) return false;
+      if (!document.querySelector('#feedback').textContent.includes(DATA.evolutions[id].name)) return false;
+      if (id === 'vacuum') {
+        if (target.damage !== expectedDamage) return false;
+        for (let i = 0; i < 14; i++) tick();
+        if (target.damage !== expectedDamage) return false;
+        tick();
+        return target.damage === 42 && target.lastDamage === 16 && target.vx === 320;
+      }
+      if (id === 'laser') {
+        const beams = world.shots.items.filter(shot => shot.active && shot.kind === 'laser');
+        return beams.length === 2 && beams.every(beam => beam.damage === expectedDamage) &&
+          target.damage === 96 && target.lastDamage === expectedDamage;
+      }
+      if (id === 'sugar' && target.slowUntil !== world.time+1) return false;
+      for (let i = 0; i < 30 && !target.damage; i++) tick();
+      return target.lastDamage === expectedDamage;
+    }, id, damage);
+    check(`v4: demo evolved ${id} single-hit damage ${damage}`, recorded);
+  }
+  check('v4: Lv5 evolution offered once and excluded from later upgrades',
+    await page.evaluate(() => runGameAssertions().find(result => result.name.includes('Lv5から各武器1回')).passed));
+  check('v4: existing spawn, enemy HP, XP, boss and weapon balance unchanged', await page.evaluate(() => {
+    const {spawnMin,spawnStart,spawnSlope,hpScaleSeconds} = DATA.difficulty;
+    const {slime,golem,rice,crow,boss} = DATA.enemies;
+    const {senbei,vacuum,marimba,orb,laser,sugar} = DATA.weapons;
+    const stats = [spawnMin,spawnStart,spawnSlope,hpScaleSeconds,slime.hp,golem.hp,rice.hp,crow.hp,boss.hp,
+      xpNeeded(1),xpNeeded(2),DATA.maxLevel,DATA.damageMultiplier,
+      senbei.damage,senbei.interval,senbei.maxCount,vacuum.damage,vacuum.interval,vacuum.range,
+      marimba.damage,marimba.interval,orb.damage,orb.spin,orb.range,orb.maxCount,
+      laser.damage,laser.interval,laser.visibleFor,sugar.damage,sugar.interval,sugar.range,sugar.spread];
+    return JSON.stringify(stats) === JSON.stringify([
+      0.35,1.4,0.0035,150,18,140,8,12,2400,5,9,5,1.25,
+      12,1.1,3,10,2.6,110,7,0.45,9,2.4,64,4,22,2.2,0.25,4,0.2,90,Math.PI/3,
+    ]);
+  }));
+  await page.close();
+}
+
+await browser.close();
+console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);
+process.exit(failures === 0 ? 0 : 1);
+45:.encounter { position:absolute; top:8px; left:8%; width:84%; text-align:center; pointer-events:none }
+46:.encounter p,.boss-health { margin:0 auto 5px; padding:4px 8px; background:var(--ink); color:var(--paper); border-radius:8px; font-weight:bold }
+78:      <div class="encounter">
+114:      <div class="encounter">
+1438:  const encounter = setupEncounter(canvas.id);
+1510:    encounter(world);
+1613:  // Keep pool slots for the two scheduled encounters until they arrive.
+1987:    const encounter = setupEncounter("game-canvas");
+1989:    encounter(world);
+1993:    encounter(world);
+1998:    encounter(world);
+2002:    encounter(world);
+2124:    const encounter = setupEncounter("game-canvas");
+2131:    encounter(world);
+2136:    encounter(world);
+2244:  const encounter = setupEncounter(canvas.id);
+2332:    encounter(world);
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+tests
+
+exec
+/bin/bash -lc "sed -n '495,575p;760,825p;1508,1555p;2118,2147p;2235,2252p' index.html
+rg -n 'function simulate|function addDummy|function createWorld|runGameAssertions|checkEvolutions' index.html tests/regression.mjs
+sed -n '42,49p' index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+function laserBeam(world, target, damage, evolution, offset = 0) {
+  const angle = aim(world,target);
+  const shot = newShot(world,"laser",angle,damage,DATA.weapons.laser.visibleFor,evolution);
+  if (!shot) return;
+  shot.offset = offset;
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  shot.length = Math.min(
+    dx === 0 ? Infinity : ((dx > 0 ? world.width : 0) - shot.x) / dx,
+    dy === 0 ? Infinity : ((dy > 0 ? world.height : 0) - shot.y) / dy
+  );
+  if (evolution) {
+    if (target) shot.length = Math.hypot(target.x-shot.x,target.y-shot.y);
+    if (target?.active) strike(world,target,damage);
+    return;
+  }
+  const reach = target ? Math.max(shot.length,Math.hypot(target.x-shot.x,target.y-shot.y)) : shot.length;
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const x = enemy.x-shot.x, y = enemy.y-shot.y;
+    const along = x*dx+y*dy;
+    if (along >= -enemy.radius && along <= reach + enemy.radius &&
+        Math.abs(x*dy-y*dx) <= enemy.radius + DATA.tuning.laserWidth) strike(world,enemy,damage);
+  }
+}
+
+const attacks = {
+  senbei(world, level, damage, evolution) {
+    const count = Math.min(level, DATA.weapons.senbei.maxCount);
+    const angle = aim(world);
+    for (let i = 0; i < count; i++) {
+      newShot(world,"senbei",angle + (i-(count-1)/2)*DATA.tuning.senbeiFan,damage,Infinity,evolution);
+    }
+  },
+  vacuum(world, level, damage, evolution) {
+    const range = evolution?.range ?? DATA.weapons.vacuum.range;
+    const {x,y} = world.player;
+    drumWave(world,x,y,damage,range,range,evolution);
+    if (!evolution) return;
+    const wave = world.secondWaves.take();
+    if (!wave) return;
+    wave.x = x;
+    wave.y = y;
+    wave.at = world.time+evolution.secondDelay;
+    wave.damage = Math.round(damage*evolution.secondScale);
+  },
+  marimba(world, level, damage, evolution) {
+    for (let i = 0; i < level+(evolution?.extraCount ?? 0); i++) {
+      newShot(world,"marimba",world.random()*tau,damage,DATA.tuning.noteLife,evolution);
+    }
+  },
+  orb(world, level, damage, evolution) {
+    for (const shot of world.shots.items) {
+      if (shot.active && shot.kind === "orb") world.shots.release(shot);
+    }
+    const count = evolution?.count ?? Math.min(level,DATA.weapons.orb.maxCount);
+    const range = evolution?.range ?? DATA.weapons.orb.range;
+    for (const enemy of world.enemies.items) enemy.orbReady = world.time;
+    for (let i = 0; i < count; i++) {
+      const angle = i*tau/count;
+      const shot = newShot(world,"orb",angle,damage,Infinity,evolution);
+      if (!shot) break;
+      shot.x += Math.cos(angle)*range;
+      shot.y += Math.sin(angle)*range;
+    }
+  },
+  laser(world, level, damage, evolution) {
+    const target = nearestEnemy(world);
+    if (!evolution) {
+      laserBeam(world,target,damage);
+      return;
+    }
+    const second = target && nearestEnemy(world,world.player.x,world.player.y,target);
+    for (let i = 0; i < evolution.count; i++) {
+      laserBeam(world,i === 0 ? target : second || target,damage,evolution,
+        i === 0 ? -8 : 8);
+    }
+  },
+  sugar(world, level, damage, evolution) {
+    const weapon = evolution ?? DATA.weapons.sugar;
+    const player = world.player;
+    const spray = world.shots.items.find(isSugarShot) ??
+          directionX = enemy.headingX;
+          directionY = enemy.headingY;
+        }
+        knockback = false;
+      }
+    } else if (enemy.type === "crow") {
+      directionX = enemy.headingX;
+      directionY = enemy.headingY;
+    }
+    enemy.moveX = directionX*speed + (knockback ? enemy.vx : 0);
+    enemy.moveY = directionY*speed + (knockback ? enemy.vy : 0);
+    enemy.x += enemy.moveX*dt;
+    enemy.y += enemy.moveY*dt;
+    if (enemy.type === "crow" && (enemy.x < -type.exitMargin || enemy.x > world.width+type.exitMargin ||
+        enemy.y < -type.exitMargin || enemy.y > world.height+type.exitMargin)) {
+      world.enemies.release(enemy);
+      continue;
+    }
+    if (enemy.dummy) {
+      enemy.x = clamp(enemy.x,enemy.radius,world.width-enemy.radius);
+      enemy.y = clamp(enemy.y,enemy.radius,world.height-enemy.radius);
+    } else if (world.game && world.time >= player.invulnerableUntil &&
+        Math.hypot(player.x-enemy.x,player.y-enemy.y) <= enemy.radius+radius) {
+      player.hp = Math.max(0,player.hp-type.contact);
+      player.hurtAt = world.time;
+      player.invulnerableUntil = world.time+DATA.player.invulnerability;
+      world.shake = DATA.feel.shake.life;
+      world.soundEvents.add("hurt");
+      speak(world,"hit");
+      if (player.hp === 0) {
+        setPhase(world,"defeat");
+        return;
+      }
+    }
+    enemy.vx *= friction;
+    enemy.vy *= friction;
+    enemy.flash = Math.max(0,enemy.flash-dt);
+  }
+  for (const command of world.commands) command();
+  world.commands.length = 0;
+  for (const [id, state] of enabled) {
+    if (world.time >= state.next) {
+      fire(world,id,state.level,state.evolved);
+      state.next += DATA.weapons[id].interval ?? Infinity;
+    }
+  }
+  for (const wave of world.secondWaves.items) {
+    if (!wave.active || world.time+1e-9 < wave.at) continue;
+    const evolution = DATA.evolutions.vacuum;
+    drumWave(world,wave.x,wave.y,wave.damage,evolution.range,DATA.weapons.vacuum.range,evolution);
+    world.secondWaves.release(wave);
+  }
+  updateShots(world,dt);
+  collectHeals(world);
+  collectDust(world,dt);
+  if (world.game) {
+    checkLevel(world);
+  }
+}
+
+const COLORS = {ink:"#3a2f2a", paper:"#f7f0e1", pink:"#d98a9e", sage:"#9caf88", gold:"#d9a441"};
+const ENEMY_COLORS = {slime:"#8d715f",golem:"#b48160",rice:"#ede0aa",crow:"#353124",boss:"#543527",elite:"#62422f"};
+const ENEMY_EYE_OFFSETS = [-0.33,0.33];
+const PLAYER_EYE_OFFSETS = [-5,5];
+
+function circle(ctx,x,y,r) {
+    sound.play(world.soundEvents);
+    render(ctx,world);
+    encounter(world);
+    updateText(status,`HP ${world.player.hp}/${world.player.maxHp} ${commentaryLine(world)}`);
+    updateText(counters[0],String(fps));
+    updateText(counters[1],String(world.enemies.used));
+    for (let i = 0; i < pools.length; i++) {
+      const pool = pools[i];
+      updateText(counters[i+2],`${pool.used}/${pool.items.length}`);
+    }
+    updateText(counters[5],String(world.hits));
+    updateText(counters[6],String(world.damage));
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function runDemoSelftest() {
+  const result = byId("test");
+  result.hidden = false;
+  const expectedDamage = {
+    senbei:[12,15,19,23,29], vacuum:[10,13,16,20,24], marimba:[7,9,11,14,17],
+    orb:[9,11,14,18,22], laser:[22,28,34,43,54], sugar:[4,5,6,8,10]
+  };
+  let checked = 0;
+  for (const [id,damage] of Object.entries(expectedDamage)) {
+    for (let level = 1; level <= 5; level++) {
+      const world = createWorld(720,510,() => 0);
+      const {x,y} = world.player;
+      addDummy(world,"slime",x+64,y);
+      fire(world,id,level);
+      const enabled = new Map();
+      for (let i = 0; i < 30; i++) simulate(world,DATA.simulation.step,{x:0,y:0},enabled);
+      const target = world.enemies.items[0];
+      if (world.enemies.used !== 1 || !target.active || world.hits < 1 ||
+          target.lastDamage !== damage[level-1]) {
+        throw new Error(`発動テスト失敗 ${id} Lv ${level}`);
+      }
+      checked++;
+    }
+  }
+  const evolutions = checkEvolutions();
+  const content = runGameAssertions({contentOnly:true});
+  const failure = [...content,...evolutions].find(result => !result.passed);
+  if (failure) throw new Error(`${failure.name}: ${failure.message}`);
+  result.textContent = `デモ自己検証 ${checked} 件成功（全武器 × Lv 1〜5）＋ v3 ${content.length-1} 件成功 ＋ v4 ボス登場 1 件成功 ＋ v4 進化 ${evolutions.length} 件成功／エラーなし`;
+}
+
+    while (crow.active && world.time < 156) tick(world);
+    assert(crow.headingX === x && crow.headingY === y && !crow.active &&
+      world.dust.used === 0,"再追尾、退出失敗、または退出時ドロップ");
+  });
+  check("ボス登場中は無敵・接触なし・HPバー非表示", () => {
+    const world = fixture();
+    const encounter = setupEncounter("game-canvas");
+    const panel = byId("game-canvas-boss");
+    const warning = byId("game-canvas-warning");
+    at(world,240);
+    const boss = world.boss;
+    world.player.y = boss.entryTo;
+    at(world,241.5-step);
+    encounter(world);
+    strike(world,boss,100);
+    assert(boss.hp === 2400 && world.player.hp === 100 && panel.hidden && !warning.hidden &&
+      boss.dashStart === Infinity && boss.nextSummon === 253.5,"登場中に戦闘が発生しました");
+    tick(world);
+    encounter(world);
+    assert(boss.y === boss.entryTo && !panel.hidden && warning.hidden,"降下終了時の表示が不一致");
+  });
+  check("ボス未撃破でも300秒でクリア", () => {
+    const world = fixture();
+    at(world,240);
+    at(world,300);
+    assert(world.boss?.active && world.phase === "clear" &&
+      bossResult(world) === "ボスは倒せなかったけど生き残った！","未撃破クリアの結果が不一致");
+  });
+}
+
+    canvas.width = 480;
+    canvas.height = 600;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D を利用できません。");
+  byId("game").hidden = false;
+  const result = byId("selftest");
+  result.hidden = !selftest;
+  const assertions = selftest ? runGameAssertions() : [];
+  const encounter = setupEncounter(canvas.id);
+  const bossSummary = byId("boss-result");
+  const assertionReport = assertions.map(({name,passed,message}) =>
+    `${name} ${passed ? "合格" : `不合格（${message}）`}`).join(" ／ ");
+  const assertionsPassed = assertions.every(result => result.passed);
+  const lineCounts = {};
+  const random = selftest ? selftestRandom(seed) : Math.random;
+  const makeWorld = () => createGame(canvas.width,canvas.height,random,lineCounts);
+  let world = makeWorld();
+tests/regression.mjs:517:    await page.evaluate(() => runGameAssertions().find(result => result.name.includes('Lv5から各武器1回')).passed));
+index.html:275:function createWorld(width, height, random = Math.random) {
+index.html:322:function addDummy(world, type, x, y) {
+index.html:684:function simulate(world, dt, move, enabled) {
+index.html:1549:  const evolutions = checkEvolutions();
+index.html:1550:  const content = runGameAssertions({contentOnly:true});
+index.html:1806:function checkEvolutions() {
+index.html:1840:function runGameAssertions({contentOnly = false} = {}) {
+index.html:2243:  const assertions = selftest ? runGameAssertions() : [];
+#game { max-width:820px; margin:auto }
+body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
+.game-arena { position:relative }
+.encounter { position:absolute; top:8px; left:8%; width:84%; text-align:center; pointer-events:none }
+.encounter p,.boss-health { margin:0 auto 5px; padding:4px 8px; background:var(--ink); color:var(--paper); border-radius:8px; font-weight:bold }
+.boss-health progress { display:block; width:100%; accent-color:var(--pink) }
+.game-overlay { position:absolute; inset:0; display:grid; place-items:center; padding:12px; background:#f7f0e1cc; overflow:auto }
+.game-overlay[hidden] { display:none }
+
+exec
+/bin/bash -lc "sed -n '275,296p;320,365p;680,707p;1970,1989p' index.html; rg -n 'デモ自己検証|進化 6|v4 ボス登場' tests/regression.mjs; ls /opt/hatch/bin" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+function createWorld(width, height, random = Math.random) {
+  return {
+    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[],
+    player:{x:width/2, y:height/2, angle:0, hp:DATA.player.hp, maxHp:DATA.player.hp, magnet:DATA.player.magnet, hurtAt:-Infinity},
+    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
+    lineCounts:{}, line:"", rushLine:"", healEffect:0,
+    crowWarnings:new Pool(DATA.limits.enemies),
+    bursts:new Pool(DATA.v4.burstCapacity),
+    levelup:{life:0,x:0,y:0},
+    secondWaves:new Pool(DATA.limits.shots),
+    heals:new Pool(DATA.limits.enemies),
+    enemies:new Pool(DATA.limits.enemies),
+    shots:new Pool(DATA.limits.shots, () => ({hit:new Uint8Array(DATA.limits.enemies)})),
+    dust:new Pool(DATA.limits.dust),
+    stars:new Pool(DATA.feel.stars.capacity),
+    numbers:new Pool(DATA.feel.numbers.capacity),
+    showNumbers:true, hitStopEnabled:true, hitStop:0, pausedTime:0,
+    shake:0, fireFlash:0, soundEvents:new Set()
+  };
+}
+
+}
+
+function addDummy(world, type, x, y) {
+  const {radius} = DATA.enemies[type];
+  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius),{dummy:true});
+}
+
+function burst(world, enemy) {
+  const {min,max,lifeMin,lifeMax} = DATA.feel.stars;
+  const count = min+Math.floor(Math.random()*(max-min+1));
+  for (let i = 0; i < count; i++) {
+    const star = world.stars.take();
+    if (!star) break;
+    const angle = (i+Math.random())*tau/count;
+    const speed = 30+Math.random()*85;
+    const life = lifeMin+Math.random()*(lifeMax-lifeMin);
+    Object.assign(star,{x:enemy.x,y:enemy.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
+      life,maxLife:life,angle});
+  }
+}
+
+function bossEntering(world, enemy = world.boss) {
+  return enemy?.type === "boss" && world.time < enemy.entryEnd;
+}
+
+function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
+    impulse = DATA.feel.knockback) {
+  if (bossEntering(world,enemy)) return;
+  const dx = enemy.x-x, dy = enemy.y-y;
+  const distance = Math.hypot(dx,dy);
+  if (enemy.type === "boss") impulse *= DATA.enemies.boss.knockbackScale;
+  if (enemy.type === "crow") impulse = 0;
+  enemy.vx = distance ? dx/distance*impulse : impulse;
+  enemy.vy = distance ? dy/distance*impulse : 0;
+  enemy.damage += damage;
+  enemy.lastDamage = damage;
+  enemy.flash = DATA.feel.hitFlash;
+  enemy.hurtAt = world.time;
+  world.hits++;
+  world.damage += damage;
+  if (world.showNumbers) {
+    const number = world.numbers.take();
+    if (number) Object.assign(number,{
+      x:enemy.x,y:enemy.y-enemy.radius,damage,life:DATA.feel.numbers.life
+    });
+  }
+    }
+  }
+}
+
+function simulate(world, dt, move, enabled) {
+  if (world.game && world.phase !== "playing") return;
+  updateEffects(world,dt);
+  world.time += dt;
+  if (world.game) {
+    world.time = Math.min(++world.ticks * DATA.simulation.step,DATA.difficulty.duration);
+    if (world.time >= DATA.difficulty.duration) {
+      setPhase(world,"clear");
+      return;
+    }
+    if (world.time >= DATA.events.rush.start && world.time <= DATA.events.rush.latest &&
+        world.rushStartedAt === null) startRush(world);
+    if (world.time >= DATA.events.elite.start && world.eliteSpawnedAt === null) spawnElite(world);
+    if (world.time >= DATA.enemies.boss.unlock && world.bossSpawnedAt === null) spawnBoss(world);
+    if (world.time >= world.nextSpawn && spawnEnemy(world)) {
+      const {spawnMin,spawnStart,spawnSlope} = DATA.difficulty;
+      world.nextSpawn = world.time + Math.max(spawnMin,spawnStart-world.time*spawnSlope);
+    }
+  }
+  for (const warning of world.crowWarnings.items) {
+    if (!warning.active || world.time+1e-9 < warning.at) continue;
+    world.crowWarnings.release(warning);
+    addEnemy(world,"crow",warning.x,warning.y);
+  }
+    assert(world.phase === "defeat" && world.player.hp === 0 && world.xp === 4 &&
+      world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
+  });
+  checkContent(check,fixture,tick,assert);
+  return results;
+}
+
+function checkContent(check, fixture, tick, assert) {
+  const step = DATA.simulation.step;
+  const at = (world, time) => {
+    world.ticks = Math.round(time/step)-1;
+    world.time = world.ticks*step;
+    tick(world);
+  };
+  check("ボスは240秒に1体・報酬40・生存中のみHPバー", () => {
+    const world = fixture();
+    const panel = byId("game-canvas-boss");
+    const encounter = setupEncounter("game-canvas");
+    at(world,239);
+    encounter(world);
+362:    /v4 進化 6 件成功/.test(await page.$eval('#test', el => el.textContent)));
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+gamma-connector-cli
+genui-display-render
+geocode
+getmattered
+ghl
+github
+google-travel
+gopuff-connector-cli
+grab-mcp
+granola-cli
+groundquote-connector-cli
+grubhub
+gumroad-mcp
+gusto-connector-cli
+hatch
+hatch-browser-lease-helper
+hatch-chromium-sandbox
+hatch-connector-output
+hatch-doctor
+hatch-execd
+hatch-healthd
+hatch-multicall
+hatch-rescue
+hatch-rescue-systemctl
+hatch-rescuectl
+hatch-slide-style
+hatch-vault
+hatch-ws-client
+hatch-zeitgeist
+hatch_gws_auth
+hatch_gws_cli
+hatch_igd_cli
+hatch_messenger_cli
+health-cli
+healthex
+healthkit-cli
+hootsuite-connector-cli
+hotels
+hubspot-connector-cli
+ifttt-connector-cli
+ilu-rennik-connector-cli
+image-search
+imap-email
+ingress-rev-proxy
+inkmotion
+inkspired-connector-cli
+instacart
+instagram-cli
+instagram-messages-cli
+instaport-connector-cli
+intellist-connector-cli
+jellypod-connector-cli
+justpark
+kavak
+klaviyo
+klynx-connector-cli
+krea-connector-cli
+kukini
+lemonpost-connector-cli
+linear
+local-falcon-connector-cli
+local-search
+lookfantastic
+lovable
+luau-connector-cli
+lugg
+luma-connector-cli
+manufact-connector-cli
+media-generation
+media-library
+meltflex-connector-cli
+mercury
+meta-ads-cli
+meta-catalog-search
+moneyforward-me
+movemate-connector-cli
+muse-mail
+myprotein
+native-comms-cli
+notion-cli
+onepassword
+opendoor-connector-cli
+opentable
+opusclip-connector-cli
+otter-connector-cli
+outlook-calendar
+outlook-contacts
+outlook-mail
+pandadoc-connector-cli
+pantry-persona-connector-cli
+pantryfy-connector-cli
+paperoffice-ai
+partypal-connector-cli
+paypal
+pcexpress
+peloton
+peristyle-grocery-cart-connector-cli
+pethubble-connector-cli
+philips-hue
+pickup-briefing-animation
+piki-connector-cli
+places
+plaid
+playdrop-connector-cli
+pool
+postiz-connector-cli
+postpone-connector-cli
+printify
+privsep-test-fully-isolated
+product-lists
+quickbooks
+rankify-connector-cli
+rappi-mcp
+readwise-mcp
+rememberthemilk-connector-cli
+remote-storage
+replit
+revup-connector-cli
+runway-mcp
+ryanair
+ryze-ai-connector-cli
+save-to-spotify
+secondpage-connector-cli
+security-ctf
+sentisense-connector-cli
+share
+shelvio-connector-cli
+shop-wallet-cli
+shopback-mcp
+shopify
+shopping
+shopsbuilder-connector-cli
+siftivo-connector-cli
+slack
+solmarrow-connector-cli
+spawnd
+spotify-api
+spreeflo-connector-cli
+stripe
+stripe-link
+studocu-connector-cli
+subscription-status
+super-ai-connector-cli
+superhuman
+swarm-by-foursquare-connector-cli
+sweetgreen
+tabico-connector-cli
+tailscale
+taim-connector-cli
+tella-connector-cli
+tessie-api
+testbunny-connector-cli
+the-prompting-company-connector-cli
+threads-cli
+threads-messages-cli
+ticketmaster
+todoist
+trainingdojo-connector-cli
+trustandwill-connector-cli
+tts
+turo-connector-cli
+typeform-connector-cli
+uber-courier
+ucp-cli
+vercel
+vidiq-mcp
+vritto-connector-cli
+vurbalize-connector-cli
+walmart
+warp-connector-cli
+wavelength-connector-cli
+wearables-display
+web-search
+wendy-connector-cli
+withings
+wix-connector-cli
+workouter-connector-cli
+xero-connector-cli
+zapier
+zendesk-connector-cli
+zocdoc
+zoom
+
+exec
+/bin/bash -lc "python - <<'PY'
+from pathlib import Path
+p=Path('PLAN.md')
+s=p.read_text().replace('HPバーは\\n     登場完了後にのみ表示する（ボスが自HPバーの下に隠れる瞬間をなくす）。','HPバーは\\n     登場完了後にのみ表示し、着地時のスプライト上端は画面上端から76px下に置く。')
+p.write_text(s)
+PY
+printf '%s\\n' 'Issue #8 q3レビュー対応。着地時のボス頭部とHPバーの重なりを解消し、ドリルの往復命中とドラム第2波の描画をv4仕様に合わせる。' > .logs/q3-review-fixes.md
+cp index.html /tmp/hoshikuzu-q3-before.html
+python - <<'PY'
+from pathlib import Path
+p=Path('index.html')
+s=p.read_text().replace('bossEntry:1.5, crowWarning','bossEntry:1.5, entryClearance:76, crowWarning').replace('damage, range, ringRange, evolution','damage, range, evolution').replace('shot.range = ringRange','shot.range = range').replace('damage,range,range,evolution','damage,range,evolution').replace('wave.damage,evolution.range,DATA.weapons.vacuum.range,evolution','wave.damage,evolution.range,evolution').replace('"'!shot.evolution && previousAge < turnAfter'"','previousAge < turnAfter').replace('boss.entryTo = stats.size/2;','boss.entryTo = stats.size/2+DATA.v4.entryClearance;').replace('    assert(boss.y === boss.entryTo && "'!panel.hidden && warning.hidden,"降下終了時の表示が不一致");'"','    assert(boss.y === boss.entryTo && "'!panel.hidden && warning.hidden,"降下終了時の表示が不一致");'"\\n    assert(boss.y-DATA.enemies.boss.size/2 >= 70,\"着地したボスの頭がHPバーに重なります\");')
+p.write_text(s)
+PY" in /home/hatch/workspace/hoshikuzu-survival
+ exited 127 in 0ms:
+/bin/bash: line 1: python: command not found
+/bin/bash: line 9: python: command not found
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('PLAN.md')
+s=p.read_text().replace('登場完了後にのみ表示する（ボスが自HPバーの下に隠れる瞬間をなくす）。','登場完了後にのみ表示し、着地時のスプライト上端は画面上端から76px下に置く。')
+p.write_text(s)
+PY
+printf '%s\\n' 'Issue #8 q3レビュー対応。着地時のボス頭部とHPバーの重なりを解消し、ドリルの往復命中とドラム第2波の描画をv4仕様に合わせる。' > .logs/q3-review-fixes.md
+python3 - <<'PY'
+from pathlib import Path
+p=Path('index.html')
+s=p.read_text().replace('bossEntry:1.5, crowWarning','bossEntry:1.5, entryClearance:76, crowWarning').replace('damage, range, ringRange, evolution','damage, range, evolution').replace('shot.range = ringRange','shot.range = range').replace('damage,range,range,evolution','damage,range,evolution').replace('wave.damage,evolution.range,DATA.weapons.vacuum.range,evolution','wave.damage,evolution.range,evolution').replace('"'!shot.evolution && previousAge < turnAfter'"','previousAge < turnAfter').replace('boss.entryTo = stats.size/2;','boss.entryTo = stats.size/2+DATA.v4.entryClearance;').replace('    assert(boss.y === boss.entryTo && "'!panel.hidden && warning.hidden,"降下終了時の表示が不一致");'"','    assert(boss.y === boss.entryTo && "'!panel.hidden && warning.hidden,"降下終了時の表示が不一致");'"\\n    assert(boss.y-DATA.enemies.boss.size/2 >= 70,\"着地したボスの頭がHPバーに重なります\");')
+p.write_text(s)
+PY" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+exec
+/bin/bash -lc "sed -n '572,591p;340,370p' index.html; sed -n '340,375p' tests/regression.mjs; rg -n 'selftest' tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+
+function bossEntering(world, enemy = world.boss) {
+  return enemy?.type === "boss" && world.time < enemy.entryEnd;
+}
+
+function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
+    impulse = DATA.feel.knockback) {
+  if (bossEntering(world,enemy)) return;
+  const dx = enemy.x-x, dy = enemy.y-y;
+  const distance = Math.hypot(dx,dy);
+  if (enemy.type === "boss") impulse *= DATA.enemies.boss.knockbackScale;
+  if (enemy.type === "crow") impulse = 0;
+  enemy.vx = distance ? dx/distance*impulse : impulse;
+  enemy.vy = distance ? dy/distance*impulse : 0;
+  enemy.damage += damage;
+  enemy.lastDamage = damage;
+  enemy.flash = DATA.feel.hitFlash;
+  enemy.hurtAt = world.time;
+  world.hits++;
+  world.damage += damage;
+  if (world.showNumbers) {
+    const number = world.numbers.take();
+    if (number) Object.assign(number,{
+      x:enemy.x,y:enemy.y-enemy.radius,damage,life:DATA.feel.numbers.life
+    });
+  }
+  enemy.hp -= damage;
+  if (enemy.hp > 0) {
+    world.soundEvents.add("hit");
+    return;
+  }
+  sugar(world, level, damage, evolution) {
+    const weapon = evolution ?? DATA.weapons.sugar;
+    const player = world.player;
+    const spray = world.shots.items.find(isSugarShot) ??
+      newShot(world,"sugar",player.angle,damage,Infinity,evolution);
+    if (spray) spray.evolution = evolution;
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active) continue;
+      const dx = enemy.x-player.x, dy = enemy.y-player.y;
+      const distance = Math.hypot(dx,dy);
+      if (distance <= weapon.range + enemy.radius &&
+          dx*Math.cos(player.angle) + dy*Math.sin(player.angle) >= distance*Math.cos(weapon.spread/2)) {
+        if (bossEntering(world,enemy)) continue;
+        strike(world,enemy,damage);
+        if (evolution && enemy.active) enemy.slowUntil = world.time+evolution.slowLife;
+      }
+    }
+  }
+};
+
+
+// ---- 8. 既存30件とv3自己検証、5つのデモ操作、素材がない場合の描画 ----
+{
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  const pageerrors = [];
+  page.on('pageerror', error => pageerrors.push(String(error)));
+  await page.evaluateOnNewDocument(() => {
+    CanvasRenderingContext2D.prototype.roundRect = undefined;
+    delete CanvasRenderingContext2D.prototype.filter;
+  });
+  await page.setRequestInterception(true);
+  page.on('request', request => {
+    if (/\/(enemy-boss|enemy-crow|item-onigiri|fx-burst|fx-levelup)\.webp$/.test(request.url())) request.abort();
+    else request.continue();
+  });
+  const url = new URL(target);
+  url.search = '?demo&selftest';
+  await page.goto(url.href);
+  check('v3: demo selftest (30 weapon checks + 7 content checks)',
+    /30 件成功.*v3 7 件成功/.test(await page.$eval('#test', el => el.textContent)));
+  check('v4: demo selftest exercises six evolutions',
+    /v4 進化 6 件成功/.test(await page.$eval('#test', el => el.textContent)));
+  await page.evaluate(() => {
+    const original = simulate;
+    simulate = (world, ...args) => {
+      original(world, ...args);
+      window.demoSnapshot = {
+        crowWarning: world.crowWarnings.used > 0,
+        rice: world.enemies.items.some(enemy => enemy.active && enemy.type === 'rice'),
+        elite: world.enemies.items.some(enemy => enemy.active && enemy.elite),
+        crow: world.enemies.items.some(enemy => enemy.active && enemy.type === 'crow'),
+        heal: world.heals.items.some(item => item.active),
+      };
+    };
+  });
+357:  url.search = '?demo&selftest';
+359:  check('v3: demo selftest (30 weapon checks + 7 content checks)',
+361:  check('v4: demo selftest exercises six evolutions',
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/index.html
+diff --git a/index.html b/index.html
+index ad05cde089881f5e4092459596a515dbe7af790f..b6b0b8cb19df97d6ae7c31768d8679b23f8b0de5
+--- a/index.html
++++ b/index.html
+@@ -1971,6 +1971,47 @@
+       world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
+   });
+   checkContent(check,fixture,tick,assert);
++  check("進化レーザーは近い2体を狙う", () => {
++    const world = fixture();
++    const {x,y} = world.player;
++    const far = addDummy(world,"golem",x+140,y);
++    const near = addDummy(world,"golem",x+64,y);
++    const middle = addDummy(world,"golem",x+100,y);
++    fire(world,"laser",5,true);
++    assert(near.damage === 48 && middle.damage === 48 && far.damage === 0,
++      "距離順で最も近い2体に命中しません");
++  });
++  check("進化スプレーは移動速度を1秒間0.7倍にする", () => {
++    const world = fixture();
++    world.moving = true;
++    const {x,y} = world.player;
++    const target = addDummy(world,"golem",x+110,y);
++    tick(world);
++    const normalDistance = x+110-target.x;
++    const before = target.x;
++    fire(world,"sugar",5,true);
++    target.vx = target.vy = 0; // 鈍足だけを測るため、命中時のノックバックを除く。
++    tick(world);
++    assert(normalDistance > 0 && Math.abs((before-target.x)/normalDistance-0.7) < 1e-9,
++      "鈍足中の実移動速度が通常の0.7倍になりません");
++    for (let i = 0; i < 58; i++) tick(world);
++    const beforeExpiry = target.x;
++    tick(world);
++    assert(Math.abs(beforeExpiry-target.x-normalDistance) < 1e-9,
++      "命中から1秒後に通常の移動速度へ戻りません");
++  });
++  check("進化マリンバは毎秒3.5ラジアン以内で旋回する", () => {
++    const world = fixture();
++    const {x,y} = world.player;
++    addDummy(world,"golem",x,y+100);
++    fire(world,"marimba",5,true);
++    const shot = world.shots.items.find(shot => shot.active);
++    const initialAngle = shot.angle;
++    tick(world);
++    const turn = shot.angle-initialAngle;
++    assert(turn > 0 && Math.abs(turn-3.5*DATA.simulation.step) < 1e-9,
++      "進行方向外の敵へ旋回しないか、旋回角が上限と一致しません");
++  });
+   return results;
+ }
+ 
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs
+diff --git a/index.html b/index.html
+index ad05cde089881f5e4092459596a515dbe7af790f..b6b0b8cb19df97d6ae7c31768d8679b23f8b0de5
+--- a/index.html
++++ b/index.html
+@@ -1971,6 +1971,47 @@
+       world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
+   });
+   checkContent(check,fixture,tick,assert);
++  check("進化レーザーは近い2体を狙う", () => {
++    const world = fixture();
++    const {x,y} = world.player;
++    const far = addDummy(world,"golem",x+140,y);
++    const near = addDummy(world,"golem",x+64,y);
++    const middle = addDummy(world,"golem",x+100,y);
++    fire(world,"laser",5,true);
++    assert(near.damage === 48 && middle.damage === 48 && far.damage === 0,
++      "距離順で最も近い2体に命中しません");
++  });
++  check("進化スプレーは移動速度を1秒間0.7倍にする", () => {
++    const world = fixture();
++    world.moving = true;
++    const {x,y} = world.player;
++    const target = addDummy(world,"golem",x+110,y);
++    tick(world);
++    const normalDistance = x+110-target.x;
++    const before = target.x;
++    fire(world,"sugar",5,true);
++    target.vx = target.vy = 0; // 鈍足だけを測るため、命中時のノックバックを除く。
++    tick(world);
++    assert(normalDistance > 0 && Math.abs((before-target.x)/normalDistance-0.7) < 1e-9,
++      "鈍足中の実移動速度が通常の0.7倍になりません");
++    for (let i = 0; i < 58; i++) tick(world);
++    const beforeExpiry = target.x;
++    tick(world);
++    assert(Math.abs(beforeExpiry-target.x-normalDistance) < 1e-9,
++      "命中から1秒後に通常の移動速度へ戻りません");
++  });
++  check("進化マリンバは毎秒3.5ラジアン以内で旋回する", () => {
++    const world = fixture();
++    const {x,y} = world.player;
++    addDummy(world,"golem",x,y+100);
++    fire(world,"marimba",5,true);
++    const shot = world.shots.items.find(shot => shot.active);
++    const initialAngle = shot.angle;
++    tick(world);
++    const turn = shot.angle-initialAngle;
++    assert(turn > 0 && Math.abs(turn-3.5*DATA.simulation.step) < 1e-9,
++      "進行方向外の敵へ旋回しないか、旋回角が上限と一致しません");
++  });
+   return results;
+ }
+ 
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index f1fbd77ae19625581d81f57347934eec3d89cae2..4037a1c5935b683e28b079863af8e48c48d6b23b
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -513,20 +513,76 @@
+     }, id, damage);
+     check(`v4: demo evolved ${id} single-hit damage ${damage}`, recorded);
+   }
++  for (const id of ['senbei', 'vacuum']) {
++    await page.evaluate(() => {
++      const {world, enabled} = window.evolutionDemo;
++      enabled.clear();
++      world.enemies.clear();
++      world.shots.clear();
++      world.secondWaves.clear();
++    });
++    await page.click(`[data-weapon="${id}"]`);
++    if (id === 'senbei') {
++      check('v4: demo drill hits once per leg (34 + 34)', await page.evaluate(() => {
++        const {world, tick} = window.evolutionDemo;
++        const {x,y} = world.player;
++        const target = addDummy(world,'golem',x+64,y);
++        tick();
++        const drill = world.shots.items.find(shot => shot.active && shot.kind === 'senbei' && shot.angle === 0);
++        if (!drill?.evolution) return false;
++        // 残りの弾を除き、中央の1本が同じ敵に与える累計を測る。
++        for (const shot of world.shots.items) {
++          if (shot.active && shot !== drill) world.shots.release(shot);
++        }
++        for (let i = 0; i < 19; i++) tick();
++        if (target.damage !== 34) return false;
++        for (let i = 0; i < 40 && drill.active; i++) tick();
++        return !drill.active && target.damage === 68 && target.lastDamage === 34;
++      }));
++    } else {
++      check('v4: demo second wave hits a dummy 140px away', await page.evaluate(() => {
++        const {world, tick} = window.evolutionDemo;
++        const {x,y} = world.player;
++        tick();
++        const target = addDummy(world,'golem',x+140,y);
++        for (let i = 0; i < 14; i++) tick();
++        if (target.damage !== 0) return false;
++        tick();
++        return target.damage === 16;
++      }));
++    }
++  }
++  const assertionNames = [
++    'ボス登場中は無敵・接触なし・HPバー非表示',
++    '進化レーザーは近い2体を狙う',
++    '進化スプレーは移動速度を1秒間0.7倍にする',
++    '進化マリンバは毎秒3.5ラジアン以内で旋回する',
++  ];
++  const assertions = await page.evaluate(() => runGameAssertions());
++  for (const name of assertionNames) {
++    const result = assertions.find(result => result.name === name);
++    check(`v4: ${name}`, result?.passed, result?.message);
++  }
+   check('v4: Lv5 evolution offered once and excluded from later upgrades',
+-    await page.evaluate(() => runGameAssertions().find(result => result.name.includes('Lv5から各武器1回')).passed));
+-  check('v4: existing spawn, enemy HP, XP, boss and weapon balance unchanged', await page.evaluate(() => {
++    assertions.find(result => result.name.includes('Lv5から各武器1回'))?.passed);
++  check('v4: existing spawn, enemy, XP, boss, weapon, player and growth balance unchanged', await page.evaluate(() => {
+     const {spawnMin,spawnStart,spawnSlope,hpScaleSeconds} = DATA.difficulty;
+     const {slime,golem,rice,crow,boss} = DATA.enemies;
+     const {senbei,vacuum,marimba,orb,laser,sugar} = DATA.weapons;
++    const {hp,speed,magnet,invulnerability} = DATA.player;
++    const {speedBonus,hpBonus,heal,magnetBonus} = DATA.growth;
+     const stats = [spawnMin,spawnStart,spawnSlope,hpScaleSeconds,slime.hp,golem.hp,rice.hp,crow.hp,boss.hp,
+       xpNeeded(1),xpNeeded(2),DATA.maxLevel,DATA.damageMultiplier,
+       senbei.damage,senbei.interval,senbei.maxCount,vacuum.damage,vacuum.interval,vacuum.range,
+       marimba.damage,marimba.interval,orb.damage,orb.spin,orb.range,orb.maxCount,
+-      laser.damage,laser.interval,laser.visibleFor,sugar.damage,sugar.interval,sugar.range,sugar.spread];
++      laser.damage,laser.interval,laser.visibleFor,sugar.damage,sugar.interval,sugar.range,sugar.spread,
++      hp,speed,magnet,invulnerability,speedBonus,hpBonus,heal,magnetBonus,
++      ...[slime,golem,rice,crow,boss].flatMap(enemy => [enemy.speed,enemy.contact,enemy.dust])];
+     return JSON.stringify(stats) === JSON.stringify([
+       0.35,1.4,0.0035,150,18,140,8,12,2400,5,9,5,1.25,
+       12,1.1,3,10,2.6,110,7,0.45,9,2.4,64,4,22,2.2,0.25,4,0.2,90,Math.PI/3,
++      100,165,70,0.5,0.08,20,20,25,
++      55,8,1,28,16,5,105,5,1,190,7,2,34,20,40,
+     ]);
+   }));
+   await page.close();
+
+exec
+/bin/bash -lc "sed -n '1385,1468p;1851,1869p;1965,1985p' index.html; ls tests; rg -n 'function setupEncounter|function setPhase' index.html
+diff -u /tmp/hoshikuzu-q3-before.html index.html | head -85" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+    for (let i = 1; i <= DATA.maxLevel; i++) level.add(new Option(`Lv ${i}`,i));
+    const evolution = DATA.evolutions[id];
+    level.add(new Option(evolution.name,"evolved"));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.weapon = id;
+    button.textContent = "発動";
+    button.setAttribute("aria-label",`${weapon.name}を発動`);
+    button.setAttribute("aria-pressed","false");
+    button.onclick = () => {
+      const evolved = level.value === "evolved";
+      const value = evolved ? DATA.maxLevel : Number(level.value);
+      world.commands.push(() => {
+        if (enabled.has(id) && enabled.get(id).evolved !== evolved) {
+          for (const shot of world.shots.items) {
+            if (shot.active && shot.kind === id) world.shots.release(shot);
+          }
+          if (id === "vacuum") world.secondWaves.clear();
+        }
+        fire(world,id,value,evolved);
+        enabled.set(id,{level:value,evolved,next:world.time+(weapon.interval ?? Infinity)});
+      });
+      sound.start(false);
+      button.setAttribute("aria-pressed","true");
+      feedback.textContent = evolved
+        ? `${evolution.name} 発動！ ダメージ ${evolution.damage}`
+        : `${weapon.name} Lv ${value} 発動！ ダメージ ${damageAt(weapon,value)}`;
+      canvas.focus({preventScroll:true});
+    };
+    weaponButtons.push(button);
+    row.append(label,level,button);
+    byId("weapons").append(row);
+  }
+  byId("stop").onclick = () => {
+    world.commands.push(() => { enabled.clear(); world.shots.clear(); world.secondWaves.clear(); });
+    for (const button of weaponButtons) button.setAttribute("aria-pressed","false");
+    feedback.textContent = "全武器を停止しました、先輩！";
+    focusCanvas();
+  };
+  const enemyType = byId("enemyType");
+  for (const id of enemyIds) enemyType.add(new Option(DATA.enemies[id].name,id));
+  const place = (x,y) => {
+    const type = enemyType.value;
+    world.commands.push(() => {
+      if (!addDummy(world,type,x,y)) feedback.textContent = "ダミーが上限に達しました！";
+    });
+  };
+  const move = setupInput(canvas,place);
+  byId("add").onclick = () => {
+    const angle = world.enemies.used*2.39996;
+    place(world.player.x+Math.cos(angle)*78, world.player.y+Math.sin(angle)*78);
+    focusCanvas();
+  };
+  const encounter = setupEncounter(canvas.id);
+  const demoActions = {
+    boss:() => spawnBoss(world),
+    rush:() => startRush(world),
+    elite:() => spawnElite(world),
+    crow:() => spawnEnemy(world,"crow"),
+    heal:() => {
+      const {player} = world;
+      const {demoMissingHp,demoOffset} = DATA.events.heal;
+      const direction = player.x < world.width/2 ? 1 : -1;
+      const item = addHeal(world,player.x+direction*demoOffset,player.y);
+      if (item) player.hp = player.maxHp-demoMissingHp;
+      return item;
+    }
+  };
+  for (const [id,action] of Object.entries(demoActions)) {
+    byId(`demo-${id}`).onclick = () => {
+      world.commands.push(() => {
+        if (id === "boss" && !world.boss) world.bossSpawnedAt = null;
+        if (id === "elite" && !world.enemies.items.some(enemy => enemy.active && enemy.elite)) {
+          world.eliteSpawnedAt = null;
+        }
+        if (id === "rush" && world.time >= world.rushEnd) world.rushStartedAt = null;
+        const success = action();
+        feedback.textContent = success ? byId(`demo-${id}`).textContent+"！" : "出現中、または上限です。";
+      });
+      focusCanvas();
+    };
+  }
+  byId("clear").onclick = () => {
+    world.commands.push(() => {
+  const results = [];
+  const check = (name, test) => {
+    try {
+      test();
+      results.push({name,passed:true});
+    } catch (error) {
+      results.push({name,passed:false,message:error.message});
+    }
+  };
+
+  if (contentOnly) {
+    checkContent(check,fixture,tick,assert);
+    return results;
+  }
+
+  const maxed = fixture();
+  const ids = ["senbei","vacuum","marimba","orb","laser","sugar"];
+  check("武器 Lv5・6種上限", () => {
+    for (let i = 0; i < 35; i++) {
+    world.player.hp = 1;
+    world.xp = 4;
+    addEnemy(world,"slime",x,y);
+    dropDust(world,{type:"slime",x,y});
+    tick(world);
+    assert(world.phase === "defeat" && world.player.hp === 0 && world.xp === 4 &&
+      world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
+  });
+  checkContent(check,fixture,tick,assert);
+  check("進化レーザーは近い2体を狙う", () => {
+    const world = fixture();
+    const {x,y} = world.player;
+    const far = addDummy(world,"golem",x+140,y);
+    const near = addDummy(world,"golem",x+64,y);
+    const middle = addDummy(world,"golem",x+100,y);
+    fire(world,"laser",5,true);
+    assert(near.damage === 48 && middle.damage === 48 && far.damage === 0,
+      "距離順で最も近い2体に命中しません");
+  });
+  check("進化スプレーは移動速度を1秒間0.7倍にする", () => {
+    const world = fixture();
+regression.mjs
+1596:function setPhase(world, phase) {
+2252:function setupEncounter(id) {
+--- /tmp/hoshikuzu-q3-before.html	2026-12-05 05:49:05.037322264 +0000
++++ index.html	2026-12-05 05:49:38.958322130 +0000
+@@ -195,7 +195,7 @@
+     sugar:{name:"粉糖ブリザード", damage:11, spread:Math.PI/2, range:120,
+       slowScale:0.7, slowLife:1, color:"#428580"}
+   },
+-  v4: {bossEntry:1.5, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
++  v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
+   weapons: {
+     senbei: {name:"星煎餅ブーメラン", damage:12, interval:1.1, maxCount:3},
+     vacuum: {name:"真空ドラム", damage:10, interval:2.6, range:110},
+@@ -478,12 +478,12 @@
+ 
+ const isSugarShot = shot => shot.active && shot.kind === "sugar";
+ 
+-function drumWave(world, x, y, damage, range, ringRange, evolution) {
++function drumWave(world, x, y, damage, range, evolution) {
+   const shot = newShot(world,"vacuum",0,damage,DATA.tuning.drumVisibleFor,evolution);
+   if (shot) {
+     shot.x = x;
+     shot.y = y;
+-    shot.range = ringRange;
++    shot.range = range;
+   }
+   for (const enemy of world.enemies.items) {
+     if (enemy.active && Math.hypot(enemy.x-x,enemy.y-y) <= range+enemy.radius) {
+@@ -528,7 +528,7 @@
+   vacuum(world, level, damage, evolution) {
+     const range = evolution?.range ?? DATA.weapons.vacuum.range;
+     const {x,y} = world.player;
+-    drumWave(world,x,y,damage,range,range,evolution);
++    drumWave(world,x,y,damage,range,evolution);
+     if (!evolution) return;
+     const wave = world.secondWaves.take();
+     if (!wave) return;
+@@ -619,7 +619,7 @@
+       const returning = shot.age >= turnAfter;
+       const speed = DATA.tuning.senbeiSpeed*(returning ? returnScale : 1);
+       if (returning) {
+-        if (!shot.evolution && previousAge < turnAfter) shot.hit.fill(0);
++        if (previousAge < turnAfter) shot.hit.fill(0);
+         const dx = player.x-shot.x, dy = player.y-shot.y;
+         if (Math.hypot(dx,dy) <= speed*dt) {
+           world.shots.release(shot);
+@@ -806,7 +806,7 @@
+   for (const wave of world.secondWaves.items) {
+     if (!wave.active || world.time+1e-9 < wave.at) continue;
+     const evolution = DATA.evolutions.vacuum;
+-    drumWave(world,wave.x,wave.y,wave.damage,evolution.range,DATA.weapons.vacuum.range,evolution);
++    drumWave(world,wave.x,wave.y,wave.damage,evolution.range,evolution);
+     world.secondWaves.release(wave);
+   }
+   updateShots(world,dt);
+@@ -1651,7 +1651,7 @@
+   const boss = addEnemy(world,"boss",world.width/2,-stats.size);
+   if (boss) {
+     boss.entryFrom = boss.y;
+-    boss.entryTo = stats.size/2;
++    boss.entryTo = stats.size/2+DATA.v4.entryClearance;
+     boss.entryEnd = world.time+DATA.v4.bossEntry;
+     boss.entryLanded = false;
+     boss.nextDash = boss.entryEnd+stats.dashEvery;
+@@ -1971,6 +1971,47 @@
+       world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
+   });
+   checkContent(check,fixture,tick,assert);
++  check("進化レーザーは近い2体を狙う", () => {
++    const world = fixture();
++    const {x,y} = world.player;
++    const far = addDummy(world,"golem",x+140,y);
++    const near = addDummy(world,"golem",x+64,y);
++    const middle = addDummy(world,"golem",x+100,y);
++    fire(world,"laser",5,true);
++    assert(near.damage === 48 && middle.damage === 48 && far.damage === 0,
++      "距離順で最も近い2体に命中しません");
++  });
++  check("進化スプレーは移動速度を1秒間0.7倍にする", () => {
++    const world = fixture();
++    world.moving = true;
++    const {x,y} = world.player;
++    const target = addDummy(world,"golem",x+110,y);
++    tick(world);
++    const normalDistance = x+110-target.x;
++    const before = target.x;
++    fire(world,"sugar",5,true);
+
+exec
+/bin/bash -lc "sed -n '1590,1608p;2250,2280p' index.html; rg -n 'demo-canvas|<script|</script' index.html; rg -n '76px' PLAN.md; git diff --check" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+
+function commentaryLine(world) {
+  return world.rushStartedAt !== null && world.time < world.rushStartedAt+DATA.events.rush.dialogueTime
+    ? world.rushLine : world.line;
+}
+
+function setPhase(world, phase) {
+  world.phase = phase;
+  if (phase !== "playing") speak(world,phase);
+}
+
+function createGame(width, height, random, lineCounts) {
+  const world = createWorld(width,height,random);
+  Object.assign(world, {
+    game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
+    enabled:new Map([["senbei",{level:1,next:0,evolved:false}]]), choices:[], lineCounts
+  });
+  const {hp,speed,magnet} = DATA.player;
+  Object.assign(world.player,{hp,maxHp:hp,speed,magnet,invulnerableUntil:0});
+}
+
+function setupEncounter(id) {
+  const panel = byId(id+"-boss"), bar = byId(id+"-boss-hp"), rush = byId(id+"-rush");
+  const warning = byId(id+"-warning");
+  bar.max = DATA.enemies.boss.hp;
+  return world => {
+    warning.hidden = !bossEntering(world);
+    panel.hidden = !world.boss?.active || !warning.hidden;
+    if (!panel.hidden && bar.value !== world.boss.hp) bar.value = world.boss.hp;
+    rush.hidden = world.time >= world.rushEnd;
+  };
+}
+
+function bossResult(world) {
+  if (world.bossDefeated) return "ボス撃破！";
+  return world.phase === "clear" ? "ボスは倒せなかったけど生き残った！" : "";
+}
+
+function gameRecord(world) {
+  const time = world.phase === "defeat" ? Math.floor(world.time*10)/10 : world.time;
+  return `生存 ${time.toFixed(1)}秒 ／ 撃破 ${world.kills}体 ／ Lv ${world.level}`;
+}
+
+function startGame(selftest, seed = DATA.selftest.seed) {
+  const canvas = byId("game-canvas");
+  if (!selftest && matchMedia("(max-width: 600px)").matches) {
+    canvas.width = 480;
+    canvas.height = 600;
+  }
+  const ctx = canvas.getContext("2d");
+163:<script>
+182:</script>
+183:<script>
+2460:</script>
+69:     登場完了後にのみ表示し、着地時のスプライト上端は画面上端から76px下に置く。
+
+exec
+/bin/bash -lc "tail -45 index.html; sed -n '2020,2075p' index.html; rg -n '"'^const .*'"\\b(document|window|new Image|location)' index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+      loopFailed = true;
+      showError(error.message);
+    }
+  }
+
+  start.onclick = retry.onclick = begin;
+  window.addEventListener("keydown", event => {
+    if (world.phase !== "title" || event.repeat || event.ctrlKey || event.metaKey ||
+        event.altKey || event.target.closest?.("button, a")) return;
+    if (event.key.length !== 1 &&
+        !["Enter","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    begin();
+  });
+  if (selftest) {
+    byId("game-hint").hidden = true;
+    if (!assertionsPassed) {
+      result.textContent = assertionReport;
+      showError("不変条件の検証に失敗しました。");
+      return;
+    }
+    begin();
+  }
+  requestAnimationFrame(frame);
+}
+
+function updateText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+try {
+  const query = new URLSearchParams(location.search);
+  if (query.has("demo")) {
+    startDemo();
+    if (query.has("selftest")) runDemoSelftest();
+  } else {
+    const seed = Number(query.get("seed") ?? DATA.selftest.seed);
+    startGame(query.has("selftest"),Number.isSafeInteger(seed) ? seed : DATA.selftest.seed);
+  }
+} catch (error) {
+  showError(error.message);
+}
+</script>
+</body>
+</html>
+  const at = (world, time) => {
+    world.ticks = Math.round(time/step)-1;
+    world.time = world.ticks*step;
+    tick(world);
+  };
+  check("ボスは240秒に1体・報酬40・生存中のみHPバー", () => {
+    const world = fixture();
+    const panel = byId("game-canvas-boss");
+    const encounter = setupEncounter("game-canvas");
+    at(world,239);
+    encounter(world);
+    assert(world.boss === null && panel.hidden,"早期出現またはHPバー表示");
+    world.ticks = 240/step-1;
+    tick(world);
+    encounter(world);
+    const boss = world.boss;
+    assert(world.bossSpawnedAt === 240 && boss?.hp === 2400 && boss.y < 0 &&
+      panel.hidden,"出現・固定HP・HPバーが不一致");
+    at(world,241.5);
+    encounter(world);
+    assert(!panel.hidden && byId("game-canvas-boss-hp").value === 2400,"登場後にHPバーが出ません");
+    strike(world,boss,2400);
+    tick(world);
+    encounter(world);
+    assert(world.boss === null && world.bossDefeated && panel.hidden && world.dust.used > 1 &&
+      world.dust.items.reduce((sum,item) => sum+(item.active ? item.value : 0),0) === 40 &&
+      bossResult(world) === "ボス撃破！","再出現・報酬・結果・HPバーが不一致");
+  });
+  check("ボスの突進予告・直進・子分召喚上限", () => {
+    const world = fixture();
+    world.enabled.clear();
+    at(world,240);
+    const boss = world.boss;
+    at(world,241.5);
+    at(world,247.5);
+    const x = boss.x, y = boss.y;
+    at(world,248.2-step);
+    assert(boss.x === x && boss.y === y && !boss.dashAimed,"予告中に移動");
+    at(world,248.2);
+    const heading = boss.headingY;
+    world.player.x += 100;
+    tick(world);
+    assert(boss.dashAimed && boss.headingY === heading &&
+      Math.abs(Math.hypot(boss.moveX,boss.moveY)-260) < 1e-9,"突進方向または速度が不一致");
+    at(world,249);
+    assert(Math.abs(Math.hypot(boss.moveX,boss.moveY)-34) < 1e-9,"突進が0.8秒で終了しません");
+    const beforeSummon = world.enemies.used;
+    at(world,253.5);
+    assert(world.enemies.used === beforeSummon+4,"子分の最小数が不一致");
+    while (world.enemies.used < 299) addEnemy(world,"slime",0,0);
+    at(world,265.5);
+    assert(world.enemies.used === 300,"召喚がプール上限を尊重しません");
+  });
+  check("米粒ラッシュは85〜95秒に1回・0.25秒間隔", () => {
+    const world = fixture();
+    world.enabled.clear();
+186:const byId = id => document.getElementById(id);
+
+codex
+ボスの着地点、ドリルの復路判定、ドラム第2波のリングを修正しました。既存の数値定義との差分を確認し、追加したアサーションをブラウザ外で検証します。実ブラウザでの再検証は指示書どおり親側に委ねます。
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/index.html
+diff --git a/index.html b/index.html
+index ad05cde089881f5e4092459596a515dbe7af790f..48df5cff07c7d61c88dcc486ca9715c345601a1d
+--- a/index.html
++++ b/index.html
+@@ -1971,6 +1971,49 @@
+       world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
+   });
+   checkContent(check,fixture,tick,assert);
++  check("進化レーザーは近い2体を狙う", () => {
++    const world = fixture();
++    const {x,y} = world.player;
++    const far = addDummy(world,"golem",x+140,y);
++    const near = addDummy(world,"golem",x+64,y);
++    const middle = addDummy(world,"golem",x+100,y);
++    fire(world,"laser",5,true);
++    assert(near.damage === 48 && middle.damage === 48 && far.damage === 0,
++      "距離順で最も近い2体に命中しません");
++  });
++  check("進化スプレーは移動速度を1秒間0.7倍にする", () => {
++    const world = fixture();
++    world.enabled.clear();
++    world.moving = true;
++    const {x,y} = world.player;
++    const target = addDummy(world,"golem",x+110,y);
++    tick(world);
++    const normalDistance = x+110-target.x;
++    const before = target.x;
++    fire(world,"sugar",5,true);
++    target.vx = target.vy = 0; // 鈍足だけを測るため、命中時のノックバックを除く。
++    tick(world);
++    assert(normalDistance > 0 && Math.abs((before-target.x)/normalDistance-0.7) < 1e-9,
++      "鈍足中の実移動速度が通常の0.7倍になりません");
++    for (let i = 0; i < 58; i++) tick(world);
++    const beforeExpiry = target.x;
++    tick(world);
++    assert(Math.abs(beforeExpiry-target.x-normalDistance) < 1e-9,
++      "命中から1秒後に通常の移動速度へ戻りません");
++  });
++  check("進化マリンバは毎秒3.5ラジアン以内で旋回する", () => {
++    const world = fixture();
++    world.enabled.clear();
++    const {x,y} = world.player;
++    addDummy(world,"golem",x,y+100);
++    fire(world,"marimba",5,true);
++    const shot = world.shots.items.find(shot => shot.active);
++    const initialAngle = shot.angle;
++    tick(world);
++    const turn = shot.angle-initialAngle;
++    assert(turn > 0 && Math.abs(turn-3.5*DATA.simulation.step) < 1e-9,
++      "進行方向外の敵へ旋回しないか、旋回角が上限と一致しません");
++  });
+   return results;
+ }
+ 
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index f1fbd77ae19625581d81f57347934eec3d89cae2..4037a1c5935b683e28b079863af8e48c48d6b23b
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -513,20 +513,76 @@
+     }, id, damage);
+     check(`v4: demo evolved ${id} single-hit damage ${damage}`, recorded);
+   }
++  for (const id of ['senbei', 'vacuum']) {
++    await page.evaluate(() => {
++      const {world, enabled} = window.evolutionDemo;
++      enabled.clear();
++      world.enemies.clear();
++      world.shots.clear();
++      world.secondWaves.clear();
++    });
++    await page.click(`[data-weapon="${id}"]`);
++    if (id === 'senbei') {
++      check('v4: demo drill hits once per leg (34 + 34)', await page.evaluate(() => {
++        const {world, tick} = window.evolutionDemo;
++        const {x,y} = world.player;
++        const target = addDummy(world,'golem',x+64,y);
++        tick();
++        const drill = world.shots.items.find(shot => shot.active && shot.kind === 'senbei' && shot.angle === 0);
++        if (!drill?.evolution) return false;
++        // 残りの弾を除き、中央の1本が同じ敵に与える累計を測る。
++        for (const shot of world.shots.items) {
++          if (shot.active && shot !== drill) world.shots.release(shot);
++        }
++        for (let i = 0; i < 19; i++) tick();
++        if (target.damage !== 34) return false;
++        for (let i = 0; i < 40 && drill.active; i++) tick();
++        return !drill.active && target.damage === 68 && target.lastDamage === 34;
++      }));
++    } else {
++      check('v4: demo second wave hits a dummy 140px away', await page.evaluate(() => {
++        const {world, tick} = window.evolutionDemo;
++        const {x,y} = world.player;
++        tick();
++        const target = addDummy(world,'golem',x+140,y);
++        for (let i = 0; i < 14; i++) tick();
++        if (target.damage !== 0) return false;
++        tick();
++        return target.damage === 16;
++      }));
++    }
++  }
++  const assertionNames = [
++    'ボス登場中は無敵・接触なし・HPバー非表示',
++    '進化レーザーは近い2体を狙う',
++    '進化スプレーは移動速度を1秒間0.7倍にする',
++    '進化マリンバは毎秒3.5ラジアン以内で旋回する',
++  ];
++  const assertions = await page.evaluate(() => runGameAssertions());
++  for (const name of assertionNames) {
++    const result = assertions.find(result => result.name === name);
++    check(`v4: ${name}`, result?.passed, result?.message);
++  }
+   check('v4: Lv5 evolution offered once and excluded from later upgrades',
+-    await page.evaluate(() => runGameAssertions().find(result => result.name.includes('Lv5から各武器1回')).passed));
+-  check('v4: existing spawn, enemy HP, XP, boss and weapon balance unchanged', await page.evaluate(() => {
++    assertions.find(result => result.name.includes('Lv5から各武器1回'))?.passed);
++  check('v4: existing spawn, enemy, XP, boss, weapon, player and growth balance unchanged', await page.evaluate(() => {
+     const {spawnMin,spawnStart,spawnSlope,hpScaleSeconds} = DATA.difficulty;
+     const {slime,golem,rice,crow,boss} = DATA.enemies;
+     const {senbei,vacuum,marimba,orb,laser,sugar} = DATA.weapons;
++    const {hp,speed,magnet,invulnerability} = DATA.player;
++    const {speedBonus,hpBonus,heal,magnetBonus} = DATA.growth;
+     const stats = [spawnMin,spawnStart,spawnSlope,hpScaleSeconds,slime.hp,golem.hp,rice.hp,crow.hp,boss.hp,
+       xpNeeded(1),xpNeeded(2),DATA.maxLevel,DATA.damageMultiplier,
+       senbei.damage,senbei.interval,senbei.maxCount,vacuum.damage,vacuum.interval,vacuum.range,
+       marimba.damage,marimba.interval,orb.damage,orb.spin,orb.range,orb.maxCount,
+-      laser.damage,laser.interval,laser.visibleFor,sugar.damage,sugar.interval,sugar.range,sugar.spread];
++      laser.damage,laser.interval,laser.visibleFor,sugar.damage,sugar.interval,sugar.range,sugar.spread,
++      hp,speed,magnet,invulnerability,speedBonus,hpBonus,heal,magnetBonus,
++      ...[slime,golem,rice,crow,boss].flatMap(enemy => [enemy.speed,enemy.contact,enemy.dust])];
+     return JSON.stringify(stats) === JSON.stringify([
+       0.35,1.4,0.0035,150,18,140,8,12,2400,5,9,5,1.25,
+       12,1.1,3,10,2.6,110,7,0.45,9,2.4,64,4,22,2.2,0.25,4,0.2,90,Math.PI/3,
++      100,165,70,0.5,0.08,20,20,25,
++      55,8,1,28,16,5,105,5,1,190,7,2,34,20,40,
+     ]);
+   }));
+   await page.close();
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+import re
+src=Path('index.html').read_text()
+scripts=re.findall(r'<script>(.*?)</script>',src,re.S)
+for i,script in enumerate(scripts,1):
+    Path(f'/tmp/hoshikuzu-q3-script-{i}.js').write_text(script)
+body=scripts[1].rsplit('try {',1)[0]
+stub='''const elements = new Map();
+const document = {getElementById(id) {
+  if ("'!elements.has(id)) elements.set(id,{hidden:true,value:2400});
+  return elements.get(id);
+}};
+class Image { addEventListener() {} }
+'"'''
+checks='''
+const results = [...runGameAssertions(),...checkEvolutions()];
+for (const id of ['senbei','vacuum']) {
+  const world = createWorld(720,510,() => 0), enabled = new Map();
+  const {x,y} = world.player;
+  const tick = () => simulate(world,DATA.simulation.step,{x:0,y:0},enabled);
+  if (id === 'senbei') {
+    const target = addDummy(world,'golem',x+64,y);
+    fire(world,id,5,true);
+    tick();
+    const drill = world.shots.items.find(shot => shot.active && shot.angle === 0);
+    for (const shot of world.shots.items) {
+      if (shot.active && shot "'!== drill) world.shots.release(shot);
+    }
+    for (let i = 0; i < 19; i++) tick();
+    const outbound = target.damage;
+    for (let i = 0; i < 40 && drill.active; i++) tick();
+    results.push({name:'"'drill 34 + 34',passed:outbound === 34 && target.damage === 68 && "'!drill.active});
+  } else {
+    fire(world,id,5,true);
+    const target = addDummy(world,'"'golem',x+140,y);
+    for (let i = 0; i < 14; i++) tick();
+    const early = target.damage;
+    tick();
+    results.push({name:'second wave at 140px and 150px ring',passed:early === 0 && target.damage === 16 &&
+      world.shots.items.some(shot => shot.active && shot.damage === 16 && shot.range === 150)});
+  }
+}
+for (const {name,passed,message} of results) console.log(passed ? 'PASS' : 'FAIL',name,passed ? '' : message);
+if (results.some(result => "'!result.passed)) process.exitCode = 1;
+'"'''
+Path('/tmp/hoshikuzu-q3-sim.cjs').write_text(stub+body+checks)
+old=Path('/tmp/hoshikuzu-q3-before.html').read_text()
+data=lambda text: text.split('const DATA = {',1)[1].split('\\n};',1)[0]
+assert data(old)==data(src).replace(' entryClearance:76,','')
+print('DATA: only entryClearance added')
+PY
+node --check tests/regression.mjs && node --check /tmp/hoshikuzu-q3-script-1.js && node --check /tmp/hoshikuzu-q3-script-2.js && node /tmp/hoshikuzu-q3-sim.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 497ms:
+DATA: only entryClearance added
+PASS 武器 Lv5・6種上限 
+PASS 全武器最大時のステータス3択 
+PASS 進化はLv5から各武器1回・3択に必ず提示 
+PASS 強化中の sim 凍結 
+PASS 星屑501個目で最古を回収 
+PASS 300秒到達でクリア 
+PASS 致死接触が星屑回収より先 
+PASS ボスは240秒に1体・報酬40・生存中のみHPバー 
+PASS ボスの突進予告・直進・子分召喚上限 
+PASS 米粒ラッシュは85〜95秒に1回・0.25秒間隔 
+PASS エリートは180秒に1体・大ジェム15とおにぎり 
+PASS おにぎりは接触で+30・上限クランプ・20秒で消滅 
+PASS カラスは150秒から20%・方向固定・退出時のドロップなし 
+PASS ボス登場中は無敵・接触なし・HPバー非表示 
+PASS ボス未撃破でも300秒でクリア 
+PASS 進化レーザーは近い2体を狙う 
+PASS 進化スプレーは移動速度を1秒間0.7倍にする 
+PASS 進化マリンバは毎秒3.5ラジアン以内で旋回する 
+PASS 巨大星煎餅ドリル 
+PASS 真空ドラム・改 
+PASS マリンバ・ラプソディ 
+PASS 星屑コンステレーション 
+PASS ツイン・カリカリビーム 
+PASS 粉糖ブリザード 
+FAIL drill 34 + 34 undefined
+PASS second wave at 140px and 150px ring 
+
+exec
+/bin/bash -lc "sed -i 's/i < 19; i++) tick()/i < 18; i++) tick()/' tests/regression.mjs /tmp/hoshikuzu-q3-sim.cjs
+node --check tests/regression.mjs && node --check /tmp/hoshikuzu-q3-script-1.js && node --check /tmp/hoshikuzu-q3-script-2.js && node /tmp/hoshikuzu-q3-sim.cjs
+git diff --check
+rg -n 'entryClearance|function drumWave|previousAge < turnAfter|進化レーザーは|進化スプレーは|進化マリンバは|着地したボス|demo drill hits|demo second wave|balance unchanged' index.html tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 516ms:
+PASS 武器 Lv5・6種上限 
+PASS 全武器最大時のステータス3択 
+PASS 進化はLv5から各武器1回・3択に必ず提示 
+PASS 強化中の sim 凍結 
+PASS 星屑501個目で最古を回収 
+PASS 300秒到達でクリア 
+PASS 致死接触が星屑回収より先 
+PASS ボスは240秒に1体・報酬40・生存中のみHPバー 
+PASS ボスの突進予告・直進・子分召喚上限 
+PASS 米粒ラッシュは85〜95秒に1回・0.25秒間隔 
+PASS エリートは180秒に1体・大ジェム15とおにぎり 
+PASS おにぎりは接触で+30・上限クランプ・20秒で消滅 
+PASS カラスは150秒から20%・方向固定・退出時のドロップなし 
+PASS ボス登場中は無敵・接触なし・HPバー非表示 
+PASS ボス未撃破でも300秒でクリア 
+PASS 進化レーザーは近い2体を狙う 
+PASS 進化スプレーは移動速度を1秒間0.7倍にする 
+PASS 進化マリンバは毎秒3.5ラジアン以内で旋回する 
+PASS 巨大星煎餅ドリル 
+PASS 真空ドラム・改 
+PASS マリンバ・ラプソディ 
+PASS 星屑コンステレーション 
+PASS ツイン・カリカリビーム 
+PASS 粉糖ブリザード 
+PASS drill 34 + 34 
+PASS second wave at 140px and 150px ring 
+tests/regression.mjs:526:      check('v4: demo drill hits once per leg (34 + 34)', await page.evaluate(() => {
+tests/regression.mjs:543:      check('v4: demo second wave hits a dummy 140px away', await page.evaluate(() => {
+tests/regression.mjs:557:    '進化レーザーは近い2体を狙う',
+tests/regression.mjs:558:    '進化スプレーは移動速度を1秒間0.7倍にする',
+tests/regression.mjs:559:    '進化マリンバは毎秒3.5ラジアン以内で旋回する',
+tests/regression.mjs:568:  check('v4: existing spawn, enemy, XP, boss, weapon, player and growth balance unchanged', await page.evaluate(() => {
+index.html:198:  v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
+index.html:481:function drumWave(world, x, y, damage, range, evolution) {
+index.html:622:        if (previousAge < turnAfter) shot.hit.fill(0);
+index.html:1654:    boss.entryTo = stats.size/2+DATA.v4.entryClearance;
+index.html:1974:  check("進化レーザーは近い2体を狙う", () => {
+index.html:1984:  check("進化スプレーは移動速度を1秒間0.7倍にする", () => {
+index.html:2004:  check("進化マリンバは毎秒3.5ラジアン以内で旋回する", () => {
+index.html:2181:    assert(boss.y-DATA.enemies.boss.size/2 >= 70,"着地したボスの頭がHPバーに重なります");
+
+exec
+/bin/bash -lc "rg -n '<canvas|i < 18' index.html tests/regression.mjs
+cat > .prompts/18-gpt-review-fixes-q3-run.md <<'EOF'
+# 指示18の実行記録
+
+- 使用した指示は [18-gpt-review-fixes-q3.md](18-gpt-review-fixes-q3.md)。着地余白を v4 の表示用定数に限定し、既存 DATA の完全比較でバランス値を検証できた。
+- ドリルの片道判定を初回発動 tick に加えて19 tick 後に測ると、すでに折り返しており失敗した。追加18 tick 時点で往路の34を確認し、その後に累計68を確認できた。
+- 実ブラウザでの再検証は指示書に従い親側に委ねた。Node.js 上で DOM をスタブ化し、既存と追加のアサーションを実行した。
+EOF
+git diff --check && git status --short -- PLAN.md SCHEMA.md index.html tests/regression.mjs .logs/q3-review-fixes.md .prompts/18-gpt-review-fixes-q3-run.md" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+tests/regression.mjs:537:        for (let i = 0; i < 18; i++) tick();
+index.html:77:      <canvas id="game-canvas" width="720" height="510" tabindex="0" aria-label="星煎餅工房のフィールド"></canvas>
+index.html:113:        <canvas id="arena" width="720" height="510" tabindex="0" aria-label="武器調整フィールド"></canvas>
+ M PLAN.md
+ M SCHEMA.md
+ M index.html
+ M tests/regression.mjs
+?? .logs/q3-review-fixes.md
+?? .prompts/18-gpt-review-fixes-q3-run.md
+
+codex
+Issue #8 の q3 レビュー指摘4件を修正しました。既存のバランス数値は作業前の `DATA` と照合し、すべて一致しました。追加した数値はボス着地演出用の `entryClearance: 76` です。コミットはしていません。
+
+| 修正 | 変更内容と追加テスト |
+|---|---|
+| ボスの着地 | 着地時のスプライト上端を画面上端から76px下げました。登場完了時にHPバーが表示され、スプライト上端が70px以上になることをアサートしました。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:1654) |
+| 巨大星煎餅ドリル | 折り返しで命中履歴をクリアし、各敵に往路・復路それぞれ1回命中できるようにしました。`?demo` の回帰テストに、中央の弾1本で往路34・累計68になる検証を追加しました。既存の `lastDamage` による単発34の検証も維持しています。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:622) · [regression.mjs](/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:526) |
+| 真空ドラム・改 | 第2波のリングを命中半径と同じ150pxに揃えました。140px離れたダミーが第2波で16ダメージを受ける検証を追加しました。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:481) · [regression.mjs](/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:543) |
+| テスト拡張 | `?selftest` と回帰テストで、進化レーザーが3体中の最寄り2体に命中すること、進化粉糖で実移動速度が0.7倍になり1秒後に戻ること、進化マリンバが進行方向外の敵へ3.5 rad/sの上限で旋回することを検証します。バランスガードにはプレイヤーのHP・速度・吸引半径・無敵時間、成長の速度・最大HP・回復・吸引ボーナス、全敵種の速度・接触ダメージ・星屑量を追加しました。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:1974) · [regression.mjs](/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:555) |
+
+`SCHEMA.md` の仕様解釈は維持しています。ドリル1本の単体への往復ダメージは **34×2＝68**、通常Lv5は **29×2＝58** で、既存記述の「単体 +17%」と整合します。着地余白は [PLAN.md](/home/hatch/workspace/hoshikuzu-survival/PLAN.md:67) に追記しました。
+
+`node --check` は `tests/regression.mjs` と `index.html` 内のスクリプト2本すべてで通過しました。DOMをスタブ化したNode.js上の検証は26件すべて合格し、`git diff --check` も通過しました。実ブラウザでの `?demo`・`?selftest` の再検証とスクリーンショット確認は親側に委ねています。
+tokens used
+65,340
+Issue #8 の q3 レビュー指摘4件を修正しました。既存のバランス数値は作業前の `DATA` と照合し、すべて一致しました。追加した数値はボス着地演出用の `entryClearance: 76` です。コミットはしていません。
+
+| 修正 | 変更内容と追加テスト |
+|---|---|
+| ボスの着地 | 着地時のスプライト上端を画面上端から76px下げました。登場完了時にHPバーが表示され、スプライト上端が70px以上になることをアサートしました。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:1654) |
+| 巨大星煎餅ドリル | 折り返しで命中履歴をクリアし、各敵に往路・復路それぞれ1回命中できるようにしました。`?demo` の回帰テストに、中央の弾1本で往路34・累計68になる検証を追加しました。既存の `lastDamage` による単発34の検証も維持しています。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:622) · [regression.mjs](/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:526) |
+| 真空ドラム・改 | 第2波のリングを命中半径と同じ150pxに揃えました。140px離れたダミーが第2波で16ダメージを受ける検証を追加しました。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:481) · [regression.mjs](/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:543) |
+| テスト拡張 | `?selftest` と回帰テストで、進化レーザーが3体中の最寄り2体に命中すること、進化粉糖で実移動速度が0.7倍になり1秒後に戻ること、進化マリンバが進行方向外の敵へ3.5 rad/sの上限で旋回することを検証します。バランスガードにはプレイヤーのHP・速度・吸引半径・無敵時間、成長の速度・最大HP・回復・吸引ボーナス、全敵種の速度・接触ダメージ・星屑量を追加しました。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:1974) · [regression.mjs](/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:555) |
+
+`SCHEMA.md` の仕様解釈は維持しています。ドリル1本の単体への往復ダメージは **34×2＝68**、通常Lv5は **29×2＝58** で、既存記述の「単体 +17%」と整合します。着地余白は [PLAN.md](/home/hatch/workspace/hoshikuzu-survival/PLAN.md:67) に追記しました。
+
+`node --check` は `tests/regression.mjs` と `index.html` 内のスクリプト2本すべてで通過しました。DOMをスタブ化したNode.js上の検証は26件すべて合格し、`git diff --check` も通過しました。実ブラウザでの `?demo`・`?selftest` の再検証とスクリーンショット確認は親側に委ねています。

@@ -1,0 +1,200 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a244b7-fa56-73f2-ac8a-200231afe463
+--------
+user
+.prompts/17-fix-demo-rush-test-race.md の指示を読んで、その通りに実行してください。変更範囲は tests/regression.mjs のみです。index.html は変更しないでください。コミットはしないでください。完了したら、指示書の「報告に含めること」を全て含む報告を最後に出力してください。
+codex
+指示書と対象テストを確認し、`tests/regression.mjs` の修正と検証を行います。
+exec
+/bin/bash -lc "cat .prompts/17-fix-demo-rush-test-race.md && git status --short && rg -n 'rush|demo|selftest' tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 4ms:
+# 指示 17: 回帰テスト「v3: demo button rush」のレース修正（Issue #8）
+
+## 状況（親側の実ブラウザ検証で特定済み。ゲーム本体のバグではない）
+- tests/regression.mjs の全54項目中、この1項目だけ FAIL（他は全 PASS、2回連続再現）。
+- 切り分け結果: ?demo で「米粒ラッシュ発火」ボタン単体では正常（バナー表示、
+  ステータスに「四方から」セリフ、米粒が出現）。ボス召喚→ラッシュの順でも、
+  ラッシュ発火直後の約0.4秒だけ demoSnapshot.rice が false で、その後 true になる。
+- 原因: rush の result() がフィードバック表示直後に demoSnapshot.rice を
+  1回だけ読むため、最初の米粒スポーン（0.25秒間隔）とのレースになっている。
+  crow / boss のチェックは waitForFunction で出現を待っているのに、rush だけ
+  one-shot 読みになっているのが不整合。
+
+## 修正内容（tests/regression.mjs のみ。index.html は変更しない）
+- rush の result() を、crow/boss と同じ流儀で「demoSnapshot.rice が true になるのを
+  waitForFunction（タイムアウト 3秒程度）で待ってから判定する」形に変える。
+- アサーションの意味は弱めないこと: バナー (#arena-rush) 表示、ステータスに
+  「四方から」を含むこと、実際に米粒が出現すること、の3点は維持する。
+- 他の項目には触らない。
+
+## 報告に含めること
+- 変更箇所と変更内容
+- node --check の結果（実ブラウザでの再実行は親側が行う。確認済みと書かないこと）
+ M AGENTS.md
+ M PLAN.md
+ M SCHEMA.md
+ M index.html
+ M tests/regression.mjs
+?? .logs/codex-run16.log
+?? .logs/codex-run17.log
+?? .logs/codex-run18.log
+?? .logs/codex-run19.log
+?? .logs/quality-loop-3.md
+?? .prompts/14-assets-effects-run.md
+?? .prompts/14-assets-effects.md
+?? .prompts/15-implementation-v4-run.md
+?? .prompts/15-implementation-v4.md
+?? .prompts/16-assets-effects-rekey.md
+?? .prompts/17-fix-demo-rush-test-race.md
+?? assets/fx-burst.webp
+?? assets/fx-levelup.webp
+?? assets/src/fx-burst.png
+?? assets/src/fx-levelup.png
+234:      if (test.action === 'rush-hit') {
+282:  const rush = await advance(90, 'rush-hit');
+283:  check('v3: 90s rush banner, rice and dialogue',
+284:    rush.time === 90 && rush.enemies.includes('rice') && await visible('#game-canvas-rush') &&
+286:  check('v3: rush dialogue survives a hit on the start step', rush.hp < 100 &&
+289:  check('v3: rush dialogue still visible just before 2s',
+357:  url.search = '?demo&selftest';
+359:  check('v3: demo selftest (30 weapon checks + 7 content checks)',
+361:  check('v4: demo selftest exercises six evolutions',
+367:      window.demoSnapshot = {
+376:  const demoResults = {
+383:    rush: async () => await page.$eval('#arena-rush', el => !el.hidden) &&
+384:      await page.$eval('#demo-status', el => el.textContent.includes('四方から')) &&
+385:      await page.evaluate(() => window.demoSnapshot.rice),
+386:    elite: () => page.evaluate(() => window.demoSnapshot.elite),
+388:      const warning = await page.evaluate(() => window.demoSnapshot.crowWarning && !window.demoSnapshot.crow);
+389:      await page.waitForFunction(() => window.demoSnapshot.crow);
+392:    heal: () => page.evaluate(() => window.demoSnapshot.heal),
+394:  for (const [id, result] of Object.entries(demoResults)) {
+395:    await page.click(`#demo-${id}`);
+396:    const label = await page.$eval(`#demo-${id}`, el => el.textContent);
+399:    check(`v3: demo button ${id}`, await result());
+453:  check('v3: demo fallback no pageerror / no banner', pageerrors.length === 0 &&
+462:  url.search = '?demo';
+511:    check(`v4: demo evolved ${id} single-hit damage ${damage}`, recorded);
+
+exec
+/bin/bash -lc "sed -n '356,403p' tests/regression.mjs && rg -n 'waitForFunction' tests/regression.mjs && sha256sum index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+  const url = new URL(target);
+  url.search = '?demo&selftest';
+  await page.goto(url.href);
+  check('v3: demo selftest (30 weapon checks + 7 content checks)',
+    /30 件成功.*v3 7 件成功/.test(await page.$eval('#test', el => el.textContent)));
+  check('v4: demo selftest exercises six evolutions',
+    /v4 進化 6 件成功/.test(await page.$eval('#test', el => el.textContent)));
+  await page.evaluate(() => {
+    const original = simulate;
+    simulate = (world, ...args) => {
+      original(world, ...args);
+      window.demoSnapshot = {
+        crowWarning: world.crowWarnings.used > 0,
+        rice: world.enemies.items.some(enemy => enemy.active && enemy.type === 'rice'),
+        elite: world.enemies.items.some(enemy => enemy.active && enemy.elite),
+        crow: world.enemies.items.some(enemy => enemy.active && enemy.type === 'crow'),
+        heal: world.heals.items.some(item => item.active),
+      };
+    };
+  });
+  const demoResults = {
+    boss: async () => {
+      const entering = await page.$eval('#arena-warning', el => !el.hidden) &&
+        await page.$eval('#arena-boss', el => el.hidden);
+      await page.waitForFunction(() => !document.querySelector('#arena-boss').hidden);
+      return entering && await page.$eval('#arena-boss', panel => panel.querySelector('progress').value === 2400);
+    },
+    rush: async () => await page.$eval('#arena-rush', el => !el.hidden) &&
+      await page.$eval('#demo-status', el => el.textContent.includes('四方から')) &&
+      await page.evaluate(() => window.demoSnapshot.rice),
+    elite: () => page.evaluate(() => window.demoSnapshot.elite),
+    crow: async () => {
+      const warning = await page.evaluate(() => window.demoSnapshot.crowWarning && !window.demoSnapshot.crow);
+      await page.waitForFunction(() => window.demoSnapshot.crow);
+      return warning;
+    },
+    heal: () => page.evaluate(() => window.demoSnapshot.heal),
+  };
+  for (const [id, result] of Object.entries(demoResults)) {
+    await page.click(`#demo-${id}`);
+    const label = await page.$eval(`#demo-${id}`, el => el.textContent);
+    await page.waitForFunction(label => document.querySelector('#feedback').textContent === label + '！',
+      {timeout:3000}, label);
+    check(`v3: demo button ${id}`, await result());
+  }
+  check('v3: elite renders from the same tinted canvas without filter', await page.evaluate(() => {
+    const world = createWorld(720, 510);
+    addEnemy(world, 'golem', 100, 100, {elite: true});
+277:    await page.waitForFunction(() => window.encounterTest.time === undefined);
+380:      await page.waitForFunction(() => !document.querySelector('#arena-boss').hidden);
+389:      await page.waitForFunction(() => window.demoSnapshot.crow);
+397:    await page.waitForFunction(label => document.querySelector('#feedback').textContent === label + '！',
+474:  await page.waitForFunction(() => window.evolutionDemo);
+a5347bd11d8d074cb0706f121264a83c30c920b74b5145978e634fb87f05ec38  index.html
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index ccd216bf8ff42c5a84ba806af9d5966c4cb46694..f1fbd77ae19625581d81f57347934eec3d89cae2
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -380,9 +380,12 @@
+       await page.waitForFunction(() => !document.querySelector('#arena-boss').hidden);
+       return entering && await page.$eval('#arena-boss', panel => panel.querySelector('progress').value === 2400);
+     },
+-    rush: async () => await page.$eval('#arena-rush', el => !el.hidden) &&
+-      await page.$eval('#demo-status', el => el.textContent.includes('四方から')) &&
+-      await page.evaluate(() => window.demoSnapshot.rice),
++    rush: async () => {
++      const announced = await page.$eval('#arena-rush', el => !el.hidden) &&
++        await page.$eval('#demo-status', el => el.textContent.includes('四方から'));
++      await page.waitForFunction(() => window.demoSnapshot?.rice === true, {timeout:3000});
++      return announced;
++    },
+     elite: () => page.evaluate(() => window.demoSnapshot.elite),
+     crow: async () => {
+       const warning = await page.evaluate(() => window.demoSnapshot.crowWarning && !window.demoSnapshot.crow);
+
+exec
+/bin/bash -lc "sha256sum index.html && nl -ba tests/regression.mjs | sed -n '379,392p'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+a5347bd11d8d074cb0706f121264a83c30c920b74b5145978e634fb87f05ec38  index.html
+   379	        await page.$eval('#arena-boss', el => el.hidden);
+   380	      await page.waitForFunction(() => !document.querySelector('#arena-boss').hidden);
+   381	      return entering && await page.$eval('#arena-boss', panel => panel.querySelector('progress').value === 2400);
+   382	    },
+   383	    rush: async () => {
+   384	      const announced = await page.$eval('#arena-rush', el => !el.hidden) &&
+   385	        await page.$eval('#demo-status', el => el.textContent.includes('四方から'));
+   386	      await page.waitForFunction(() => window.demoSnapshot?.rice === true, {timeout:3000});
+   387	      return announced;
+   388	    },
+   389	    elite: () => page.evaluate(() => window.demoSnapshot.elite),
+   390	    crow: async () => {
+   391	      const warning = await page.evaluate(() => window.demoSnapshot.crowWarning && !window.demoSnapshot.crow);
+   392	      await page.waitForFunction(() => window.demoSnapshot.crow);
+
+exec
+/bin/bash -lc 'node --check tests/regression.mjs' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 12ms:
+codex
+[tests/regression.mjs](/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:383) の `v3: demo button rush` だけを修正しました。バナー `#arena-rush` の表示とステータスに「四方から」が含まれることを確認し、`waitForFunction` で `demoSnapshot.rice` が `true` になるまで最大3秒待つようにしました。3つの検証条件は維持しています。
+
+`node --check tests/regression.mjs` は終了コード `0` で成功しました。実ブラウザでの再実行は親側で行うため未実施です。`index.html` のハッシュは作業前後で一致しており、コミットは行っていません。
+tokens used
+6,790
+[tests/regression.mjs](/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:383) の `v3: demo button rush` だけを修正しました。バナー `#arena-rush` の表示とステータスに「四方から」が含まれることを確認し、`waitForFunction` で `demoSnapshot.rice` が `true` になるまで最大3秒待つようにしました。3つの検証条件は維持しています。
+
+`node --check tests/regression.mjs` は終了コード `0` で成功しました。実ブラウザでの再実行は親側で行うため未実施です。`index.html` のハッシュは作業前後で一致しており、コミットは行っていません。

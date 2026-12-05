@@ -239,6 +239,7 @@ function checkGoldMovement(name, before, after, matches) {
         world.player.hp = 55;
         addHeal(world, world.player.x, world.player.y);
       }
+      if (test.action === 'attack') strike(world, world.boss, 100);
       if (test.action === 'kill') strike(world, world.boss, world.boss.hp);
       original(world, dt, move, enabled);
       test.snapshot = {
@@ -247,8 +248,27 @@ function checkGoldMovement(name, before, after, matches) {
         enemies: world.enemies.items.filter(enemy => enemy.active).map(enemy => enemy.elite ? 'elite' : enemy.type),
         warning: world.boss && world.boss.dashStart > world.time && Number.isFinite(world.boss.dashStart),
         hp: world.player.hp,
+        bossHp: world.boss?.hp,
+        crowWarnings: world.crowWarnings.used,
       };
       delete test.time;
+    };
+  });
+  await page.evaluate(() => {
+    const draw = drawCrowWarnings;
+    drawCrowWarnings = (ctx, world) => {
+      let triangles = 0;
+      const lineTo = ctx.lineTo;
+      ctx.lineTo = function (...args) {
+        triangles++;
+        return lineTo.apply(this, args);
+      };
+      try {
+        draw(ctx, world);
+      } finally {
+        ctx.lineTo = lineTo;
+      }
+      window.encounterTest.crowIndicator = triangles >= 2;
     };
   });
   await page.click('#start');
@@ -272,22 +292,35 @@ function checkGoldMovement(name, before, after, matches) {
   check('v3: hit dialogue resumes after 2s',
     (await page.$eval('#commentary', el => el.textContent)).includes('いたたっ'));
   const crow = await advance(150);
-  check('v3: crow in normal spawn at 150s', crow.time === 150 && crow.enemies.includes('crow'));
+  check('v3: crow selected in normal spawn at 150s', crow.time === 150 && crow.crowWarnings === 1);
+  const stillWarning = await advance(150 + 29/60);
+  check('v4: crow indicator draws while crow is absent', stillWarning.crowWarnings === 1 &&
+    !stillWarning.enemies.includes('crow') && await page.evaluate(() => window.encounterTest.crowIndicator));
+  const flying = await advance(150.5);
+  check('v4: crow appears after 0.5s and indicator clears', flying.enemies.includes('crow') &&
+    flying.crowWarnings === 0 && !(await page.evaluate(() => window.encounterTest.crowIndicator)));
   const elite = await advance(180);
   check('v3: elite at 180s', elite.time === 180 && elite.enemies.includes('elite'));
   const boss = await advance(240);
-  check('v3: 240s boss + 390px HP bar',
-    boss.time === 240 && boss.enemies.includes('boss') && await page.$eval('#game-canvas-boss', panel => {
+  const duringEntry = await advance(241.5 - 1/60, 'attack');
+  check('v4: 240s boss warning text, hidden HP bar and invulnerability',
+    boss.time === 240 && boss.enemies.includes('boss') && duringEntry.bossHp === 2400 &&
+    !(await visible('#game-canvas-boss')) && await page.$eval('#game-canvas-warning', el =>
+      !el.hidden && el.textContent === '警告：大焦げゴーレム王が近づいている！'));
+  const landed = await advance(241.5);
+  check('v3: boss spawn and 390px HP bar after v4 entry',
+    landed.enemies.includes('boss') && !(await visible('#game-canvas-warning')) &&
+    await page.$eval('#game-canvas-boss', panel => {
       const rect = panel.getBoundingClientRect();
       return !panel.hidden && rect.width > 0 && rect.right <= 390 &&
         panel.querySelector('progress').value === 2400;
     }));
-  const warning = await advance(246);
-  check('v3: charge warning at 246s', warning.warning === true);
-  const heal = await advance(246.1, 'heal');
+  const warning = await advance(247.5);
+  check('v3: charge warning six seconds after entry', warning.warning === true);
+  const heal = await advance(247.6, 'heal');
   check('v3: touching onigiri restores 30 HP', heal.hp === 85 &&
     (await page.$eval('#commentary', el => el.textContent)).includes('おにぎり'));
-  await advance(247, 'kill');
+  await advance(248.5, 'kill');
   check('v3: boss bar disappears on defeat', !(await visible('#game-canvas-boss')));
   const defeatedBossClear = await advance(300);
   check('v3: clear with boss defeat message',
@@ -317,7 +350,7 @@ function checkGoldMovement(name, before, after, matches) {
   });
   await page.setRequestInterception(true);
   page.on('request', request => {
-    if (/\/(enemy-boss|enemy-crow|item-onigiri)\.webp$/.test(request.url())) request.abort();
+    if (/\/(enemy-boss|enemy-crow|item-onigiri|fx-burst|fx-levelup)\.webp$/.test(request.url())) request.abort();
     else request.continue();
   });
   const url = new URL(target);
@@ -325,11 +358,14 @@ function checkGoldMovement(name, before, after, matches) {
   await page.goto(url.href);
   check('v3: demo selftest (30 weapon checks + 7 content checks)',
     /30 件成功.*v3 7 件成功/.test(await page.$eval('#test', el => el.textContent)));
+  check('v4: demo selftest exercises six evolutions',
+    /v4 進化 6 件成功/.test(await page.$eval('#test', el => el.textContent)));
   await page.evaluate(() => {
     const original = simulate;
     simulate = (world, ...args) => {
       original(world, ...args);
       window.demoSnapshot = {
+        crowWarning: world.crowWarnings.used > 0,
         rice: world.enemies.items.some(enemy => enemy.active && enemy.type === 'rice'),
         elite: world.enemies.items.some(enemy => enemy.active && enemy.elite),
         crow: world.enemies.items.some(enemy => enemy.active && enemy.type === 'crow'),
@@ -338,12 +374,24 @@ function checkGoldMovement(name, before, after, matches) {
     };
   });
   const demoResults = {
-    boss: () => page.$eval('#arena-boss', panel => !panel.hidden && panel.querySelector('progress').value === 2400),
-    rush: async () => await page.$eval('#arena-rush', el => !el.hidden) &&
-      await page.$eval('#demo-status', el => el.textContent.includes('四方から')) &&
-      await page.evaluate(() => window.demoSnapshot.rice),
+    boss: async () => {
+      const entering = await page.$eval('#arena-warning', el => !el.hidden) &&
+        await page.$eval('#arena-boss', el => el.hidden);
+      await page.waitForFunction(() => !document.querySelector('#arena-boss').hidden);
+      return entering && await page.$eval('#arena-boss', panel => panel.querySelector('progress').value === 2400);
+    },
+    rush: async () => {
+      const announced = await page.$eval('#arena-rush', el => !el.hidden) &&
+        await page.$eval('#demo-status', el => el.textContent.includes('四方から'));
+      await page.waitForFunction(() => window.demoSnapshot?.rice === true, {timeout:3000});
+      return announced;
+    },
     elite: () => page.evaluate(() => window.demoSnapshot.elite),
-    crow: () => page.evaluate(() => window.demoSnapshot.crow),
+    crow: async () => {
+      const warning = await page.evaluate(() => window.demoSnapshot.crowWarning && !window.demoSnapshot.crow);
+      await page.waitForFunction(() => window.demoSnapshot.crow);
+      return warning;
+    },
     heal: () => page.evaluate(() => window.demoSnapshot.heal),
   };
   for (const [id, result] of Object.entries(demoResults)) {
@@ -394,8 +442,151 @@ function checkGoldMovement(name, before, after, matches) {
     return corners.length === 4 && corners.every(([x, y]) => Math.abs(x) === 75 && Math.abs(y) === 75)
       && boss.radius === 55;
   }));
+  check('v4: missing effect sprites render fallbacks without roundRect', await page.evaluate(() => {
+    const world = createGame(720, 510, () => 0, {});
+    const target = addEnemy(world, 'slime', 100, 100);
+    strike(world, target, target.hp);
+    world.xp = 5;
+    checkLevel(world);
+    const ctx = document.createElement('canvas').getContext('2d');
+    render(ctx, world);
+    return world.bursts.used === 1 && world.levelup.life === 0.6 &&
+      !imageReady(sprites['fx-burst']) && !imageReady(sprites['fx-levelup']);
+  }));
   check('v3: demo fallback no pageerror / no banner', pageerrors.length === 0 &&
     !(await bannerVisible(page)), pageerrors.join(' | '));
+  await page.close();
+}
+
+// ---- 9. v4 進化のデモ操作、進化候補、既存数値の回帰ガード ----
+{
+  const page = await browser.newPage();
+  const url = new URL(target);
+  url.search = '?demo';
+  await page.goto(url.href);
+  await page.evaluate(() => {
+    const step = simulate;
+    simulate = (world, dt, move, enabled) => {
+      // 本編用の自己検証ワールドでは通常どおり固定ステップを進める。
+      if (world.game) return step(world, dt, move, enabled);
+      // ボタン操作は実物を使い、発動以降の時刻をテストで制御する。
+      window.evolutionDemo ??= {
+        world, enabled,
+        tick: () => step(world, dt, {x:0,y:0}, enabled),
+      };
+    };
+  });
+  await page.waitForFunction(() => window.evolutionDemo);
+  const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11};
+  for (const [id, damage] of Object.entries(expected)) {
+    await page.evaluate(id => {
+      const {world, enabled} = window.evolutionDemo;
+      enabled.clear();
+      world.enemies.clear();
+      world.shots.clear();
+      world.secondWaves.clear();
+      world.random = () => 0;
+      const {x,y} = world.player;
+      window.evolutionDummy = addDummy(world,'golem',x+(id === 'orb' ? 84 : 64),y);
+    }, id);
+    await page.select(`#level-${id}`, 'evolved');
+    await page.click(`[data-weapon="${id}"]`);
+    const recorded = await page.evaluate((id, expectedDamage) => {
+      const {world, enabled, tick} = window.evolutionDemo;
+      const target = window.evolutionDummy;
+      tick();
+      if (!enabled.get(id)?.evolved) return false;
+      if (!document.querySelector('#feedback').textContent.includes(DATA.evolutions[id].name)) return false;
+      if (id === 'vacuum') {
+        if (target.damage !== expectedDamage) return false;
+        for (let i = 0; i < 14; i++) tick();
+        if (target.damage !== expectedDamage) return false;
+        tick();
+        return target.damage === 42 && target.lastDamage === 16 && target.vx === 320;
+      }
+      if (id === 'laser') {
+        const beams = world.shots.items.filter(shot => shot.active && shot.kind === 'laser');
+        return beams.length === 2 && beams.every(beam => beam.damage === expectedDamage) &&
+          target.damage === 96 && target.lastDamage === expectedDamage;
+      }
+      if (id === 'sugar' && target.slowUntil !== world.time+1) return false;
+      for (let i = 0; i < 30 && !target.damage; i++) tick();
+      return target.lastDamage === expectedDamage;
+    }, id, damage);
+    check(`v4: demo evolved ${id} single-hit damage ${damage}`, recorded);
+  }
+  for (const id of ['senbei', 'vacuum']) {
+    await page.evaluate(() => {
+      const {world, enabled} = window.evolutionDemo;
+      enabled.clear();
+      world.enemies.clear();
+      world.shots.clear();
+      world.secondWaves.clear();
+    });
+    await page.click(`[data-weapon="${id}"]`);
+    if (id === 'senbei') {
+      check('v4: demo drill hits once per leg (34 + 34)', await page.evaluate(() => {
+        const {world, tick} = window.evolutionDemo;
+        const {x,y} = world.player;
+        const target = addDummy(world,'golem',x+64,y);
+        tick();
+        const drill = world.shots.items.find(shot => shot.active && shot.kind === 'senbei' && shot.angle === 0);
+        if (!drill?.evolution) return false;
+        // 残りの弾を除き、中央の1本が同じ敵に与える累計を測る。
+        for (const shot of world.shots.items) {
+          if (shot.active && shot !== drill) world.shots.release(shot);
+        }
+        for (let i = 0; i < 18; i++) tick();
+        if (target.damage !== 34) return false;
+        for (let i = 0; i < 40 && drill.active; i++) tick();
+        return !drill.active && target.damage === 68 && target.lastDamage === 34;
+      }));
+    } else {
+      check('v4: demo second wave hits a dummy 140px away', await page.evaluate(() => {
+        const {world, tick} = window.evolutionDemo;
+        const {x,y} = world.player;
+        tick();
+        const target = addDummy(world,'golem',x+140,y);
+        for (let i = 0; i < 14; i++) tick();
+        if (target.damage !== 0) return false;
+        tick();
+        return target.damage === 16;
+      }));
+    }
+  }
+  const assertionNames = [
+    'ボス登場中は無敵・接触なし・HPバー非表示',
+    '進化レーザーは近い2体を狙う',
+    '進化スプレーは移動速度を1秒間0.7倍にする',
+    '進化マリンバは毎秒3.5ラジアン以内で旋回する',
+  ];
+  const assertions = await page.evaluate(() => runGameAssertions());
+  for (const name of assertionNames) {
+    const result = assertions.find(result => result.name === name);
+    check(`v4: ${name}`, result?.passed, result?.message);
+  }
+  check('v4: Lv5 evolution offered once and excluded from later upgrades',
+    assertions.find(result => result.name.includes('Lv5から各武器1回'))?.passed);
+  check('v4: existing spawn, enemy, XP, boss, weapon, player and growth balance unchanged', await page.evaluate(() => {
+    const {spawnMin,spawnStart,spawnSlope,hpScaleSeconds} = DATA.difficulty;
+    const {slime,golem,rice,crow,boss} = DATA.enemies;
+    const {senbei,vacuum,marimba,orb,laser,sugar} = DATA.weapons;
+    const {hp,speed,magnet,invulnerability} = DATA.player;
+    const {speedBonus,hpBonus,heal,magnetBonus} = DATA.growth;
+    const stats = [spawnMin,spawnStart,spawnSlope,hpScaleSeconds,slime.hp,golem.hp,rice.hp,crow.hp,boss.hp,
+      xpNeeded(1),xpNeeded(2),DATA.maxLevel,DATA.damageMultiplier,
+      senbei.damage,senbei.interval,senbei.maxCount,vacuum.damage,vacuum.interval,vacuum.range,
+      marimba.damage,marimba.interval,orb.damage,orb.spin,orb.range,orb.maxCount,
+      laser.damage,laser.interval,laser.visibleFor,sugar.damage,sugar.interval,sugar.range,sugar.spread,
+      hp,speed,magnet,invulnerability,speedBonus,hpBonus,heal,magnetBonus,
+      ...[slime,golem,rice,crow,boss].flatMap(enemy => [enemy.speed,enemy.contact,enemy.dust])];
+    return JSON.stringify(stats) === JSON.stringify([
+      0.35,1.4,0.0035,150,18,140,8,12,2400,5,9,5,1.25,
+      12,1.1,3,10,2.6,110,7,0.45,9,2.4,64,4,22,2.2,0.25,4,0.2,90,Math.PI/3,
+      100,165,70,0.5,0.08,20,20,25,
+      55,8,1,28,16,5,105,5,1,190,7,2,34,20,40,
+    ]);
+  }));
   await page.close();
 }
 
