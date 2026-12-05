@@ -42,6 +42,9 @@ output { display:block; margin-top:8px }
 #game { max-width:820px; margin:auto }
 body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
 .game-arena { position:relative }
+.encounter { position:absolute; top:8px; left:8%; width:84%; text-align:center; pointer-events:none }
+.encounter p,.boss-health { margin:0 auto 5px; padding:4px 8px; background:var(--ink); color:var(--paper); border-radius:8px; font-weight:bold }
+.boss-health progress { display:block; width:100%; accent-color:var(--pink) }
 .game-overlay { position:absolute; inset:0; display:grid; place-items:center; padding:12px; background:#f7f0e1cc; overflow:auto }
 .game-overlay[hidden] { display:none }
 .game-card { width:min(100%,420px); padding:clamp(14px,4vw,28px); border:1px solid #cfc1a9; border-radius:17px; background:#fff9ed; text-align:center }
@@ -68,12 +71,20 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
   <div class="field">
     <div class="game-arena">
       <canvas id="game-canvas" width="720" height="510" tabindex="0" aria-label="星煎餅工房のフィールド"></canvas>
+      <div class="encounter">
+        <div class="boss-health" id="game-canvas-boss" hidden>
+          <label for="game-canvas-boss-hp">大焦げゴーレム王</label>
+          <progress id="game-canvas-boss-hp"></progress>
+        </div>
+        <p id="game-canvas-rush" role="status" hidden>米粒ラッシュ！</p>
+      </div>
       <div class="game-overlay" id="overlay">
         <div class="game-card">
           <h2 id="game-heading">星煎餅工房、防衛開始！</h2>
           <p id="game-detail">先輩、星煎餅を動かして５分間守りきりましょう！</p>
           <img id="title-art" src="assets/title.webp" width="1200" height="675" alt="">
           <button id="start" type="button">ゲーム開始</button>
+          <p id="boss-result" hidden></p>
           <div id="choices"></div>
           <button id="retry" type="button" hidden>もう一回！</button>
         </div>
@@ -93,8 +104,15 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
 <div id="demo" hidden>
   <div class="layout">
     <section>
-      <div class="field">
+      <div class="field game-arena">
         <canvas id="arena" width="720" height="510" tabindex="0" aria-label="武器調整フィールド"></canvas>
+      <div class="encounter">
+        <div class="boss-health" id="arena-boss" hidden>
+          <label for="arena-boss-hp">大焦げゴーレム王</label>
+          <progress id="arena-boss-hp"></progress>
+        </div>
+        <p id="arena-rush" role="status" hidden>米粒ラッシュ！</p>
+      </div>
         <p class="stats" id="stats"></p>
       </div>
       <p class="hint">WASD・矢印キー・ドラッグで移動。フィールドをクリック／タップするとダミーを置けます。</p>
@@ -119,6 +137,17 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
           <button id="moving" type="button" aria-pressed="false">静止中</button>
           <button id="clear" type="button">全削除</button>
         </div>
+      </section>
+      <section class="panel">
+        <h2>イベント</h2>
+        <div class="controls">
+          <button id="demo-boss" type="button">ボス召喚</button>
+          <button id="demo-rush" type="button">米粒ラッシュ発火</button>
+          <button id="demo-elite" type="button">エリート出現</button>
+          <button id="demo-crow" type="button">カラス出現</button>
+          <button id="demo-heal" type="button">おにぎり出現</button>
+        </div>
+        <output id="demo-status" aria-live="polite"></output>
       </section>
     </aside>
   </div>
@@ -162,8 +191,22 @@ const DATA = {
   enemies: {
     slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},
     golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},
-    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10}
+    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10},
+    crow: {name:"焼き海苔カラス", hp:12, speed:190, contact:7, dust:2, unlock:150,
+      radius:13, size:52, chance:0.2, exitMargin:52},
+    boss: {name:"大焦げゴーレム王", hp:2400, speed:34, contact:20, dust:40, unlock:240,
+      radius:55, size:150, dashEvery:6, warning:0.7, dashSpeed:260, dashLife:0.8,
+      warningShake:2, blinkHz:8, summonEvery:12, minMinions:4, maxMinions:6,
+      summonRadius:90, knockbackScale:0.15, gems:8, gemSpread:34}
   },
+  events: {
+    rush:{start:90, earliest:85, latest:95, duration:10, interval:0.25, dialogueTime:2},
+    elite:{start:180, scale:1.8, hpMultiplier:12, dust:15, gemSize:28,
+      tint:"rgba(70,37,21,0.58)"},
+    heal:{amount:30, life:20, radius:11, size:36, effectLife:0.6, demoMissingHp:45, demoOffset:78}
+  },
+  animation: {bob:2, minHz:6, maxHz:9, tilt:0.08, squashLife:0.12,
+    squashX:1.12, squashY:0.85, breath:0.03, breathPeriod:2.4},
   player: {hp:100, speed:165, magnet:70, invulnerability:0.5},
   difficulty: {duration:300, spawnMin:0.35, spawnStart:1.4, spawnSlope:0.0035, hpScaleSeconds:150},
   growth: {xpStart:5, xpPerLevel:4, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},
@@ -208,7 +251,7 @@ class Pool {
 }
 
 const weaponIds = Object.keys(DATA.weapons);
-const enemyIds = Object.keys(DATA.enemies);
+const enemyIds = ["slime","golem","rice"];
 const tau = 2 * Math.PI;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const damageAt = (weapon, level) => Math.round(weapon.damage * DATA.damageMultiplier ** (level - 1));
@@ -216,7 +259,11 @@ const damageAt = (weapon, level) => Math.round(weapon.damage * DATA.damageMultip
 function createWorld(width, height, random = Math.random) {
   return {
     width, height, random, time:0, hits:0, damage:0, moving:false, commands:[],
-    player:{x:width/2, y:height/2, angle:0},
+    player:{x:width/2, y:height/2, angle:0, hp:DATA.player.hp, maxHp:DATA.player.hp, magnet:DATA.player.magnet, hurtAt:-Infinity},
+    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
+    lineCounts:{}, line:"", rushLine:"", healEffect:0,
+    heals:new Pool(DATA.limits.enemies),
     enemies:new Pool(DATA.limits.enemies),
     shots:new Pool(DATA.limits.shots, () => ({hit:new Uint8Array(DATA.limits.enemies)})),
     dust:new Pool(DATA.limits.dust),
@@ -227,23 +274,31 @@ function createWorld(width, height, random = Math.random) {
   };
 }
 
-function addEnemy(world, type, x, y) {
+function addEnemy(world, type, x, y, {elite = false, dummy = false} = {}) {
   const enemy = world.enemies.take();
   if (!enemy) return false;
   const {radius,hp} = DATA.enemies[type];
   const index = world.enemies.items.indexOf(enemy);
   for (const shot of world.shots.items) shot.hit[index] = 0;
+  const boss = DATA.enemies.boss;
+  const stats = DATA.events.elite;
+  const maxHp = type === "boss" ? hp :
+    hp*(1+world.time/DATA.difficulty.hpScaleSeconds)*(elite ? stats.hpMultiplier : 1);
+  const angle = Math.atan2(world.player.y-y,world.player.x-x);
   Object.assign(enemy, {
-    type, index, radius, x, y, vx:0, vy:0,
-    hp:hp*(1+world.time/DATA.difficulty.hpScaleSeconds),
-    damage:0, lastDamage:0, flash:0, orbReady:0
+    type, index, radius:radius*(elite ? stats.scale : 1), x, y, vx:0, vy:0,
+    hp:maxHp, maxHp, elite, dummy, spriteName:`enemy-${type}`, moveX:0, moveY:0,
+    headingX:Math.cos(angle), headingY:Math.sin(angle),
+    damage:0, lastDamage:0, flash:0, hurtAt:-Infinity, orbReady:0,
+    nextDash:world.time+boss.dashEvery, nextSummon:world.time+boss.summonEvery,
+    dashStart:Infinity, dashEnd:Infinity, dashAimed:false
   });
-  return true;
+  return enemy;
 }
 
 function addDummy(world, type, x, y) {
   const {radius} = DATA.enemies[type];
-  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius));
+  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius),{dummy:true});
 }
 
 function burst(world, enemy) {
@@ -264,11 +319,14 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
     impulse = DATA.feel.knockback) {
   const dx = enemy.x-x, dy = enemy.y-y;
   const distance = Math.hypot(dx,dy);
+  if (enemy.type === "boss") impulse *= DATA.enemies.boss.knockbackScale;
+  if (enemy.type === "crow") impulse = 0;
   enemy.vx = distance ? dx/distance*impulse : impulse;
   enemy.vy = distance ? dy/distance*impulse : 0;
   enemy.damage += damage;
   enemy.lastDamage = damage;
   enemy.flash = DATA.feel.hitFlash;
+  enemy.hurtAt = world.time;
   world.hits++;
   world.damage += damage;
   if (world.showNumbers) {
@@ -283,10 +341,24 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
     return;
   }
   world.soundEvents.add("kill");
-  if (world.game) {
+  if (!enemy.dummy) {
     world.enemies.release(enemy);
-    world.kills++;
-    dropDust(world,enemy);
+    if (world.game) world.kills++;
+    if (enemy.type === "boss") {
+      world.boss = null;
+      world.bossDefeated = true;
+      const {gems,dust,gemSpread} = DATA.enemies.boss;
+      for (let i = 0; i < gems; i++) {
+        const angle = i*tau/gems;
+        dropDust(world,enemy,dust/gems,enemy.x+Math.cos(angle)*gemSpread,enemy.y+Math.sin(angle)*gemSpread);
+      }
+    } else {
+      dropDust(world,enemy);
+      if (enemy.elite) {
+        // Even the arena corners are within pickup range of the player's movement bounds.
+        addHeal(world,clamp(enemy.x,0,world.width),clamp(enemy.y,0,world.height));
+      }
+    }
   } else {
     // Preview lethal-hit feedback while keeping the practice dummy in place.
     enemy.hp = DATA.enemies[enemy.type].hp;
@@ -294,11 +366,12 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
   burst(world,enemy);
   if (world.hitStopEnabled) {
     const {golemStop,killStop,maxStop} = DATA.feel;
-    world.hitStop = Math.min(maxStop,world.hitStop+(enemy.type === "golem" ? golemStop : killStop));
+    world.hitStop = Math.min(maxStop,world.hitStop+((enemy.type === "golem" || enemy.type === "boss") ? golemStop : killStop));
   }
 }
 
 function updateEffects(world, dt) {
+  world.healEffect = Math.max(0,world.healEffect-dt);
   world.shake = Math.max(0,world.shake-dt);
   world.fireFlash = Math.max(0,world.fireFlash-dt);
   for (const star of world.stars.items) {
@@ -501,6 +574,10 @@ function simulate(world, dt, move, enabled) {
       setPhase(world,"clear");
       return;
     }
+    if (world.time >= DATA.events.rush.start && world.time <= DATA.events.rush.latest &&
+        world.rushStartedAt === null) startRush(world);
+    if (world.time >= DATA.events.elite.start && world.eliteSpawnedAt === null) spawnElite(world);
+    if (world.time >= DATA.enemies.boss.unlock && world.bossSpawnedAt === null) spawnBoss(world);
     if (world.time >= world.nextSpawn && spawnEnemy(world)) {
       const {spawnMin,spawnStart,spawnSlope} = DATA.difficulty;
       world.nextSpawn = world.time + Math.max(spawnMin,spawnStart-world.time*spawnSlope);
@@ -515,25 +592,63 @@ function simulate(world, dt, move, enabled) {
     player.x = clamp(player.x + move.x/length*speed*dt,radius,world.width-radius);
     player.y = clamp(player.y + move.y/length*speed*dt,radius,world.height-radius);
   }
+  updateRush(world);
   const friction = Math.exp(-dt/DATA.feel.knockbackTau);
   for (const enemy of world.enemies.items) {
     if (!enemy.active) continue;
     const dx = player.x-enemy.x, dy = player.y-enemy.y;
     const distance = Math.hypot(dx,dy);
     const type = DATA.enemies[enemy.type];
-    const chaseSpeed = world.game || (world.moving && distance > enemy.radius + radius) ? type.speed : 0;
-    if (distance) {
-      enemy.x += dx/distance*chaseSpeed*dt;
-      enemy.y += dy/distance*chaseSpeed*dt;
+    let speed = !enemy.dummy || (world.moving && distance > enemy.radius + radius) ? type.speed : 0;
+    let directionX = distance ? dx/distance : 0;
+    let directionY = distance ? dy/distance : 0;
+    let knockback = true;
+    if (enemy.type === "boss") {
+      if (world.time >= enemy.nextSummon) {
+        summonMinions(world,enemy);
+        enemy.nextSummon += type.summonEvery;
+      }
+      if (world.time >= enemy.nextDash) {
+        enemy.dashAimed = false;
+        enemy.dashStart = enemy.nextDash+type.warning;
+        enemy.dashEnd = enemy.dashStart+type.dashLife;
+        enemy.nextDash += type.dashEvery;
+      }
+      if (world.time < enemy.dashEnd && enemy.dashStart !== Infinity) {
+        if (world.time < enemy.dashStart) {
+          speed = 0;
+        } else {
+          if (!enemy.dashAimed) {
+            enemy.dashAimed = true;
+            enemy.headingX = directionX;
+            enemy.headingY = directionY;
+          }
+          speed = type.dashSpeed;
+          directionX = enemy.headingX;
+          directionY = enemy.headingY;
+        }
+        knockback = false;
+      }
+    } else if (enemy.type === "crow") {
+      directionX = enemy.headingX;
+      directionY = enemy.headingY;
     }
-    enemy.x += enemy.vx*dt;
-    enemy.y += enemy.vy*dt;
-    if (!world.game) {
+    enemy.moveX = directionX*speed + (knockback ? enemy.vx : 0);
+    enemy.moveY = directionY*speed + (knockback ? enemy.vy : 0);
+    enemy.x += enemy.moveX*dt;
+    enemy.y += enemy.moveY*dt;
+    if (enemy.type === "crow" && (enemy.x < -type.exitMargin || enemy.x > world.width+type.exitMargin ||
+        enemy.y < -type.exitMargin || enemy.y > world.height+type.exitMargin)) {
+      world.enemies.release(enemy);
+      continue;
+    }
+    if (enemy.dummy) {
       enemy.x = clamp(enemy.x,enemy.radius,world.width-enemy.radius);
       enemy.y = clamp(enemy.y,enemy.radius,world.height-enemy.radius);
-    } else if (world.time >= player.invulnerableUntil &&
+    } else if (world.game && world.time >= player.invulnerableUntil &&
         Math.hypot(player.x-enemy.x,player.y-enemy.y) <= enemy.radius+radius) {
       player.hp = Math.max(0,player.hp-type.contact);
+      player.hurtAt = world.time;
       player.invulnerableUntil = world.time+DATA.player.invulnerability;
       world.shake = DATA.feel.shake.life;
       world.soundEvents.add("hurt");
@@ -556,14 +671,15 @@ function simulate(world, dt, move, enabled) {
     }
   }
   updateShots(world,dt);
+  collectHeals(world);
+  collectDust(world,dt);
   if (world.game) {
-    collectDust(world,dt);
     checkLevel(world);
   }
 }
 
 const COLORS = {ink:"#3a2f2a", paper:"#f7f0e1", pink:"#d98a9e", sage:"#9caf88", gold:"#d9a441"};
-const ENEMY_COLORS = {slime:"#8d715f",golem:"#b48160",rice:"#ede0aa"};
+const ENEMY_COLORS = {slime:"#8d715f",golem:"#b48160",rice:"#ede0aa",crow:"#353124",boss:"#543527",elite:"#62422f"};
 const ENEMY_EYE_OFFSETS = [-0.33,0.33];
 const PLAYER_EYE_OFFSETS = [-5,5];
 
@@ -580,23 +696,40 @@ function star(ctx,x,y,r,angle) {
   ctx.closePath();
 }
 
+let eliteSprite;
 const sprites = Object.fromEntries(
-  ["player","enemy-slime","enemy-golem","enemy-rice","gem","bg-pattern"].map(name => {
+  ["player","enemy-slime","enemy-golem","enemy-rice","enemy-boss","enemy-crow","item-onigiri","gem","bg-pattern"].map(name => {
     const image = new Image();
+    if (name === "enemy-golem") {
+      image.addEventListener("load",() => { eliteSprite = tintEliteSprite(image); },{once:true});
+    }
     image.src = `assets/${name}.webp`;
     return [name,image];
   })
 );
-const enemySpriteSizes = {slime:44,golem:84,rice:32};
+const enemySpriteSizes = {slime:44,golem:84,rice:32,crow:DATA.enemies.crow.size,boss:DATA.enemies.boss.size};
 const flashSprites = new Map();
 const imageReady = image => image.complete && image.naturalWidth > 0;
 
-function drawSprite(ctx, name, x, y, size, flash = false) {
+function tintEliteSprite(image) {
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return undefined;
+  ctx.drawImage(image,0,0);
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = DATA.events.elite.tint;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  return canvas;
+}
+
+function drawSprite(ctx, name, x, y, size, flash = false, variant) {
   const image = sprites[name];
   if (!imageReady(image)) return false;
   const scale = size/Math.max(image.naturalWidth,image.naturalHeight);
   const w = image.naturalWidth*scale, h = image.naturalHeight*scale;
-  let sprite = image;
+  let sprite = variant ?? image;
   if (flash) {
     if (!flashSprites.has(image)) {
       const silhouette = document.createElement("canvas");
@@ -696,13 +829,31 @@ function render(ctx, world) {
   }
   for (const enemy of world.enemies.items) {
     if (!enemy.active) continue;
-    const {x,y,radius:r} = enemy;
-    if (!drawSprite(ctx,`enemy-${enemy.type}`,x,y,enemySpriteSizes[enemy.type],enemy.flash > 0)) {
-      ctx.fillStyle = enemy.flash ? "#fff" : ENEMY_COLORS[enemy.type];
+    const type = DATA.enemies[enemy.type];
+    const animation = DATA.animation;
+    const stride = Math.hypot(enemy.moveX,enemy.moveY);
+    const bobHz = animation.minHz+(animation.maxHz-animation.minHz)*
+      (type.speed-DATA.enemies.golem.speed)/(DATA.enemies.crow.speed-DATA.enemies.golem.speed);
+    const bob = stride ? Math.sin(world.time*bobHz*tau+enemy.index)*animation.bob : 0;
+    const warning = world.time >= enemy.dashStart-type.warning && world.time < enemy.dashStart;
+    const flicker = warning && Math.floor(world.time*type.blinkHz*2)%2 === 0;
+    const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+    const breath = enemy.type === "boss"
+      ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+    ctx.save();
+    ctx.translate(enemy.x+(warning ? Math.sin(world.time*type.blinkHz*tau)*type.warningShake : 0),enemy.y+bob);
+    ctx.rotate(stride ? enemy.moveX/stride*animation.tilt : 0);
+    ctx.scale(breath*(1+(animation.squashX-1)*hit),breath*(1+(animation.squashY-1)*hit));
+    const x = 0, y = 0;
+    const size = enemySpriteSizes[enemy.type]*(enemy.elite ? DATA.events.elite.scale : 1);
+    if (!drawSprite(ctx,enemy.spriteName,x,y,size,enemy.flash > 0 || flicker,
+        enemy.elite ? eliteSprite : undefined)) {
+      const r = enemy.type === "boss" ? size/2 : enemy.radius;
+      ctx.fillStyle = enemy.flash || flicker ? "#fff" : ENEMY_COLORS[enemy.elite ? "elite" : enemy.type];
       ctx.strokeStyle = COLORS.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      if (enemy.type === "golem") {
+      if (enemy.type === "golem" || enemy.type === "boss") {
         if (typeof ctx.roundRect === "function") {
           ctx.roundRect(x-r,y-r,2*r,2*r,8);
         } else {
@@ -724,6 +875,7 @@ function render(ctx, world) {
         ctx.fill();
       }
     }
+    ctx.restore();
   }
   for (const particle of world.stars.items) {
     if (!particle.active) continue;
@@ -735,11 +887,32 @@ function render(ctx, world) {
   ctx.globalAlpha = 1;
   for (const dust of world.dust.items) {
     if (!dust.active) continue;
-    if (drawSprite(ctx,"gem",dust.x,dust.y,16)) continue;
+    if (drawSprite(ctx,"gem",dust.x,dust.y,dust.size)) continue;
     ctx.fillStyle = COLORS.gold;
-    star(ctx,dust.x,dust.y,5+Math.min(dust.value,5),world.time*2);
+    star(ctx,dust.x,dust.y,dust.size === 16 ? 5+Math.min(dust.value,5) : dust.size/2,world.time*2);
     ctx.fill();
   }
+  for (const item of world.heals.items) {
+    if (!item.active || drawSprite(ctx,"item-onigiri",item.x,item.y,DATA.events.heal.size)) continue;
+    const {x,y} = item, r = DATA.events.heal.radius;
+    ctx.fillStyle = "#fff8df";
+    ctx.strokeStyle = COLORS.ink;
+    ctx.beginPath();
+    ctx.moveTo(x,y-r);
+    ctx.lineTo(x+r,y+r);
+    ctx.lineTo(x-r,y+r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = COLORS.ink;
+    ctx.fillRect(x-r/3,y,r*2/3,r);
+  }
+  const {squashLife,squashX,squashY} = DATA.animation;
+  const playerHit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
+  ctx.save();
+  ctx.translate(player.x,player.y);
+  ctx.scale(1+(squashX-1)*playerHit,1+(squashY-1)*playerHit);
+  ctx.translate(-player.x,-player.y);
   if (world.time < player.invulnerableUntil && Math.floor(world.time*20)%2) ctx.globalAlpha = 0.45;
   if (!drawSprite(ctx,"player",player.x,player.y,56)) {
     ctx.fillStyle = COLORS.gold;
@@ -760,7 +933,16 @@ function render(ctx, world) {
   ctx.fillStyle = "#ae6579";
   circle(ctx,player.x+Math.cos(player.angle)*29,player.y+Math.sin(player.angle)*29,3);
   ctx.fill();
-  ctx.globalAlpha = 1;
+  ctx.restore();
+  if (world.healEffect > 0) {
+    const fade = world.healEffect/DATA.events.heal.effectLife;
+    ctx.globalAlpha = fade;
+    ctx.strokeStyle = "#527541";
+    ctx.lineWidth = 3;
+    circle(ctx,player.x,player.y,24+(1-fade)*28);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   if (world.fireFlash > 0) {
     ctx.globalAlpha = world.fireFlash/DATA.feel.fireFlash;
     ctx.strokeStyle = "#fff";
@@ -973,7 +1155,7 @@ function startDemo() {
   const enabled = new Map();
   const focusCanvas = () => canvas.focus({preventScroll:true});
   const sound = setupSound(focusCanvas);
-  const feedback = byId("feedback");
+  const feedback = byId("feedback"), status = byId("demo-status");
   for (const [id,label,key] of [
     ["damage-numbers","ダメージ数字","showNumbers"],
     ["hit-stop","ヒットストップ","hitStopEnabled"]
@@ -1026,7 +1208,7 @@ function startDemo() {
     focusCanvas();
   };
   const enemyType = byId("enemyType");
-  for (const [id,type] of Object.entries(DATA.enemies)) enemyType.add(new Option(type.name,id));
+  for (const id of enemyIds) enemyType.add(new Option(DATA.enemies[id].name,id));
   const place = (x,y) => {
     const type = enemyType.value;
     world.commands.push(() => {
@@ -1039,8 +1221,41 @@ function startDemo() {
     place(world.player.x+Math.cos(angle)*78, world.player.y+Math.sin(angle)*78);
     focusCanvas();
   };
+  const encounter = setupEncounter(canvas.id);
+  const demoActions = {
+    boss:() => spawnBoss(world),
+    rush:() => startRush(world),
+    elite:() => spawnElite(world),
+    crow:() => spawnEnemy(world,"crow"),
+    heal:() => {
+      const {player} = world;
+      const {demoMissingHp,demoOffset} = DATA.events.heal;
+      const direction = player.x < world.width/2 ? 1 : -1;
+      const item = addHeal(world,player.x+direction*demoOffset,player.y);
+      if (item) player.hp = player.maxHp-demoMissingHp;
+      return item;
+    }
+  };
+  for (const [id,action] of Object.entries(demoActions)) {
+    byId(`demo-${id}`).onclick = () => {
+      world.commands.push(() => {
+        if (id === "boss" && !world.boss) world.bossSpawnedAt = null;
+        if (id === "elite" && !world.enemies.items.some(enemy => enemy.active && enemy.elite)) {
+          world.eliteSpawnedAt = null;
+        }
+        if (id === "rush" && world.time >= world.rushEnd) world.rushStartedAt = null;
+        const success = action();
+        feedback.textContent = success ? byId(`demo-${id}`).textContent+"！" : "出現中、または上限です。";
+      });
+      focusCanvas();
+    };
+  }
   byId("clear").onclick = () => {
-    world.commands.push(() => world.enemies.clear());
+    world.commands.push(() => {
+      world.enemies.clear();
+      world.boss = null;
+      world.rushEnd = 0;
+    });
     focusCanvas();
   };
   const movingButton = byId("moving");
@@ -1077,6 +1292,8 @@ function startDemo() {
     }
     sound.play(world.soundEvents);
     render(ctx,world);
+    encounter(world);
+    updateText(status,`HP ${world.player.hp}/${world.player.maxHp} ${commentaryLine(world)}`);
     const pools = [world.enemies,world.shots,world.dust];
     const readings = [fps,world.enemies.used,...pools.map(pool => `${pool.used}/${pool.items.length}`),world.hits,world.damage];
     readings.forEach((value,index) => {
@@ -1111,12 +1328,17 @@ function runDemoSelftest() {
       checked++;
     }
   }
-  result.textContent = `デモ自己検証 ${checked} 件成功（全武器 × Lv 1〜5）／エラーなし`;
+  const content = runGameAssertions({contentOnly:true});
+  const failure = content.find(result => !result.passed);
+  if (failure) throw new Error(`${failure.name}: ${failure.message}`);
+  result.textContent = `デモ自己検証 ${checked} 件成功（全武器 × Lv 1〜5）＋ v3 ${content.length} 件成功／エラーなし`;
 }
 
 const lines = {
   playing:["先輩、工房の防衛は任せましたっ！","今度もこんがり守りきりましょう、先輩！"],
   upgrade:["いい調子っ！ 次の強化、選んじゃいましょう！","星屑ゲットです、先輩！ どれでいきます？"],
+  rush:["先輩、四方から米粒が来ますっ！"],
+  heal:["おにぎりで元気回復ですっ！"],
   hit:["いたたっ、先輩、距離を取りましょう！","まだいけますっ！ 空いてる方へ！"],
   clear:["やりましたね、先輩！ 工房は無事ですっ！","５分間、守りきりました！ お見事ですっ！"],
   defeat:["先輩、次こそ守りきりましょう！","ここまで粘れましたよっ！ もう一勝負です！"]
@@ -1142,7 +1364,14 @@ const growthChoices = {
 function speak(world, event) {
   const index = world.lineCounts[event] ?? 0;
   world.lineCounts[event] = index+1;
-  world.line = lines[event][index % lines[event].length];
+  const line = lines[event][index % lines[event].length];
+  if (event === "rush") world.rushLine = line;
+  else world.line = line;
+}
+
+function commentaryLine(world) {
+  return world.rushStartedAt !== null && world.time < world.rushStartedAt+DATA.events.rush.dialogueTime
+    ? world.rushLine : world.line;
 }
 
 function setPhase(world, phase) {
@@ -1153,18 +1382,28 @@ function setPhase(world, phase) {
 function createGame(width, height, random, lineCounts) {
   const world = createWorld(width,height,random);
   Object.assign(world, {
-    game:true, phase:"title", ticks:0, kills:0, level:1, xp:0, nextSpawn:0, dustOrder:0,
-    enabled:new Map([["senbei",{level:1,next:0}]]), choices:[], lineCounts, line:""
+    game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
+    enabled:new Map([["senbei",{level:1,next:0}]]), choices:[], lineCounts
   });
   const {hp,speed,magnet} = DATA.player;
   Object.assign(world.player,{hp,maxHp:hp,speed,magnet,invulnerableUntil:0});
   return world;
 }
 
-function spawnEnemy(world) {
-  if (world.enemies.used >= DATA.limits.enemies) return false;
-  const eligible = enemyIds.filter(id => world.time >= DATA.enemies[id].unlock);
-  const type = eligible[Math.floor(world.random()*eligible.length)];
+function spawnEnemy(world, type) {
+  // Keep pool slots for the two scheduled encounters until they arrive.
+  const reserved = world.game
+    ? Number(world.bossSpawnedAt === null)+Number(world.eliteSpawnedAt === null) : 0;
+  if (world.enemies.used >= DATA.limits.enemies-reserved) return false;
+  if (!type) {
+    const crow = DATA.enemies.crow;
+    if (world.time >= crow.unlock && world.random() < crow.chance) {
+      type = "crow";
+    } else {
+      const eligible = enemyIds.filter(id => world.time >= DATA.enemies[id].unlock);
+      type = eligible[Math.floor(world.random()*eligible.length)];
+    }
+  }
   const radius = DATA.enemies[type].radius;
   // Uniform position along the perimeter, with the whole enemy outside the arena.
   const {width,height} = world;
@@ -1175,14 +1414,81 @@ function spawnEnemy(world) {
   return addEnemy(world,type,-radius,2*(width+height)-length);
 }
 
-function dropDust(world, enemy) {
+function spawnBoss(world) {
+  if (world.bossSpawnedAt !== null || world.player.hp <= 0) return false;
+  const boss = addEnemy(world,"boss",world.width/2,-DATA.enemies.boss.size/2);
+  if (!boss) return false;
+  world.boss = boss;
+  world.bossSpawnedAt = world.time;
+  return boss;
+}
+
+function spawnElite(world) {
+  if (world.eliteSpawnedAt !== null) return false;
+  const radius = DATA.enemies.golem.radius*DATA.events.elite.scale;
+  const enemy = addEnemy(world,"golem",world.width*world.random(),-radius,{elite:true});
+  if (enemy) world.eliteSpawnedAt = world.time;
+  return enemy;
+}
+
+function summonMinions(world, boss) {
+  const {minMinions,maxMinions,summonRadius} = DATA.enemies.boss;
+  const count = minMinions+Math.floor(world.random()*(maxMinions-minMinions+1));
+  const offset = world.random()*tau;
+  for (let i = 0; i < count; i++) {
+    const angle = offset+i*tau/count;
+    if (!addEnemy(world,world.random()<0.5 ? "slime" : "rice",
+        boss.x+Math.cos(angle)*summonRadius,boss.y+Math.sin(angle)*summonRadius)) break;
+  }
+}
+
+function startRush(world) {
+  if (world.rushStartedAt !== null) return false;
+  world.rushStartedAt = world.time;
+  world.rushNext = world.time;
+  world.rushEnd = world.time+DATA.events.rush.duration;
+  speak(world,"rush");
+  return true;
+}
+
+function updateRush(world) {
+  if (world.time < world.rushNext || world.time >= world.rushEnd) return;
+  spawnEnemy(world,"rice");
+  world.rushNext += DATA.events.rush.interval;
+}
+
+function addHeal(world, x, y) {
+  const item = world.heals.take();
+  if (item) Object.assign(item,{x,y,expires:world.time+DATA.events.heal.life});
+  return item;
+}
+
+function collectHeals(world) {
+  const {player} = world;
+  const {amount,radius,effectLife} = DATA.events.heal;
+  for (const item of world.heals.items) {
+    if (!item.active) continue;
+    if (world.time >= item.expires) {
+      world.heals.release(item);
+    } else if (Math.hypot(player.x-item.x,player.y-item.y) <= radius+DATA.simulation.playerRadius) {
+      world.heals.release(item);
+      player.hp = Math.min(player.maxHp,player.hp+amount);
+      world.healEffect = effectLife;
+      world.soundEvents.add("pickup");
+      speak(world,"heal");
+    }
+  }
+}
+
+function dropDust(world, enemy, value = enemy.elite ? DATA.events.elite.dust : DATA.enemies[enemy.type].dust,
+    x = enemy.x, y = enemy.y) {
   let dust = world.dust.take();
   if (!dust) {
     dust = world.dust.items.reduce((oldest,item) => item.order < oldest.order ? item : oldest);
     world.xp += dust.value;
     world.soundEvents.add("pickup");
   }
-  Object.assign(dust,{x:enemy.x,y:enemy.y,value:DATA.enemies[enemy.type].dust,order:++world.dustOrder});
+  Object.assign(dust,{x,y,value,size:enemy.elite ? DATA.events.elite.gemSize : 16,order:++world.dustOrder});
 }
 
 function collectDust(world, dt) {
@@ -1239,7 +1545,7 @@ function chooseUpgrade(world, id) {
   checkLevel(world);
 }
 
-function runGameAssertions() {
+function runGameAssertions({contentOnly = false} = {}) {
   const fixture = (random = () => 0) => {
     const world = createGame(720,510,random,{});
     setPhase(world,"playing");
@@ -1259,6 +1565,11 @@ function runGameAssertions() {
       results.push({name,passed:false,message:error.message});
     }
   };
+
+  if (contentOnly) {
+    checkContent(check,fixture,tick,assert);
+    return results;
+  }
 
   const maxed = fixture();
   const ids = ["senbei","vacuum","marimba","orb","laser","sugar"];
@@ -1341,11 +1652,158 @@ function runGameAssertions() {
     assert(world.phase === "defeat" && world.player.hp === 0 && world.xp === 4 &&
       world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
   });
+  checkContent(check,fixture,tick,assert);
   return results;
 }
 
-function selftestRandom() {
-  let seed = DATA.selftest.seed;
+function checkContent(check, fixture, tick, assert) {
+  const step = DATA.simulation.step;
+  const at = (world, time) => {
+    world.ticks = Math.round(time/step)-1;
+    world.time = world.ticks*step;
+    tick(world);
+  };
+  check("ボスは240秒に1体・報酬40・生存中のみHPバー", () => {
+    const world = fixture();
+    const panel = byId("game-canvas-boss");
+    const encounter = setupEncounter("game-canvas");
+    at(world,239);
+    encounter(world);
+    assert(world.boss === null && panel.hidden,"早期出現またはHPバー表示");
+    world.ticks = 240/step-1;
+    tick(world);
+    encounter(world);
+    const boss = world.boss;
+    assert(world.bossSpawnedAt === 240 && boss?.hp === 2400 && boss.y < 0 &&
+      !panel.hidden && byId("game-canvas-boss-hp").value === 2400,"出現・固定HP・HPバーが不一致");
+    strike(world,boss,2400);
+    tick(world);
+    encounter(world);
+    assert(world.boss === null && world.bossDefeated && panel.hidden && world.dust.used > 1 &&
+      world.dust.items.reduce((sum,item) => sum+(item.active ? item.value : 0),0) === 40 &&
+      bossResult(world) === "ボス撃破！","再出現・報酬・結果・HPバーが不一致");
+  });
+  check("ボスの突進予告・直進・子分召喚上限", () => {
+    const world = fixture();
+    world.enabled.clear();
+    at(world,240);
+    const boss = world.boss;
+    at(world,246);
+    const x = boss.x, y = boss.y;
+    at(world,246.7-step);
+    assert(boss.x === x && boss.y === y && !boss.dashAimed,"予告中に移動");
+    at(world,246.7);
+    const heading = boss.headingY;
+    world.player.x += 100;
+    tick(world);
+    assert(boss.dashAimed && boss.headingY === heading &&
+      Math.abs(Math.hypot(boss.moveX,boss.moveY)-260) < 1e-9,"突進方向または速度が不一致");
+    at(world,247.5);
+    assert(Math.abs(Math.hypot(boss.moveX,boss.moveY)-34) < 1e-9,"突進が0.8秒で終了しません");
+    const beforeSummon = world.enemies.used;
+    at(world,252);
+    assert(world.enemies.used === beforeSummon+4,"子分の最小数が不一致");
+    while (world.enemies.used < 299) addEnemy(world,"slime",0,0);
+    at(world,264);
+    assert(world.enemies.used === 300,"召喚がプール上限を尊重しません");
+  });
+  check("米粒ラッシュは85〜95秒に1回・0.25秒間隔", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.player.invulnerableUntil = Infinity;
+    const {start,earliest,latest,duration,interval} = DATA.events.rush;
+    at(world,start-step);
+    assert(world.rushStartedAt === null,"早期発火");
+    at(world,start);
+    assert(world.rushStartedAt >= earliest && world.rushStartedAt <= latest &&
+      world.enemies.used === 1 && world.lineCounts.rush === 1,"初回発火なし");
+    speak(world,"hit");
+    speak(world,"upgrade");
+    assert(commentaryLine(world) === lines.rush[0],"同じステップの実況でラッシュのセリフが消えました");
+    at(world,start+interval-step);
+    assert(world.enemies.used === 1,"追加スポーンが早すぎます");
+    tick(world);
+    assert(world.enemies.used === 2,"0.25秒経過時の追加スポーンなし");
+    while (world.time < start+2-step) tick(world);
+    assert(commentaryLine(world) === lines.rush[0],"ラッシュのセリフの表示が2秒未満です");
+    tick(world);
+    assert(commentaryLine(world) === world.line,"通常の実況表示に戻りません");
+    while (world.time < start+duration+step) tick(world);
+    assert(world.enemies.used === duration/interval && world.lineCounts.rush === 1 &&
+      !startRush(world),"追加湧きの総数または発火回数が不一致");
+  });
+  check("エリートは180秒に1体・大ジェム15とおにぎり", () => {
+    const world = fixture();
+    world.enabled.clear();
+    at(world,180-step);
+    assert(world.enemies.used === 0,"早期出現");
+    at(world,180);
+    const elite = world.enemies.items[0];
+    assert(elite.active && elite.elite && elite.hp === 140*(1+180/150)*12 &&
+      elite.radius === 23*1.8,"エリートのHPまたはサイズが不一致");
+    elite.x = -100;
+    elite.y = world.height+100;
+    strike(world,elite,elite.hp);
+    tick(world);
+    assert(world.eliteSpawnedAt === 180 && world.enemies.used === 0 && world.heals.used === 1 &&
+      world.dust.items[0].value === 15,"再出現、または撃破報酬が不一致");
+    const cornerDrop = world.heals.items.find(item => item.active);
+    assert(cornerDrop?.x === 0 && cornerDrop.y === world.height,"おにぎりがアリーナの外です");
+    world.player.x = DATA.simulation.playerRadius;
+    world.player.y = world.height-DATA.simulation.playerRadius;
+    world.player.hp = 50;
+    collectHeals(world);
+    assert(world.heals.used === 0 && world.player.hp === 80,"可動範囲の角から取得できません");
+    const inside = addEnemy(world,"golem",world.width/2,world.height/2,{elite:true});
+    strike(world,inside,inside.hp);
+    const insideDrop = world.heals.items.find(item => item.active);
+    assert(insideDrop?.x === inside.x && insideDrop.y === inside.y,"アリーナ内の死亡位置が変わりました");
+  });
+  check("おにぎりは接触で+30・上限クランプ・20秒で消滅", () => {
+    const world = fixture();
+    const {player} = world;
+    player.hp = 50;
+    const remote = addHeal(world,player.x+player.magnet-1,player.y);
+    const x = remote.x;
+    tick(world);
+    assert(remote.active && remote.x === x && player.hp === 50,"吸引が発生");
+    addHeal(world,player.x,player.y);
+    tick(world);
+    assert(player.hp === 80 && world.healEffect > 0 && world.lineCounts.heal === 1,"回復量または演出が不一致");
+    addHeal(world,player.x,player.y);
+    tick(world);
+    assert(player.hp === player.maxHp,"最大HPを超過");
+    at(world,20);
+    assert(world.heals.used === 0,"20秒で消滅しません");
+  });
+  check("カラスは150秒から20%・方向固定・退出時のドロップなし", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.player.invulnerableUntil = Infinity;
+    world.time = 149;
+    assert(spawnEnemy(world).type !== "crow","解禁前に出現");
+    world.time = 150;
+    const crow = spawnEnemy(world);
+    const x = crow.headingX, y = crow.headingY;
+    assert(crow.type === "crow","解禁時に抽選されません");
+    world.random = () => DATA.enemies.crow.chance;
+    assert(spawnEnemy(world).type !== "crow","抽選の上端が不一致");
+    world.player.x += 100;
+    world.ticks = 150/step;
+    while (crow.active && world.time < 156) tick(world);
+    assert(crow.headingX === x && crow.headingY === y && !crow.active &&
+      world.dust.used === 0,"再追尾、退出失敗、または退出時ドロップ");
+  });
+  check("ボス未撃破でも300秒でクリア", () => {
+    const world = fixture();
+    at(world,240);
+    at(world,300);
+    assert(world.boss?.active && world.phase === "clear" &&
+      bossResult(world) === "ボスは倒せなかったけど生き残った！","未撃破クリアの結果が不一致");
+  });
+}
+
+function selftestRandom(seed = DATA.selftest.seed) {
   return () => {
     seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
     return seed/0x100000000;
@@ -1407,12 +1865,27 @@ function autopilotUpgrade(world) {
   return priorities.find(id => world.choices.includes(id));
 }
 
+function setupEncounter(id) {
+  const panel = byId(id+"-boss"), bar = byId(id+"-boss-hp"), rush = byId(id+"-rush");
+  bar.max = DATA.enemies.boss.hp;
+  return world => {
+    panel.hidden = !world.boss?.active;
+    if (!panel.hidden && bar.value !== world.boss.hp) bar.value = world.boss.hp;
+    rush.hidden = world.time >= world.rushEnd;
+  };
+}
+
+function bossResult(world) {
+  if (world.bossDefeated) return "ボス撃破！";
+  return world.phase === "clear" ? "ボスは倒せなかったけど生き残った！" : "";
+}
+
 function gameRecord(world) {
   const time = world.phase === "defeat" ? Math.floor(world.time*10)/10 : world.time;
   return `生存 ${time.toFixed(1)}秒 ／ 撃破 ${world.kills}体 ／ Lv ${world.level}`;
 }
 
-function startGame(selftest) {
+function startGame(selftest, seed = DATA.selftest.seed) {
   const canvas = byId("game-canvas");
   if (!selftest && matchMedia("(max-width: 600px)").matches) {
     canvas.width = 480;
@@ -1424,17 +1897,19 @@ function startGame(selftest) {
   const result = byId("selftest");
   result.hidden = !selftest;
   const assertions = selftest ? runGameAssertions() : [];
+  const encounter = setupEncounter(canvas.id);
+  const bossSummary = byId("boss-result");
   const assertionReport = assertions.map(({name,passed,message}) =>
     `${name} ${passed ? "合格" : `不合格（${message}）`}`).join(" ／ ");
   const assertionsPassed = assertions.every(result => result.passed);
   const lineCounts = {};
-  const random = selftest ? selftestRandom() : Math.random;
+  const random = selftest ? selftestRandom(seed) : Math.random;
   const makeWorld = () => createGame(canvas.width,canvas.height,random,lineCounts);
   let world = makeWorld();
   const sound = selftest ? null : setupSound(() => {
     if (world.phase === "playing") canvas.focus({preventScroll:true});
   });
-  const input = selftest ? createAutopilot(selftestRandom()) : setupInput(canvas,() => {});
+  const input = selftest ? createAutopilot(selftestRandom(seed)) : setupInput(canvas,() => {});
   const overlay = byId("overlay"), heading = byId("game-heading"), detail = byId("game-detail");
   const hero = byId("title-art");
   const hideBrokenHero = () => { hero.hidden = true; };
@@ -1470,6 +1945,8 @@ function startGame(selftest) {
       hero.hidden = start.hidden || (hero.complete && !hero.naturalWidth);
       retry.hidden = !ended || selftest;
       choices.replaceChildren();
+      bossSummary.hidden = !ended || !bossResult(world);
+      if (!bossSummary.hidden) updateText(bossSummary,bossResult(world));
       if (phase === "upgrade" && !selftest) {
         heading.textContent = `レベルアップ！ Lv ${world.level}`;
         detail.textContent = world.line;
@@ -1498,16 +1975,19 @@ function startGame(selftest) {
         if (!selftest) retry.focus({preventScroll:true});
       }
     }
+    encounter(world);
     updateText(hud.clock,`${Math.floor(world.time)} / ${DATA.difficulty.duration}秒`);
     updateText(hud.hp,`HP ${player.hp}/${player.maxHp}`);
     if (hud.bar.max !== player.maxHp) hud.bar.max = player.maxHp;
     if (hud.bar.value !== player.hp) hud.bar.value = player.hp;
     updateText(hud.level,`Lv ${world.level} ・ 星屑 ${world.xp}/${xpNeeded(world.level)}`);
     updateText(hud.kills,`撃破 ${world.kills}`);
-    updateText(hud.commentary,world.line);
+    updateText(hud.commentary,commentaryLine(world));
     if (selftest && byId("error").hidden) {
       const status = ended ? "完走" : "実行中";
-      updateText(result,`自動プレイ ${status} ／ ${gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒 ／ ${assertionReport} ／ エラーなし`);
+      const bossTime = world.bossSpawnedAt;
+      const bossReport = bossTime === null ? "ボス出現未到達" : `ボス出現 ${bossTime.toFixed(1)}秒`;
+      updateText(result,`シード ${seed} ／ ${bossReport} ／ 自動プレイ ${status} ／ ${gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒 ／ ${assertionReport} ／ エラーなし`);
     }
   }
 
@@ -1572,7 +2052,8 @@ try {
     startDemo();
     if (query.has("selftest")) runDemoSelftest();
   } else {
-    startGame(query.has("selftest"));
+    const seed = Number(query.get("seed") ?? DATA.selftest.seed);
+    startGame(query.has("selftest"),Number.isSafeInteger(seed) ? seed : DATA.selftest.seed);
   }
 } catch (error) {
   showError(error.message);

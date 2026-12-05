@@ -1,0 +1,2 @@
+
+---USAGE--- {"prompt_tokens": 30154, "completion_tokens": 11060, "total_tokens": 41214, "prompt_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 30151, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 8859, "audio_tokens": 0, "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}

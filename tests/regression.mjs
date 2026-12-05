@@ -209,6 +209,196 @@ function checkGoldMovement(name, before, after, matches) {
   await page.close();
 }
 
+// ---- 7. v3 コンテンツと通常プレイの結果画面 ----
+{
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  const pageerrors = [];
+  page.on('pageerror', error => pageerrors.push(String(error)));
+  const url = new URL(target);
+  url.search = '';
+  await page.goto(url.href);
+  await page.evaluate(() => {
+    // テストページ内だけで次の固定ステップの時刻を指定する。
+    const original = simulate;
+    window.encounterTest = {};
+    simulate = (world, dt, move, enabled) => {
+      const test = window.encounterTest;
+      if (test.time === undefined) return;
+      world.ticks = Math.round(test.time / dt) - 1;
+      world.time = world.ticks * dt;
+      world.random = () => 0;
+      world.nextSpawn = test.time === 150 ? 150 : Infinity;
+      world.player.invulnerableUntil = Infinity;
+      enabled.clear();
+      if (test.action === 'rush-hit') {
+        world.player.invulnerableUntil = 0;
+        addEnemy(world, 'slime', world.player.x, world.player.y);
+      }
+      if (test.action === 'heal') {
+        world.player.hp = 55;
+        addHeal(world, world.player.x, world.player.y);
+      }
+      if (test.action === 'kill') strike(world, world.boss, world.boss.hp);
+      original(world, dt, move, enabled);
+      test.snapshot = {
+        time: world.time,
+        phase: world.phase,
+        enemies: world.enemies.items.filter(enemy => enemy.active).map(enemy => enemy.elite ? 'elite' : enemy.type),
+        warning: world.boss && world.boss.dashStart > world.time && Number.isFinite(world.boss.dashStart),
+        hp: world.player.hp,
+      };
+      delete test.time;
+    };
+  });
+  await page.click('#start');
+  const advance = async (time, action) => {
+    await page.evaluate((time, action) => Object.assign(window.encounterTest, {time, action}), time, action);
+    await page.waitForFunction(() => window.encounterTest.time === undefined);
+    return page.evaluate(() => window.encounterTest.snapshot);
+  };
+  const visible = selector => page.$eval(selector, element => !element.hidden);
+  check('v3: boss bar hidden before spawn', !(await visible('#game-canvas-boss')));
+  const rush = await advance(90, 'rush-hit');
+  check('v3: 90s rush banner, rice and dialogue',
+    rush.time === 90 && rush.enemies.includes('rice') && await visible('#game-canvas-rush') &&
+    (await page.$eval('#commentary', el => el.textContent)).includes('四方から'));
+  check('v3: rush dialogue survives a hit on the start step', rush.hp < 100 &&
+    (await page.$eval('#commentary', el => el.textContent)).includes('四方から'));
+  await advance(91.9);
+  check('v3: rush dialogue still visible just before 2s',
+    (await page.$eval('#commentary', el => el.textContent)).includes('四方から'));
+  await advance(92);
+  check('v3: hit dialogue resumes after 2s',
+    (await page.$eval('#commentary', el => el.textContent)).includes('いたたっ'));
+  const crow = await advance(150);
+  check('v3: crow in normal spawn at 150s', crow.time === 150 && crow.enemies.includes('crow'));
+  const elite = await advance(180);
+  check('v3: elite at 180s', elite.time === 180 && elite.enemies.includes('elite'));
+  const boss = await advance(240);
+  check('v3: 240s boss + 390px HP bar',
+    boss.time === 240 && boss.enemies.includes('boss') && await page.$eval('#game-canvas-boss', panel => {
+      const rect = panel.getBoundingClientRect();
+      return !panel.hidden && rect.width > 0 && rect.right <= 390 &&
+        panel.querySelector('progress').value === 2400;
+    }));
+  const warning = await advance(246);
+  check('v3: charge warning at 246s', warning.warning === true);
+  const heal = await advance(246.1, 'heal');
+  check('v3: touching onigiri restores 30 HP', heal.hp === 85 &&
+    (await page.$eval('#commentary', el => el.textContent)).includes('おにぎり'));
+  await advance(247, 'kill');
+  check('v3: boss bar disappears on defeat', !(await visible('#game-canvas-boss')));
+  const defeatedBossClear = await advance(300);
+  check('v3: clear with boss defeat message',
+    defeatedBossClear.phase === 'clear' && await visible('#overlay') && await visible('#boss-result') &&
+    (await page.$eval('#boss-result', el => el.textContent)) === 'ボス撃破！');
+  await page.click('#retry');
+  await advance(240);
+  const clear = await advance(300);
+  check('v3: clear with surviving boss message',
+    clear.phase === 'clear' && await visible('#overlay') && await visible('#boss-result') &&
+    (await page.$eval('#boss-result', el => el.textContent)) ===
+    'ボスは倒せなかったけど生き残った！');
+  check('v3: normal game no pageerror / no banner', pageerrors.length === 0 &&
+    !(await bannerVisible(page)), pageerrors.join(' | '));
+  await page.close();
+}
+
+// ---- 8. 既存30件とv3自己検証、5つのデモ操作、素材がない場合の描画 ----
+{
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  const pageerrors = [];
+  page.on('pageerror', error => pageerrors.push(String(error)));
+  await page.evaluateOnNewDocument(() => {
+    CanvasRenderingContext2D.prototype.roundRect = undefined;
+    delete CanvasRenderingContext2D.prototype.filter;
+  });
+  await page.setRequestInterception(true);
+  page.on('request', request => {
+    if (/\/(enemy-boss|enemy-crow|item-onigiri)\.webp$/.test(request.url())) request.abort();
+    else request.continue();
+  });
+  const url = new URL(target);
+  url.search = '?demo&selftest';
+  await page.goto(url.href);
+  check('v3: demo selftest (30 weapon checks + 7 content checks)',
+    /30 件成功.*v3 7 件成功/.test(await page.$eval('#test', el => el.textContent)));
+  await page.evaluate(() => {
+    const original = simulate;
+    simulate = (world, ...args) => {
+      original(world, ...args);
+      window.demoSnapshot = {
+        rice: world.enemies.items.some(enemy => enemy.active && enemy.type === 'rice'),
+        elite: world.enemies.items.some(enemy => enemy.active && enemy.elite),
+        crow: world.enemies.items.some(enemy => enemy.active && enemy.type === 'crow'),
+        heal: world.heals.items.some(item => item.active),
+      };
+    };
+  });
+  const demoResults = {
+    boss: () => page.$eval('#arena-boss', panel => !panel.hidden && panel.querySelector('progress').value === 2400),
+    rush: async () => await page.$eval('#arena-rush', el => !el.hidden) &&
+      await page.$eval('#demo-status', el => el.textContent.includes('四方から')) &&
+      await page.evaluate(() => window.demoSnapshot.rice),
+    elite: () => page.evaluate(() => window.demoSnapshot.elite),
+    crow: () => page.evaluate(() => window.demoSnapshot.crow),
+    heal: () => page.evaluate(() => window.demoSnapshot.heal),
+  };
+  for (const [id, result] of Object.entries(demoResults)) {
+    await page.click(`#demo-${id}`);
+    const label = await page.$eval(`#demo-${id}`, el => el.textContent);
+    await page.waitForFunction(label => document.querySelector('#feedback').textContent === label + '！',
+      {timeout:3000}, label);
+    check(`v3: demo button ${id}`, await result());
+  }
+  check('v3: elite renders from the same tinted canvas without filter', await page.evaluate(() => {
+    const world = createWorld(720, 510);
+    addEnemy(world, 'golem', 100, 100, {elite: true});
+    const draws = [];
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const drawImage = ctx.drawImage.bind(ctx);
+    ctx.drawImage = (image, ...args) => {
+      draws.push(image);
+      drawImage(image, ...args);
+    };
+    const cached = eliteSprite;
+    if (!(cached instanceof HTMLCanvasElement) || 'filter' in ctx) return false;
+    const base = document.createElement('canvas');
+    base.width = cached.width;
+    base.height = cached.height;
+    const baseContext = base.getContext('2d');
+    baseContext.drawImage(sprites['enemy-golem'], 0, 0);
+    const original = baseContext.getImageData(0, 0, base.width, base.height).data;
+    const tinted = cached.getContext('2d').getImageData(0, 0, cached.width, cached.height).data;
+    const changed = original.some((value, index) => index % 4 === 0 &&
+      original[index + 3] === 255 && tinted[index + 3] === 255 && value > tinted[index]);
+    if (!changed) return false;
+    render(ctx, world);
+    render(ctx, world);
+    return draws.filter(image => image === cached).length === 2 && !draws.includes(sprites['enemy-golem']);
+  }));
+  check('v3: boss fallback is 150px with a 55px collision radius', await page.evaluate(() => {
+    const world = createWorld(720, 510);
+    const boss = spawnBoss(world);
+    const ctx = document.createElement('canvas').getContext('2d');
+    const corners = [];
+    const arcTo = ctx.arcTo.bind(ctx);
+    ctx.arcTo = (x, y, ...args) => {
+      corners.push([x, y]);
+      arcTo(x, y, ...args);
+    };
+    render(ctx, world);
+    return corners.length === 4 && corners.every(([x, y]) => Math.abs(x) === 75 && Math.abs(y) === 75)
+      && boss.radius === 55;
+  }));
+  check('v3: demo fallback no pageerror / no banner', pageerrors.length === 0 &&
+    !(await bannerVisible(page)), pageerrors.join(' | '));
+  await page.close();
+}
+
 await browser.close();
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

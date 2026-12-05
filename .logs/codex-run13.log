@@ -1,0 +1,1209 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24492-80fc-7a10-938e-ac4f2764250c
+--------
+user
+.prompts/11-assets-content.md の指示を読んで、その通りに実行してください。リポジトリの PLAN.md (v3) / SCHEMA.md / AGENTS.md も先に読むこと。範囲は画像生成3点と assets/ への配置（透過化・WebP化を含む）だけです。index.html のコードは変更しないでください。完了したら、指示書の「報告に含めること」の項目を全て含む報告を最後に出力してください。
+codex
+AGENTS.md、PLAN.md、SCHEMA.md、指示書を先に読み、画像3点の仕様と検証条件を確認します。
+exec
+/bin/bash -lc 'cat AGENTS.md PLAN.md SCHEMA.md .prompts/11-assets-content.md' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 2MB 以下。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+# 星屑サバイバル (hoshikuzu-survival) — 設計固定文書
+
+_このファイルが設計の正本。実装中に設計を変えたくなったら、まずここを更新し、.logs/ に理由を残す。_
+
+## コンセプト
+星煎餅工房を守る、5分で終わるミニ・ヴァンパイアサバイバーズ系ブラウザゲーム。
+プレイヤーは星煎餅マスコットを移動させるだけ。攻撃は自動。押し寄せる「焦げスライム」を
+「ありえない楽器」の武器で薙ぎ、落とす星屑（経験値）を拾ってレベルアップ、
+3択アップグレードでビルドを育てる。5分（300秒）生き残ればクリア。
+
+## v2 変更 (2026-12-05、品質ループ第1回 — 小浜の明示許可に基づく)
+- 小浜の許可: 「three.js とかも使っていいし、モデリングやアセットの GPT 生成もしていい。
+  使えるものはなんでも使っていい」。ゴールは商用級の品質であり、量産ではない。
+- 第1回の範囲は **見た目・手触り・音** のみ。コンテンツ量の拡張（ボス/イベント/敵種追加）は
+  第2回に分離し、この回ではやらない。
+- プラットフォーム変更: index.html + assets/（同一オリジンの相対パスのみ、外部リクエストは
+  引き続きゼロ）。総ページ重量は **2MB 以下**。ビルド不要は維持。
+- 素材: Codex の GPT 画像生成で作るスプライト群（プレイヤー/敵3種/星屑/タイトル絵/背景）。
+  原画は assets/src/ に保存し、ゲーム内では圧縮した WebP/PNG を使う。
+- 描画方式の判断: まず Canvas 2D スプライトで評価する。three.js への移行は「測れる利点」
+  を示せた場合のみ（この回の判断と根拠は .logs/quality-loop-1.md に記録）。
+- 手触りと音の追加仕様は SCHEMA.md の「手触り (feel)」「音 (sound)」節が正本。
+
+## v3 変更 (2026-12-05、品質ループ第2回 — コンテンツ)
+- 第2回の範囲は **コンテンツ量と300秒の起伏** のみ。見た目・音のシステムは作り直さない
+  （新規スプライトは第1回と同じ GPT 生成＋マゼンタキーイングのパイプラインで追加する）。
+  全体バランス数値の再調整は、新コンテンツが要求する分以外はやらない
+  （バランス調整は小浜の実プレイ データが出てから、第3回の主題）。
+- 追加要素（数値の正本は SCHEMA.md の「イベント/ボス (v3)」節）:
+  1. **240秒 ボス「大焦げゴーレム王」**: ゆっくり追尾、予告（点滅＋小シェイク）付き突進、
+     定期的に子分（スライム/米粒）4〜6体召喚、画面上に大きなHPバー。
+     倒せば大量の星屑＋結果画面に「ボス撃破！」行。300秒まで倒せなくてもクリア扱いで、
+     結果画面には両方の結末を区別して表示する。
+  2. **90秒 中間イベント「米粒ラッシュ」**: 約10秒間、全方位から米粒が波状に追加湧き。
+     バナー＋美咲のセリフで予告する。
+  3. **180秒 エリート**: 大型化＋色替えのゴーレム1体。撃破で大ジェムと
+     回復アイテム「回復おにぎり」（拾うと +30 HP）を落とす。
+     おにぎりは GPT 生成スプライトを使う（決定と理由は .logs/quality-loop-2.md）。
+  4. **150秒〜 新敵「焼き海苔カラス」**: 出現時にプレイヤーがいた位置へ直線で
+     画面を横切る。追尾とは違う動きの文法を持たせる。
+  5. **安いアニメーション**: 既存スプライトへのコード変換のみ（歩行の上下動/傾き、
+     被弾スカッシュ、ボスの呼吸スケール）。新規フレーム素材は作らない。
+     プール済み変換のみ、ホットパスで毎フレーム確保しない。
+  6. **?demo 追加**: ボス召喚ボタン、イベント発火ボタン（米粒ラッシュ/エリート）、
+     カラス出現ボタン。新要素は全て単体でテスト可能にする（ハーネス先行の原則）。
+- ページ重量の目標は **総計 3MB 以下**（新規スプライトの WebP を含む）。
+- 受け入れ基準 (v3): SCHEMA/PLAN 更新が先行していること、tests/regression.mjs が
+  新コンテンツ分まで拡張され全 PASS、?selftest の複数シード記録、?demo で新要素を
+  全て個別確認、GPT 独立レビュー通過、ボス/イベント場面のスクショで電話幅の
+  可読性確認、Pages 公開＋ライブ MD5 一致。
+
+## 確定仕様 (v1 スコープ — 広げない)
+- プラットフォーム: 単一 HTML + 素の JavaScript + Canvas 2D。ビルド不要、依存ゼロ。
+  GitHub Pages（リポジトリサブパス）で相対パス動作すること。（v2 で上記の通り変更）
+- 操作: PC = WASD / 矢印キー。スマホ = ドラッグ（仮想スティック的に指の方向へ移動）。
+  攻撃は完全自動。開始はタップ/クリック/キー。
+- 制限時間: 300秒でクリア画面（生存時間・撃破数・レベルを表示）。
+  HP 0 でゲームオーバー画面（同記録＋リトライボタン）。
+- 武器 6種（初期は星煎餅ブーメラン1種、残りはレベルアップ3択で取得/強化）:
+  1. 星煎餅ブーメラン — 最寄りの敵へ投げて戻る扇状の回転体
+  2. 真空ドラム — 一定間隔で自機中心の衝撃波（範囲＋ノックバック）
+  3. 液体金属マリンバ — 音符弾を全方位/ランダム方向へ連射
+  4. 星屑オーブ — 自機を周回する星（接触ダメージ）
+  5. 焼きたてレーザー — 最も近い敵へ周期的に直線ビーム
+  6. 粉糖スプレー — 前方（移動方向）扇範囲に持続小ダメージ
+- 敵 3種:
+  1. 焦げスライム（基本・追尾）
+  2. カチカチ煎餅ゴーレム（遅い・高HP・大きい）
+  3. すばしっこい米粒（速い・低HP・小さい）
+  時間経過でスポーン間隔短縮＋敵HPスケール（SCHEMA.md の式）。
+- アップグレード: レベルアップ時に3択提示しゲームは一時停止。
+  内容 = 新武器取得 / 既存武器強化（Lv5まで）/ 移動速度+ / 最大HP+と回復 / 吸引範囲+。
+- 美咲要素: くすみ花柄パレット（クリーム #f7f0e1、くすみピンク #d98a9e、セージ #9caf88、
+  星金 #d9a441、墨色 #3a2f2a）、星煎餅マスコット（v1 は Canvas描画、v2 から GPT 生成スプライトに差し替え）、
+  後輩口調のUI文と実況セリフ（開始/レベルアップ/被弾/クリア/敗北に各2〜3種ローテーション）。
+- 音: Web Audio の簡易合成音のみ（外部ファイルなし）。ミュートボタン必須。
+  音が出せない環境でも例外で止まらないこと。
+
+## 技術ルール（ノウハウ適用 — X_RESEARCH_ADOPTED_2026-12-05 由来）
+1. **シミュレーションと描画の分離**: sim（状態更新）と render（Canvas描画）を別モジュール/別関数に。
+   固定タイムステップ（1/60 蓄積方式）で更新し、描画は補間なしでよい。
+2. **オブジェクトプール**: 敵・弾・星屑はプールで再利用（毎フレームの大量確保をしない）。
+   空間分割は v1 では単純な距離チェック＋上限管理でよい（敵上限 300）。
+3. **?demo ハーネス先行**: `?demo` パラメータで調整ページを開く。
+   敵湧きなし、任意の武器を任意Lvで即発動、ダミー敵（不死・静止/移動切替）を置ける、
+   FPS と敵数とプール使用量を表示。本編より先に作り、最後まで残す。
+4. **データは SCHEMA.md の表が正本**: 武器/敵/アップグレードの数値はコード内に
+   ハードコードせず、単一のデータ定義オブジェクトから読む。
+5. **自己検証**: `?selftest` で自動プレイ（ランダム移動AI）によるスモークテストを実行し、
+   結果（到達秒数、撃破数、エラー有無）を画面に表示できること。
+6. **エラー可視化**: 起動失敗時は画面にエラーメッセージを表示（白画面で終わらない）。
+
+## 受け入れ基準 (v1 完了の定義)
+- [ ] トップページで即遊べる（サインアップなし、読み込み後1タップで開始）
+- [ ] 移動のみで遊べ、武器が自動で敵を倒し、星屑→レベルアップ→3択が回る
+- [ ] 300秒クリアと HP0 敗北の両エンドに到達できる
+- [ ] ?demo で全6武器を個別に発動確認できる
+- [ ] ?selftest がエラーなしで完走する
+- [ ] スマホ幅（390px）でも UI が崩れずドラッグ移動できる
+- [ ] ファイル総量 300KB 以下（単一HTML想定）、外部リクエストゼロ
+- [ ] GitHub Pages で公開され、ライブURLで開始〜レベルアップまで確認できる
+
+## やらないこと (v1)
+ボス、複数ステージ、セーブ/ランキング、画像・音声の外部素材、マルチプレイ。
+広げるのは実プレイの反応を見てから（出荷優先）。
+
+## やらないこと (品質ループ第1回)
+ボス、イベント、敵種・武器種の追加、ステージ追加、セーブ/ランキング。
+three.js への描画移行（測れる利点を示せない限り）。素材の他AI生成への差し替え
+（GPT 生成が使えない場合は失敗を報告し、勝手に代替しない）。
+
+## やらないこと (品質ループ第2回)
+全体バランス数値の再調整（新コンテンツ分を除く）、見た目・音システムの作り直し、
+武器種の追加・武器進化（第3回候補）、ステージ追加、セーブ/ランキング、
+新規アニメーションフレーム素材の生成（コード変換で済ませる）。
+# SCHEMA — データ定義（この表が数値の正本）
+
+## 武器 (weapons) — Lv1基準、強化は倍率/個数追加
+| id | 名前 | 方式 | 基礎ダメージ | 間隔/速度 | 備考 |
+|---|---|---|---|---|---|
+| senbei | 星煎餅ブーメラン | 最寄りへ投擲→帰還 | 12 | 1.1秒 | Lvで本数+1 (最大3) |
+| vacuum | 真空ドラム | 自機中心AoE | 10 | 2.6秒 | 半径110px、ノックバック強 |
+| marimba | 液体金属マリンバ | ランダム方向連射 | 7 | 0.45秒 | Lvで同時発射数+ |
+| orb | 星屑オーブ | 周回衛星 | 9 | 回転 2.4rad/s | 半径64px、Lvで個数+1 (最大4) |
+| laser | 焼きたてレーザー | 最寄りへビーム | 22 | 2.2秒 | 貫通、0.25秒表示 |
+| sugar | 粉糖スプレー | 移動方向扇形 | 4/0.2秒 | 持続 | 半径90px・扇60度 |
+
+強化共通: Lv上昇ごとに ダメージ ×1.25（端数四捨五入）、Lv5 が上限。
+
+## 敵 (enemies)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| slime | 焦げスライム | 18 | 55 | 8 | 1 | 0秒〜 |
+| golem | 煎餅ゴーレム | 140 | 28 | 16 | 5 | 60秒〜 |
+| rice | 米粒 | 8 | 105 | 5 | 1 | 120秒〜 |
+
+- スポーン: 画面外周から。間隔 = max(0.35, 1.4 - 経過秒×0.0035) 秒。
+- 敵HPスケール: ×(1 + 経過秒/150)。
+- 同時上限 300体（超過分はスポーン保留）。
+
+## プレイヤー / 成長
+- HP 100、速度 165 px/s、吸引半径 70px、接触無敵時間 0.5秒。
+- 経験値: 次レベル必要量 = 5 + (Lv-1)×4。
+- アップグレード候補: weapons の未所持取得 / 所持武器の強化（Lv5未満）/
+  速度+8% / 最大HP+20＆即時20回復 / 吸引+25px。候補から重複なし3つを抽選。
+
+## 手触り (feel) — 品質ループ第1回で追加（この表が正本）
+| 項目 | 値 | 備考 |
+|---|---|---|
+| ヒットストップ（通常撃破） | 40ms | sim のみ停止、描画は継続 |
+| ヒットストップ（ゴーレム撃破） | 80ms | 同時多発時は上限 90ms でクランプ |
+| 被弾フラッシュ | 80ms 白フラッシュ | 敵スプライトに白を重ねる |
+| ノックバック | インパルス 140px/s、減衰 τ=0.12s | 真空ドラムは従来通り強め (320px/s) |
+| 死亡パーティクル | 星型 8〜14個、寿命 0.35〜0.6s | プール上限 400 |
+| ダメージ数字 | 上昇 40px/s、寿命 0.6s、12px | プール上限 60、?demo で ON/OFF 可 |
+| 画面シェイク | プレイヤー被弾時のみ 振幅 4px、150ms 減衰 | 撃破では揺らさない |
+| 発射フラッシュ | 60ms | ブーメラン/マリンバ/レーザーの発射元 |
+
+## 音 (sound) — 品質ループ第1回で追加
+- BGM: Web Audio 合成のみ（外部ファイルなし）。明るい長調のアルペジオループ、
+  約112 BPM、控えめな音量（ゲイン 0.15 以下）。開始タップ後にのみ再生（自動再生規制）。
+- SE: ヒット/撃破/被弾/レベルアップ/星屑回収を周波数と波形で重ね分けし、
+  同時発音は上限を設ける（過密時は間引く）。
+- ミュートボタンは従来通り必須。ミュート操作で WASD フォーカスを壊さない
+  （Issue #5 の修正を回帰させない）。
+
+## イベント / ボス (v3) — 品質ループ第2回で追加（この表が正本）
+
+### 新敵: 焼き海苔カラス (crow)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| crow | 焼き海苔カラス | 12 | 190 | 7 | 2 | 150秒〜 |
+
+- 動き: 出現時にプレイヤーがいた位置へ向けて方向を固定し、直線で画面を横切る。
+  方向の再設定はしない。画面外へ十分離れたら消滅（星屑は落とさない）。
+- スポーン: 通常スポーンの抽選に 150秒以降 20% の重みで混ざる（間隔式は従来通り）。
+
+### 中間イベント
+| 時刻 | イベント | 内容 |
+|---|---|---|
+| 90秒 | 米粒ラッシュ | 10秒間、通常スポーンに加えて米粒を 0.25秒間隔で画面外周の全方位から追加スポーン。開始時にバナー「米粒ラッシュ！」＋美咲セリフ1行を表示 |
+| 180秒 | エリートゴーレム | ゴーレムを 1.8倍スケール＋色替え（濃い焦げ色）で1体スポーン。HP は通常ゴーレムの ×12（時刻スケール適用後の値に掛ける）。撃破で大ジェム（星屑15）＋回復おにぎりを落とす |
+
+### 回復アイテム: 回復おにぎり (heal item)
+- 拾うと HP +30（最大HPを超えない）。エリート撃破位置に出現し、吸引対象にはならない
+  （プレイヤーが触れて取得）。出現から 20秒で消滅。スプライトは GPT 生成。
+
+### ボス: 大焦げゴーレム王 (boss)
+| 項目 | 値 |
+|---|---|
+| 出現 | 240秒に1回だけ（プレイヤー生存時のみ）。画面上端の外から登場 |
+| HP | 2400（固定。時刻スケールは掛けない） |
+| 速度 | 追尾 34 px/s |
+| 接触ダメージ | 20 |
+| 突進 | 6秒ごと: 0.7秒の予告（本体が点滅＋小シェイク 2px）→ 予告終了時点のプレイヤー位置へ 260 px/s で 0.8秒直進 |
+| 子分召喚 | 12秒ごと: スライム/米粒を合計 4〜6体、ボス周囲に召喚（敵上限 300 は尊重） |
+| 表示サイズ | 約 150px（スプライトをスケール描画） |
+| HPバー | 画面上部に常時表示（ボス生存中のみ）。名前「大焦げゴーレム王」併記 |
+| 撃破報酬 | 星屑 40 分のジェム群 ＋ 結果画面に「ボス撃破！」の行 |
+| 未撃破で 300秒 | 通常クリアとして扱い、結果画面に「ボスは倒せなかったけど生き残った！」の行 |
+
+- ボスHP 2400 の根拠: Lv10〜14・武器複数所持時の想定集中 DPS を約 55〜80 と見積もり、
+  回避しながらの実効命中率を加味して 30〜45秒で倒せる量に置いた（第3回で実測調整）。
+
+## アニメーション (v3) — コード変換のみ、新規フレームなし
+| 対象 | 変換 | 値 |
+|---|---|---|
+| 全敵 | 歩行ボブ | 上下 ±2px、周期は速度連動（約 6〜9Hz を種別で変える） |
+| 全敵 | 移動傾き | 移動方向の横成分で ±0.08 rad |
+| 全敵・プレイヤー | 被弾スカッシュ | 被弾後 120ms、縦 0.85倍/横 1.12倍へ減衰 |
+| ボス | 呼吸スケール | 1 ± 0.03、周期 2.4秒 |
+- いずれも render 側の変換のみ。プール済みオブジェクトの再利用を崩さず、
+  ホットパスで毎フレーム新規オブジェクトを確保しない。
+
+## 不変条件 (invariants — テストで守る)
+- 武器は最大6種所持、各Lvは1〜5。
+- レベルアップ中は sim が停止する（敵も弾も動かない）。
+- 星屑はプール上限 500、超過時は最古を自動回収扱いにする。
+- 経過時間は 0〜300 の範囲外に出ない。300 到達で必ずクリア状態へ遷移。
+- (v3) ボスは 240秒に最大1体だけ出現する。ボスHPバーはボス生存中のみ表示される。
+- (v3) 米粒ラッシュは 85〜95秒の窓で1回だけ発火する。エリートは 180秒に1体だけ。
+- (v3) 回復おにぎりの回復で HP が最大HPを超えない。ボス撃破フラグは結果画面の
+  表示分岐に使われ、未撃破でも 300秒でクリアになる。
+# Codex 指示 11 — GPT 画像生成で新規スプライトを作る (品質ループ第2回・素材編)
+
+リポジトリの PLAN.md（v3）/ SCHEMA.md / AGENTS.md を先に読むこと。
+この指示の範囲は「画像生成と assets/ への配置」だけ。index.html のコードは変更しない。
+
+## 生成ルール（第1回 .prompts/06 と同じ）
+- 画像生成は Codex の image generation 機能で1枚ずつ行う。生成に失敗したら同じ指示で
+  1回だけ再試行し、それでも駄目なら正確なエラー文を報告に残す（代替生成器への切替禁止）。
+- 生成された原画ファイルは Codex セッションフォルダに残し、そのコピーを
+  assets/src/ に下記のファイル名で置く（原画を加工・再生成で置き換えない）。
+- スプライトは背景を完全な一色 #FF00FF（マゼンタ）で生成する。
+
+## 共通スタイルアンカー（全プロンプトに毎回含める。第1回と同一）
+"Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark."
+
+## 生成リスト（3点）
+1. assets/src/enemy-boss.png — スプライト。ボス「大焦げゴーレム王」：煎餅ゴーレムの
+   巨大版。より大きく威厳があり、焦げ色が濃く、金の星型の王冠（または金の帯）、
+   ひび割れが多く、怒っているけど可愛い顔。既存の enemy-golem と同じキャラの
+   王様版だと一目で分かること。#FF00FF 背景。
+2. assets/src/enemy-crow.png — スプライト。敵「焼き海苔カラス」：黒い海苔をまとった
+   カラス。体が海苔の黒、くちばしは金茶色、横向きで翼を広げて飛んでいる姿勢
+   （横方向に飛ぶ敵なので横向き必須）。速そうな表情。#FF00FF 背景。
+3. assets/src/item-onigiri.png — スプライト。回復アイテム「回復おにぎり」：
+   三角おにぎり（白いご飯＋黒い海苔）、上に小さなセージ色の葉か梅干しの赤い点、
+   ほんのり湯気。回復アイテムと分かる優しい見た目。#FF00FF 背景。
+
+## 透過化と WebP 化（第1回 run9 と同じパイプライン）
+- 第1回で確立した方法（.logs/codex-run9.log と当時の処理を参照）: マゼンタ背景を
+  色距離キーイングで抜き、最大連結領域でトリミングし、デスピルして透過 PNG 化、
+  ゲーム用に WebP へ変換して assets/ 直下に置く:
+  assets/enemy-boss.webp / assets/enemy-crow.webp / assets/item-onigiri.webp
+- 変換後の寸法は既存スプライトと同程度（長辺 256px 目安）にそろえる。
+- 変換はスクリプトで行い、スクリプトと処理内容を報告に残す。原画 (assets/src/) は
+  一切加工しない。
+
+## 報告に含めること
+- 各ファイルの生成元パス（セッション側の原画パス）と assets/src/ のコピー先、寸法、バイト数。
+- WebP の寸法とバイト数。失敗した生成があれば、その正確なエラー。
+- コードは一切変更していないことの明言。
+
+codex
+imagegen スキルを使います。前回の変換ログと既存のゴーレム原画を確認し、ボスの絵柄と透過処理をそろえます。
+exec
+/bin/bash -lc "cat /home/hatch/.codex/skills/.system/imagegen/SKILL.md; git status --short; ls -la assets assets/src; rg --files --hidden | rg 'run9|key|06-|\\.py"'$'"'; rg -in 'despill|connected|distance|webp|magenta' .logs/codex-run9.log | tail -45" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+---
+name: "imagegen"
+description: "Generate or edit raster images when the task benefits from AI-created bitmap visuals such as photos, illustrations, textures, sprites, mockups, or transparent-background cutouts. Use when Codex should create a brand-new image, transform an existing image, or derive visual variants from references, and the output should be a bitmap asset rather than repo-native code or vector. Do not use when the task is better handled by editing existing SVG/vector/code-native assets, extending an established icon or logo system, or building the visual directly in HTML/CSS/canvas."
+---
+
+# Image Generation Skill
+
+Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
+
+## Top-level modes and rules
+
+This skill has exactly two top-level modes:
+
+- **Default built-in tool mode (preferred):** built-in `image_gen` tool for image generation, editing, and transparent-image requests. Does not require `OPENAI_API_KEY`.
+- **Fallback CLI mode:** `scripts/image_gen.py` CLI. Use when the user explicitly asks for or confirms the CLI/API/model path. Requires `OPENAI_API_KEY`.
+
+Within CLI fallback, the CLI exposes three subcommands:
+
+- `generate`
+- `edit`
+- `generate-batch`
+
+Rules:
+- Use the built-in `image_gen` tool by default for normal image generation and editing requests.
+- Do not switch to CLI fallback for ordinary quality, size, or file-path control.
+- For transparent images, ask built-in `image_gen` for a transparent background and preserve the generated alpha.
+- Never silently switch from built-in `image_gen` or CLI `gpt-image-2` to CLI `gpt-image-1.5`; ask the user first unless they explicitly requested `gpt-image-1.5`.
+- The word `batch` by itself does not mean CLI fallback. If the user asks for many assets or says to batch-generate assets without explicitly asking for CLI/API/model controls, stay on the built-in path and issue one built-in call per requested asset or variant.
+- If the built-in tool fails or is unavailable, tell the user the CLI fallback exists and that it requires `OPENAI_API_KEY`. Proceed only if the user explicitly asks for that fallback.
+- If the user explicitly asks for CLI mode, use the bundled `scripts/image_gen.py` workflow. Do not create one-off SDK runners.
+- Never modify `scripts/image_gen.py`. If something is missing, ask the user before doing anything else.
+
+Built-in save-path policy:
+- In built-in tool mode, Codex saves generated images under `$CODEX_HOME/*` by default.
+- Do not describe or rely on OS temp as the default built-in destination.
+- Do not describe or rely on a destination-path argument (if any) on the built-in `image_gen` tool. If a specific location is needed, generate first and then move or copy the selected output from `$CODEX_HOME/generated_images/...`.
+- Save-path precedence in built-in mode:
+  1. If the user names a destination, move or copy the selected output there.
+  2. If the image is meant for the current project, move or copy the final selected image into the workspace before finishing.
+  3. If the image is only for preview or brainstorming, render it inline; the underlying file can remain at the default `$CODEX_HOME/*` path.
+- Never leave a project-referenced asset only at the default `$CODEX_HOME/*` path.
+- Do not overwrite an existing asset unless the user explicitly asked for replacement; otherwise create a sibling versioned filename such as `hero-v2.png` or `item-icon-edited.png`.
+
+Shared prompt guidance for both modes lives in `references/prompting.md` and `references/sample-prompts.md`.
+
+Fallback-only docs/resources for CLI mode:
+- `references/cli.md`
+- `references/image-api.md`
+- `references/codex-network.md`
+- `scripts/image_gen.py`
+
+## When to use
+- Generate a new image (concept art, product shot, cover, website hero)
+- Generate a new image using one or more reference images for style, composition, or mood
+- Edit an existing image (inpainting, lighting or weather transformations, background replacement, object removal, compositing, transparent background)
+- Produce many assets or variants for one task
+
+## When not to use
+- Extending or matching an existing SVG/vector icon set, logo system, or illustration library inside the repo
+- Creating simple shapes, diagrams, wireframes, or icons that are better produced directly in SVG, HTML/CSS, or canvas
+- Making a small project-local asset edit when the source file already exists in an editable native format
+- Any task where the user clearly wants deterministic code-native output instead of a generated bitmap
+
+## Decision tree
+
+Think about two separate questions:
+
+1. **Intent:** is this a new image or an edit of an existing image?
+2. **Execution strategy:** is this one asset or many assets/variants?
+
+Intent:
+- If the user wants to modify an existing image while preserving parts of it, treat the request as **edit**.
+- If the user provides images only as references for style, composition, mood, or subject guidance, treat the request as **generate**.
+- If the user provides no images, treat the request as **generate**.
+
+Built-in edit semantics:
+- Built-in edit mode is for images already visible in the conversation context, such as attached images or images generated earlier in the thread.
+- If the user wants to edit a local image file with the built-in tool, first load it with built-in `view_image` tool so the image is visible in the conversation context, then proceed with the built-in edit flow.
+- Do not promise arbitrary filesystem-path editing through the built-in tool.
+- If a local file still needs direct file-path control, masks, or other explicit CLI-only parameters, use the explicit CLI fallback only when the user asks for it.
+- For edits, preserve invariants aggressively and save non-destructively by default.
+
+Execution strategy:
+- In the built-in default path, produce many assets or variants by issuing one `image_gen` call per requested asset or variant.
+- In the CLI fallback path, use the CLI `generate-batch` subcommand only when the user explicitly chose CLI mode and needs many prompts/assets.
+- For many distinct assets, do not use `n` as a substitute for separate prompts. `n` is for variants of one prompt; distinct assets need distinct built-in calls or distinct CLI `generate-batch` jobs.
+
+Assume the user wants a new image unless they clearly ask to change an existing one.
+
+## Workflow
+1. Decide the top-level mode: built-in by default, including transparent-output requests; fallback CLI only if explicitly requested or confirmed.
+2. Decide the intent: `generate` or `edit`.
+3. Decide whether the output is preview-only or meant to be consumed by the current project.
+4. Decide the execution strategy: single asset vs repeated built-in calls vs CLI `generate-batch`.
+5. Collect inputs up front: prompt(s), exact text (verbatim), constraints/avoid list, and any input images.
+6. For every input image, label its role explicitly:
+   - reference image
+   - edit target
+   - supporting insert/style/compositing input
+7. If the edit target is only on the local filesystem and you are staying on the built-in path, inspect it with `view_image` first so the image is available in conversation context.
+8. If the user asked for a photo, illustration, sprite, product image, banner, or other explicitly raster-style asset, use `image_gen` rather than substituting SVG/HTML/CSS placeholders. If the request is for an icon, logo, or UI graphic that should match existing repo-native SVG/vector/code assets, prefer editing those directly instead.
+9. Augment the prompt based on specificity:
+   - If the user's prompt is already specific and detailed, normalize it into a clear spec without adding creative requirements.
+   - If the user's prompt is generic, add tasteful augmentation only when it materially improves output quality.
+10. Use the built-in `image_gen` tool by default.
+11. For transparent-output requests, ask built-in `image_gen` for a transparent background and preserve the generated alpha channel.
+12. Inspect outputs and validate: subject, style, composition, text accuracy, and invariants/avoid items.
+13. Iterate with a single targeted change, then re-check.
+14. For preview-only work, render the image inline; the underlying file may remain at the default `$CODEX_HOME/generated_images/...` path.
+15. For project-bound work, move or copy the selected artifact into the workspace and update any consuming code or references. Never leave a project-referenced asset only at the default `$CODEX_HOME/generated_images/...` path.
+16. For batches or multi-asset requests, persist every requested deliverable final in the workspace unless the user explicitly asked to keep outputs preview-only. Discarded variants do not need to be kept unless requested.
+17. If the user explicitly chooses or confirms the CLI fallback, then use the fallback-only docs for model, quality, size, `input_fidelity`, masks, output format, output paths, and network setup.
+18. Always report the final saved path(s) for any workspace-bound asset(s), plus the final prompt or prompt set and whether the built-in tool or fallback CLI mode was used.
+
+## Transparent image requests
+
+Ask built-in `image_gen` for a genuinely transparent background and preserve its alpha.
+
+## Prompt augmentation
+
+Reformat user prompts into a structured, production-oriented spec. Make the user's goal clearer and more actionable, but do not blindly add detail.
+
+Treat this as prompt-shaping guidance, not a closed schema. Use only the lines that help, and add a short extra labeled line when it materially improves clarity.
+
+### Specificity policy
+
+Use the user's prompt specificity to decide how much augmentation is appropriate:
+
+- If the prompt is already specific and detailed, preserve that specificity and only normalize/structure it.
+- If the prompt is generic, you may add tasteful augmentation when it will materially improve the result.
+
+Allowed augmentations:
+- composition or framing hints
+- polish level or intended-use hints
+- practical layout guidance
+- reasonable scene concreteness that supports the stated request
+
+Not allowed augmentations:
+- extra characters or objects that are not implied by the request
+- brand names, slogans, palettes, or narrative beats that are not implied
+- arbitrary side-specific placement unless the surrounding layout supports it
+
+## Use-case taxonomy (exact slugs)
+
+Classify each request into one of these buckets and keep the slug consistent across prompts and references.
+
+Generate:
+- photorealistic-natural — candid/editorial lifestyle scenes with real texture and natural lighting.
+- product-mockup — product/packaging shots, catalog imagery, merch concepts.
+- ui-mockup — app/web interface mockups and wireframes; specify the desired fidelity.
+- infographic-diagram — diagrams/infographics with structured layout and text.
+- scientific-educational — classroom explainers, scientific diagrams, and learning visuals with required labels and accuracy constraints.
+- ads-marketing — campaign concepts and ad creatives with audience, brand position, scene, and exact tagline/copy.
+- productivity-visual — slide, chart, workflow, and data-heavy business visuals.
+- logo-brand — logo/mark exploration, vector-friendly.
+- illustration-story — comics, children’s book art, narrative scenes.
+- stylized-concept — style-driven concept art, 3D/stylized renders.
+- historical-scene — period-accurate/world-knowledge scenes.
+
+Edit:
+- text-localization — translate/replace in-image text, preserve layout.
+- identity-preserve — try-on, person-in-scene; lock face/body/pose.
+- precise-object-edit — remove/replace a specific element (including interior swaps).
+- lighting-weather — time-of-day/season/atmosphere changes only.
+- background-extraction — transparent background / clean cutout. Ask built-in `image_gen` for actual transparency.
+- style-transfer — apply reference style while changing subject/scene.
+- compositing — multi-image insert/merge with matched lighting/perspective.
+- sketch-to-render — drawing/line art to photoreal render.
+
+## Shared prompt schema
+
+Use the following labeled spec as shared prompt scaffolding for both top-level modes:
+
+```text
+Use case: <taxonomy slug>
+Asset type: <where the asset will be used>
+Primary request: <user's main prompt>
+Input images: <Image 1: role; Image 2: role> (optional)
+Scene/backdrop: <environment>
+Subject: <main subject>
+Style/medium: <photo/illustration/3D/etc>
+Composition/framing: <wide/close/top-down; placement>
+Lighting/mood: <lighting + mood>
+Color palette: <palette notes>
+Materials/textures: <surface details>
+Text (verbatim): "<exact text>"
+Constraints: <must keep/must avoid>
+Avoid: <negative constraints>
+```
+
+Notes:
+- `Asset type` and `Input images` are prompt scaffolding, not dedicated CLI flags.
+- `Scene/backdrop` refers to the visual setting. It is not the same as the fallback CLI `background` parameter, which controls output transparency behavior.
+- Fallback-only execution notes such as `Quality:`, `Input fidelity:`, masks, output format, and output paths belong in the CLI path only. Do not treat them as built-in `image_gen` tool arguments.
+
+Augmentation rules:
+- Keep it short.
+- Add only the details needed to improve the prompt materially.
+- For edits, explicitly list invariants (`change only X; keep Y unchanged`).
+- If any critical detail is missing and blocks success, ask a question; otherwise proceed.
+
+## Examples
+
+### Generation example (hero image)
+```text
+Use case: product-mockup
+Asset type: landing page hero
+Primary request: a minimal hero image of a ceramic coffee mug
+Style/medium: clean product photography
+Composition/framing: wide composition with usable negative space for page copy if needed
+Lighting/mood: soft studio lighting
+Constraints: no logos, no text, no watermark
+```
+
+### Edit example (invariants)
+```text
+Use case: precise-object-edit
+Asset type: product photo background replacement
+Primary request: replace only the background with a warm sunset gradient
+Constraints: change only the background; keep the product and its edges unchanged; no text; no watermark
+```
+
+## Prompting best practices
+- Structure prompt as scene/backdrop -> subject -> details -> constraints.
+- Include intended use (ad, UI mock, infographic) to set the mode and polish level.
+- Use camera/composition language for photorealism.
+- Only use SVG/vector stand-ins when the user explicitly asked for vector output or a non-image placeholder.
+- Quote exact text and specify typography + placement.
+- For tricky words, spell them letter-by-letter and require verbatim rendering.
+- For multi-image inputs, reference images by index and describe how they should be used.
+- For edits, repeat invariants every iteration to reduce drift.
+- Iterate with single-change follow-ups.
+- If the prompt is generic, add only the extra detail that will materially help.
+- If the prompt is already detailed, normalize it instead of expanding it.
+- For CLI fallback only, see `references/cli.md` and `references/image-api.md` for model, `quality`, `input_fidelity`, masks, output format, and output-path guidance.
+- For transparent images, ask built-in `image_gen` for actual transparency and preserve its alpha.
+
+More principles shared by both modes: `references/prompting.md`.
+Copy/paste specs shared by both modes: `references/sample-prompts.md`.
+
+## Guidance by asset type
+Asset-type templates (website assets, game assets, wireframes, logo) are consolidated in `references/sample-prompts.md`.
+
+## gpt-image-2 guidance for CLI fallback
+
+The fallback CLI defaults to `gpt-image-2`.
+
+- Use `gpt-image-2` for new CLI/API workflows unless the user confirms a different model.
+- CLI `gpt-image-2` does not support `background=transparent`; ask before using `gpt-image-1.5` unless the user explicitly requested that model.
+- `gpt-image-2` always uses high fidelity for image inputs; do not set `input_fidelity` with this model.
+- `gpt-image-2` supports `quality` values `low`, `medium`, `high`, and `auto`.
+- Use `quality low` for fast drafts, thumbnails, and quick iterations. Use `medium`, `high`, or `auto` for final assets, dense text, diagrams, identity-sensitive edits, or high-resolution outputs.
+- Square images are typically fastest to generate. Use `1024x1024` for fast square drafts.
+- If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.
+- `gpt-image-2` size may be `auto` or `WIDTHxHEIGHT` if all constraints hold: max edge `<= 3840px`, both edges multiples of `16px`, long-to-short ratio `<= 3:1`, total pixels between `655,360` and `8,294,400`.
+
+Popular `gpt-image-2` sizes:
+- `1024x1024` square
+- `1536x1024` landscape
+- `1024x1536` portrait
+- `2048x2048` 2K square
+- `2048x1152` 2K landscape
+- `3840x2160` 4K landscape
+- `2160x3840` 4K portrait
+- `auto`
+
+## Fallback CLI mode only
+
+### Temp and output conventions
+These conventions apply only to the CLI fallback. They do not describe built-in `image_gen` output behavior.
+- Use `tmp/imagegen/` for intermediate files (for example JSONL batches); delete them when done.
+- Write final artifacts under `output/imagegen/`.
+- Use `--out` or `--out-dir` to control output paths; keep filenames stable and descriptive.
+
+### Dependencies
+Prefer `uv` for dependency management in this repo.
+
+Required Python package:
+```bash
+uv pip install openai
+```
+
+Optional for image inspection and downscaling:
+```bash
+uv pip install pillow
+```
+
+Portability note:
+- If you are using the installed skill outside this repo, install dependencies into that environment with its package manager.
+- In uv-managed environments, `uv pip install ...` remains the preferred path.
+
+### Environment
+- `OPENAI_API_KEY` must be set for live API calls.
+- Do not ask the user for `OPENAI_API_KEY` when using the built-in `image_gen` tool.
+- Never ask the user to paste the full key in chat. Ask them to set it locally and confirm when ready.
+
+If the key is missing, give the user these steps:
+1. Create an API key in the OpenAI platform UI: https://platform.openai.com/api-keys
+2. Set `OPENAI_API_KEY` as an environment variable in their system.
+3. Offer to guide them through setting the environment variable for their OS/shell if needed.
+
+If installation is not possible in this environment, tell the user which dependency is missing and how to install it into their active environment.
+
+### Script-mode notes
+- CLI commands + examples: `references/cli.md`
+- API parameter quick reference: `references/image-api.md`
+- Network approvals / sandbox settings for CLI mode: `references/codex-network.md`
+
+## Reference map
+- `references/prompting.md`: shared prompting principles for both modes.
+- `references/sample-prompts.md`: shared copy/paste prompt recipes for both modes.
+- `references/cli.md`: fallback-only CLI usage via `scripts/image_gen.py`.
+- `references/image-api.md`: fallback-only API/CLI parameter reference.
+- `references/codex-network.md`: fallback-only network/sandbox troubleshooting for CLI mode.
+- `scripts/image_gen.py`: fallback-only CLI implementation. Use only when the user explicitly chooses or confirms CLI mode.
+ M PLAN.md
+ M SCHEMA.md
+?? .logs/codex-run13.log
+?? .logs/quality-loop-2.md
+?? .prompts/11-assets-content.md
+?? .prompts/12-implementation-content.md
+assets:
+total 212
+drwxrws--- 1 root nogroup    188 Dec  5 04:27 .
+drwxrws--- 1 root nogroup    218 Dec  5 04:59 ..
+-rw-rw---- 1 root nogroup  23214 Dec  5 04:27 bg-pattern.webp
+-rw-rw---- 1 root nogroup  17816 Dec  5 04:27 enemy-golem.webp
+-rw-rw---- 1 root nogroup  13730 Dec  5 04:27 enemy-rice.webp
+-rw-rw---- 1 root nogroup  11200 Dec  5 04:27 enemy-slime.webp
+-rw-rw---- 1 root nogroup   5288 Dec  5 04:27 gem.webp
+-rw-rw---- 1 root nogroup  14078 Dec  5 04:27 player.webp
+drwxrws--- 1 root nogroup    168 Dec  5 04:20 src
+-rw-rw---- 1 root nogroup 116728 Dec  5 04:27 title.webp
+
+assets/src:
+total 9908
+drwxrws--- 1 root nogroup     168 Dec  5 04:20 .
+drwxrws--- 1 root nogroup     188 Dec  5 04:27 ..
+-rw-rw---- 1 root nogroup 1244970 Dec  5 04:20 bg-pattern.png
+-rw-rw---- 1 root nogroup 1506290 Dec  5 04:19 enemy-golem.png
+-rw-rw---- 1 root nogroup 1395152 Dec  5 04:20 enemy-rice.png
+-rw-rw---- 1 root nogroup 1331647 Dec  5 04:19 enemy-slime.png
+-rw-rw---- 1 root nogroup 1348827 Dec  5 04:20 gem.png
+-rw-rw---- 1 root nogroup 1392577 Dec  5 04:19 player.png
+-rw-rw---- 1 root nogroup 1914116 Dec  5 04:20 title.png
+.logs/codex-run9.log
+.prompts/06-assets-imagegen-run.md
+.prompts/06-assets-imagegen.md
+3047:      dust.x += dx/distance*travel;
+3048:      dust.y += dy/distance*travel;
+3285:75:          <img id="title-art" src="assets/title.webp" width="1200" height="675" alt="">
+3294:    // Keep the canvas readable when local WebP sprites are drawn under file://.
+3442:wc -c index.html assets/*.webp
+3473: 23214 assets/bg-pattern.webp
+3474: 17816 assets/enemy-golem.webp
+3475: 13730 assets/enemy-rice.webp
+3476: 11200 assets/enemy-slime.webp
+3477:  5288 assets/gem.webp
+3478: 14078 assets/player.webp
+3479:116728 assets/title.webp
+3500:-rw-rw---- 1 root nogroup  23214 Dec  5 04:27 bg-pattern.webp
+3501:-rw-rw---- 1 root nogroup  17816 Dec  5 04:27 enemy-golem.webp
+3502:-rw-rw---- 1 root nogroup  13730 Dec  5 04:27 enemy-rice.webp
+3503:-rw-rw---- 1 root nogroup  11200 Dec  5 04:27 enemy-slime.webp
+3504:-rw-rw---- 1 root nogroup   5288 Dec  5 04:27 gem.webp
+3505:-rw-rw---- 1 root nogroup  14078 Dec  5 04:27 player.webp
+3507:-rw-rw---- 1 root nogroup 116728 Dec  5 04:27 title.webp
+3602:assert {p.as_posix() for p in Path('assets').glob('*.webp')} == {url for url in refs if url.startswith('assets/')}
+3646:Static request audit PASS: ['?demo', 'assets/bg-pattern.webp', 'assets/enemy-golem.webp', 'assets/enemy-rice.webp', 'assets/enemy-slime.webp', 'assets/gem.webp', 'assets/player.webp', 'assets/title.webp', 'data:,']
+3662:wc -c index.html assets/*.webp" in /home/hatch/workspace/hoshikuzu-survival
+3678: 23214 assets/bg-pattern.webp
+3679: 17816 assets/enemy-golem.webp
+3680: 13730 assets/enemy-rice.webp
+3681: 11200 assets/enemy-slime.webp
+3682:  5288 assets/gem.webp
+3683: 14078 assets/player.webp
+3684:116728 assets/title.webp
+3688:Implemented sections A–D in order and ran section E as far as the environment allowed. The game now uses WebP sprites with shape fallbacks, title art, a subtle background, the specified combat effects, and synthesized music and sound effects. No commit or push was made.
+3694:| `player.webp` | 14,078 |
+3695:| `enemy-slime.webp` | 11,200 |
+3696:| `enemy-golem.webp` | 17,816 |
+3697:| `enemy-rice.webp` | 13,730 |
+3698:| `gem.webp` | 5,288 |
+3699:| `title.webp` | 116,728 |
+3700:| `bg-pattern.webp` | 23,214 |
+3721:Implemented sections A–D in order and ran section E as far as the environment allowed. The game now uses WebP sprites with shape fallbacks, title art, a subtle background, the specified combat effects, and synthesized music and sound effects. No commit or push was made.
+3727:| `player.webp` | 14,078 |
+3728:| `enemy-slime.webp` | 11,200 |
+3729:| `enemy-golem.webp` | 17,816 |
+3730:| `enemy-rice.webp` | 13,730 |
+3731:| `gem.webp` | 5,288 |
+3732:| `title.webp` | 116,728 |
+3733:| `bg-pattern.webp` | 23,214 |
+
+exec
+/bin/bash -lc "cat /tmp/feel07-assets.py; python3 -c 'import PIL, numpy, scipy'; ls -l /home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c; ls /tmp/verify; ls /opt/meta-chromium/chrome; cat /tmp/issue5-chromium; git hash-object index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 311ms:
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+for path in sorted(Path('assets/src').glob('*.png')):
+    img = Image.open(path).convert('RGB')
+    size = {'gem':128,'title':1200,'bg-pattern':1024}.get(path.stem,256)
+    if size <= 256:
+        rgb = np.asarray(img,dtype=np.float32)
+        distance = np.linalg.norm(rgb-[250,7,249],axis=2)
+        labels,_ = ndimage.label(distance > 52)
+        count = np.bincount(labels.ravel())
+        count[0] = 0
+        subject = labels == count.argmax()
+        subject = ndimage.binary_fill_holes(subject)
+        core = ndimage.binary_erosion(subject,iterations=2)
+        edge = ndimage.binary_dilation(subject,iterations=2) & ~core & (distance > 28)
+        alpha = core.astype(float)
+        alpha[edge] = np.clip((distance[edge]-28)/100,0,1)
+        # Edge pixels inherit clean foreground color to avoid magenta bleed.
+        nearest = ndimage.distance_transform_edt(~core,return_distances=False,return_indices=True)
+        rgb[edge] = rgb[nearest[0][edge],nearest[1][edge]]
+        rgba = Image.fromarray(np.dstack([rgb,alpha*255]).astype('uint8'))
+        img = rgba.crop(rgba.getbbox())
+    img.thumbnail((size,size),Image.Resampling.LANCZOS)
+    out = path.parent.parent / (path.stem+'.webp')
+    img.save(out,quality=85,method=6)
+    print(out,img.size,out.stat().st_size)
+total 1552
+-rw-rw---- 1 root nogroup 1585442 Dec  5 05:00 exec-e630d46c-2400-45b5-abab-ddd0d5f3fae7.png
+demo.mjs
+feel07-regression.mjs
+feel07-selftest.mjs
+gpt-review-q1.txt
+gpt-review-q1.usage
+gpt_review.py
+gpt_review_out.txt
+gpt_review_usage.txt
+http.log
+http2.log
+issue5-browser.cjs
+kbd.mjs
+live-index.html
+measure.mjs
+node_modules
+package-lock.json
+package.json
+probe.mjs
+regression.mjs
+repro.mjs
+review.py
+selftest.mjs
+shots
+stale.mjs
+/opt/meta-chromium/chrome
+#!/bin/sh
+policy=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+hash=$(sha256sum "$policy" | cut -d ' ' -f1)
+exec /opt/meta-chromium/chrome --single-process --disable-dev-shm-usage --disable-crashpad-for-testing --hatch-webgl-allowed-domains-file="$policy" --hatch-webgl-allowed-domains-sha256="$hash" "$@"
+4fe2b6696ad849ff59d4659f9847de2c966548e6
+
+exec
+/bin/bash -lc "cat > /tmp/hoshikuzu-v3-sprites.py <<'PY'
+from pathlib import Path
+from shutil import copyfile
+from sys import argv
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+for name, source in zip((\"enemy-boss\", \"enemy-crow\", \"item-onigiri\"), argv[1:], strict=True):
+    original = Path(\"assets/src\") / f\"{name}.png\"
+    copyfile(source, original)
+    with Image.open(original) as image:
+        print(original, image.size, original.stat().st_size, flush=True)
+        rgb = np.array(image.convert(\"RGB\"), dtype=np.float32)
+
+    distance = np.linalg.norm(rgb - [250, 7, 249], axis=2)
+    labels, _ = ndimage.label(distance > 52)
+    counts = np.bincount(labels.ravel())
+    counts[0] = 0
+    subject = labels == counts.argmax()
+    subject = ndimage.binary_fill_holes(subject)
+    core = ndimage.binary_erosion(subject, iterations=2)
+    edge = ndimage.binary_dilation(subject, iterations=2) & ~core & (distance > 28)
+    alpha = core.astype(float)
+    alpha[edge] = np.clip((distance[edge] - 28) / 100, 0, 1)
+
+    # Replace magenta-contaminated edges with the nearest clean interior color.
+    y, x = ndimage.distance_transform_edt(~core, return_distances=False, return_indices=True)
+    rgb[edge] = rgb[y[edge], x[edge]]
+    rgba = Image.fromarray(np.dstack([rgb, alpha * 255]).astype(\"uint8\"))
+    rgba = rgba.crop(rgba.getbbox())
+    rgba.thumbnail((256, 256), Image.Resampling.LANCZOS)
+    png = Path(\"/tmp\") / f\"hoshikuzu-v3-{name}.png\"
+    rgba.save(png)
+    output = Path(\"assets\") / f\"{name}.webp\"
+    with Image.open(png) as transparent:
+        transparent.save(output, quality=85, method=6)
+    print(output, rgba.size, output.stat().st_size, flush=True)
+PY
+rg -n 'selftest|id=\"demo|id=\"test' index.html | tail -30" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+90:  <output id="selftest" role="status" hidden></output>
+93:<div id="demo" hidden>
+125:  <output id="test" hidden></output>
+135:  const result = document.getElementById("selftest");
+137:  if (query.has("selftest") && !query.has("demo")) {
+173:  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+1347:function selftestRandom() {
+1348:  let seed = DATA.selftest.seed;
+1415:function startGame(selftest) {
+1417:  if (!selftest && matchMedia("(max-width: 600px)").matches) {
+1424:  const result = byId("selftest");
+1425:  result.hidden = !selftest;
+1426:  const assertions = selftest ? runGameAssertions() : [];
+1431:  const random = selftest ? selftestRandom() : Math.random;
+1434:  const sound = selftest ? null : setupSound(() => {
+1437:  const input = selftest ? createAutopilot(selftestRandom()) : setupInput(canvas,() => {});
+1458:    if (!selftest) canvas.focus({preventScroll:true});
+1468:      overlay.hidden = phase === "playing" || (selftest && phase === "upgrade");
+1471:      retry.hidden = !ended || selftest;
+1473:      if (phase === "upgrade" && !selftest) {
+1498:        if (!selftest) retry.focus({preventScroll:true});
+1508:    if (selftest && byId("error").hidden) {
+1521:        const rate = selftest ? DATA.selftest.timeScale : 1;
+1523:        if (selftest) accumulator = Math.min(accumulator,DATA.selftest.maxStepsPerFrame*step);
+1527:          while (selftest && world.phase === "upgrade") {
+1537:      if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
+1553:  if (selftest) {
+1573:    if (query.has("selftest")) runDemoSelftest();
+1575:    startGame(query.has("selftest"));
+
+exec
+/bin/bash -lc "python3 /tmp/hoshikuzu-v3-sprites.py '/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-e630d46c-2400-45b5-abab-ddd0d5f3fae7.png' '/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-cf250674-8523-47b0-b4e1-7694f4cc1e15.png' '/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-ca81d9fe-d7bd-4186-b16f-8ddb73b62578.png'
+node /tmp/verify/feel07-selftest.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 5367ms:
+assets/src/enemy-boss.png (1254, 1254) 1585442
+assets/enemy-boss.webp (256, 244) 20712
+assets/src/enemy-crow.png (1774, 887) 1457840
+assets/enemy-crow.webp (256, 125) 10488
+assets/src/item-onigiri.png (1254, 1254) 1272053
+assets/item-onigiri.webp (256, 249) 9246
+node:events:505
+    throw er; // Unhandled 'error' event
+    ^
+
+Error: read ECONNRESET
+    at Pipe.onStreamRead (node:internal/stream_base_commons:221:20)
+Emitted 'error' event on Socket instance at:
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  errno: -104,
+  code: 'ECONNRESET',
+  syscall: 'read'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "cat > .prompts/11-assets-content-run.md <<'LOG'
+# 指示 11 の画像生成記録
+
+Codex 組み込み imagegen を各素材に1回使用。出力の背景設定は "'`transparent_background: false`。ボスの参照画像は `assets/src/enemy-golem.png`。
+
+## enemy-boss
+
+Create the Great Charred Golem King game boss sprite, the royal version of the reference rice cracker golem. Match its frontal pose, square-domed toasted rice cracker body, oversized segmented fists, stubby feet, dark nori sash with sage tie and star clasp, and iconic half-lidded expression. Make him much more imposing, with a darker toasted amber body, more cracks, an angry but cute face and a clearly visible golden star-tipped crown. One centered, full silhouette sprite with ample margin on a perfectly uniform, opaque, solid pure chroma-key magenta (#FF00FF) background. No floor, cast shadow, gradient, added effects, frame or other objects. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+## enemy-crow
+
+Create a Roasted Nori Crow enemy game sprite. Strict side profile facing right, golden-brown beak, black charcoal nori-wrapped body, wings spread mid-flight, swept-back tail, quick determined expression. Keep the wide horizontal silhouette in a single cohesive shape, with dark olive highlights that suggest toasted seaweed. One centered, full silhouette sprite with ample margin on a perfectly uniform, opaque, solid pure chroma-key magenta (#FF00FF) background. No floor, cast shadow, gradient, added effects, frame or other objects. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+## item-onigiri
+
+Create a Healing Onigiri game item sprite. One gently rounded triangular white rice ball with a black nori wrap, a tiny sage-green leaf on top and a small cream wisp of steam curling close above the top. Warm gentle simple appearance, bold ink outline and very legible silhouette. One centered, full silhouette sprite with ample margin on a perfectly uniform, opaque, solid pure chroma-key magenta (#FF00FF) background. No floor, cast shadow, gradient, added effects, frame or other objects. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+LOG
+ls -l assets/*{boss,crow,onigiri}*; git status --short' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 4ms:
+-rw-rw---- 1 root nogroup 20712 Dec  5 05:01 assets/enemy-boss.webp
+-rw-rw---- 1 root nogroup 10488 Dec  5 05:01 assets/enemy-crow.webp
+-rw-rw---- 1 root nogroup  9246 Dec  5 05:01 assets/item-onigiri.webp
+ M PLAN.md
+ M SCHEMA.md
+?? .logs/codex-run13.log
+?? .logs/quality-loop-2.md
+?? .prompts/11-assets-content-run.md
+?? .prompts/11-assets-content.md
+?? .prompts/12-implementation-content.md
+?? assets/enemy-boss.webp
+?? assets/enemy-crow.webp
+?? assets/item-onigiri.webp
+?? assets/src/enemy-boss.png
+?? assets/src/enemy-crow.png
+?? assets/src/item-onigiri.png
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from PIL import Image
+from pathlib import Path
+for n in ('enemy-boss','enemy-crow','item-onigiri'):
+ im=Image.open(f'assets/src/{n}.png'); print(n, [im.getpixel(p) for p in [(0,0),(im.width//2,0),(0,im.height//2)]]); im.thumbnail((400,400)); im.save(f'/tmp/{n}-raw.png')
+PY" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 515ms:
+enemy-boss [(244, 18, 241), (251, 7, 249), (246, 8, 248)]
+enemy-crow [(241, 13, 240), (250, 5, 250), (246, 6, 248)]
+item-onigiri [(242, 16, 239), (251, 7, 251), (246, 5, 247)]
+
+codex
+3点とも初回の生成で原画を取得できました。変換後の目視確認で、ボスの腕の内側にマゼンタが残り、おにぎりの湯気が消えていたため、透過マスクを調整します。
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('/tmp/hoshikuzu-v3-sprites.py')
+s=p.read_text().replace('    subject = labels == counts.argmax()\\n    subject = ndimage.binary_fill_holes(subject)\\n','''    main = counts.argmax()
+    subject = labels == main
+    if name == \"item-onigiri\":
+        # The steam is a separate shape above the rice ball.
+        counts[main] = 0
+        subject |= labels == counts.argmax()
+''')
+p.write_text(s)
+PY
+python3 /tmp/hoshikuzu-v3-sprites.py '/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-e630d46c-2400-45b5-abab-ddd0d5f3fae7.png' '/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-cf250674-8523-47b0-b4e1-7694f4cc1e15.png' '/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-ca81d9fe-d7bd-4186-b16f-8ddb73b62578.png'
+sha256sum '/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-e630d46c-2400-45b5-abab-ddd0d5f3fae7.png' '/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-cf250674-8523-47b0-b4e1-7694f4cc1e15.png' '/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-ca81d9fe-d7bd-4186-b16f-8ddb73b62578.png' assets/src/{enemy-boss,enemy-crow,item-onigiri}.png
+git hash-object index.html
+wc -c index.html assets/*.webp" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 4036ms:
+assets/src/enemy-boss.png (1254, 1254) 1585442
+assets/enemy-boss.webp (256, 244) 21042
+assets/src/enemy-crow.png (1774, 887) 1457840
+assets/enemy-crow.webp (256, 125) 10482
+assets/src/item-onigiri.png (1254, 1254) 1272053
+assets/item-onigiri.webp (206, 256) 9210
+e3c20e7af46eeafa24faaea429051c34a8310fc30f73ad75c0396cbd93a0601a  /home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-e630d46c-2400-45b5-abab-ddd0d5f3fae7.png
+8c92edd21e4f3a1abe56ebbe3358d7a31b952b83adf03fe1ffbd5e8a10f9ea15  /home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-cf250674-8523-47b0-b4e1-7694f4cc1e15.png
+09518c28eef8654be7a59bd1202f6ba9a68e9aa9fcba73037f2d1e00827e50ec  /home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/exec-ca81d9fe-d7bd-4186-b16f-8ddb73b62578.png
+e3c20e7af46eeafa24faaea429051c34a8310fc30f73ad75c0396cbd93a0601a  assets/src/enemy-boss.png
+8c92edd21e4f3a1abe56ebbe3358d7a31b952b83adf03fe1ffbd5e8a10f9ea15  assets/src/enemy-crow.png
+09518c28eef8654be7a59bd1202f6ba9a68e9aa9fcba73037f2d1e00827e50ec  assets/src/item-onigiri.png
+4fe2b6696ad849ff59d4659f9847de2c966548e6
+ 60772 index.html
+ 23214 assets/bg-pattern.webp
+ 21042 assets/enemy-boss.webp
+ 10482 assets/enemy-crow.webp
+ 17816 assets/enemy-golem.webp
+ 13730 assets/enemy-rice.webp
+ 11200 assets/enemy-slime.webp
+  5288 assets/gem.webp
+  9210 assets/item-onigiri.webp
+ 14078 assets/player.webp
+116728 assets/title.webp
+303560 total
+
+exec
+/bin/bash -lc "ls -l /opt/hatch/bin/*chrom*; ls -l /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt; /tmp/issue5-chromium --no-sandbox --headless --disable-gpu --dump-dom about:blank 2>&1 | head -25
+rg -n 'sudo|preload|chromium.*PASS|Browser.*PASS|browser.*blocked' .logs/codex-run9.log | tail -15" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 72ms:
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+-rw-r--r-- 1 nobody nogroup 27 Dec  5 03:09 /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+[1205/050139.794669:ERROR:chrome/app/chrome_main.cc:210] Failed to create a unique user data directory for headless.
+2020:s=s.replace('<title>', ''.join(f'<link rel=\"preload\" as=\"image\" href=\"assets/{name}.webp\">\\n' for name in names)+'<title>',1)
+2520:If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+exec
+/bin/bash -lc 'profile=$(mktemp -d /tmp/hk-v3-profile.XXXXXX)
+ /tmp/issue5-chromium --no-sandbox --headless --disable-gpu --user-data-dir="$profile" --dump-dom about:blank 2>&1 | head -30
+sed -n '"'2490,2515p;2535,2595p' .logs/codex-run9.log" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+[4:4:1205/050143.176253:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+codex
+The sprites and game-feel changes are in place. In the demo, a lethal hit now previews the death effects and hit-stop while keeping the practice dummy available. I’ll add the synthesized audio next, then use the cloud-desktop skill’s browser verification guidance.
+exec
+/bin/bash -lc "cat >/tmp/feel07-d.py <<'PY'
+from pathlib import Path
+p=Path('index.html')
+s=p.read_text()
+s=s.replace('    shake:0, fireFlash:0','    shake:0, fireFlash:0, soundEvents:new Set()')
+s=s.replace('  if (enemy.hp > 0) return;', '''  if (enemy.hp > 0) {
+    world.soundEvents.add(\"hit\");
+    return;
+  }
+  world.soundEvents.add(\"kill\");''')
+s=s.replace('      speak(world,\"hit\");','      world.soundEvents.add(\"hurt\");\\n      speak(world,\"hit\");')
+s=s.replace('      world.dust.release(dust);','      world.dust.release(dust);\\n      world.soundEvents.add(\"pickup\");')
+s=s.replace('  setPhase(world,\"upgrade\");','  world.soundEvents.add(\"level\");\\n  setPhase(world,\"upgrade\");')
+s=s.replace('  world.cue = Object.keys(lines).indexOf(event);\\n','')
+s=s.replace('lineCounts, line:\"\", cue:null','lineCounts, line:\"\"')
+a=s.index('function setupSound('); b=s.index('function setupInput',a)
+s=s[:a]+'''const SOUND_EFFECTS = {
+  level:{wave:\"triangle\",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25},
+  hurt:{wave:\"sawtooth\",from:180,to:80,life:0.17,volume:0.08,gap:0.25},
+  kill:{wave:\"sine\",from:392,to:784,life:0.13,volume:0.14,gap:0.075},
+  pickup:{wave:\"triangle\",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+  hit:{wave:\"square\",from:240,to:155,life:0.06,volume:0.035,gap:0.065}
+};
+const MUSIC = {
+  bpm:112, volume:0.11,
+  notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+    53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+};
+
+function setupSound(restoreFocus) {
+  const button = byId(\"mute\");
+  button.hidden = false;
+  let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+  let audio, master, music, resumePending = false;
+  const voices = new Set(), notes = new Set(), lastEffect = new Map();
+
+  function tone(bus, active, wave, from, to, time, life, volume) {
+    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(from,time);
+    oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+    gain.gain.setValueAtTime(0.001,time);
+    gain.gain.exponentialRampToValueAtTime(volume,time+0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+    oscillator.connect(gain).connect(bus);
+    active.add(oscillator);
+    oscillator.onended = () => {
+      active.delete(oscillator);
+      oscillator.disconnect();
+
+exec
+/bin/bash -lc "head -35 /tmp/hoshikuzu-smoke.cjs; tail -28 /tmp/q1-targeted.cjs; ls /tmp/feel07-vm.cjs; rg -n 'process.argv|console.log' /tmp/feel07-vm.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const elements = new Map();
+const noop = () => {};
+const ctx = new Proxy({}, {get:(obj,key) => obj[key] ?? noop});
+function element() {
+  const attrs = new Map();
+  return {hidden:true, children:[], listeners:{},value:'1',width:720,height:510,
+    add(option) { if (!this.children.length) this.value = option.value; this.children.push(option); },
+    append(...children) { this.children.push(...children); },
+    setAttribute:(k,v)=>attrs.set(k,String(v)), getAttribute:k=>attrs.get(k),
+    addEventListener(k,v) { this.listeners[k] = v; },
+    getContext:()=>ctx, focus:noop, setPointerCapture:noop,
+    getBoundingClientRect:()=>({left:0,top:0,width:360,height:255})
+  };
+}
+function find(id) {
+  if (!elements.has(id)) elements.set(id,element());
+  return elements.get(id);
+}
+let next;
+const sandbox = vm.createContext({
+  document:{getElementById:find,createElement:element}, window:{addEventListener:noop},
+  Option:class {constructor(label,value){this.value=String(value);}},
+  URLSearchParams, location:{search:'?selftest'}, requestAnimationFrame:callback=>{next=callback;}
+});
+const script = readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0];
+vm.runInContext(script,sandbox);
+assert.equal(find('error').textContent,undefined);
+assert.match(find('test').textContent,/30 件成功/);
+const stats = () => find('stats').children.map(row=>String(row.children[1].textContent));
+let now = 0;
+function frame() { next(now); now += 25; }
+frame();
+assert.equal(draws[1][1], draws[2][1]);
+assert.equal(draws[4][1], draws[5][1]);
+assert.notEqual(draws[1][1], draws[4][1]);
+
+const source=fs.readFileSync('tests/regression.mjs','utf8');
+const movement=source.slice(source.indexOf('function checkGoldMovement'),source.indexOf('// ---- 1.'));
+const checks=[];
+vm.runInNewContext(movement + `
+  checkGoldMovement("missing", {median:null,count:0}, {median:null,count:0},
+    () => { throw Error("invalid samples were compared"); });
+  checkGoldMovement("valid", {median:0,count:2}, {median:60,count:3}, dx => dx === 60);
+`,{check:(...args)=>checks.push(args)});
+assert.deepEqual(checks.map(([name,ok])=>[name,ok]),[['missing',false],['valid',true]]);
+assert.match(checks[0][2],/missing gold pixels/);
+console.log('PASS legacy golem path, per-sprite silhouette reuse, dust overflow pickup event, invalid sample rejection');
+const game=boot('index.html','');
+const bootstrap=fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0];
+vm.runInContext(bootstrap,game.ctx);
+game.nodes.start.onclick();
+game.advance(120);
+const before=game.nodes.clock.textContent;
+for(const listener of game.events.error) listener({message:'non-fatal event handler error'});
+assert.equal(game.nodes.error.hidden,false);
+assert.match(game.nodes.error.textContent,/non-fatal event handler error/);
+game.advance(120);
+assert.notEqual(game.nodes.clock.textContent,before);
+assert.equal(game.nodes.error.hidden,false);
+console.log('PASS timer advances with non-fatal error banner',before,'->',game.nodes.clock.textContent);
+/tmp/feel07-vm.cjs
+2:for (const file of process.argv.slice(2)) {
+7: console.log(runGameAssertions());
+9: console.log(byId("test").textContent);
+20:   console.log(gameRecord(world),world.pausedTime);
+
+exec
+/bin/bash -lc "cat >> .prompts/11-assets-content-run.md <<'LOG'
+
+## 生成と変換の結果
+
+ボスの参照画像、カラスの横向き、葉と湯気の指定は出力に反映された。背景はマゼンタだったが、画素値は厳密な一色の #FF00FF ではなかった。色距離キーで除去した。前回のマスク処理ではボスの腕と胴の隙間のマゼンタが残り、独立した湯気が消えた。穴埋めを外し、おにぎりに限って湯気の連結領域も保持した。
+
+## 使用した変換スクリプト
+
+リポジトリルートから実行し、セッション側の原画パスをボス、カラス、おにぎりの順に渡す。
+
+"'```python
+LOG
+cat /tmp/hoshikuzu-v3-sprites.py >> .prompts/11-assets-content-run.md
+printf '"'"'```'"\\n' >> .prompts/11-assets-content-run.md
+node /tmp/feel07-vm.cjs index.html
+git diff --exit-code -- index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 2359ms:
+[
+  { name: '武器 Lv5・6種上限', passed: true },
+  { name: '全武器最大時のステータス3択', passed: true },
+  { name: '強化中の sim 凍結', passed: true },
+  { name: '星屑501個目で最古を回収', passed: true },
+  { name: '300秒到達でクリア', passed: true },
+  { name: '致死接触が星屑回収より先', passed: true }
+]
+デモ自己検証 30 件成功（全武器 × Lv 1〜5）／エラーなし
+生存 189.8秒 ／ 撃破 163体 ／ Lv 8 8.050000000000004
+生存 189.8秒 ／ 撃破 163体 ／ Lv 8 0
+
+codex
+Codex 組み込み画像生成で、大焦げゴーレム王・焼き海苔カラス・回復おにぎりの3点を作成しました。3点とも初回で生成に成功し、原画はセッション側に残したまま `assets/src/` にバイト単位で同一のコピーを置きました。透過 WebP は `assets/` 直下に配置済みです。
+
+### 原画 PNG
+
+生成元のセッションフォルダは `/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/` です。
+
+| 生成元ファイル名 | コピー先 | 寸法 | バイト数 |
+|---|---|---:|---:|
+| `exec-e630d46c-2400-45b5-abab-ddd0d5f3fae7.png` | `assets/src/enemy-boss.png` | 1254 × 1254 | 1,585,442 |
+| `exec-cf250674-8523-47b0-b4e1-7694f4cc1e15.png` | `assets/src/enemy-crow.png` | 1774 × 887 | 1,457,840 |
+| `exec-ca81d9fe-d7bd-4186-b16f-8ddb73b62578.png` | `assets/src/item-onigiri.png` | 1254 × 1254 | 1,272,053 |
+
+### 透過 WebP
+
+| 配置先 | 寸法 | バイト数 |
+|---|---:|---:|
+| [assets/enemy-boss.webp](/home/hatch/workspace/hoshikuzu-survival/assets/enemy-boss.webp) | 256 × 244 | 21,042 |
+| [assets/enemy-crow.webp](/home/hatch/workspace/hoshikuzu-survival/assets/enemy-crow.webp) | 256 × 125 | 10,482 |
+| [assets/item-onigiri.webp](/home/hatch/workspace/hoshikuzu-survival/assets/item-onigiri.webp) | 206 × 256 | 9,210 |
+
+原画の背景には厳密な `#FF00FF` からの色ぶれがありました。前回と同じ色距離キーとデスピルで背景を除去し、最大連結領域を基準にトリミングしました。ボスは腕と胴の隙間を透過させ、おにぎりは独立した湯気の領域も保持しました。長辺256 pxの透過PNGを経由し、品質85でWebPに変換しました。使用したプロンプトと変換スクリプトは [実行記録](/home/hatch/workspace/hoshikuzu-survival/.prompts/11-assets-content-run.md) に掲載しています。
+
+**`index.html` を含む既存コードは一切変更していません。** 原画コピーの SHA-256 一致と、変換後の3点の見た目を確認しました。既存の `?demo` と `?selftest` 相当のハーネスを Node.js で実行し、デモ自己検証は30件成功、自己プレイは189.8秒・163体撃破・Lv 8で終了しました。実ブラウザ確認は Chromium の起動が `shutdown: Operation not permitted (1)` で停止したため未実施です。
+tokens used
+38,069
+Codex 組み込み画像生成で、大焦げゴーレム王・焼き海苔カラス・回復おにぎりの3点を作成しました。3点とも初回で生成に成功し、原画はセッション側に残したまま `assets/src/` にバイト単位で同一のコピーを置きました。透過 WebP は `assets/` 直下に配置済みです。
+
+### 原画 PNG
+
+生成元のセッションフォルダは `/home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c/` です。
+
+| 生成元ファイル名 | コピー先 | 寸法 | バイト数 |
+|---|---|---:|---:|
+| `exec-e630d46c-2400-45b5-abab-ddd0d5f3fae7.png` | `assets/src/enemy-boss.png` | 1254 × 1254 | 1,585,442 |
+| `exec-cf250674-8523-47b0-b4e1-7694f4cc1e15.png` | `assets/src/enemy-crow.png` | 1774 × 887 | 1,457,840 |
+| `exec-ca81d9fe-d7bd-4186-b16f-8ddb73b62578.png` | `assets/src/item-onigiri.png` | 1254 × 1254 | 1,272,053 |
+
+### 透過 WebP
+
+| 配置先 | 寸法 | バイト数 |
+|---|---:|---:|
+| [assets/enemy-boss.webp](/home/hatch/workspace/hoshikuzu-survival/assets/enemy-boss.webp) | 256 × 244 | 21,042 |
+| [assets/enemy-crow.webp](/home/hatch/workspace/hoshikuzu-survival/assets/enemy-crow.webp) | 256 × 125 | 10,482 |
+| [assets/item-onigiri.webp](/home/hatch/workspace/hoshikuzu-survival/assets/item-onigiri.webp) | 206 × 256 | 9,210 |
+
+原画の背景には厳密な `#FF00FF` からの色ぶれがありました。前回と同じ色距離キーとデスピルで背景を除去し、最大連結領域を基準にトリミングしました。ボスは腕と胴の隙間を透過させ、おにぎりは独立した湯気の領域も保持しました。長辺256 pxの透過PNGを経由し、品質85でWebPに変換しました。使用したプロンプトと変換スクリプトは [実行記録](/home/hatch/workspace/hoshikuzu-survival/.prompts/11-assets-content-run.md) に掲載しています。
+
+**`index.html` を含む既存コードは一切変更していません。** 原画コピーの SHA-256 一致と、変換後の3点の見た目を確認しました。既存の `?demo` と `?selftest` 相当のハーネスを Node.js で実行し、デモ自己検証は30件成功、自己プレイは189.8秒・163体撃破・Lv 8で終了しました。実ブラウザ確認は Chromium の起動が `shutdown: Operation not permitted (1)` で停止したため未実施です。

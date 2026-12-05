@@ -1,0 +1,2563 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a244a0-a2eb-76f1-bda3-5b4e73c84ddf
+--------
+user
+.prompts/13-gpt-review-fixes-q2.md の指示を読んで、その通りに実行してください。リポジトリの PLAN.md (v3) / SCHEMA.md / AGENTS.md も先に読むこと。範囲は指示書の修正4件とテスト強化のみです。完了したら、各修正の変更箇所と追加アサーションの一覧を含む報告を最後に出力してください。
+codex
+AGENTS.md、PLAN.md、SCHEMA.md、指示書を先に読み、指定された4件とテスト強化の範囲で進めます。
+exec
+/bin/bash -lc 'cat PLAN.md' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# 星屑サバイバル (hoshikuzu-survival) — 設計固定文書
+
+_このファイルが設計の正本。実装中に設計を変えたくなったら、まずここを更新し、.logs/ に理由を残す。_
+
+## コンセプト
+星煎餅工房を守る、5分で終わるミニ・ヴァンパイアサバイバーズ系ブラウザゲーム。
+プレイヤーは星煎餅マスコットを移動させるだけ。攻撃は自動。押し寄せる「焦げスライム」を
+「ありえない楽器」の武器で薙ぎ、落とす星屑（経験値）を拾ってレベルアップ、
+3択アップグレードでビルドを育てる。5分（300秒）生き残ればクリア。
+
+## v2 変更 (2026-12-05、品質ループ第1回 — 小浜の明示許可に基づく)
+- 小浜の許可: 「three.js とかも使っていいし、モデリングやアセットの GPT 生成もしていい。
+  使えるものはなんでも使っていい」。ゴールは商用級の品質であり、量産ではない。
+- 第1回の範囲は **見た目・手触り・音** のみ。コンテンツ量の拡張（ボス/イベント/敵種追加）は
+  第2回に分離し、この回ではやらない。
+- プラットフォーム変更: index.html + assets/（同一オリジンの相対パスのみ、外部リクエストは
+  引き続きゼロ）。総ページ重量は **2MB 以下**。ビルド不要は維持。
+- 素材: Codex の GPT 画像生成で作るスプライト群（プレイヤー/敵3種/星屑/タイトル絵/背景）。
+  原画は assets/src/ に保存し、ゲーム内では圧縮した WebP/PNG を使う。
+- 描画方式の判断: まず Canvas 2D スプライトで評価する。three.js への移行は「測れる利点」
+  を示せた場合のみ（この回の判断と根拠は .logs/quality-loop-1.md に記録）。
+- 手触りと音の追加仕様は SCHEMA.md の「手触り (feel)」「音 (sound)」節が正本。
+
+## v3 変更 (2026-12-05、品質ループ第2回 — コンテンツ)
+- 第2回の範囲は **コンテンツ量と300秒の起伏** のみ。見た目・音のシステムは作り直さない
+  （新規スプライトは第1回と同じ GPT 生成＋マゼンタキーイングのパイプラインで追加する）。
+  全体バランス数値の再調整は、新コンテンツが要求する分以外はやらない
+  （バランス調整は小浜の実プレイ データが出てから、第3回の主題）。
+- 追加要素（数値の正本は SCHEMA.md の「イベント/ボス (v3)」節）:
+  1. **240秒 ボス「大焦げゴーレム王」**: ゆっくり追尾、予告（点滅＋小シェイク）付き突進、
+     定期的に子分（スライム/米粒）4〜6体召喚、画面上に大きなHPバー。
+     倒せば大量の星屑＋結果画面に「ボス撃破！」行。300秒まで倒せなくてもクリア扱いで、
+     結果画面には両方の結末を区別して表示する。
+  2. **90秒 中間イベント「米粒ラッシュ」**: 約10秒間、全方位から米粒が波状に追加湧き。
+     バナー＋美咲のセリフで予告する。
+  3. **180秒 エリート**: 大型化＋色替えのゴーレム1体。撃破で大ジェムと
+     回復アイテム「回復おにぎり」（拾うと +30 HP）を落とす。
+     おにぎりは GPT 生成スプライトを使う（決定と理由は .logs/quality-loop-2.md）。
+  4. **150秒〜 新敵「焼き海苔カラス」**: 出現時にプレイヤーがいた位置へ直線で
+     画面を横切る。追尾とは違う動きの文法を持たせる。
+  5. **安いアニメーション**: 既存スプライトへのコード変換のみ（歩行の上下動/傾き、
+     被弾スカッシュ、ボスの呼吸スケール）。新規フレーム素材は作らない。
+     プール済み変換のみ、ホットパスで毎フレーム確保しない。
+  6. **?demo 追加**: ボス召喚ボタン、イベント発火ボタン（米粒ラッシュ/エリート）、
+     カラス出現ボタン。新要素は全て単体でテスト可能にする（ハーネス先行の原則）。
+- ページ重量の目標は **総計 3MB 以下**（新規スプライトの WebP を含む）。
+- 受け入れ基準 (v3): SCHEMA/PLAN 更新が先行していること、tests/regression.mjs が
+  新コンテンツ分まで拡張され全 PASS、?selftest の複数シード記録、?demo で新要素を
+  全て個別確認、GPT 独立レビュー通過、ボス/イベント場面のスクショで電話幅の
+  可読性確認、Pages 公開＋ライブ MD5 一致。
+
+## 確定仕様 (v1 スコープ — 広げない)
+- プラットフォーム: 単一 HTML + 素の JavaScript + Canvas 2D。ビルド不要、依存ゼロ。
+  GitHub Pages（リポジトリサブパス）で相対パス動作すること。（v2 で上記の通り変更）
+- 操作: PC = WASD / 矢印キー。スマホ = ドラッグ（仮想スティック的に指の方向へ移動）。
+  攻撃は完全自動。開始はタップ/クリック/キー。
+- 制限時間: 300秒でクリア画面（生存時間・撃破数・レベルを表示）。
+  HP 0 でゲームオーバー画面（同記録＋リトライボタン）。
+- 武器 6種（初期は星煎餅ブーメラン1種、残りはレベルアップ3択で取得/強化）:
+  1. 星煎餅ブーメラン — 最寄りの敵へ投げて戻る扇状の回転体
+  2. 真空ドラム — 一定間隔で自機中心の衝撃波（範囲＋ノックバック）
+  3. 液体金属マリンバ — 音符弾を全方位/ランダム方向へ連射
+  4. 星屑オーブ — 自機を周回する星（接触ダメージ）
+  5. 焼きたてレーザー — 最も近い敵へ周期的に直線ビーム
+  6. 粉糖スプレー — 前方（移動方向）扇範囲に持続小ダメージ
+- 敵 3種:
+  1. 焦げスライム（基本・追尾）
+  2. カチカチ煎餅ゴーレム（遅い・高HP・大きい）
+  3. すばしっこい米粒（速い・低HP・小さい）
+  時間経過でスポーン間隔短縮＋敵HPスケール（SCHEMA.md の式）。
+- アップグレード: レベルアップ時に3択提示しゲームは一時停止。
+  内容 = 新武器取得 / 既存武器強化（Lv5まで）/ 移動速度+ / 最大HP+と回復 / 吸引範囲+。
+- 美咲要素: くすみ花柄パレット（クリーム #f7f0e1、くすみピンク #d98a9e、セージ #9caf88、
+  星金 #d9a441、墨色 #3a2f2a）、星煎餅マスコット（v1 は Canvas描画、v2 から GPT 生成スプライトに差し替え）、
+  後輩口調のUI文と実況セリフ（開始/レベルアップ/被弾/クリア/敗北に各2〜3種ローテーション）。
+- 音: Web Audio の簡易合成音のみ（外部ファイルなし）。ミュートボタン必須。
+  音が出せない環境でも例外で止まらないこと。
+
+## 技術ルール（ノウハウ適用 — X_RESEARCH_ADOPTED_2026-12-05 由来）
+1. **シミュレーションと描画の分離**: sim（状態更新）と render（Canvas描画）を別モジュール/別関数に。
+   固定タイムステップ（1/60 蓄積方式）で更新し、描画は補間なしでよい。
+2. **オブジェクトプール**: 敵・弾・星屑はプールで再利用（毎フレームの大量確保をしない）。
+   空間分割は v1 では単純な距離チェック＋上限管理でよい（敵上限 300）。
+3. **?demo ハーネス先行**: `?demo` パラメータで調整ページを開く。
+   敵湧きなし、任意の武器を任意Lvで即発動、ダミー敵（不死・静止/移動切替）を置ける、
+   FPS と敵数とプール使用量を表示。本編より先に作り、最後まで残す。
+4. **データは SCHEMA.md の表が正本**: 武器/敵/アップグレードの数値はコード内に
+   ハードコードせず、単一のデータ定義オブジェクトから読む。
+5. **自己検証**: `?selftest` で自動プレイ（ランダム移動AI）によるスモークテストを実行し、
+   結果（到達秒数、撃破数、エラー有無）を画面に表示できること。
+6. **エラー可視化**: 起動失敗時は画面にエラーメッセージを表示（白画面で終わらない）。
+
+## 受け入れ基準 (v1 完了の定義)
+- [ ] トップページで即遊べる（サインアップなし、読み込み後1タップで開始）
+- [ ] 移動のみで遊べ、武器が自動で敵を倒し、星屑→レベルアップ→3択が回る
+- [ ] 300秒クリアと HP0 敗北の両エンドに到達できる
+- [ ] ?demo で全6武器を個別に発動確認できる
+- [ ] ?selftest がエラーなしで完走する
+- [ ] スマホ幅（390px）でも UI が崩れずドラッグ移動できる
+- [ ] ファイル総量 300KB 以下（単一HTML想定）、外部リクエストゼロ
+- [ ] GitHub Pages で公開され、ライブURLで開始〜レベルアップまで確認できる
+
+## やらないこと (v1)
+ボス、複数ステージ、セーブ/ランキング、画像・音声の外部素材、マルチプレイ。
+広げるのは実プレイの反応を見てから（出荷優先）。
+
+## やらないこと (品質ループ第1回)
+ボス、イベント、敵種・武器種の追加、ステージ追加、セーブ/ランキング。
+three.js への描画移行（測れる利点を示せない限り）。素材の他AI生成への差し替え
+（GPT 生成が使えない場合は失敗を報告し、勝手に代替しない）。
+
+## やらないこと (品質ループ第2回)
+全体バランス数値の再調整（新コンテンツ分を除く）、見た目・音システムの作り直し、
+武器種の追加・武器進化（第3回候補）、ステージ追加、セーブ/ランキング、
+新規アニメーションフレーム素材の生成（コード変換で済ませる）。
+
+exec
+/bin/bash -lc 'cat AGENTS.md' in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc 'cat .prompts/13-gpt-review-fixes-q2.md' in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc 'cat SCHEMA.md' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 2MB 以下。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+
+ succeeded in 0ms:
+# Codex 指示 13 — GPT レビュー指摘の修正 (品質ループ第2回)
+
+GPT 独立レビュー (gpt-6.2-sol) の指摘のうち、実ファイルで照合して実在を確認した
+4件の修正と、テスト強化2件だけを行う。PLAN.md (v3) / SCHEMA.md の数値は変更しない。
+全体バランス・見た目/音システムの作り直しもしない。
+
+## 修正1: 米粒ラッシュのセリフが消える (実在)
+- 現象: startRush が共有の world.line にセリフを書くが、同じステップの接触被弾や
+  レベルアップの speak() が上書きし、バナーは出ても美咲セリフが表示されないことがある。
+- 修正: ラッシュのセリフに専用の表示状態を持たせる（例: 表示期限付きの優先ライン）。
+  ラッシュ開始後少なくとも2秒間は、被弾セリフ等で上書きされないこと。
+  他イベントのセリフ表示の仕組みは壊さない。
+
+## 修正2: エリートの色替えが iOS 15 Safari で効かない (実在)
+- 現象: line 827 付近で ctx.filter に依存。iOS 15 Safari は CanvasRenderingContext2D.filter
+  未実装のため、WebP 読み込み成功時に色替えが無効になる。
+- 修正: ctx.filter を使わず、スプライト読み込み時に色調変換済みのオフスクリーン
+  キャンバスを1回だけ生成して使い回す（毎フレームの再構築は禁止。第1回の
+  フラッシュ用シルエットキャッシュと同じ考え方）。フォールバック描画の色は現行維持。
+
+## 修正3: エリートのおにぎりが到達不能な位置に落ちる (実在)
+- 現象: エリートは画面外に出現し、ノックバックでさらに外へ出ることがあり、
+  死亡座標そのままだとプレイヤーが触れられない位置に落ちる。
+- 修正: ドロップ位置を、プレイヤーが到達可能な範囲（アリーナ内、プレイヤー中心の
+  可動範囲＋取得半径で触れられる範囲）にクランプする。到達可能な場合は死亡位置のまま。
+
+## 修正4: ボスのフォールバック描画が小さい (実在)
+- 現象: WebP 欠落時のボス図形が衝突半径 55px の2倍 = 約110px で、スプライト時の
+  150px と食い違う。
+- 修正: フォールバック描画のサイズを描画サイズ (150px) に合わせる。当たり判定の
+  半径は変更しない。
+
+## テスト強化 (tests/regression.mjs)
+- セクション7: 結果画面の両分岐で、#boss-result が実際に表示されていること
+  （hidden でないこと）とオーバーレイ表示をアサーションに追加する。
+- セクション8 (デモ): ボスボタン → デモ側HPバー要素が表示されること、
+  おにぎりボタン → 回復アイテムが実際に出現していること、のように
+  「結果の状態」を見るアサーションを各ボタン最低1つ追加する。
+- 修正1〜3についても、可能な範囲で回帰アサーションを追加する
+  （ラッシュセリフの保持、ドロップ位置のクランプ）。
+- 既存の全項目が引き続き PASS すること。
+
+## 報告
+- 各修正の変更箇所と、追加したアサーションの一覧。
+- ローカルで可能な検証結果（Node ハーネス等）。実ブラウザ回帰は親側で実行するので、
+  テストコードの構文チェック通過までは最低限確認すること。
+
+ succeeded in 0ms:
+# SCHEMA — データ定義（この表が数値の正本）
+
+## 武器 (weapons) — Lv1基準、強化は倍率/個数追加
+| id | 名前 | 方式 | 基礎ダメージ | 間隔/速度 | 備考 |
+|---|---|---|---|---|---|
+| senbei | 星煎餅ブーメラン | 最寄りへ投擲→帰還 | 12 | 1.1秒 | Lvで本数+1 (最大3) |
+| vacuum | 真空ドラム | 自機中心AoE | 10 | 2.6秒 | 半径110px、ノックバック強 |
+| marimba | 液体金属マリンバ | ランダム方向連射 | 7 | 0.45秒 | Lvで同時発射数+ |
+| orb | 星屑オーブ | 周回衛星 | 9 | 回転 2.4rad/s | 半径64px、Lvで個数+1 (最大4) |
+| laser | 焼きたてレーザー | 最寄りへビーム | 22 | 2.2秒 | 貫通、0.25秒表示 |
+| sugar | 粉糖スプレー | 移動方向扇形 | 4/0.2秒 | 持続 | 半径90px・扇60度 |
+
+強化共通: Lv上昇ごとに ダメージ ×1.25（端数四捨五入）、Lv5 が上限。
+
+## 敵 (enemies)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| slime | 焦げスライム | 18 | 55 | 8 | 1 | 0秒〜 |
+| golem | 煎餅ゴーレム | 140 | 28 | 16 | 5 | 60秒〜 |
+| rice | 米粒 | 8 | 105 | 5 | 1 | 120秒〜 |
+
+- スポーン: 画面外周から。間隔 = max(0.35, 1.4 - 経過秒×0.0035) 秒。
+- 敵HPスケール: ×(1 + 経過秒/150)。
+- 同時上限 300体（超過分はスポーン保留）。
+
+## プレイヤー / 成長
+- HP 100、速度 165 px/s、吸引半径 70px、接触無敵時間 0.5秒。
+- 経験値: 次レベル必要量 = 5 + (Lv-1)×4。
+- アップグレード候補: weapons の未所持取得 / 所持武器の強化（Lv5未満）/
+  速度+8% / 最大HP+20＆即時20回復 / 吸引+25px。候補から重複なし3つを抽選。
+
+## 手触り (feel) — 品質ループ第1回で追加（この表が正本）
+| 項目 | 値 | 備考 |
+|---|---|---|
+| ヒットストップ（通常撃破） | 40ms | sim のみ停止、描画は継続 |
+| ヒットストップ（ゴーレム撃破） | 80ms | 同時多発時は上限 90ms でクランプ |
+| 被弾フラッシュ | 80ms 白フラッシュ | 敵スプライトに白を重ねる |
+| ノックバック | インパルス 140px/s、減衰 τ=0.12s | 真空ドラムは従来通り強め (320px/s) |
+| 死亡パーティクル | 星型 8〜14個、寿命 0.35〜0.6s | プール上限 400 |
+| ダメージ数字 | 上昇 40px/s、寿命 0.6s、12px | プール上限 60、?demo で ON/OFF 可 |
+| 画面シェイク | プレイヤー被弾時のみ 振幅 4px、150ms 減衰 | 撃破では揺らさない |
+| 発射フラッシュ | 60ms | ブーメラン/マリンバ/レーザーの発射元 |
+
+## 音 (sound) — 品質ループ第1回で追加
+- BGM: Web Audio 合成のみ（外部ファイルなし）。明るい長調のアルペジオループ、
+  約112 BPM、控えめな音量（ゲイン 0.15 以下）。開始タップ後にのみ再生（自動再生規制）。
+- SE: ヒット/撃破/被弾/レベルアップ/星屑回収を周波数と波形で重ね分けし、
+  同時発音は上限を設ける（過密時は間引く）。
+- ミュートボタンは従来通り必須。ミュート操作で WASD フォーカスを壊さない
+  （Issue #5 の修正を回帰させない）。
+
+## イベント / ボス (v3) — 品質ループ第2回で追加（この表が正本）
+
+### 新敵: 焼き海苔カラス (crow)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| crow | 焼き海苔カラス | 12 | 190 | 7 | 2 | 150秒〜 |
+
+- 動き: 出現時にプレイヤーがいた位置へ向けて方向を固定し、直線で画面を横切る。
+  方向の再設定はしない。画面外へ十分離れたら消滅（星屑は落とさない）。
+- スポーン: 通常スポーンの抽選に 150秒以降 20% の重みで混ざる（間隔式は従来通り）。
+
+### 中間イベント
+| 時刻 | イベント | 内容 |
+|---|---|---|
+| 90秒 | 米粒ラッシュ | 10秒間、通常スポーンに加えて米粒を 0.25秒間隔で画面外周の全方位から追加スポーン。開始時にバナー「米粒ラッシュ！」＋美咲セリフ1行を表示 |
+| 180秒 | エリートゴーレム | ゴーレムを 1.8倍スケール＋色替え（濃い焦げ色）で1体スポーン。HP は通常ゴーレムの ×12（時刻スケール適用後の値に掛ける）。撃破で大ジェム（星屑15）＋回復おにぎりを落とす |
+
+### 回復アイテム: 回復おにぎり (heal item)
+- 拾うと HP +30（最大HPを超えない）。エリート撃破位置に出現し、吸引対象にはならない
+  （プレイヤーが触れて取得）。出現から 20秒で消滅。スプライトは GPT 生成。
+
+### ボス: 大焦げゴーレム王 (boss)
+| 項目 | 値 |
+|---|---|
+| 出現 | 240秒に1回だけ（プレイヤー生存時のみ）。画面上端の外から登場 |
+| HP | 2400（固定。時刻スケールは掛けない） |
+| 速度 | 追尾 34 px/s |
+| 接触ダメージ | 20 |
+| 突進 | 6秒ごと: 0.7秒の予告（本体が点滅＋小シェイク 2px）→ 予告終了時点のプレイヤー位置へ 260 px/s で 0.8秒直進 |
+| 子分召喚 | 12秒ごと: スライム/米粒を合計 4〜6体、ボス周囲に召喚（敵上限 300 は尊重） |
+| 表示サイズ | 約 150px（スプライトをスケール描画） |
+| HPバー | 画面上部に常時表示（ボス生存中のみ）。名前「大焦げゴーレム王」併記 |
+| 撃破報酬 | 星屑 40 分のジェム群 ＋ 結果画面に「ボス撃破！」の行 |
+| 未撃破で 300秒 | 通常クリアとして扱い、結果画面に「ボスは倒せなかったけど生き残った！」の行 |
+
+- ボスHP 2400 の根拠: Lv10〜14・武器複数所持時の想定集中 DPS を約 55〜80 と見積もり、
+  回避しながらの実効命中率を加味して 30〜45秒で倒せる量に置いた（第3回で実測調整）。
+
+## アニメーション (v3) — コード変換のみ、新規フレームなし
+| 対象 | 変換 | 値 |
+|---|---|---|
+| 全敵 | 歩行ボブ | 上下 ±2px、周期は速度連動（約 6〜9Hz を種別で変える） |
+| 全敵 | 移動傾き | 移動方向の横成分で ±0.08 rad |
+| 全敵・プレイヤー | 被弾スカッシュ | 被弾後 120ms、縦 0.85倍/横 1.12倍へ減衰 |
+| ボス | 呼吸スケール | 1 ± 0.03、周期 2.4秒 |
+- いずれも render 側の変換のみ。プール済みオブジェクトの再利用を崩さず、
+  ホットパスで毎フレーム新規オブジェクトを確保しない。
+
+## 不変条件 (invariants — テストで守る)
+- 武器は最大6種所持、各Lvは1〜5。
+- レベルアップ中は sim が停止する（敵も弾も動かない）。
+- 星屑はプール上限 500、超過時は最古を自動回収扱いにする。
+- 経過時間は 0〜300 の範囲外に出ない。300 到達で必ずクリア状態へ遷移。
+- (v3) ボスは 240秒に最大1体だけ出現する。ボスHPバーはボス生存中のみ表示される。
+- (v3) 米粒ラッシュは 85〜95秒の窓で1回だけ発火する。エリートは 180秒に1体だけ。
+- (v3) 回復おにぎりの回復で HP が最大HPを超えない。ボス撃破フラグは結果画面の
+  表示分岐に使われ、未撃破でも 300秒でクリアになる。
+
+exec
+/bin/bash -lc "git status --short
+rg -n 'startRush|world.line|filter|silhouette|onigiri|boss-result|bossBar|clamp\\(|drawEnemy|new Image|function speak' index.html tests/regression.mjs
+ls -a
+ls tests
+ls .prompts" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+ M PLAN.md
+ M SCHEMA.md
+ M index.html
+ M tests/regression.mjs
+?? .logs/codex-run13.log
+?? .logs/codex-run14.log
+?? .logs/codex-run15.log
+?? .logs/quality-loop-2.md
+?? .logs/v3-demo-boss.png
+?? .logs/v3-demo-crow-elite.png
+?? .logs/v3-demo-rush.png
+?? .prompts/11-assets-content-run.md
+?? .prompts/11-assets-content.md
+?? .prompts/12-implementation-content-run.md
+?? .prompts/12-implementation-content.md
+?? .prompts/13-gpt-review-fixes-q2.md
+?? assets/enemy-boss.webp
+?? assets/enemy-crow.webp
+?? assets/item-onigiri.webp
+?? assets/src/enemy-boss.png
+?? assets/src/enemy-crow.png
+?? assets/src/item-onigiri.png
+tests/regression.mjs:243:        enemies: world.enemies.items.filter(enemy => enemy.active).map(enemy => enemy.elite ? 'elite' : enemy.type),
+tests/regression.mjs:276:  check('v3: touching onigiri restores 30 HP', heal.hp === 85 &&
+tests/regression.mjs:282:    (await page.$eval('#boss-result', el => el.textContent)) === 'ボス撃破！');
+tests/regression.mjs:287:    clear.phase === 'clear' && (await page.$eval('#boss-result', el => el.textContent)) ===
+tests/regression.mjs:303:    if (/\/(enemy-boss|enemy-crow|item-onigiri)\.webp$/.test(request.url())) request.abort();
+index.html:21:h1 { font-family:Georgia,"Yu Mincho",serif; font-size:clamp(26px,5vw,46px); margin:0; line-height:1.15 }
+index.html:50:.game-card { width:min(100%,420px); padding:clamp(14px,4vw,28px); border:1px solid #cfc1a9; border-radius:17px; background:#fff9ed; text-align:center }
+index.html:53:.game-card h2 { font-size:clamp(19px,3vw,30px) }
+index.html:87:          <p id="boss-result" hidden></p>
+index.html:301:  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius),{dummy:true});
+index.html:575:        world.rushStartedAt === null) startRush(world);
+index.html:589:    player.x = clamp(player.x + move.x/length*speed*dt,radius,world.width-radius);
+index.html:590:    player.y = clamp(player.y + move.y/length*speed*dt,radius,world.height-radius);
+index.html:643:      enemy.x = clamp(enemy.x,enemy.radius,world.width-enemy.radius);
+index.html:644:      enemy.y = clamp(enemy.y,enemy.radius,world.height-enemy.radius);
+index.html:697:  ["player","enemy-slime","enemy-golem","enemy-rice","enemy-boss","enemy-crow","item-onigiri","gem","bg-pattern"].map(name => {
+index.html:698:    const image = new Image();
+index.html:715:      const silhouette = document.createElement("canvas");
+index.html:716:      silhouette.width = Math.ceil(w);
+index.html:717:      silhouette.height = Math.ceil(h);
+index.html:718:      const silhouetteContext = silhouette.getContext("2d");
+index.html:719:      if (silhouetteContext) {
+index.html:720:        silhouetteContext.drawImage(image,0,0,silhouette.width,silhouette.height);
+index.html:721:        silhouetteContext.globalCompositeOperation = "source-atop";
+index.html:722:        silhouetteContext.fillStyle = "#fff";
+index.html:723:        silhouetteContext.fillRect(0,0,silhouette.width,silhouette.height);
+index.html:725:      flashSprites.set(image,silhouetteContext ? silhouette : image);
+index.html:827:    if (enemy.elite && !enemy.flash) ctx.filter = DATA.events.elite.tint;
+index.html:875:    if (!item.active || drawSprite(ctx,"item-onigiri",item.x,item.y,DATA.events.heal.size)) continue;
+index.html:1206:    rush:() => startRush(world),
+index.html:1275:    updateText(status,`HP ${world.player.hp}/${world.player.maxHp} ${world.line}`);
+index.html:1343:function speak(world, event) {
+index.html:1344:  const index = world.lineCounts[event] ?? 0;
+index.html:1345:  world.lineCounts[event] = index+1;
+index.html:1346:  world.line = lines[event][index % lines[event].length];
+index.html:1375:      const eligible = enemyIds.filter(id => world.time >= DATA.enemies[id].unlock);
+index.html:1417:function startRush(world) {
+index.html:1495:    ...weaponIds.filter(id => (world.enabled.get(id)?.level ?? 0) < DATA.maxLevel),
+index.html:1588:    const orbiters = world.shots.items.filter(shot => shot.active && shot.kind === "orb");
+index.html:1599:    const active = world.dust.items.filter(dust => dust.active);
+index.html:1691:      world.enemies.used === 1 && world.lineCounts.rush === 1,"初回発火なし");
+index.html:1697:    assert(world.enemies.used === duration/interval && world.lineCounts.rush === 1 &&
+index.html:1698:      !startRush(world),"追加湧きの総数または発火回数が不一致");
+index.html:1724:    assert(player.hp === 80 && world.healEffect > 0 && world.lineCounts.heal === 1,"回復量または演出が不一致");
+index.html:1853:  const bossSummary = byId("boss-result");
+index.html:1904:        detail.textContent = world.line;
+index.html:1937:    updateText(hud.commentary,world.line);
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+tests
+regression.mjs
+01-initial-instruction.md
+02-demo-harness.md
+03-main-game.md
+04-fix-notfound-pointer-capture.md
+05-fix-stale-pointer-fallback.md
+06-assets-imagegen-run.md
+06-assets-imagegen.md
+07-implementation-feel-sound-run.md
+07-implementation-feel-sound.md
+08-gpt-review-fixes-q1-run.md
+08-gpt-review-fixes-q1.md
+09-regression-banner-assertion.md
+10-regression-banner-assertion-file.md
+11-assets-content-run.md
+11-assets-content.md
+12-implementation-content-run.md
+12-implementation-content.md
+13-gpt-review-fixes-q2.md
+
+exec
+/bin/bash -lc "rg -n 'function |elite:|rush:|heal:|boss:' index.html | rg 'World|Heal|Sprite|Enemy|rush:|elite:|heal:|boss:'
+sed -n '688,752p;810,865p;1330,1360p;1410,1458p;1675,1735p;1850,1945p' index.html
+sed -n '1,75p;215,355p' tests/regression.mjs
+rg -n 'healItems|pickup|playerRadius|world.time' index.html | head -45
+command -v chromium; command -v node
+cat .prompts/08-gpt-review-fixes-q1-run.md" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+197:    boss: {name:"大焦げゴーレム王", hp:2400, speed:34, contact:20, dust:40, unlock:240,
+203:    rush:{start:90, earliest:85, latest:95, duration:10, interval:0.25},
+204:    elite:{start:180, scale:1.8, hpMultiplier:12, dust:15, gemSize:28,
+206:    heal:{amount:30, life:20, radius:11, size:36, effectLife:0.6, demoMissingHp:45, demoOffset:78}
+212:  growth: {xpStart:5, xpPerLevel:4, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},
+259:function createWorld(width, height, random = Math.random) {
+263:    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+277:function addEnemy(world, type, x, y, {elite = false, dummy = false} = {}) {
+399:function nearestEnemy(world) {
+415:function aim(world, target = nearestEnemy(world)) {
+679:const ENEMY_COLORS = {slime:"#8d715f",golem:"#b48160",rice:"#ede0aa",crow:"#353124",boss:"#543527",elite:"#62422f"};
+703:const enemySpriteSizes = {slime:44,golem:84,rice:32,crow:DATA.enemies.crow.size,boss:DATA.enemies.boss.size};
+707:function drawSprite(ctx, name, x, y, size, flash = false) {
+1205:    boss:() => spawnBoss(world),
+1206:    rush:() => startRush(world),
+1207:    elite:() => spawnElite(world),
+1209:    heal:() => {
+1319:  rush:["先輩、四方から米粒が来ますっ！"],
+1320:  heal:["おにぎりで元気回復ですっ！"],
+1365:function spawnEnemy(world, type) {
+1401:  const enemy = addEnemy(world,"golem",world.width*world.random(),-radius,{elite:true});
+1432:function addHeal(world, x, y) {
+1438:function collectHeals(world) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = angle+i*Math.PI/5, size = i%2 ? r*0.56 : r;
+    ctx.lineTo(x+Math.cos(a)*size,y+Math.sin(a)*size);
+  }
+  ctx.closePath();
+}
+
+const sprites = Object.fromEntries(
+  ["player","enemy-slime","enemy-golem","enemy-rice","enemy-boss","enemy-crow","item-onigiri","gem","bg-pattern"].map(name => {
+    const image = new Image();
+    image.src = `assets/${name}.webp`;
+    return [name,image];
+  })
+);
+const enemySpriteSizes = {slime:44,golem:84,rice:32,crow:DATA.enemies.crow.size,boss:DATA.enemies.boss.size};
+const flashSprites = new Map();
+const imageReady = image => image.complete && image.naturalWidth > 0;
+
+function drawSprite(ctx, name, x, y, size, flash = false) {
+  const image = sprites[name];
+  if (!imageReady(image)) return false;
+  const scale = size/Math.max(image.naturalWidth,image.naturalHeight);
+  const w = image.naturalWidth*scale, h = image.naturalHeight*scale;
+  let sprite = image;
+  if (flash) {
+    if (!flashSprites.has(image)) {
+      const silhouette = document.createElement("canvas");
+      silhouette.width = Math.ceil(w);
+      silhouette.height = Math.ceil(h);
+      const silhouetteContext = silhouette.getContext("2d");
+      if (silhouetteContext) {
+        silhouetteContext.drawImage(image,0,0,silhouette.width,silhouette.height);
+        silhouetteContext.globalCompositeOperation = "source-atop";
+        silhouetteContext.fillStyle = "#fff";
+        silhouetteContext.fillRect(0,0,silhouette.width,silhouette.height);
+      }
+      flashSprites.set(image,silhouetteContext ? silhouette : image);
+    }
+    sprite = flashSprites.get(image);
+  }
+  ctx.drawImage(sprite,x-w/2,y-h/2,w,h);
+  return true;
+}
+
+function render(ctx, world) {
+  const player = world.player;
+  ctx.fillStyle = COLORS.paper;
+  ctx.fillRect(0,0,world.width,world.height);
+  const background = sprites["bg-pattern"];
+  if (imageReady(background)) {
+    ctx.globalAlpha = 0.18;
+    for (let y = 0; y < world.height; y += 320) {
+      for (let x = 0; x < world.width; x += 320) {
+        ctx.drawImage(background,x,y,320,320);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.save();
+  if (world.shake > 0) {
+    const strength = DATA.feel.shake.amplitude*world.shake/DATA.feel.shake.life;
+    ctx.translate(Math.sin(world.time*115)*strength,Math.cos(world.time*115)*strength);
+  }
+  for (const shot of world.shots.items) {
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const r = enemy.radius, type = DATA.enemies[enemy.type];
+    const animation = DATA.animation;
+    const stride = Math.hypot(enemy.moveX,enemy.moveY);
+    const bobHz = animation.minHz+(animation.maxHz-animation.minHz)*
+      (type.speed-DATA.enemies.golem.speed)/(DATA.enemies.crow.speed-DATA.enemies.golem.speed);
+    const bob = stride ? Math.sin(world.time*bobHz*tau+enemy.index)*animation.bob : 0;
+    const warning = world.time >= enemy.dashStart-type.warning && world.time < enemy.dashStart;
+    const flicker = warning && Math.floor(world.time*type.blinkHz*2)%2 === 0;
+    const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+    const breath = enemy.type === "boss"
+      ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+    ctx.save();
+    ctx.translate(enemy.x+(warning ? Math.sin(world.time*type.blinkHz*tau)*type.warningShake : 0),enemy.y+bob);
+    ctx.rotate(stride ? enemy.moveX/stride*animation.tilt : 0);
+    ctx.scale(breath*(1+(animation.squashX-1)*hit),breath*(1+(animation.squashY-1)*hit));
+    if (enemy.elite && !enemy.flash) ctx.filter = DATA.events.elite.tint;
+    const x = 0, y = 0;
+    const size = enemySpriteSizes[enemy.type]*(enemy.elite ? DATA.events.elite.scale : 1);
+    if (!drawSprite(ctx,enemy.spriteName,x,y,size,enemy.flash > 0 || flicker)) {
+      ctx.fillStyle = enemy.flash || flicker ? "#fff" : ENEMY_COLORS[enemy.elite ? "elite" : enemy.type];
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (enemy.type === "golem" || enemy.type === "boss") {
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(x-r,y-r,2*r,2*r,8);
+        } else {
+          ctx.moveTo(x-r+8,y-r);
+          ctx.arcTo(x+r,y-r,x+r,y+r,8);
+          ctx.arcTo(x+r,y+r,x-r,y+r,8);
+          ctx.arcTo(x-r,y+r,x-r,y-r,8);
+          ctx.arcTo(x-r,y-r,x+r,y-r,8);
+          ctx.closePath();
+        }
+      } else {
+        ctx.ellipse(x,y,r,r*(enemy.type === "rice" ? 1.4 : 0.8),0,0,tau);
+      }
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = COLORS.ink;
+      for (const offset of ENEMY_EYE_OFFSETS) {
+        circle(ctx,x+r*offset,y-2,2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  for (const particle of world.stars.items) {
+    if (!particle.active) continue;
+    ctx.globalAlpha = particle.life/particle.maxLife;
+    ctx.fillStyle = COLORS.gold;
+    star(ctx,particle.x,particle.y,4,particle.angle);
+    ctx.fill();
+  }
+  hp: {
+    label:() => `最大HP ＋${DATA.growth.hpBonus}・HP ${DATA.growth.heal}回復`,
+    apply:player => {
+      player.maxHp += DATA.growth.hpBonus;
+      player.hp = Math.min(player.maxHp,player.hp+DATA.growth.heal);
+    }
+  },
+  magnet: {
+    label:() => `吸引範囲 ＋${DATA.growth.magnetBonus}px`,
+    apply:player => { player.magnet += DATA.growth.magnetBonus; }
+  }
+};
+
+function speak(world, event) {
+  const index = world.lineCounts[event] ?? 0;
+  world.lineCounts[event] = index+1;
+  world.line = lines[event][index % lines[event].length];
+}
+
+function setPhase(world, phase) {
+  world.phase = phase;
+  if (phase !== "playing") speak(world,phase);
+}
+
+function createGame(width, height, random, lineCounts) {
+  const world = createWorld(width,height,random);
+  Object.assign(world, {
+    game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
+    enabled:new Map([["senbei",{level:1,next:0}]]), choices:[], lineCounts
+  });
+  const {hp,speed,magnet} = DATA.player;
+  for (let i = 0; i < count; i++) {
+    const angle = offset+i*tau/count;
+    if (!addEnemy(world,world.random()<0.5 ? "slime" : "rice",
+        boss.x+Math.cos(angle)*summonRadius,boss.y+Math.sin(angle)*summonRadius)) break;
+  }
+}
+
+function startRush(world) {
+  if (world.rushStartedAt !== null) return false;
+  world.rushStartedAt = world.time;
+  world.rushNext = world.time;
+  world.rushEnd = world.time+DATA.events.rush.duration;
+  speak(world,"rush");
+  return true;
+}
+
+function updateRush(world) {
+  if (world.time < world.rushNext || world.time >= world.rushEnd) return;
+  spawnEnemy(world,"rice");
+  world.rushNext += DATA.events.rush.interval;
+}
+
+function addHeal(world, x, y) {
+  const item = world.heals.take();
+  if (item) Object.assign(item,{x,y,expires:world.time+DATA.events.heal.life});
+  return item;
+}
+
+function collectHeals(world) {
+  const {player} = world;
+  const {amount,radius,effectLife} = DATA.events.heal;
+  for (const item of world.heals.items) {
+    if (!item.active) continue;
+    if (world.time >= item.expires) {
+      world.heals.release(item);
+    } else if (Math.hypot(player.x-item.x,player.y-item.y) <= radius+DATA.simulation.playerRadius) {
+      world.heals.release(item);
+      player.hp = Math.min(player.maxHp,player.hp+amount);
+      world.healEffect = effectLife;
+      world.soundEvents.add("pickup");
+      speak(world,"heal");
+    }
+  }
+}
+
+function dropDust(world, enemy, value = enemy.elite ? DATA.events.elite.dust : DATA.enemies[enemy.type].dust,
+    x = enemy.x, y = enemy.y) {
+  let dust = world.dust.take();
+  if (!dust) {
+    const beforeSummon = world.enemies.used;
+    at(world,252);
+    assert(world.enemies.used === beforeSummon+4,"子分の最小数が不一致");
+    while (world.enemies.used < 299) addEnemy(world,"slime",0,0);
+    at(world,264);
+    assert(world.enemies.used === 300,"召喚がプール上限を尊重しません");
+  });
+  check("米粒ラッシュは85〜95秒に1回・0.25秒間隔", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.player.invulnerableUntil = Infinity;
+    const {start,earliest,latest,duration,interval} = DATA.events.rush;
+    at(world,start-step);
+    assert(world.rushStartedAt === null,"早期発火");
+    at(world,start);
+    assert(world.rushStartedAt >= earliest && world.rushStartedAt <= latest &&
+      world.enemies.used === 1 && world.lineCounts.rush === 1,"初回発火なし");
+    at(world,start+interval-step);
+    assert(world.enemies.used === 1,"追加スポーンが早すぎます");
+    tick(world);
+    assert(world.enemies.used === 2,"0.25秒経過時の追加スポーンなし");
+    while (world.time < start+duration+step) tick(world);
+    assert(world.enemies.used === duration/interval && world.lineCounts.rush === 1 &&
+      !startRush(world),"追加湧きの総数または発火回数が不一致");
+  });
+  check("エリートは180秒に1体・大ジェム15とおにぎり", () => {
+    const world = fixture();
+    world.enabled.clear();
+    at(world,180-step);
+    assert(world.enemies.used === 0,"早期出現");
+    at(world,180);
+    const elite = world.enemies.items[0];
+    assert(elite.active && elite.elite && elite.hp === 140*(1+180/150)*12 &&
+      elite.radius === 23*1.8,"エリートのHPまたはサイズが不一致");
+    strike(world,elite,elite.hp);
+    tick(world);
+    assert(world.eliteSpawnedAt === 180 && world.enemies.used === 0 && world.heals.used === 1 &&
+      world.dust.items[0].value === 15,"再出現、または撃破報酬が不一致");
+  });
+  check("おにぎりは接触で+30・上限クランプ・20秒で消滅", () => {
+    const world = fixture();
+    const {player} = world;
+    player.hp = 50;
+    const remote = addHeal(world,player.x+player.magnet-1,player.y);
+    const x = remote.x;
+    tick(world);
+    assert(remote.active && remote.x === x && player.hp === 50,"吸引が発生");
+    addHeal(world,player.x,player.y);
+    tick(world);
+    assert(player.hp === 80 && world.healEffect > 0 && world.lineCounts.heal === 1,"回復量または演出が不一致");
+    addHeal(world,player.x,player.y);
+    tick(world);
+    assert(player.hp === player.maxHp,"最大HPを超過");
+    at(world,20);
+    assert(world.heals.used === 0,"20秒で消滅しません");
+  });
+  check("カラスは150秒から20%・方向固定・退出時のドロップなし", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.player.invulnerableUntil = Infinity;
+    world.time = 149;
+  result.hidden = !selftest;
+  const assertions = selftest ? runGameAssertions() : [];
+  const encounter = setupEncounter(canvas.id);
+  const bossSummary = byId("boss-result");
+  const assertionReport = assertions.map(({name,passed,message}) =>
+    `${name} ${passed ? "合格" : `不合格（${message}）`}`).join(" ／ ");
+  const assertionsPassed = assertions.every(result => result.passed);
+  const lineCounts = {};
+  const random = selftest ? selftestRandom(seed) : Math.random;
+  const makeWorld = () => createGame(canvas.width,canvas.height,random,lineCounts);
+  let world = makeWorld();
+  const sound = selftest ? null : setupSound(() => {
+    if (world.phase === "playing") canvas.focus({preventScroll:true});
+  });
+  const input = selftest ? createAutopilot(selftestRandom(seed)) : setupInput(canvas,() => {});
+  const overlay = byId("overlay"), heading = byId("game-heading"), detail = byId("game-detail");
+  const hero = byId("title-art");
+  const hideBrokenHero = () => { hero.hidden = true; };
+  hero.addEventListener("error",hideBrokenHero);
+  if (hero.complete && !hero.naturalWidth) hideBrokenHero();
+  const start = byId("start"), retry = byId("retry"), choices = byId("choices");
+  const hud = {
+    clock:byId("clock"), hp:byId("hp"), bar:byId("hp-bar"),
+    level:byId("level"), kills:byId("kills"), commentary:byId("commentary")
+  };
+  let previous, accumulator = 0, shownPhase, shownChoices;
+  let loopFailed = false;
+
+  function begin() {
+    if (world.phase !== "title") world = makeWorld();
+    setPhase(world,"playing");
+    speak(world,"playing");
+    sound?.start(true);
+    accumulator = 0;
+    previous = undefined;
+    if (!selftest) canvas.focus({preventScroll:true});
+    updateUI();
+  }
+
+  function updateUI() {
+    const {phase,player} = world;
+    const ended = phase === "clear" || phase === "defeat";
+    if (shownPhase !== phase || shownChoices !== world.choices) {
+      shownPhase = phase;
+      shownChoices = world.choices;
+      overlay.hidden = phase === "playing" || (selftest && phase === "upgrade");
+      start.hidden = phase !== "title";
+      hero.hidden = start.hidden || (hero.complete && !hero.naturalWidth);
+      retry.hidden = !ended || selftest;
+      choices.replaceChildren();
+      bossSummary.hidden = !ended || !bossResult(world);
+      if (!bossSummary.hidden) updateText(bossSummary,bossResult(world));
+      if (phase === "upgrade" && !selftest) {
+        heading.textContent = `レベルアップ！ Lv ${world.level}`;
+        detail.textContent = world.line;
+        for (const id of world.choices) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.choice = id;
+          const level = world.enabled.get(id)?.level ?? 0;
+          button.textContent = DATA.weapons[id]
+            ? `${DATA.weapons[id].name} ${level ? `Lv ${level+1} に強化` : "を取得"}`
+            : growthChoices[id].label();
+          button.onclick = () => {
+            chooseUpgrade(world,id);
+            accumulator = 0;
+            previous = undefined;
+            canvas.focus({preventScroll:true});
+            updateUI();
+          };
+          choices.append(button);
+        }
+        choices.firstElementChild?.focus({preventScroll:true});
+      } else if (ended) {
+        sound?.stopMusic();
+        heading.textContent = phase === "clear" ? "工房防衛クリア！" : "ゲームオーバー";
+        detail.textContent = gameRecord(world);
+        if (!selftest) retry.focus({preventScroll:true});
+      }
+    }
+    encounter(world);
+    updateText(hud.clock,`${Math.floor(world.time)} / ${DATA.difficulty.duration}秒`);
+    updateText(hud.hp,`HP ${player.hp}/${player.maxHp}`);
+    if (hud.bar.max !== player.maxHp) hud.bar.max = player.maxHp;
+    if (hud.bar.value !== player.hp) hud.bar.value = player.hp;
+    updateText(hud.level,`Lv ${world.level} ・ 星屑 ${world.xp}/${xpNeeded(world.level)}`);
+    updateText(hud.kills,`撃破 ${world.kills}`);
+    updateText(hud.commentary,world.line);
+    if (selftest && byId("error").hidden) {
+      const status = ended ? "完走" : "実行中";
+      const bossTime = world.bossSpawnedAt;
+      const bossReport = bossTime === null ? "ボス出現未到達" : `ボス出現 ${bossTime.toFixed(1)}秒`;
+      updateText(result,`シード ${seed} ／ ${bossReport} ／ 自動プレイ ${status} ／ ${gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒 ／ ${assertionReport} ／ エラーなし`);
+    }
+  }
+
+// 回帰テスト (dev-only。ゲーム本体 index.html は読み込むだけ)
+// 対象バグ (2026-12-05 iPhone実機で再現): プレイ中にフィールドをタップ/クリックすると
+//   「エラーが発生しました。 NotFoundError: The object can not be found here.」
+//   のバナーが出てゲームがフリーズする。
+// 根本原因: setupInput の pointerdown が canvas.setPointerCapture(pointerId) を
+//   無防備に呼ぶ。WebKit/WKWebView ではタッチの pointerId に対して
+//   NotFoundError を投げる (Chromium でも非アクティブな pointerId では同じ例外)。
+//   さらに frame() は #error 表示中ずっと早期 return するため、致命的でない
+//   ハンドラ例外でもメインループが永久停止していた。
+//
+// 使い方: node tests/regression.mjs [url-or-file]
+//   既定は隣の index.html (file://)。puppeteer-core と Chromium が必要。
+//   環境変数 PUPPETEER_EXECUTABLE_PATH でブラウザを指定できる。
+import puppeteer from 'puppeteer-core';
+
+const target = process.argv[2] ||
+  new URL('../index.html', import.meta.url).href;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+  if (!ok) failures++;
+};
+
+const browser = await puppeteer.launch({
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless: 'new', pipe: true, args: [
+    '--no-sandbox', '--disable-gpu',
+    // Keep the canvas readable when local WebP sprites are drawn under file://.
+    ...(target.startsWith('file:') ? ['--allow-file-access-from-files'] : []),
+  ],
+});
+
+async function newGamePage() {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  const pageerrors = [];
+  page.on('pageerror', e => pageerrors.push(String(e)));
+  await page.goto(target, { waitUntil: 'load' });
+  await page.click('#start');
+  await sleep(300);
+  return { page, pageerrors };
+}
+const clockText = page => page.$eval('#clock', el => el.textContent);
+const bannerVisible = page => page.$eval('#error', el => !el.hidden);
+async function clockAdvances(page, ms = 2000) {
+  const a = await clockText(page);
+  await sleep(ms);
+  const b = await clockText(page);
+  return { advances: a !== b, a, b };
+}
+// 金色ピクセル (プレイヤーの星 + 星屑) の x 中央値。最も金が多いフレームを採用。
+const bestGoldMedianX = page => page.evaluate(() => new Promise(resolve => {
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  let best = null, frames = 0;
+  const tick = () => {
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const xs = [];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (Math.abs(data[i] - 0xd9) < 18 && Math.abs(data[i + 1] - 0xa4) < 18 && Math.abs(data[i + 2] - 0x41) < 18) xs.push(x);
+    }
+    if (!best || xs.length > best.count) {
+      xs.sort((a, b) => a - b);
+      best = { median: xs.length ? xs[xs.length >> 1] : null, count: xs.length };
+    }
+    if (++frames < 24) requestAnimationFrame(tick); else resolve(best);
+  };
+  requestAnimationFrame(tick);
+}));
+
+function checkGoldMovement(name, before, after, matches) {
+  if (before.median === null || after.median === null) {
+    check(name, false, `missing gold pixels (before: ${before.count}, after: ${after.count})`);
+  await page.setViewport({ width: 390, height: 844 });
+  const pageerrors = [];
+  page.on('pageerror', error => pageerrors.push(String(error)));
+  const url = new URL(target);
+  url.search = '';
+  await page.goto(url.href);
+  await page.evaluate(() => {
+    // テストページ内だけで次の固定ステップの時刻を指定する。
+    const original = simulate;
+    window.encounterTest = {};
+    simulate = (world, dt, move, enabled) => {
+      const test = window.encounterTest;
+      if (test.time === undefined) return;
+      world.ticks = Math.round(test.time / dt) - 1;
+      world.time = world.ticks * dt;
+      world.random = () => 0;
+      world.nextSpawn = test.time === 150 ? 150 : Infinity;
+      world.player.invulnerableUntil = Infinity;
+      enabled.clear();
+      if (test.action === 'heal') {
+        world.player.hp = 55;
+        addHeal(world, world.player.x, world.player.y);
+      }
+      if (test.action === 'kill') strike(world, world.boss, world.boss.hp);
+      original(world, dt, move, enabled);
+      test.snapshot = {
+        time: world.time,
+        phase: world.phase,
+        enemies: world.enemies.items.filter(enemy => enemy.active).map(enemy => enemy.elite ? 'elite' : enemy.type),
+        warning: world.boss && world.boss.dashStart > world.time && Number.isFinite(world.boss.dashStart),
+        hp: world.player.hp,
+      };
+      delete test.time;
+    };
+  });
+  await page.click('#start');
+  const advance = async (time, action) => {
+    await page.evaluate((time, action) => Object.assign(window.encounterTest, {time, action}), time, action);
+    await page.waitForFunction(() => window.encounterTest.time === undefined);
+    return page.evaluate(() => window.encounterTest.snapshot);
+  };
+  const visible = selector => page.$eval(selector, element => !element.hidden);
+  check('v3: boss bar hidden before spawn', !(await visible('#game-canvas-boss')));
+  const rush = await advance(90);
+  check('v3: 90s rush banner, rice and dialogue',
+    rush.time === 90 && rush.enemies.includes('rice') && await visible('#game-canvas-rush') &&
+    (await page.$eval('#commentary', el => el.textContent)).includes('四方から'));
+  const crow = await advance(150);
+  check('v3: crow in normal spawn at 150s', crow.time === 150 && crow.enemies.includes('crow'));
+  const elite = await advance(180);
+  check('v3: elite at 180s', elite.time === 180 && elite.enemies.includes('elite'));
+  const boss = await advance(240);
+  check('v3: 240s boss + 390px HP bar',
+    boss.time === 240 && boss.enemies.includes('boss') && await page.$eval('#game-canvas-boss', panel => {
+      const rect = panel.getBoundingClientRect();
+      return !panel.hidden && rect.width > 0 && rect.right <= 390 &&
+        panel.querySelector('progress').value === 2400;
+    }));
+  const warning = await advance(246);
+  check('v3: charge warning at 246s', warning.warning === true);
+  const heal = await advance(246.1, 'heal');
+  check('v3: touching onigiri restores 30 HP', heal.hp === 85 &&
+    (await page.$eval('#commentary', el => el.textContent)).includes('おにぎり'));
+  await advance(247, 'kill');
+  check('v3: boss bar disappears on defeat', !(await visible('#game-canvas-boss')));
+  await advance(300);
+  check('v3: clear with boss defeat message',
+    (await page.$eval('#boss-result', el => el.textContent)) === 'ボス撃破！');
+  await page.click('#retry');
+  await advance(240);
+  const clear = await advance(300);
+  check('v3: clear with surviving boss message',
+    clear.phase === 'clear' && (await page.$eval('#boss-result', el => el.textContent)) ===
+    'ボスは倒せなかったけど生き残った！');
+  check('v3: normal game no pageerror / no banner', pageerrors.length === 0 &&
+    !(await bannerVisible(page)), pageerrors.join(' | '));
+  await page.close();
+}
+
+// ---- 8. 既存30件とv3自己検証、5つのデモ操作、素材がない場合の描画 ----
+{
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  const pageerrors = [];
+  page.on('pageerror', error => pageerrors.push(String(error)));
+  await page.evaluateOnNewDocument(() => { CanvasRenderingContext2D.prototype.roundRect = undefined; });
+  await page.setRequestInterception(true);
+  page.on('request', request => {
+    if (/\/(enemy-boss|enemy-crow|item-onigiri)\.webp$/.test(request.url())) request.abort();
+    else request.continue();
+  });
+  const url = new URL(target);
+  url.search = '?demo&selftest';
+  await page.goto(url.href);
+  check('v3: demo selftest (30 weapon checks + 7 content checks)',
+    /30 件成功.*v3 7 件成功/.test(await page.$eval('#test', el => el.textContent)));
+  for (const id of ['boss', 'rush', 'elite', 'crow', 'heal']) {
+    await page.click(`#demo-${id}`);
+    const label = await page.$eval(`#demo-${id}`, el => el.textContent);
+    await page.waitForFunction(label => document.querySelector('#feedback').textContent === label + '！',
+      {timeout:3000}, label);
+    check(`v3: demo button ${id}`, true);
+  }
+  check('v3: demo fallback no pageerror / no banner', pageerrors.length === 0 &&
+    !(await bannerVisible(page)), pageerrors.join(' | '));
+  await page.close();
+}
+
+await browser.close();
+console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);
+process.exit(failures === 0 ? 0 : 1);
+215:  simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, pickupRadius:12},
+286:    hp*(1+world.time/DATA.difficulty.hpScaleSeconds)*(elite ? stats.hpMultiplier : 1);
+293:    nextDash:world.time+boss.dashEvery, nextSummon:world.time+boss.summonEvery,
+329:  enemy.hurtAt = world.time;
+457:    for (const enemy of world.enemies.items) enemy.orbReady = world.time;
+550:        if (world.time < enemy.orbReady) continue;
+551:        enemy.orbReady = world.time + DATA.tuning.orbHitInterval;
+567:  world.time += dt;
+569:    world.time = Math.min(++world.ticks * DATA.simulation.step,DATA.difficulty.duration);
+570:    if (world.time >= DATA.difficulty.duration) {
+574:    if (world.time >= DATA.events.rush.start && world.time <= DATA.events.rush.latest &&
+576:    if (world.time >= DATA.events.elite.start && world.eliteSpawnedAt === null) spawnElite(world);
+577:    if (world.time >= DATA.enemies.boss.unlock && world.bossSpawnedAt === null) spawnBoss(world);
+578:    if (world.time >= world.nextSpawn && spawnEnemy(world)) {
+580:      world.nextSpawn = world.time + Math.max(spawnMin,spawnStart-world.time*spawnSlope);
+585:  const radius = DATA.simulation.playerRadius;
+604:      if (world.time >= enemy.nextSummon) {
+608:      if (world.time >= enemy.nextDash) {
+614:      if (world.time < enemy.dashEnd && enemy.dashStart !== Infinity) {
+615:        if (world.time < enemy.dashStart) {
+645:    } else if (world.game && world.time >= player.invulnerableUntil &&
+648:      player.hurtAt = world.time;
+649:      player.invulnerableUntil = world.time+DATA.player.invulnerability;
+665:    if (world.time >= state.next) {
+750:    ctx.translate(Math.sin(world.time*115)*strength,Math.cos(world.time*115)*strength);
+784:        const r = ((i*0.381 + world.time*1.8)%1)*range;
+817:    const bob = stride ? Math.sin(world.time*bobHz*tau+enemy.index)*animation.bob : 0;
+818:    const warning = world.time >= enemy.dashStart-type.warning && world.time < enemy.dashStart;
+819:    const flicker = warning && Math.floor(world.time*type.blinkHz*2)%2 === 0;
+820:    const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+822:      ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+824:    ctx.translate(enemy.x+(warning ? Math.sin(world.time*type.blinkHz*tau)*type.warningShake : 0),enemy.y+bob);
+871:    star(ctx,dust.x,dust.y,dust.size === 16 ? 5+Math.min(dust.value,5) : dust.size/2,world.time*2);
+890:  const playerHit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
+895:  if (world.time < player.invulnerableUntil && Math.floor(world.time*20)%2) ctx.globalAlpha = 0.45;
+950:  pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+1172:        enabled.set(id,{level:value,next:world.time+(weapon.interval ?? Infinity)});
+1225:        if (id === "rush" && world.time >= world.rushEnd) world.rushStartedAt = null;
+1372:    if (world.time >= crow.unlock && world.random() < crow.chance) {
+1375:      const eligible = enemyIds.filter(id => world.time >= DATA.enemies[id].unlock);
+1394:  world.bossSpawnedAt = world.time;
+1402:  if (enemy) world.eliteSpawnedAt = world.time;
+1419:  world.rushStartedAt = world.time;
+1420:  world.rushNext = world.time;
+1421:  world.rushEnd = world.time+DATA.events.rush.duration;
+/usr/bin/node
+# 指示 08 実行メモ
+
+- [元の指示](08-gpt-review-fixes-q1.md) の5件を実施。旧 Canvas API による角丸フォールバック、白シルエットの再利用、星屑自動回収の音イベント、バナー表示中の時計進行、有効な金色サンプルのみを使う移動判定を確認した。
+- Node VM で `?selftest` は生存189.8秒、撃破163体、Lv8、不変条件6件合格。 `?demo&selftest` は全6武器 × Lv1〜5 の30件合格。
+- 実ブラウザ確認は起動時に失敗。既定ランチャーは `unshare`、Chromium 本体は sandbox host の `shutdown` が権限エラーとなり、回帰スイートはページ遷移前に終了した。対象経路は Node VM で確認した。
+
+exec
+/bin/bash -lc "sed -n '197,208p;255,276p;315,360p;1190,1240p;1255,1282p;1380,1395p;1540,1578p' index.html
+rg -n 'addHeal|function setupEncounter|function clamp|\\[hidden\\]' index.html
+ls /opt/hatch/bin
+ls /tmp | head -80
+ls -d node_modules /tmp/*/node_modules 2>/dev/null
+tail -35 index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+    boss: {name:"大焦げゴーレム王", hp:2400, speed:34, contact:20, dust:40, unlock:240,
+      radius:55, size:150, dashEvery:6, warning:0.7, dashSpeed:260, dashLife:0.8,
+      warningShake:2, blinkHz:8, summonEvery:12, minMinions:4, maxMinions:6,
+      summonRadius:90, knockbackScale:0.15, gems:8, gemSpread:34}
+  },
+  events: {
+    rush:{start:90, earliest:85, latest:95, duration:10, interval:0.25},
+    elite:{start:180, scale:1.8, hpMultiplier:12, dust:15, gemSize:28,
+      tint:"sepia(0.65) brightness(0.62) saturate(1.2)"},
+    heal:{amount:30, life:20, radius:11, size:36, effectLife:0.6, demoMissingHp:45, demoOffset:78}
+  },
+  animation: {bob:2, minHz:6, maxHz:9, tilt:0.08, squashLife:0.12,
+const tau = 2 * Math.PI;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const damageAt = (weapon, level) => Math.round(weapon.damage * DATA.damageMultiplier ** (level - 1));
+
+function createWorld(width, height, random = Math.random) {
+  return {
+    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[],
+    player:{x:width/2, y:height/2, angle:0, hp:DATA.player.hp, maxHp:DATA.player.hp, magnet:DATA.player.magnet, hurtAt:-Infinity},
+    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
+    lineCounts:{}, line:"", healEffect:0,
+    heals:new Pool(DATA.limits.enemies),
+    enemies:new Pool(DATA.limits.enemies),
+    shots:new Pool(DATA.limits.shots, () => ({hit:new Uint8Array(DATA.limits.enemies)})),
+    dust:new Pool(DATA.limits.dust),
+    stars:new Pool(DATA.feel.stars.capacity),
+    numbers:new Pool(DATA.feel.numbers.capacity),
+    showNumbers:true, hitStopEnabled:true, hitStop:0, pausedTime:0,
+    shake:0, fireFlash:0, soundEvents:new Set()
+  };
+}
+
+  }
+}
+
+function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
+    impulse = DATA.feel.knockback) {
+  const dx = enemy.x-x, dy = enemy.y-y;
+  const distance = Math.hypot(dx,dy);
+  if (enemy.type === "boss") impulse *= DATA.enemies.boss.knockbackScale;
+  if (enemy.type === "crow") impulse = 0;
+  enemy.vx = distance ? dx/distance*impulse : impulse;
+  enemy.vy = distance ? dy/distance*impulse : 0;
+  enemy.damage += damage;
+  enemy.lastDamage = damage;
+  enemy.flash = DATA.feel.hitFlash;
+  enemy.hurtAt = world.time;
+  world.hits++;
+  world.damage += damage;
+  if (world.showNumbers) {
+    const number = world.numbers.take();
+    if (number) Object.assign(number,{
+      x:enemy.x,y:enemy.y-enemy.radius,damage,life:DATA.feel.numbers.life
+    });
+  }
+  enemy.hp -= damage;
+  if (enemy.hp > 0) {
+    world.soundEvents.add("hit");
+    return;
+  }
+  world.soundEvents.add("kill");
+  if (!enemy.dummy) {
+    world.enemies.release(enemy);
+    if (world.game) world.kills++;
+    if (enemy.type === "boss") {
+      world.boss = null;
+      world.bossDefeated = true;
+      const {gems,dust,gemSpread} = DATA.enemies.boss;
+      for (let i = 0; i < gems; i++) {
+        const angle = i*tau/gems;
+        dropDust(world,enemy,dust/gems,enemy.x+Math.cos(angle)*gemSpread,enemy.y+Math.sin(angle)*gemSpread);
+      }
+    } else {
+      dropDust(world,enemy);
+      if (enemy.elite) addHeal(world,enemy.x,enemy.y);
+    }
+  } else {
+    // Preview lethal-hit feedback while keeping the practice dummy in place.
+  for (const id of enemyIds) enemyType.add(new Option(DATA.enemies[id].name,id));
+  const place = (x,y) => {
+    const type = enemyType.value;
+    world.commands.push(() => {
+      if (!addDummy(world,type,x,y)) feedback.textContent = "ダミーが上限に達しました！";
+    });
+  };
+  const move = setupInput(canvas,place);
+  byId("add").onclick = () => {
+    const angle = world.enemies.used*2.39996;
+    place(world.player.x+Math.cos(angle)*78, world.player.y+Math.sin(angle)*78);
+    focusCanvas();
+  };
+  const encounter = setupEncounter(canvas.id);
+  const demoActions = {
+    boss:() => spawnBoss(world),
+    rush:() => startRush(world),
+    elite:() => spawnElite(world),
+    crow:() => spawnEnemy(world,"crow"),
+    heal:() => {
+      const {player} = world;
+      const {demoMissingHp,demoOffset} = DATA.events.heal;
+      const direction = player.x < world.width/2 ? 1 : -1;
+      const item = addHeal(world,player.x+direction*demoOffset,player.y);
+      if (item) player.hp = player.maxHp-demoMissingHp;
+      return item;
+    }
+  };
+  for (const [id,action] of Object.entries(demoActions)) {
+    byId(`demo-${id}`).onclick = () => {
+      world.commands.push(() => {
+        if (id === "boss" && !world.boss) world.bossSpawnedAt = null;
+        if (id === "elite" && !world.enemies.items.some(enemy => enemy.active && enemy.elite)) {
+          world.eliteSpawnedAt = null;
+        }
+        if (id === "rush" && world.time >= world.rushEnd) world.rushStartedAt = null;
+        const success = action();
+        feedback.textContent = success ? byId(`demo-${id}`).textContent+"！" : "出現中、または上限です。";
+      });
+      focusCanvas();
+    };
+  }
+  byId("clear").onclick = () => {
+    world.commands.push(() => {
+      world.enemies.clear();
+      world.boss = null;
+      world.rushEnd = 0;
+    });
+    focusCanvas();
+  };
+  const movingButton = byId("moving");
+  });
+  let previous, accumulator = 0, fps = 0, frames = 0, sampledTime = 0;
+  function frame(now) {
+    const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+    previous = now;
+    sampledTime += elapsed;
+    frames++;
+    if (sampledTime >= 0.25) {
+      fps = Math.round(frames/sampledTime);
+      sampledTime = 0;
+      frames = 0;
+    }
+    accumulator += Math.min(DATA.simulation.maxFrame,elapsed);
+    while ((accumulator = consumeHitStop(world,accumulator)) >= DATA.simulation.step) {
+      simulate(world,DATA.simulation.step,move(),enabled);
+      accumulator -= DATA.simulation.step;
+    }
+    sound.play(world.soundEvents);
+    render(ctx,world);
+    encounter(world);
+    updateText(status,`HP ${world.player.hp}/${world.player.maxHp} ${world.line}`);
+    const pools = [world.enemies,world.shots,world.dust];
+    const readings = [fps,world.enemies.used,...pools.map(pool => `${pool.used}/${pool.items.length}`),world.hits,world.damage];
+    readings.forEach((value,index) => {
+      if (counters[index].textContent !== String(value)) counters[index].textContent = value;
+    });
+    requestAnimationFrame(frame);
+  }
+  // Uniform position along the perimeter, with the whole enemy outside the arena.
+  const {width,height} = world;
+  const length = world.random()*2*(width+height);
+  if (length < width) return addEnemy(world,type,length,-radius);
+  if (length < width+height) return addEnemy(world,type,width+radius,length-width);
+  if (length < 2*width+height) return addEnemy(world,type,2*width+height-length,height+radius);
+  return addEnemy(world,type,-radius,2*(width+height)-length);
+}
+
+function spawnBoss(world) {
+  if (world.bossSpawnedAt !== null || world.player.hp <= 0) return false;
+  const boss = addEnemy(world,"boss",world.width/2,-DATA.enemies.boss.size/2);
+  if (!boss) return false;
+  world.boss = boss;
+  world.bossSpawnedAt = world.time;
+  return boss;
+
+  if (contentOnly) {
+    checkContent(check,fixture,tick,assert);
+    return results;
+  }
+
+  const maxed = fixture();
+  const ids = ["senbei","vacuum","marimba","orb","laser","sugar"];
+  check("武器 Lv5・6種上限", () => {
+    for (let i = 0; i < 29; i++) {
+      maxed.xp += 5 + i*4;
+      checkLevel(maxed);
+      chooseUpgrade(maxed,maxed.choices[0]);
+      assert(maxed.enabled.size <= 6 && [...maxed.enabled].every(([id,state]) =>
+        ids.includes(id) && state.level >= 1 && state.level <= 5),"強化後に武器上限を超過");
+    }
+    assert(maxed.enabled.size === 6 && ids.every(id => maxed.enabled.get(id)?.level === 5),
+      "6種すべてが Lv5 に到達しません");
+  });
+  check("全武器最大時のステータス3択", () => {
+    const world = fixture();
+    for (const id of ids) world.enabled.set(id,{level:5,next:Infinity});
+    world.xp = 5;
+    checkLevel(world);
+    assert(world.phase === "upgrade" && world.choices.slice().sort().join(",") === "hp,magnet,speed",
+      "候補がステータス3種と一致しません");
+  });
+  check("強化中の sim 凍結", () => {
+    const world = fixture(() => 0.4);
+    const {player} = world;
+    addEnemy(world,"slime",player.x+140,player.y);
+    const enemy = world.enemies.items[0];
+    world.enabled.set("orb",{level:1,next:0});
+    tick(world);
+    const orb = world.shots.items.find(shot => shot.active && shot.kind === "orb");
+    assert(orb?.damage === 9,"Lv1 オーブが生成されません");
+    world.xp = 14;
+    checkLevel(world);
+    const snapshot = () => JSON.stringify([world.time,world.ticks,player,enemy,orb,world.shots.used]);
+43:body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
+49:.game-overlay[hidden] { display:none }
+52:#title-art[hidden] { display:none }
+357:      if (enemy.elite) addHeal(world,enemy.x,enemy.y);
+1213:      const item = addHeal(world,player.x+direction*demoOffset,player.y);
+1432:function addHeal(world, x, y) {
+1718:    const remote = addHeal(world,player.x+player.magnet-1,player.y);
+1722:    addHeal(world,player.x,player.y);
+1725:    addHeal(world,player.x,player.y);
+1820:function setupEncounter(id) {
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+gamma-connector-cli
+genui-display-render
+geocode
+getmattered
+ghl
+github
+google-travel
+gopuff-connector-cli
+grab-mcp
+granola-cli
+groundquote-connector-cli
+grubhub
+gumroad-mcp
+gusto-connector-cli
+hatch
+hatch-browser-lease-helper
+hatch-chromium-sandbox
+hatch-connector-output
+hatch-doctor
+hatch-execd
+hatch-healthd
+hatch-multicall
+hatch-rescue
+hatch-rescue-systemctl
+hatch-rescuectl
+hatch-slide-style
+hatch-vault
+hatch-ws-client
+hatch-zeitgeist
+hatch_gws_auth
+hatch_gws_cli
+hatch_igd_cli
+hatch_messenger_cli
+health-cli
+healthex
+healthkit-cli
+hootsuite-connector-cli
+hotels
+hubspot-connector-cli
+ifttt-connector-cli
+ilu-rennik-connector-cli
+image-search
+imap-email
+ingress-rev-proxy
+inkmotion
+inkspired-connector-cli
+instacart
+instagram-cli
+instagram-messages-cli
+instaport-connector-cli
+intellist-connector-cli
+jellypod-connector-cli
+justpark
+kavak
+klaviyo
+klynx-connector-cli
+krea-connector-cli
+kukini
+lemonpost-connector-cli
+linear
+local-falcon-connector-cli
+local-search
+lookfantastic
+lovable
+luau-connector-cli
+lugg
+luma-connector-cli
+manufact-connector-cli
+media-generation
+media-library
+meltflex-connector-cli
+mercury
+meta-ads-cli
+meta-catalog-search
+moneyforward-me
+movemate-connector-cli
+muse-mail
+myprotein
+native-comms-cli
+notion-cli
+onepassword
+opendoor-connector-cli
+opentable
+opusclip-connector-cli
+otter-connector-cli
+outlook-calendar
+outlook-contacts
+outlook-mail
+pandadoc-connector-cli
+pantry-persona-connector-cli
+pantryfy-connector-cli
+paperoffice-ai
+partypal-connector-cli
+paypal
+pcexpress
+peloton
+peristyle-grocery-cart-connector-cli
+pethubble-connector-cli
+philips-hue
+pickup-briefing-animation
+piki-connector-cli
+places
+plaid
+playdrop-connector-cli
+pool
+postiz-connector-cli
+postpone-connector-cli
+printify
+privsep-test-fully-isolated
+product-lists
+quickbooks
+rankify-connector-cli
+rappi-mcp
+readwise-mcp
+rememberthemilk-connector-cli
+remote-storage
+replit
+revup-connector-cli
+runway-mcp
+ryanair
+ryze-ai-connector-cli
+save-to-spotify
+secondpage-connector-cli
+security-ctf
+sentisense-connector-cli
+share
+shelvio-connector-cli
+shop-wallet-cli
+shopback-mcp
+shopify
+shopping
+shopsbuilder-connector-cli
+siftivo-connector-cli
+slack
+solmarrow-connector-cli
+spawnd
+spotify-api
+spreeflo-connector-cli
+stripe
+stripe-link
+studocu-connector-cli
+subscription-status
+super-ai-connector-cli
+superhuman
+swarm-by-foursquare-connector-cli
+sweetgreen
+tabico-connector-cli
+tailscale
+taim-connector-cli
+tella-connector-cli
+tessie-api
+testbunny-connector-cli
+the-prompting-company-connector-cli
+threads-cli
+threads-messages-cli
+ticketmaster
+todoist
+trainingdojo-connector-cli
+trustandwill-connector-cli
+tts
+turo-connector-cli
+typeform-connector-cli
+uber-courier
+ucp-cli
+vercel
+vidiq-mcp
+vritto-connector-cli
+vurbalize-connector-cli
+walmart
+warp-connector-cli
+wavelength-connector-cli
+wearables-display
+web-search
+wendy-connector-cli
+withings
+wix-connector-cli
+workouter-connector-cli
+xero-connector-cli
+zapier
+zendesk-connector-cli
+zocdoc
+zoom
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+content12-debug.cjs
+content12-http.log
+content12-reg.txt
+content12-regression.mjs
+content12-vm-results.txt
+content12-vm.cjs
+content12.py
+content12tests.py
+curve-hair-waveform-take1-x.png
+enemy-boss-raw.png
+enemy-crow-raw.png
+feel07-assets.py
+feel07-b.py
+feel07-before.html
+feel07-c.py
+feel07-chrome
+feel07-d.py
+feel07-deps.mjs
+feel07-entry.cjs
+feel07-gem.png
+feel07-originals
+feel07-vm.cjs
+hk-live.html
+hk-profile.STf4Za
+hk-site
+hk-v3-profile.5WaqBj
+hkshots
+hkverify
+hoshikuzu-ai-old.html
+hoshikuzu-ai-params.cjs
+hoshikuzu-ai.cjs
+hoshikuzu-before-fallback.html
+hoshikuzu-browser.cjs
+hoshikuzu-fallback-modes.cjs
+hoshikuzu-fallback-node.cjs
+hoshikuzu-regression-before-10.mjs
+hoshikuzu-regression-before.mjs
+hoshikuzu-review-node.cjs
+hoshikuzu-smoke.cjs
+hoshikuzu-stage1.html
+hoshikuzu-stage2-demo.cjs
+hoshikuzu-stage2.cjs
+hoshikuzu-v3-enemy-boss.png
+hoshikuzu-v3-enemy-crow.png
+hoshikuzu-v3-item-onigiri.png
+hoshikuzu-v3-sprites.py
+issue5-chromium
+issue5-node.cjs
+issue5-profile.HCIiD1
+item-onigiri-raw.png
+jarvis-tool-output-6SbL83.json
+jarvis-tool-output-bdvXkY.txt
+jarvis-tool-output-lNj0Lw.txt
+make_rhythm.py
+masto.json
+node-compile-cache
+pods.err
+pods.json
+puppeteer_dev_chrome_profile-34czVU
+puppeteer_dev_chrome_profile-6XcjD4
+puppeteer_dev_chrome_profile-CJWvAB
+puppeteer_dev_chrome_profile-ETqzYG
+puppeteer_dev_chrome_profile-LGkT1l
+puppeteer_dev_chrome_profile-M3ZoUw
+puppeteer_dev_chrome_profile-MZLgBb
+puppeteer_dev_chrome_profile-Sn6B5v
+puppeteer_dev_chrome_profile-So5FAx
+puppeteer_dev_chrome_profile-TEjo8n
+puppeteer_dev_chrome_profile-UzAcOX
+puppeteer_dev_chrome_profile-Wbh09n
+puppeteer_dev_chrome_profile-YjcJmO
+puppeteer_dev_chrome_profile-b7mrTC
+puppeteer_dev_chrome_profile-inAMBY
+puppeteer_dev_chrome_profile-kqV1GK
+puppeteer_dev_chrome_profile-lSy2qA
+puppeteer_dev_chrome_profile-liPcQZ
+puppeteer_dev_chrome_profile-oukx0K
+puppeteer_dev_chrome_profile-qCaAAK
+/tmp/hkverify/node_modules
+/tmp/verify/node_modules
+        !["Enter","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    begin();
+  });
+  if (selftest) {
+    byId("game-hint").hidden = true;
+    if (!assertionsPassed) {
+      result.textContent = assertionReport;
+      showError("不変条件の検証に失敗しました。");
+      return;
+    }
+    begin();
+  }
+  requestAnimationFrame(frame);
+}
+
+function updateText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+try {
+  const query = new URLSearchParams(location.search);
+  if (query.has("demo")) {
+    startDemo();
+    if (query.has("selftest")) runDemoSelftest();
+  } else {
+    const seed = Number(query.get("seed") ?? DATA.selftest.seed);
+    startGame(query.has("selftest"),Number.isSafeInteger(seed) ? seed : DATA.selftest.seed);
+  }
+} catch (error) {
+  showError(error.message);
+}
+</script>
+</body>
+</html>
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('index.html')
+s=p.read_text()
+s=s.replace('duration:10, interval:0.25}', 'duration:10, interval:0.25, dialogueTime:2}')
+s=s.replace('tint:\"sepia(0.65) brightness(0.62) saturate(1.2)\"','tint:{sepia:0.65, brightness:0.62, saturation:1.2}')
+s=s.replace('lineCounts:{}, line:\"\", healEffect:0,','lineCounts:{}, line:\"\", rushLine:\"\", healEffect:0,')
+s=s.replace('if (enemy.elite) addHeal(world,enemy.x,enemy.y);','''if (enemy.elite) {
+        // Even the arena corners are within pickup range of the player's movement bounds.
+        addHeal(world,clamp(enemy.x,0,world.width),clamp(enemy.y,0,world.height));
+      }''')
+s=s.replace('    image.src = "'`assets/${name}.webp`;'"','''    if (name === \"enemy-golem\") {
+      image.addEventListener(\"load\",() => { eliteSprite = tintEliteSprite(image); },{once:true});
+    }
+    image.src = "'`assets/${name}.webp`;'"''')
+s=s.replace('const sprites = Object.fromEntries(', 'let eliteSprite;\\nconst sprites = Object.fromEntries(')
+s=s.replace('function drawSprite(ctx, name, x, y, size, flash = false) {','''function tintEliteSprite(image) {
+  const canvas = document.createElement(\"canvas\");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext(\"2d\");
+  if ("'!ctx) return undefined;
+  ctx.drawImage(image,0,0);
+  const pixels = ctx.getImageData(0,0,canvas.width,canvas.height);
+  const {data} = pixels;
+  const {sepia,brightness,saturation} = DATA.events.elite.tint;
+  for (let i = 0; i < data.length; i += 4) {
+    const [r,g,b] = [data[i],data[i+1],data[i+2]];
+    const red = Math.min(255,r*(1-sepia)+sepia*(0.393*r+0.769*g+0.189*b))*brightness;
+    const green = Math.min(255,g*(1-sepia)+sepia*(0.349*r+0.686*g+0.168*b))*brightness;
+    const blue = Math.min(255,b*(1-sepia)+sepia*(0.272*r+0.534*g+0.131*b))*brightness;
+    const luminance = 0.213*red+0.715*green+0.072*blue;
+    data[i] = luminance+(red-luminance)*saturation;
+    data[i+1] = luminance+(green-luminance)*saturation;
+    data[i+2] = luminance+(blue-luminance)*saturation;
+  }
+  ctx.putImageData(pixels,0,0);
+  return canvas;
+}
+
+function drawSprite(ctx, name, x, y, size, flash = false, variant) {'"''')
+s=s.replace('  let sprite = image;', '  let sprite = variant ?? image;')
+s=s.replace('    const r = enemy.radius, type = DATA.enemies[enemy.type];','    const type = DATA.enemies[enemy.type];')
+s=s.replace('    if (enemy.elite && "'!enemy.flash) ctx.filter = DATA.events.elite.tint;'"\\n','')
+s=s.replace('    if ("'!drawSprite(ctx,enemy.spriteName,x,y,size,enemy.flash > 0 || flicker)) {'"','''    if ("'!drawSprite(ctx,enemy.spriteName,x,y,size,enemy.flash > 0 || flicker,
+        enemy.elite ? eliteSprite : undefined)) {
+      const r = enemy.type === "boss" ? size/2 : enemy.radius;'"''')
+s=s.replace('"'${world.player.maxHp} ${world.line}'"', '"'${world.player.maxHp} ${commentaryLine(world)}'"')
+s=s.replace('  world.line = lines[event][index % lines[event].length];','''  const line = lines[event][index % lines[event].length];
+  if (event === \"rush\") world.rushLine = line;
+  else world.line = line;
+}
+
+function commentaryLine(world) {
+  return world.rushStartedAt "'!== null && world.time < world.rushStartedAt+DATA.events.rush.dialogueTime
+    ? world.rushLine : world.line;'"''')
+s=s.replace('updateText(hud.commentary,world.line);','updateText(hud.commentary,commentaryLine(world));')
+s=s.replace('    at(world,start+interval-step);','''    speak(world,\"hurt\");
+    speak(world,\"upgrade\");
+    assert(commentaryLine(world) === lines.rush[0],\"同じステップの実況でラッシュのセリフが消えました\");
+    at(world,start+interval-step);''')
+s=s.replace('    while (world.time < start+duration+step) tick(world);','''    at(world,start+2-step);
+    assert(commentaryLine(world) === lines.rush[0],\"ラッシュのセリフの表示が2秒未満です\");
+    tick(world);
+    assert(commentaryLine(world) === world.line,\"通常の実況表示に戻りません\");
+    while (world.time < start+duration+step) tick(world);''')
+# Keep all rush ticks between the first interval and the duration check.
+s=s.replace('    at(world,start+2-step);','    while (world.time < start+2-step) tick(world);')
+s=s.replace('    strike(world,elite,elite.hp);\\n    tick(world);','''    elite.x = -100;
+    elite.y = world.height+100;
+    strike(world,elite,elite.hp);
+    const cornerDrop = world.heals.items.find(item => item.active);
+    assert(cornerDrop?.x === 0 && cornerDrop.y === world.height,\"おにぎりがアリーナの外です\");
+    world.player.x = DATA.simulation.playerRadius;
+    world.player.y = world.height-DATA.simulation.playerRadius;
+    world.player.hp = 50;
+    collectHeals(world);
+    assert(world.heals.used === 0 && world.player.hp === 80,\"可動範囲の角から取得できません\");
+    const inside = addEnemy(world,\"golem\",world.width/2,world.height/2,{elite:true});
+    strike(world,inside,inside.hp);
+    const insideDrop = world.heals.items.find(item => item.active);
+    assert(insideDrop?.x === inside.x && insideDrop.y === inside.y,\"アリーナ内の死亡位置が変わりました\");
+    tick(world);''')
+# Release the extra gem from the second kill only after retaining the original reward assertions.
+p.write_text(s)
+PY
+rg -n 'hurt:|const at|const tick|v3 .*件|function setupEncounter' index.html
+sed -n '1865,1895p' index.html
+head -30 /tmp/content12-regression.mjs
+head -40 /tmp/content12-vm.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+431:const attacks = {
+980:  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25},
+1345:  result.textContent = `デモ自己検証 ${checked} 件成功（全武器 × Lv 1〜5）＋ v3 ${content.length} 件成功／エラーなし`;
+1566:  const tick = (world, x = 0) => simulate(world,1/60,{x,y:0},world.enabled);
+1672:  const at = (world, time) => {
+1879:function setupEncounter(id) {
+        move.y = dy;
+      }
+    }
+    return move;
+  };
+}
+
+function autopilotUpgrade(world) {
+  const player = world.player;
+  const priorities = [player.hp <= player.maxHp-DATA.growth.heal ? "hp" : "speed",
+    "orb","senbei","sugar","vacuum","laser","speed","magnet","marimba","hp"];
+  return priorities.find(id => world.choices.includes(id));
+}
+
+function setupEncounter(id) {
+  const panel = byId(id+"-boss"), bar = byId(id+"-boss-hp"), rush = byId(id+"-rush");
+  bar.max = DATA.enemies.boss.hp;
+  return world => {
+    panel.hidden = !world.boss?.active;
+    if (!panel.hidden && bar.value !== world.boss.hp) bar.value = world.boss.hp;
+    rush.hidden = world.time >= world.rushEnd;
+  };
+}
+
+function bossResult(world) {
+  if (world.bossDefeated) return "ボス撃破！";
+  return world.phase === "clear" ? "ボスは倒せなかったけど生き残った！" : "";
+}
+
+function gameRecord(world) {
+  const time = world.phase === "defeat" ? Math.floor(world.time*10)/10 : world.time;
+// 回帰テスト (dev-only。ゲーム本体 index.html は読み込むだけ)
+// 対象バグ (2026-12-05 iPhone実機で再現): プレイ中にフィールドをタップ/クリックすると
+//   「エラーが発生しました。 NotFoundError: The object can not be found here.」
+//   のバナーが出てゲームがフリーズする。
+// 根本原因: setupInput の pointerdown が canvas.setPointerCapture(pointerId) を
+//   無防備に呼ぶ。WebKit/WKWebView ではタッチの pointerId に対して
+//   NotFoundError を投げる (Chromium でも非アクティブな pointerId では同じ例外)。
+//   さらに frame() は #error 表示中ずっと早期 return するため、致命的でない
+//   ハンドラ例外でもメインループが永久停止していた。
+//
+// 使い方: node tests/regression.mjs [url-or-file]
+//   既定は隣の index.html (file://)。puppeteer-core と Chromium が必要。
+//   環境変数 PUPPETEER_EXECUTABLE_PATH でブラウザを指定できる。
+import puppeteer from "/tmp/verify/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+
+const target = process.argv[2] ||
+  new URL('../index.html', import.meta.url).href;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+  if (!ok) failures++;
+};
+
+const browser = await puppeteer.launch({
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless: 'new', pipe: true, args: [
+    '--no-sandbox', '--disable-gpu',
+    // Keep the canvas readable when local WebP sprites are drawn under file://.
+    ...(target.startsWith('file:') ? ['--allow-file-access-from-files'] : []),
+const assert=require('node:assert/strict'), vm=require('node:vm'), fs=require('node:fs');
+function boot(file,query,{ready=true}={}) {
+ const frames=[], nodes={}, calls=[], timers=new Map(), events={};
+ const noop=()=>{};
+ const canvas=new Proxy({}, {get:(target,key)=>target[key] ?? ((...args)=>undefined)});
+ const element=()=>({hidden:true,textContent:'',children:[],attrs:{},width:720,height:510,
+   getContext:()=>canvas,addEventListener(){},append(...child){this.children.push(...child);},
+   add(child){this.children.push(child);},setAttribute(k,v){this.attrs[k]=String(v);},
+   getAttribute(k){return this.attrs[k];},replaceChildren(){this.children=[];},
+   focus(){document.activeElement=this;},dataset:{},value:'1',complete:true,naturalWidth:ready?256:0});
+ const document={getElementById:id=>nodes[id]??=Object.assign(element(),{id}),createElement:element,querySelector:element};
+ const window={addEventListener:(id,fn)=>(events[id]??=[]).push(fn)};
+ const audio={created:0,osc:[],gains:[]};
+ const param=()=>({setValueAtTime:noop,exponentialRampToValueAtTime:noop,value:1});
+ const sandbox={document,window,console,location:{search:query},URLSearchParams,matchMedia:()=>({matches:false}),
+   requestAnimationFrame:fn=>frames.push(fn),Image:class {complete=true;naturalWidth=ready?256:0;naturalHeight=256;},
+   Option:class {constructor(label,value){this.label=label;this.value=value;}},
+   setInterval:fn=>{const id=Symbol();timers.set(id,fn);return id;},clearInterval:id=>timers.delete(id),
+   AudioContext:class {
+     constructor(){audio.created++;}
+     state='running'; currentTime=1; destination={};
+     createGain(){const gain={connect:n=>n,disconnect:noop,gain:param()};audio.gains.push(gain);return gain;}
+     createOscillator(){const osc={frequency:param(),connect:n=>n,disconnect:noop,start:noop,stops:[],stop(t){this.stops.push(t);}};audio.osc.push(osc);return osc;}
+   }
+ };
+ const script=fs.readFileSync(file,'utf8').split('<script>').slice(1).map(part=>part.split('</script>')[0]).join('\n');
+ const ctx=vm.createContext(sandbox);vm.runInContext(script,ctx);
+ let now=0;
+ const advance=(count)=>{for(let i=0;i<count && frames.length;i++){const frame=frames.shift();frame(now);now+=1000/60;}};
+ return {nodes,calls,advance,ctx,document,audio,events};
+}
+
+for (const query of ["?demo&selftest","?selftest","?selftest&seed=20261206","?selftest&seed=20261207"]) {
+  const {nodes,ctx,advance} = boot("index.html",query);
+  const result=nodes[query.includes("demo")?"test":"selftest"];
+  if (query.includes("demo")) advance(2);
+  else advance(450);
+  console.log(query,result.textContent,nodes.error?.textContent);
+  if (query.includes("demo")) assert.match(result.textContent,/v3 7 件成功/);
+  else assert.match(result.textContent,/完走/);
+
+exec
+/bin/bash -lc "sed -n '1347,1360p;1668,1682p;650,662p' index.html
+cat /tmp/content12-reg.txt | tail -18
+ls /opt/google/chrome /usr/lib/chromium /tmp/feel07-chrome /tmp/issue5-chromium -d 2>/dev/null
+rg -n 'demo-canvas|id=\"status\"' index.html" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 0ms:
+      player.hp = Math.max(0,player.hp-type.contact);
+      player.hurtAt = world.time;
+      player.invulnerableUntil = world.time+DATA.player.invulnerability;
+      world.shake = DATA.feel.shake.life;
+      world.soundEvents.add("hurt");
+      speak(world,"hit");
+      if (player.hp === 0) {
+        setPhase(world,"defeat");
+        return;
+      }
+    }
+    enemy.vx *= friction;
+    enemy.vy *= friction;
+
+const lines = {
+  playing:["先輩、工房の防衛は任せましたっ！","今度もこんがり守りきりましょう、先輩！"],
+  upgrade:["いい調子っ！ 次の強化、選んじゃいましょう！","星屑ゲットです、先輩！ どれでいきます？"],
+  rush:["先輩、四方から米粒が来ますっ！"],
+  heal:["おにぎりで元気回復ですっ！"],
+  hit:["いたたっ、先輩、距離を取りましょう！","まだいけますっ！ 空いてる方へ！"],
+  clear:["やりましたね、先輩！ 工房は無事ですっ！","５分間、守りきりました！ お見事ですっ！"],
+  defeat:["先輩、次こそ守りきりましょう！","ここまで粘れましたよっ！ もう一勝負です！"]
+};
+const growthChoices = {
+  speed: {
+    label:() => `移動速度 ＋${Math.round(DATA.growth.speedBonus*100)}%`,
+    apply:player => { player.speed *= 1+DATA.growth.speedBonus; }
+}
+
+function checkContent(check, fixture, tick, assert) {
+  const step = DATA.simulation.step;
+  const at = (world, time) => {
+    world.ticks = Math.round(time/step)-1;
+    world.time = world.ticks*step;
+    tick(world);
+  };
+  check("ボスは240秒に1体・報酬40・生存中のみHPバー", () => {
+    const world = fixture();
+    const panel = byId("game-canvas-boss");
+    const encounter = setupEncounter("game-canvas");
+    at(world,239);
+    encounter(world);
+  });
+  const url = new URL(target);
+  url.search = '?demo&selftest';
+  await page.goto(url.href);
+  check('v3: demo selftest (30 weapon checks + 7 content checks)',
+    /30 件成功.*v3 7 件成功/.test(await page.$eval('#test', el => el.textContent)));
+  for (const id of ['boss', 'rush', 'elite', 'crow', 'heal']) {
+    await page.click(`#demo-${id}`);
+    const label = await page.$eval(`#demo-${id}`, el => el.textContent);
+    await page.waitForFunction(label => document.querySelector('#feedback').textContent === label + '！',
+      {timeout:3000}, label);
+    check(`v3: demo button ${id}`, true);
+  }
+  check('v3: demo fallback no pageerror / no banner', pageerrors.length === 0 &&
+    !(await bannerVisible(page)), pageerrors.join(' | '));
+  await page.close();
+}
+
+/tmp/feel07-chrome
+/tmp/issue5-chromium
+
+exec
+/bin/bash -lc "rg -n '<canvas|demo-status|demo.*boss' index.html | head -20
+file /tmp/feel07-chrome /tmp/issue5-chromium
+head -20 /tmp/feel07-chrome
+ls -l /tmp/verify/node_modules/puppeteer-core
+rg -n 'chrom|regression' .prompts/12-implementation-content-run.md" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+73:      <canvas id="game-canvas" width="720" height="510" tabindex="0" aria-label="星煎餅工房のフィールド"></canvas>
+108:        <canvas id="arena" width="720" height="510" tabindex="0" aria-label="武器調整フィールド"></canvas>
+144:          <button id="demo-boss" type="button">ボス召喚</button>
+150:        <output id="demo-status" aria-live="polite"></output>
+1169:  const feedback = byId("feedback"), status = byId("demo-status");
+/tmp/feel07-chrome:   directory
+/tmp/issue5-chromium: POSIX shell script, ASCII text executable
+head: error reading '/tmp/feel07-chrome': Is a directory
+total 8
+-rw-rw----  1 root root 2030 Dec  5 03:46 README.md
+drwxrwx---  5 root root  120 Dec  5 03:46 lib
+-rw-rw----  1 root root 3797 Dec  5 03:46 package.json
+drwxrwx--- 11 root root  380 Dec  5 03:46 src
+5:- 既存の Chromium 回帰ランナーと headless の直接起動を試したが、環境が `unshare` とソケット操作を拒否した。390px の実ブラウザ確認、スクリーンショット、pageerror の計測は保留。ブラウザ用のv3回帰ケースは tests/regression.mjs に追加した。
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('index.html')
+s=p.read_text().replace('tint:{sepia:0.65, brightness:0.62, saturation:1.2}', 'tint:\"rgba(70,37,21,0.58)\"')
+a=s.index('  const pixels = ctx.getImageData(')
+b=s.index('  return canvas;',a)
+s=s[:a]+'''  ctx.globalCompositeOperation = \"source-atop\";
+  ctx.fillStyle = DATA.events.elite.tint;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+'''+s[b:]
+s=s.replace('speak(world,\"hurt\");','speak(world,\"hit\");')
+s=s.replace('    // Release the extra gem from the second kill only after retaining the original reward assertions.\\n','')
+p.write_text(s)
+
+p=Path('tests/regression.mjs')
+s=p.read_text()
+s=s.replace(\"      if (test.action === 'heal') {\",\"\"\"      if (test.action === 'rush-hit') {
+        world.player.invulnerableUntil = 0;
+        addEnemy(world, 'slime', world.player.x, world.player.y);
+      }
+      if (test.action === 'heal') {\"\"\")
+s=s.replace('  const rush = await advance(90);','  const rush = await advance(90, \\'rush-hit\\');')
+s=s.replace(\"  const crow = await advance(150);\",\"\"\"  check('v3: rush dialogue survives a hit on the start step', rush.hp < 100 &&
+    (await page."'$eval('"'#commentary', el => el.textContent)).includes('四方から'));
+  await advance(91.9);
+  check('v3: rush dialogue still visible just before 2s',
+    (await page."'$eval('"'#commentary', el => el.textContent)).includes('四方から'));
+  await advance(92);
+  check('v3: hit dialogue resumes after 2s',
+    (await page."'$eval('"'#commentary', el => el.textContent)).includes('いたたっ'));
+  const crow = await advance(150);\"\"\")
+s=s.replace(\"  await advance(300);\\n  check('v3: clear with boss defeat message',\\n    (await\", \"\"\"  const defeatedBossClear = await advance(300);
+  check('v3: clear with boss defeat message',
+    defeatedBossClear.phase === 'clear' && await visible('#overlay') && await visible('#boss-result') && (await\"\"\")
+s=s.replace(\"clear.phase === 'clear' && (await page."'$eval", "clear.phase === '"'clear' && await visible('#overlay') && await visible('#boss-result') &&\\n    (await page."'$eval")
+s=s.replace('"'  await page.evaluateOnNewDocument(() => { CanvasRenderingContext2D.prototype.roundRect = undefined; });','''  await page.evaluateOnNewDocument(() => {
+    CanvasRenderingContext2D.prototype.roundRect = undefined;
+    delete CanvasRenderingContext2D.prototype.filter;
+  });''')
+s=s.replace(\"  for (const id of ['boss', 'rush', 'elite', 'crow', 'heal']) {\",\"\"\"  await page.evaluate(() => {
+    const original = simulate;
+    simulate = (world, ...args) => {
+      original(world, ...args);
+      window.demoSnapshot = {
+        rice: world.enemies.items.some(enemy => enemy.active && enemy.type === 'rice'),
+        elite: world.enemies.items.some(enemy => enemy.active && enemy.elite),
+        crow: world.enemies.items.some(enemy => enemy.active && enemy.type === 'crow'),
+        heal: world.heals.items.some(item => item.active),
+      };
+    };
+  });
+  const demoResults = {
+    boss: () => page."'$eval('"'#arena-boss', panel => "'!panel.hidden && panel.querySelector('"'progress').value === 2400),
+    rush: async () => await page."'$eval('"'#arena-rush', el => "'!el.hidden) &&
+      await page.$eval('"'#demo-status', el => el.textContent.includes('四方から')) &&
+      await page.evaluate(() => window.demoSnapshot.rice),
+    elite: () => page.evaluate(() => window.demoSnapshot.elite),
+    crow: () => page.evaluate(() => window.demoSnapshot.crow),
+    heal: () => page.evaluate(() => window.demoSnapshot.heal),
+  };
+  for (const [id, result] of Object.entries(demoResults)) {\"\"\")
+s=s.replace('    check("'`v3: demo button ${id}`, true);'"','    check("'`v3: demo button ${id}`, await result());'"')
+s=s.replace(\"  check('v3: demo fallback no pageerror\", \"\"\"  check('v3: elite renders from the same tinted canvas without filter', await page.evaluate(() => {
+    const world = createWorld(720, 510);
+    addEnemy(world, 'golem', 100, 100, {elite: true});
+    const draws = [];
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const drawImage = ctx.drawImage.bind(ctx);
+    ctx.drawImage = (image, ...args) => {
+      draws.push(image);
+      drawImage(image, ...args);
+    };
+    const cached = eliteSprite;
+    if ("'!(cached instanceof HTMLCanvasElement)) return false;
+    render(ctx, world);
+    render(ctx, world);
+    return draws.filter(image => image === cached).length === 2 && !draws.includes(sprites['"'enemy-golem']);
+  }));
+  check('v3: demo fallback no pageerror\"\"\")
+p.write_text(s)
+PY
+node --check tests/regression.mjs
+sed 's/Image:class {complete/Image:class {addEventListener(){} complete/' /tmp/content12-vm.cjs > /tmp/review13-vm.cjs
+node /tmp/review13-vm.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 5552ms:
+?demo&selftest デモ自己検証 30 件成功（全武器 × Lv 1〜5）＋ v3 7 件成功／エラーなし undefined
+?selftest シード 20261205 ／ ボス出現 240.0秒 ／ 自動プレイ 完走 ／ 生存 243.9秒 ／ 撃破 288体 ／ Lv 14 ／ ヒットストップ 14.21秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ エラーなし 
+?selftest&seed=20261206 シード 20261206 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 96.4秒 ／ 撃破 77体 ／ Lv 6 ／ ヒットストップ 3.33秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ エラーなし 
+?selftest&seed=20261207 シード 20261207 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 227.6秒 ／ 撃破 262体 ／ Lv 13 ／ ヒットストップ 12.56秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ エラーなし 
+fallback render PASS
+normal game fixed-step + mocked DOM PASS: 90 / 150 / 180 / 240 / warning / heal / both result messages
+5 demo buttons with new sprites unavailable PASS
+render transforms for warning, bob, tilt, enemy/player squash and boss breath PASS
+
+codex
+4件の修正を反映しました。Node ハーネスではデモの全37件と、3シードの自己検証が通過しています。結果画面の表示状態と、デモの各ボタンを押した後の状態を確認するブラウザ回帰も追加しました。
+exec
+/bin/bash -lc "sed -n '25,100p;555,587p;1730,1770p' index.html
+git diff --check
+tail -108 /tmp/review13-vm.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 38ms:
+.layout { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; align-items:start }
+.field,.panel { border:1px solid #cfc1a9; border-radius:17px; background:#fff9ed; overflow:hidden }
+.panel { padding:14px }
+.panel + .panel { margin-top:12px }
+canvas { display:block; width:100%; height:auto; touch-action:none; outline-offset:-4px }
+.stats { margin:0; padding:10px 12px; display:flex; gap:8px 16px; flex-wrap:wrap; border-top:1px solid #dfd1bc; font-variant-numeric:tabular-nums }
+.stats span { white-space:nowrap }
+.hint { color:#65544a; font-size:13px }
+.controls { display:flex; gap:6px; flex-wrap:wrap; align-items:center }
+.weapon { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:5px; margin:7px 0 }
+.weapon label { font-size:13px; font-weight:650 }
+button,select { font:inherit; color:inherit; border:1px solid #bfae99; border-radius:8px; padding:5px 8px; background:#fffdf6; min-height:36px }
+button { cursor:pointer }
+button:hover { background:#f5ead8 }
+button[aria-pressed="true"] { background:#e8b4c1; border-color:#aa6577 }
+output { display:block; margin-top:8px }
+#error { padding:10px; background:#fbd9db; overflow-wrap:anywhere }
+#game { max-width:820px; margin:auto }
+body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
+.game-arena { position:relative }
+.encounter { position:absolute; top:8px; left:8%; width:84%; text-align:center; pointer-events:none }
+.encounter p,.boss-health { margin:0 auto 5px; padding:4px 8px; background:var(--ink); color:var(--paper); border-radius:8px; font-weight:bold }
+.boss-health progress { display:block; width:100%; accent-color:var(--pink) }
+.game-overlay { position:absolute; inset:0; display:grid; place-items:center; padding:12px; background:#f7f0e1cc; overflow:auto }
+.game-overlay[hidden] { display:none }
+.game-card { width:min(100%,420px); padding:clamp(14px,4vw,28px); border:1px solid #cfc1a9; border-radius:17px; background:#fff9ed; text-align:center }
+#title-art { display:block; width:100%; height:auto; border-radius:9px }
+#title-art[hidden] { display:none }
+.game-card h2 { font-size:clamp(19px,3vw,30px) }
+.game-card button { min-height:44px }
+#choices { display:grid; gap:6px; margin-top:10px }
+#start,#retry { margin-top:10px; background:#ebbbc7; font-weight:bold; padding-inline:22px }
+#hud { align-items:center }
+#hud progress { width:74px; accent-color:#ac5970 }
+#commentary { min-height:1.5em }
+@media (max-width:760px) { .layout { grid-template-columns:1fr } main { margin-top:16px } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>星屑サバイバル</h1><p id="subtitle">星煎餅工房を守ろう！</p></div>
+  <button id="mute" type="button" aria-pressed="false" hidden>ミュート</button>
+</header>
+<p id="error" role="alert" hidden></p>
+<section id="game" hidden>
+  <div class="field">
+    <div class="game-arena">
+      <canvas id="game-canvas" width="720" height="510" tabindex="0" aria-label="星煎餅工房のフィールド"></canvas>
+      <div class="encounter">
+        <div class="boss-health" id="game-canvas-boss" hidden>
+          <label for="game-canvas-boss-hp">大焦げゴーレム王</label>
+          <progress id="game-canvas-boss-hp"></progress>
+        </div>
+        <p id="game-canvas-rush" role="status" hidden>米粒ラッシュ！</p>
+      </div>
+      <div class="game-overlay" id="overlay">
+        <div class="game-card">
+          <h2 id="game-heading">星煎餅工房、防衛開始！</h2>
+          <p id="game-detail">先輩、星煎餅を動かして５分間守りきりましょう！</p>
+          <img id="title-art" src="assets/title.webp" width="1200" height="675" alt="">
+          <button id="start" type="button">ゲーム開始</button>
+          <p id="boss-result" hidden></p>
+          <div id="choices"></div>
+          <button id="retry" type="button" hidden>もう一回！</button>
+        </div>
+      </div>
+    </div>
+    <div class="stats" id="hud">
+      <span id="clock"></span>
+      <span><progress id="hp-bar" aria-label="体力"></progress> <span id="hp"></span></span>
+      <span id="level"></span><span id="kills"></span>
+    </div>
+  </div>
+  <p id="commentary" aria-live="polite"></p>
+  <p class="hint" id="game-hint">WASD・矢印キー・ドラッグで移動。攻撃はおまかせ！</p>
+      } else {
+        shot.hit[enemy.index] = 1;
+      }
+      strike(world,enemy,shot.damage);
+      if (shot.kind === "marimba") {
+        world.shots.release(shot);
+        break;
+      }
+    }
+  }
+}
+
+function simulate(world, dt, move, enabled) {
+  if (world.game && world.phase !== "playing") return;
+  updateEffects(world,dt);
+  world.time += dt;
+  if (world.game) {
+    world.time = Math.min(++world.ticks * DATA.simulation.step,DATA.difficulty.duration);
+    if (world.time >= DATA.difficulty.duration) {
+      setPhase(world,"clear");
+      return;
+    }
+    if (world.time >= DATA.events.rush.start && world.time <= DATA.events.rush.latest &&
+        world.rushStartedAt === null) startRush(world);
+    if (world.time >= DATA.events.elite.start && world.eliteSpawnedAt === null) spawnElite(world);
+    if (world.time >= DATA.enemies.boss.unlock && world.bossSpawnedAt === null) spawnBoss(world);
+    if (world.time >= world.nextSpawn && spawnEnemy(world)) {
+      const {spawnMin,spawnStart,spawnSlope} = DATA.difficulty;
+      world.nextSpawn = world.time + Math.max(spawnMin,spawnStart-world.time*spawnSlope);
+    }
+  }
+  const player = world.player;
+  const length = Math.hypot(move.x,move.y);
+    assert(commentaryLine(world) === world.line,"通常の実況表示に戻りません");
+    while (world.time < start+duration+step) tick(world);
+    assert(world.enemies.used === duration/interval && world.lineCounts.rush === 1 &&
+      !startRush(world),"追加湧きの総数または発火回数が不一致");
+  });
+  check("エリートは180秒に1体・大ジェム15とおにぎり", () => {
+    const world = fixture();
+    world.enabled.clear();
+    at(world,180-step);
+    assert(world.enemies.used === 0,"早期出現");
+    at(world,180);
+    const elite = world.enemies.items[0];
+    assert(elite.active && elite.elite && elite.hp === 140*(1+180/150)*12 &&
+      elite.radius === 23*1.8,"エリートのHPまたはサイズが不一致");
+    elite.x = -100;
+    elite.y = world.height+100;
+    strike(world,elite,elite.hp);
+    const cornerDrop = world.heals.items.find(item => item.active);
+    assert(cornerDrop?.x === 0 && cornerDrop.y === world.height,"おにぎりがアリーナの外です");
+    world.player.x = DATA.simulation.playerRadius;
+    world.player.y = world.height-DATA.simulation.playerRadius;
+    world.player.hp = 50;
+    collectHeals(world);
+    assert(world.heals.used === 0 && world.player.hp === 80,"可動範囲の角から取得できません");
+    const inside = addEnemy(world,"golem",world.width/2,world.height/2,{elite:true});
+    strike(world,inside,inside.hp);
+    const insideDrop = world.heals.items.find(item => item.active);
+    assert(insideDrop?.x === inside.x && insideDrop.y === inside.y,"アリーナ内の死亡位置が変わりました");
+    tick(world);
+    assert(world.eliteSpawnedAt === 180 && world.enemies.used === 0 && world.heals.used === 1 &&
+      world.dust.items[0].value === 15,"再出現、または撃破報酬が不一致");
+  });
+  check("おにぎりは接触で+30・上限クランプ・20秒で消滅", () => {
+    const world = fixture();
+    const {player} = world;
+    player.hp = 50;
+    const remote = addHeal(world,player.x+player.magnet-1,player.y);
+    const x = remote.x;
+    tick(world);
+    assert(remote.active && remote.x === x && player.hp === 50,"吸引が発生");
+    addHeal(world,player.x,player.y);
+}
+
+for (const query of ["?demo&selftest","?selftest","?selftest&seed=20261206","?selftest&seed=20261207"]) {
+  const {nodes,ctx,advance} = boot("index.html",query);
+  const result=nodes[query.includes("demo")?"test":"selftest"];
+  if (query.includes("demo")) advance(2);
+  else advance(450);
+  console.log(query,result.textContent,nodes.error?.textContent);
+  if (query.includes("demo")) assert.match(result.textContent,/v3 7 件成功/);
+  else assert.match(result.textContent,/完走/);
+  assert.equal(nodes.error?.hidden ?? true,true);
+}
+const fallback=boot("index.html","?demo",{ready:false});
+vm.runInContext(`
+  const w = createWorld(720,510);
+  spawnBoss(w);
+  spawnEnemy(w,"crow");
+  spawnElite(w);
+  addHeal(w,500,300);
+  const ctx = byId("arena").getContext("2d");
+  ctx.roundRect = false;
+  render(ctx,w);
+`,fallback.ctx);
+console.log("fallback render PASS");
+const normal=boot("index.html","",{ready:true});
+vm.runInContext(`
+  const previousSim = simulate;
+  let scheduled, effect, state;
+  simulate = (world,dt,move,enabled) => {
+    if (scheduled === undefined) return;
+    world.ticks = Math.round(scheduled / dt)-1;
+    world.time = world.ticks*dt;
+    world.player.invulnerableUntil = Infinity;
+    world.nextSpawn = scheduled === 150 ? 150 : Infinity;
+    world.random = () => 0;
+    enabled.clear();
+    if (effect === "heal") {
+      world.player.hp = 55;
+      addHeal(world,world.player.x,world.player.y);
+    }
+    if (effect === "kill") strike(world,world.boss,world.boss.hp);
+    previousSim(world,dt,move,enabled);
+    state = { hp:world.player.hp, time:world.time, phase:world.phase,
+      warned: world.boss?.dashStart > world.time && Number.isFinite(world.boss?.dashStart),
+      enemies:world.enemies.items.filter(e=>e.active).map(e=>e.elite ? "elite" : e.type) };
+    scheduled = undefined;
+  };
+  byId("start").onclick();
+`,normal.ctx);
+const advanceTo = (time, action) => {
+  vm.runInContext(`scheduled=${time}; effect=${JSON.stringify(action)};`,normal.ctx);
+  normal.advance(15);
+  return vm.runInContext('state',normal.ctx);
+};
+assert.equal(normal.nodes["game-canvas-boss"].hidden,true);
+assert.ok(advanceTo(90).enemies.includes('rice'));
+assert.equal(normal.nodes["game-canvas-rush"].hidden,false);
+assert.match(normal.nodes.commentary.textContent,/四方から/);
+assert.ok(advanceTo(150).enemies.includes('crow'));
+assert.ok(advanceTo(180).enemies.includes('elite'));
+assert.ok(advanceTo(240).enemies.includes('boss'));
+assert.equal(normal.nodes["game-canvas-boss"].hidden,false);
+assert.equal(normal.nodes["game-canvas-boss-hp"].value,2400);
+assert.equal(advanceTo(246).warned,true);
+assert.equal(advanceTo(246.1,'heal').hp,85);
+assert.match(normal.nodes.commentary.textContent,/おにぎり/);
+advanceTo(247,'kill');
+assert.equal(normal.nodes["game-canvas-boss"].hidden,true);
+assert.equal(advanceTo(300).phase,'clear');
+assert.equal(normal.nodes['boss-result'].textContent,'ボス撃破！');
+normal.nodes.retry.onclick();
+advanceTo(240);
+assert.equal(advanceTo(300).phase,'clear');
+assert.equal(normal.nodes['boss-result'].textContent,'ボスは倒せなかったけど生き残った！');
+assert.equal(normal.nodes.error?.hidden ?? true,true);
+console.log("normal game fixed-step + mocked DOM PASS: 90 / 150 / 180 / 240 / warning / heal / both result messages");
+const demo=boot("index.html","?demo",{ready:false});
+for (const id of ['boss','rush','elite','crow','heal']) {
+  const button=demo.nodes['demo-'+id];
+  button.textContent=id;
+  button.onclick();
+  demo.advance(10);
+  assert.equal(demo.nodes.feedback.textContent,id+'！');
+}
+console.log("5 demo buttons with new sprites unavailable PASS");
+vm.runInContext(`
+  const w = createWorld(720,510);
+  const boss = spawnBoss(w);
+  w.time = 6.05;
+  boss.dashStart = 6.7;
+  boss.moveX = 34;
+  boss.hurtAt = w.player.hurtAt = w.time;
+  const recording = [];
+  const ctx = new Proxy({}, {get:(o,k)=>o[k] ?? ((...v)=>recording.push([k,...v]))});
+  render(ctx,w);
+  const scales = recording.filter(([k])=>k==="scale");
+  const breath = 1+Math.sin(w.time*tau/2.4)*0.03;
+  if (scales[0][1] !== breath*1.12 || scales[0][2] !== breath*0.85 ||
+      scales[1][1] !== 1.12 || scales[1][2] !== 0.85) throw Error("squash or breath");
+  if (!recording.some(([k,v])=>k==="rotate" && v===0.08)) throw Error("tilt");
+  const translation = recording.find(([k])=>k==="translate");
+  const expectedX = boss.x+Math.sin(w.time*DATA.enemies.boss.blinkHz*tau)*2;
+  if (translation[1] !== expectedX || translation[2] === boss.y || Math.abs(translation[2]-boss.y)>2) {
+    throw Error("warning shake or bob");
+  }
+  if (boss.x !== w.width/2 || boss.y !== -75) throw Error("render changed sim");
+`,normal.ctx);
+console.log("render transforms for warning, bob, tilt, enemy/player squash and boss breath PASS");
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('index.html')
+s=p.read_text()
+a='''    tick(world);
+    assert(world.eliteSpawnedAt === 180 && world.enemies.used === 0 && world.heals.used === 1 &&
+      world.dust.items[0].value === 15,\"再出現、または撃破報酬が不一致\");
+'''
+s=s.replace(a,'').replace('    const cornerDrop = world.heals.items.find(item => item.active);',a+'    const cornerDrop = world.heals.items.find(item => item.active);')
+p.write_text(s)
+p=Path('tests/regression.mjs')
+s=p.read_text().replace(\"\"\"    defeatedBossClear.phase === 'clear' && await visible('#overlay') && await visible('#boss-result') && (await page."'$eval('"'#boss-result', el => el.textContent)) === 'ボス撃破！');\"\"\",\"\"\"    defeatedBossClear.phase === 'clear' && await visible('#overlay') && await visible('#boss-result') &&
+    (await page."'$eval('"'#boss-result', el => el.textContent)) === 'ボス撃破！');\"\"\")
+s=s.replace(\"\"\"    if ("'!(cached instanceof HTMLCanvasElement)) return false;
+    render(ctx, world);""","""    if (!(cached instanceof HTMLCanvasElement) || '"'filter' in ctx) return false;
+    const base = document.createElement('canvas');
+    base.width = cached.width;
+    base.height = cached.height;
+    const baseContext = base.getContext('2d');
+    baseContext.drawImage(sprites['enemy-golem'], 0, 0);
+    const original = baseContext.getImageData(0, 0, base.width, base.height).data;
+    const tinted = cached.getContext('2d').getImageData(0, 0, cached.width, cached.height).data;
+    const changed = original.some((value, index) => index % 4 === 0 &&
+      original[index + 3] === 255 && tinted[index + 3] === 255 && value > tinted[index]);
+    if ("'!changed) return false;
+    render(ctx, world);""")
+s=s.replace("  check('"'v3: demo fallback no pageerror\", \"\"\"  check('v3: boss fallback is 150px with a 55px collision radius', await page.evaluate(() => {
+    const world = createWorld(720, 510);
+    const boss = spawnBoss(world);
+    const ctx = document.createElement('canvas').getContext('2d');
+    const corners = [];
+    const arcTo = ctx.arcTo.bind(ctx);
+    ctx.arcTo = (x, y, ...args) => {
+      corners.push([x, y]);
+      arcTo(x, y, ...args);
+    };
+    render(ctx, world);
+    return corners.length === 4 && corners.every(([x, y]) => Math.abs(x) === 75 && Math.abs(y) === 75)
+      && boss.radius === 55;
+  }));
+  check('v3: demo fallback no pageerror\"\"\")
+p.write_text(s)
+PY
+node --check tests/regression.mjs
+git diff --check
+node /tmp/review13-vm.cjs > /tmp/review13-vm-results.txt
+tail -4 /tmp/review13-vm-results.txt
+rg -n 'function tintEliteSprite|function commentaryLine|function startRush|arena corners|enemy.type === \"boss\" \\? size|clear with boss|clear with surviving|const demoResults|without filter|collision radius|同じステップの実況|可動範囲の角' index.html tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 5696ms:
+fallback render PASS
+normal game fixed-step + mocked DOM PASS: 90 / 150 / 180 / 240 / warning / heal / both result messages
+5 demo buttons with new sprites unavailable PASS
+render transforms for warning, bob, tilt, enemy/player squash and boss breath PASS
+tests/regression.mjs:293:  check('v3: clear with boss defeat message',
+tests/regression.mjs:299:  check('v3: clear with surviving boss message',
+tests/regression.mjs:340:  const demoResults = {
+tests/regression.mjs:356:  check('v3: elite renders from the same tinted canvas without filter', await page.evaluate(() => {
+tests/regression.mjs:383:  check('v3: boss fallback is 150px with a 55px collision radius', await page.evaluate(() => {
+index.html:358:        // Even the arena corners are within pickup range of the player's movement bounds.
+index.html:714:function tintEliteSprite(image) {
+index.html:851:      const r = enemy.type === "boss" ? size/2 : enemy.radius;
+index.html:1372:function commentaryLine(world) {
+index.html:1445:function startRush(world) {
+index.html:1722:    assert(commentaryLine(world) === lines.rush[0],"同じステップの実況でラッシュのセリフが消えました");
+index.html:1756:    assert(world.heals.used === 0 && world.player.hp === 80,"可動範囲の角から取得できません");
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('/tmp/review13-vm.cjs')
+s=p.read_text()
+s=s.replace('    if (effect === \"heal\") {','''    if (effect === \"rush-hit\") {
+      world.player.invulnerableUntil = 0;
+      addEnemy(world,\"slime\",world.player.x,world.player.y);
+    }
+    if (effect === \"heal\") {''')
+s=s.replace(\"assert.ok(advanceTo(90).enemies.includes('rice'));\",\"const rush = advanceTo(90, 'rush-hit');\\nassert.ok(rush.enemies.includes('rice') && rush.hp < 100);\")
+s=s.replace(\"assert.ok(advanceTo(150).enemies.includes('crow'));\",\"advanceTo(91.9);\\nassert.match(normal.nodes.commentary.textContent,/四方から/);\\nadvanceTo(92);\\nassert.match(normal.nodes.commentary.textContent,/いたたっ/);\\nassert.ok(advanceTo(150).enemies.includes('crow'));\")
+s=s.replace(\"assert.equal(normal.nodes['boss-result'].textContent,\", \"assert.equal(normal.nodes.overlay.hidden,false);\\nassert.equal(normal.nodes['boss-result'].hidden,false);\\nassert.equal(normal.nodes['boss-result'].textContent,\")
+s=s.replace(\"for (const id of ['boss','rush','elite','crow','heal']) {\",'''vm.runInContext("'`
+  const original = simulate;
+  simulate = (world, ...args) => {
+    original(world, ...args);
+    window.demoState = world;
+  };
+`,demo.ctx);
+const results = {
+  boss: "!byId('"'arena-boss').hidden && byId('arena-boss-hp').value === 2400\",
+  rush: \""'!byId('"'arena-rush').hidden && byId('demo-status').textContent.includes('四方から') && window.demoState.enemies.items.some(e => e.active && e.type === 'rice')\",
+  elite: \"window.demoState.enemies.items.some(e => e.active && e.elite)\",
+  crow: \"window.demoState.enemies.items.some(e => e.active && e.type === 'crow')\",
+  heal: \"window.demoState.heals.items.some(i => i.active)\"
+};
+for (const id of Object.keys(results)) {''')
+s=s.replace(\"  assert.equal(demo.nodes.feedback.textContent,id+'！');\",\"  assert.equal(demo.nodes.feedback.textContent,id+'！');\\n  assert.equal(vm.runInContext(results[id],demo.ctx),true);\")
+s += '''
+vm.runInContext("'`
+  const world = createWorld(720,510);
+  const boss = spawnBoss(world);
+  const corners = [];
+  const ctx = new Proxy({
+    roundRect: undefined,
+    arcTo: (x,y) => corners.push([x,y])
+  }, {
+    get: (target,key) => Object.hasOwn(target,key) ? target[key] : () => {}
+  });
+  render(ctx,world);
+  if (boss.radius !== 55 || corners.length !== 4 || !corners.every(([x,y]) => Math.abs(x) === 75 && Math.abs(y) === 75)) {
+    throw Error("boss fallback");
+  }
+`,fallback.ctx);
+console.log("boss fallback 150px and collision radius 55px PASS");
+'"'''
+p.write_text(s)
+PY
+node /tmp/review13-vm.cjs > /tmp/review13-vm-results.txt
+tail -5 /tmp/review13-vm-results.txt" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 5193ms:
+evalmachine.<anonymous>:1
+
+
+SyntaxError: Identifier 'ctx' has already been declared
+    at Script.runInContext (node:vm:149:12)
+    at Object.runInContext (node:vm:301:6)
+    at Object.<anonymous> (/tmp/review13-vm.cjs:168:4)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+?selftest&seed=20261207 シード 20261207 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 227.6秒 ／ 撃破 262体 ／ Lv 13 ／ ヒットストップ 12.56秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ エラーなし 
+fallback render PASS
+normal game fixed-step + mocked DOM PASS: 90 / 150 / 180 / 240 / warning / heal / both result messages
+5 demo buttons with new sprites unavailable PASS
+render transforms for warning, bob, tilt, enemy/player squash and boss breath PASS
+
+exec
+/bin/bash -lc "sed -i '168,"'$s/const ctx =/const fallbackContext =/;168,$s/render(ctx,world)/render(fallbackContext,world)/'"' /tmp/review13-vm.cjs
+node /tmp/review13-vm.cjs > /tmp/review13-vm-results.txt && tail -5 /tmp/review13-vm-results.txt
+node --check tests/regression.mjs
+sed -n '/"'^<script>$/,/''^<'"\\/script>"'$/p'"' index.html | sed '1d;"'$d'"' | node --check
+git diff --check" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 5421ms:
+fallback render PASS
+normal game fixed-step + mocked DOM PASS: 90 / 150 / 180 / 240 / warning / heal / both result messages
+5 demo buttons with new sprites unavailable PASS
+render transforms for warning, bob, tilt, enemy/player squash and boss breath PASS
+boss fallback 150px and collision radius 55px PASS
+[stdin]:19
+</script>
+^
+
+SyntaxError: Unexpected token '<'
+    at wrapSafe (node:internal/modules/cjs/loader:1861:18)
+    at checkSyntax (node:internal/main/check_syntax:88:3)
+    at node:internal/main/check_syntax:45:5
+    at Socket.<anonymous> (node:internal/process/execution:205:5)
+    at Socket.emit (node:events:526:24)
+    at endReadableNT (node:internal/streams/readable:1783:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21)
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "cat > .prompts/13-gpt-review-fixes-q2-run.md <<'EOF'
+# 指示13 実行メモ
+
+- [指示13](13-gpt-review-fixes-q2.md) の範囲で、ラッシュの優先セリフ、エリートの色替え、おにぎりの落下位置、ボスの代替描画と回帰検証を更新した。
+- ラッシュタイマーを固定ステップの時刻で評価する指定により、開始ステップの被弾後も表示され、2秒経過で通常の実況が戻ることを確認できた。色替えは読み込み時に "'`source-atop` で濃い焦げ色を重ね、Canvas のフィルターとピクセル読み戻しへの依存を避けた。
+- Node VM でデモ自己検証37件と自己検証3シードが通過した。結果画面の両分岐、デモ5操作の結果状態、素材欠落時のボス描画も確認した。回帰テストとゲームの JavaScript は構文チェックを通過した。実ブラウザ回帰は指示書どおり親側で実行する。
+EOF
+git status --short
+git diff --check' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+ M PLAN.md
+ M SCHEMA.md
+ M index.html
+ M tests/regression.mjs
+?? .logs/codex-run13.log
+?? .logs/codex-run14.log
+?? .logs/codex-run15.log
+?? .logs/quality-loop-2.md
+?? .logs/v3-demo-boss.png
+?? .logs/v3-demo-crow-elite.png
+?? .logs/v3-demo-rush.png
+?? .prompts/11-assets-content-run.md
+?? .prompts/11-assets-content.md
+?? .prompts/12-implementation-content-run.md
+?? .prompts/12-implementation-content.md
+?? .prompts/13-gpt-review-fixes-q2-run.md
+?? .prompts/13-gpt-review-fixes-q2.md
+?? assets/enemy-boss.webp
+?? assets/enemy-crow.webp
+?? assets/item-onigiri.webp
+?? assets/src/enemy-boss.png
+?? assets/src/enemy-crow.png
+?? assets/src/item-onigiri.png
+
+exec
+/bin/bash -lc "python3 - <<'PY' | node --check
+import re
+from pathlib import Path
+print('\\n'.join(re.findall(r'<script>(.*?)</script>', Path('index.html').read_text(), re.S)))
+PY
+node --check tests/regression.mjs
+git diff --check" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 148ms:
+codex
+指示書の修正4件とテスト強化を完了しました。
+
+| 修正 | 変更箇所 |
+|---|---|
+| 米粒ラッシュのセリフ | 専用の表示状態を設け、本編とデモで開始から2秒間優先表示します。2秒後は通常の実況に戻ります。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:1372) |
+| エリートの色替え | ゴーレム素材の読み込み時に、濃い焦げ色を合成したキャンバスを一度だけ作り、描画時に再利用します。`ctx.filter` への依存を解消しました。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:714) |
+| おにぎりの落下位置 | 場外の撃破位置を、アリーナ内でプレイヤーが触れられる位置にクランプします。場内では撃破位置に落とします。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:357) |
+| ボスの代替描画 | 素材欠落時の描画を150pxに揃えました。当たり判定の半径は55pxです。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:851) |
+
+**追加アサーション**
+
+- ラッシュ開始と同じステップでの被弾やレベルアップ実況による上書きを防ぎ、2秒直前まで表示し、2秒経過で通常の実況に戻る。
+- 場外で撃破したエリートのおにぎりがアリーナの角に落ち、プレイヤーの可動範囲の端から拾える。場内で撃破した場合は落下座標が一致する。
+- ボス撃破・未撃破の両クリア分岐で、結果オーバーレイと `#boss-result` が表示され、分岐に対応する文言が出る。
+- デモの5ボタンで、ボスHPバー、ラッシュのバナー・セリフ・米粒、エリート、カラス、おにぎりの出現をそれぞれ確認する。
+- `filter` がない環境で、エリートに色変換済みキャンバスが繰り返し使われる。ボス素材欠落時の描画は150pxで、衝突半径は55pxのままである。
+
+**検証**  
+Node VM で `?demo&selftest` の37件と `?selftest` の3シードがすべて通過しました。結果画面の両分岐、デモ5操作の結果状態、ボスの代替描画も確認しました。ゲームと回帰テストの構文チェック、および `git diff --check` は通過しました。実ブラウザ回帰は指示書どおり親側で実行するため、今回は未実施です。
+tokens used
+43,867
+指示書の修正4件とテスト強化を完了しました。
+
+| 修正 | 変更箇所 |
+|---|---|
+| 米粒ラッシュのセリフ | 専用の表示状態を設け、本編とデモで開始から2秒間優先表示します。2秒後は通常の実況に戻ります。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:1372) |
+| エリートの色替え | ゴーレム素材の読み込み時に、濃い焦げ色を合成したキャンバスを一度だけ作り、描画時に再利用します。`ctx.filter` への依存を解消しました。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:714) |
+| おにぎりの落下位置 | 場外の撃破位置を、アリーナ内でプレイヤーが触れられる位置にクランプします。場内では撃破位置に落とします。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:357) |
+| ボスの代替描画 | 素材欠落時の描画を150pxに揃えました。当たり判定の半径は55pxです。[index.html](/home/hatch/workspace/hoshikuzu-survival/index.html:851) |
+
+**追加アサーション**
+
+- ラッシュ開始と同じステップでの被弾やレベルアップ実況による上書きを防ぎ、2秒直前まで表示し、2秒経過で通常の実況に戻る。
+- 場外で撃破したエリートのおにぎりがアリーナの角に落ち、プレイヤーの可動範囲の端から拾える。場内で撃破した場合は落下座標が一致する。
+- ボス撃破・未撃破の両クリア分岐で、結果オーバーレイと `#boss-result` が表示され、分岐に対応する文言が出る。
+- デモの5ボタンで、ボスHPバー、ラッシュのバナー・セリフ・米粒、エリート、カラス、おにぎりの出現をそれぞれ確認する。
+- `filter` がない環境で、エリートに色変換済みキャンバスが繰り返し使われる。ボス素材欠落時の描画は150pxで、衝突半径は55pxのままである。
+
+**検証**  
+Node VM で `?demo&selftest` の37件と `?selftest` の3シードがすべて通過しました。結果画面の両分岐、デモ5操作の結果状態、ボスの代替描画も確認しました。ゲームと回帰テストの構文チェック、および `git diff --check` は通過しました。実ブラウザ回帰は指示書どおり親側で実行するため、今回は未実施です。
