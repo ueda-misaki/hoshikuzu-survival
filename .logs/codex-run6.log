@@ -1,0 +1,753 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24454-3d64-76b2-94d2-ba1a73c96736
+--------
+user
+# Codex 修正指示 (Issue #5): プレイ中のフィールドタップで NotFoundError → フリーズ
+
+作業前に PLAN.md / SCHEMA.md / AGENTS.md を読むこと。本指示はバグ修正のみ。
+リデザイン・新機能・数値変更は禁止。git commit / push はしないこと。
+
+## 再現済みの不具合（証拠つき）
+ユーザーの iPhone アプリ内ブラウザで 3 セッション中 2 回再現（2026-12-05）:
+プレイ中にゲームフィールドをタップ/クリックすると、ピンクのバナー
+「エラーが発生しました。 NotFoundError: The object can not be found here.」
+が表示され、その秒でゲームがフリーズする（タイマー停止、10秒待っても進行なし）。
+フィールドに触れなかったセッションは 74.7 秒まで正常に進行した。
+
+ローカル Chromium でも再現済み（tests/regression.mjs、修正前は 3 件 FAIL）:
+- 非アクティブな pointerId の pointerdown を #game-canvas に dispatch すると、
+  全て `NotFoundError: Failed to execute 'setPointerCapture' on 'Element':
+  No active pointer with the given id is found.` が発生し、バナーが表示され、
+  時計が 1 秒で凍結する。
+- 実マウスクリック/実タッチ（Chromium）では例外なし — Chromium 実機検証で
+  見逃されたのはこのため。WebKit/WKWebView は実タッチでも同じ例外を投げる
+  （メッセージ文言が 'The object can not be found here.' になる）。
+
+## 根本原因（特定済み。推測で直さないこと）
+1. 直接原因: index.html の setupInput 内 pointerdown ハンドラ（675行目付近）が
+   `canvas.setPointerCapture(event.pointerId)` を無防備に呼んでいる。
+   setPointerCapture は、対象 pointer がアクティブでない場合に NotFoundError を
+   投げる仕様であり、WebKit/WKWebView ではタッチタップでも投げる。
+2. 増幅要因: startGame の frame() が冒頭で
+   `if (!byId("error").hidden) return;` とし、requestAnimationFrame を
+   再予約せずに終了する。window の error リスナーはあらゆるエラーで
+   バナーを表示するため、致命的でないハンドラ例外 1 回でメインループが
+   永久停止し「フリーズ」になる。
+
+## 要求する変更（index.html のみ）
+1. **ポインタキャプチャの防御**: setPointerCapture の呼び出しを try/catch で
+   包み、失敗してもドラッグ入力がそのまま継続できるようにする。
+   （キャプチャは拡張機能であり、取れなくても pointermove/up の処理は
+   従来どおり動くこと。pointer の状態管理は変えない。）
+   他に setPointerCapture / releasePointerCapture の呼び出しがあれば同様に防御する。
+2. **ループを致命的でないエラーで止めない**: frame() の停止条件を
+   「バナーが表示されていること」から「frame() 自身の try/catch が
+   例外を捕捉したこと」に変える。具体的には、frame 内 catch でのみ立つ
+   致命フラグ（例: loopFailed）を導入し、早期 return はそのフラグのときだけにする。
+   - showError の表示動作そのものは変えない。
+   - ?selftest のエラー報告は維持すること: showError が selftest 出力へ
+     「エラーあり：…」を書き込む既存ロジックを壊さない。selftest 中に
+     frame 自身が例外を投げた場合は、従来どおり停止してエラー表示されること。
+   - demo 側の frame ループにも同型の早期 return がある場合は同じ方針で揃える
+     （ただし demo の動作仕様は変えない）。
+3. キーボード移動は実測で正常だった（D 1秒保持 dx=160、SCHEMA 165px/s と整合、
+   ArrowLeft 0.7秒 dx=-111）。**変更しないこと。**
+
+## 受け入れ条件（自分の Node 自己検証でも確認して報告すること）
+- tests/regression.mjs の観点（合成 pointerdown 繰り返し → pageerror なし・
+  バナーなし・タイマー進行／実クリック・タップ無事／D・ArrowLeft の移動量／
+  タッチドラッグ追従）を壊さない。
+- 既存の ?selftest（完走＋不変条件アサーション6件）と ?demo（全6武器の
+  SCHEMA ダメージ一致）が従来どおり合格する。
+- 単一 HTML・依存ゼロ・外部リクエストゼロ・300KB 以下を維持。
+- 変更は index.html の該当箇所のみ。差分は最小限に。
+
+## 報告フォーマット
+- 変更した行と変更内容（変更前→変更後）
+- 自分の検証結果（何を実行し、何が合格したか）
+- 触っていないこと（キーボード処理、SCHEMA 数値、sim/render 分離）の明言
+
+codex
+PLAN.md、SCHEMA.md、AGENTS.md を読んでから、入力処理とループの該当箇所を確認します。修正後は Chromium で回帰テストと `?selftest`、`?demo` を実行します。
+exec
+/bin/bash -lc "cat AGENTS.md PLAN.md SCHEMA.md; git status --short; rg -n 'PointerCapture|function frame|function showError|error.*hidden' index.html; ls -la tests; ls -a" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- 依存ゼロ・ビルド不要・単一HTML（index.html）が大前提。外部リクエストを増やさない。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+# 星屑サバイバル (hoshikuzu-survival) — 設計固定文書
+
+_このファイルが設計の正本。実装中に設計を変えたくなったら、まずここを更新し、.logs/ に理由を残す。_
+
+## コンセプト
+星煎餅工房を守る、5分で終わるミニ・ヴァンパイアサバイバーズ系ブラウザゲーム。
+プレイヤーは星煎餅マスコットを移動させるだけ。攻撃は自動。押し寄せる「焦げスライム」を
+「ありえない楽器」の武器で薙ぎ、落とす星屑（経験値）を拾ってレベルアップ、
+3択アップグレードでビルドを育てる。5分（300秒）生き残ればクリア。
+
+## 確定仕様 (v1 スコープ — 広げない)
+- プラットフォーム: 単一 HTML + 素の JavaScript + Canvas 2D。ビルド不要、依存ゼロ。
+  GitHub Pages（リポジトリサブパス）で相対パス動作すること。
+- 操作: PC = WASD / 矢印キー。スマホ = ドラッグ（仮想スティック的に指の方向へ移動）。
+  攻撃は完全自動。開始はタップ/クリック/キー。
+- 制限時間: 300秒でクリア画面（生存時間・撃破数・レベルを表示）。
+  HP 0 でゲームオーバー画面（同記録＋リトライボタン）。
+- 武器 6種（初期は星煎餅ブーメラン1種、残りはレベルアップ3択で取得/強化）:
+  1. 星煎餅ブーメラン — 最寄りの敵へ投げて戻る扇状の回転体
+  2. 真空ドラム — 一定間隔で自機中心の衝撃波（範囲＋ノックバック）
+  3. 液体金属マリンバ — 音符弾を全方位/ランダム方向へ連射
+  4. 星屑オーブ — 自機を周回する星（接触ダメージ）
+  5. 焼きたてレーザー — 最も近い敵へ周期的に直線ビーム
+  6. 粉糖スプレー — 前方（移動方向）扇範囲に持続小ダメージ
+- 敵 3種:
+  1. 焦げスライム（基本・追尾）
+  2. カチカチ煎餅ゴーレム（遅い・高HP・大きい）
+  3. すばしっこい米粒（速い・低HP・小さい）
+  時間経過でスポーン間隔短縮＋敵HPスケール（SCHEMA.md の式）。
+- アップグレード: レベルアップ時に3択提示しゲームは一時停止。
+  内容 = 新武器取得 / 既存武器強化（Lv5まで）/ 移動速度+ / 最大HP+と回復 / 吸引範囲+。
+- 美咲要素: くすみ花柄パレット（クリーム #f7f0e1、くすみピンク #d98a9e、セージ #9caf88、
+  星金 #d9a441、墨色 #3a2f2a）、星煎餅マスコット（Canvas描画でよい、画像素材は使わない）、
+  後輩口調のUI文と実況セリフ（開始/レベルアップ/被弾/クリア/敗北に各2〜3種ローテーション）。
+- 音: Web Audio の簡易合成音のみ（外部ファイルなし）。ミュートボタン必須。
+  音が出せない環境でも例外で止まらないこと。
+
+## 技術ルール（ノウハウ適用 — X_RESEARCH_ADOPTED_2026-12-05 由来）
+1. **シミュレーションと描画の分離**: sim（状態更新）と render（Canvas描画）を別モジュール/別関数に。
+   固定タイムステップ（1/60 蓄積方式）で更新し、描画は補間なしでよい。
+2. **オブジェクトプール**: 敵・弾・星屑はプールで再利用（毎フレームの大量確保をしない）。
+   空間分割は v1 では単純な距離チェック＋上限管理でよい（敵上限 300）。
+3. **?demo ハーネス先行**: `?demo` パラメータで調整ページを開く。
+   敵湧きなし、任意の武器を任意Lvで即発動、ダミー敵（不死・静止/移動切替）を置ける、
+   FPS と敵数とプール使用量を表示。本編より先に作り、最後まで残す。
+4. **データは SCHEMA.md の表が正本**: 武器/敵/アップグレードの数値はコード内に
+   ハードコードせず、単一のデータ定義オブジェクトから読む。
+5. **自己検証**: `?selftest` で自動プレイ（ランダム移動AI）によるスモークテストを実行し、
+   結果（到達秒数、撃破数、エラー有無）を画面に表示できること。
+6. **エラー可視化**: 起動失敗時は画面にエラーメッセージを表示（白画面で終わらない）。
+
+## 受け入れ基準 (v1 完了の定義)
+- [ ] トップページで即遊べる（サインアップなし、読み込み後1タップで開始）
+- [ ] 移動のみで遊べ、武器が自動で敵を倒し、星屑→レベルアップ→3択が回る
+- [ ] 300秒クリアと HP0 敗北の両エンドに到達できる
+- [ ] ?demo で全6武器を個別に発動確認できる
+- [ ] ?selftest がエラーなしで完走する
+- [ ] スマホ幅（390px）でも UI が崩れずドラッグ移動できる
+- [ ] ファイル総量 300KB 以下（単一HTML想定）、外部リクエストゼロ
+- [ ] GitHub Pages で公開され、ライブURLで開始〜レベルアップまで確認できる
+
+## やらないこと (v1)
+ボス、複数ステージ、セーブ/ランキング、画像・音声の外部素材、マルチプレイ。
+広げるのは実プレイの反応を見てから（出荷優先）。
+# SCHEMA — データ定義（この表が数値の正本）
+
+## 武器 (weapons) — Lv1基準、強化は倍率/個数追加
+| id | 名前 | 方式 | 基礎ダメージ | 間隔/速度 | 備考 |
+|---|---|---|---|---|---|
+| senbei | 星煎餅ブーメラン | 最寄りへ投擲→帰還 | 12 | 1.1秒 | Lvで本数+1 (最大3) |
+| vacuum | 真空ドラム | 自機中心AoE | 10 | 2.6秒 | 半径110px、ノックバック強 |
+| marimba | 液体金属マリンバ | ランダム方向連射 | 7 | 0.45秒 | Lvで同時発射数+ |
+| orb | 星屑オーブ | 周回衛星 | 9 | 回転 2.4rad/s | 半径64px、Lvで個数+1 (最大4) |
+| laser | 焼きたてレーザー | 最寄りへビーム | 22 | 2.2秒 | 貫通、0.25秒表示 |
+| sugar | 粉糖スプレー | 移動方向扇形 | 4/0.2秒 | 持続 | 半径90px・扇60度 |
+
+強化共通: Lv上昇ごとに ダメージ ×1.25（端数四捨五入）、Lv5 が上限。
+
+## 敵 (enemies)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| slime | 焦げスライム | 18 | 55 | 8 | 1 | 0秒〜 |
+| golem | 煎餅ゴーレム | 140 | 28 | 16 | 5 | 60秒〜 |
+| rice | 米粒 | 8 | 105 | 5 | 1 | 120秒〜 |
+
+- スポーン: 画面外周から。間隔 = max(0.35, 1.4 - 経過秒×0.0035) 秒。
+- 敵HPスケール: ×(1 + 経過秒/150)。
+- 同時上限 300体（超過分はスポーン保留）。
+
+## プレイヤー / 成長
+- HP 100、速度 165 px/s、吸引半径 70px、接触無敵時間 0.5秒。
+- 経験値: 次レベル必要量 = 5 + (Lv-1)×4。
+- アップグレード候補: weapons の未所持取得 / 所持武器の強化（Lv5未満）/
+  速度+8% / 最大HP+20＆即時20回復 / 吸引+25px。候補から重複なし3つを抽選。
+
+## 不変条件 (invariants — テストで守る)
+- 武器は最大6種所持、各Lvは1〜5。
+- レベルアップ中は sim が停止する（敵も弾も動かない）。
+- 星屑はプール上限 500、超過時は最古を自動回収扱いにする。
+- 経過時間は 0〜300 の範囲外に出ない。300 到達で必ずクリア状態へ遷移。
+?? .logs/codex-run5.log
+?? .logs/codex-run6.log
+?? .prompts/04-fix-notfound-pointer-capture.md
+?? tests/
+57:<p id="error" role="alert" hidden></p>
+117:function showError(message) {
+120:  error.hidden = false;
+675:    canvas.setPointerCapture(event.pointerId);
+796:  function frame(now) {
+1238:  function frame(now) {
+1240:      if (!byId("error").hidden) return;
+total 8
+drwxrws--- 1 root nogroup   28 Dec  5 03:49 .
+drwxrws--- 1 root nogroup  206 Dec  5 03:51 ..
+-rw-rw---- 1 root nogroup 6782 Dec  5 03:49 regression.mjs
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+index.html
+tests
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/index.html
+diff --git a/index.html b/index.html
+index 8b840c4828a28bdf980768ef3bab1180fd1d44c7..9e478a58267f54b1fcda546de99a9a097b8110ad
+--- a/index.html
++++ b/index.html
+@@ -672,7 +672,11 @@
+   canvas.addEventListener("pointerdown", event => {
+     if (pointer || event.button !== 0) return;
+     pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+-    canvas.setPointerCapture(event.pointerId);
++    try {
++      canvas.setPointerCapture(event.pointerId);
++    } catch {
++      // Continue handling pointer events delivered to the canvas without capture.
++    }
+   });
+   canvas.addEventListener("pointermove", event => {
+     if (pointer?.id !== event.pointerId) return;
+@@ -1172,6 +1176,7 @@
+     level:byId("level"), kills:byId("kills"), commentary:byId("commentary")
+   };
+   let previous, accumulator = 0, shownPhase, shownChoices;
++  let loopFailed = false;
+ 
+   function begin() {
+     if (world.phase !== "title") world = makeWorld();
+@@ -1229,15 +1234,15 @@
+     updateText(hud.level,`Lv ${world.level} ・ 星屑 ${world.xp}/${xpNeeded(world.level)}`);
+     updateText(hud.kills,`撃破 ${world.kills}`);
+     updateText(hud.commentary,world.line);
+-    if (selftest) {
++    if (selftest && byId("error").hidden) {
+       const status = ended ? "完走" : "実行中";
+       updateText(result,`自動プレイ ${status} ／ ${gameRecord(world)} ／ ${assertionReport} ／ エラーなし`);
+     }
+   }
+ 
+   function frame(now) {
++    if (loopFailed) return;
+     try {
+-      if (!byId("error").hidden) return;
+       const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+       previous = now;
+       if (world.phase === "playing") {
+@@ -1262,6 +1267,7 @@
+       updateUI();
+       if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
+     } catch (error) {
++      loopFailed = true;
+       showError(error.message);
+     }
+   }
+
+exec
+/bin/bash -lc 'cmp tests/regression.mjs /tmp/verify/regression.mjs && node /tmp/verify/regression.mjs "file://$PWD/index.html"' in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 217ms:
+node:events:505
+    throw er; // Unhandled 'error' event
+    ^
+
+Error: read ECONNRESET
+    at Pipe.onStreamRead (node:internal/stream_base_commons:221:20)
+Emitted 'error' event on Socket instance at:
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  errno: -104,
+  code: 'ECONNRESET',
+  syscall: 'read'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "ls -l /opt/meta-chromium/chrome /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+rg -n 'launch|chrom|policy|exec' /tmp/hkverify/review-browser.cjs
+git diff --check && git diff --stat
+wc -c index.html
+node /tmp/hoshikuzu-review-node.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 2596ms:
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 /opt/meta-chromium/chrome
+-rw-r--r-- 1 nobody nogroup        27 Dec  5 03:09 /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+2:const policy = '/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt';
+3:const hash = require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(policy)).digest('hex');
+7:  const browser = await puppeteer.launch({
+8:    executablePath:'/opt/meta-chromium/chrome', headless:'new', pipe:true, dumpio:true,
+9:    args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--single-process','--disable-crashpad-for-testing','--hatch-webgl-allowed-domains-file='+policy,'--hatch-webgl-allowed-domains-sha256='+hash]
+ index.html | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+50407 index.html
+SELFTEST 100 自動プレイ 完走 ／ 生存 147.2秒 ／ 撃破 114体 ／ Lv 10 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ エラーなし ゲームオーバー
+DEMO 30 hits/weapon levels, 6 UI controls, no natural spawn, pool stats
+NORMAL DEFEAT 生存 63.8秒 ／ 撃破 45体 ／ Lv 2
+STARTUP FAILURE 生存 0.0秒 ／ 撃破 0体 ／ Lv 1 ／ エラーあり：Canvas 2D を利用できません。
+DEMO LIVE HIT 星煎餅ブーメラン 1
+DEMO LIVE HIT 真空ドラム 1
+DEMO LIVE HIT 液体金属マリンバ 1
+DEMO LIVE HIT 星屑オーブ 1
+DEMO LIVE HIT 焼きたてレーザー 1
+DEMO LIVE HIT 粉糖スプレー 1
+EDGE CASES PASS: overlap, off-arena laser hit, defeat time, suspended audio
+SELFTEST FAILURE DISPLAY PASS
+
+exec
+/bin/bash -lc "cat > /tmp/issue5-chromium <<'EOF'
+#"'!/bin/sh
+policy=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+hash=$(sha256sum "$policy" | cut -d '"' ' -f1)
+exec /opt/meta-chromium/chrome --single-process --disable-dev-shm-usage --disable-crashpad-for-testing --hatch-webgl-allowed-domains-file=\""'$policy" --hatch-webgl-allowed-domains-sha256="$hash" "$@"
+EOF
+chmod +x /tmp/issue5-chromium
+PUPPETEER_EXECUTABLE_PATH=/tmp/issue5-chromium node /tmp/verify/regression.mjs "file://$PWD/index.html"' in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 797ms:
+node:events:505
+    throw er; // Unhandled 'error' event
+    ^
+
+Error: read ECONNRESET
+    at Pipe.onStreamRead (node:internal/stream_base_commons:221:20)
+Emitted 'error' event on Socket instance at:
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  errno: -104,
+  code: 'ECONNRESET',
+  syscall: 'read'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "sed '/"'^const zero =/,$d'"' /tmp/hoshikuzu-review-node.cjs > /tmp/issue5-node.cjs
+cat >> /tmp/issue5-node.cjs <<'EOF'
+const game = load();
+const canvas = game.find('game-canvas');
+canvas.setPointerCapture = () => { throw new DOMException('The object can not be found here.', 'NotFoundError'); };
+game.find('start').onclick();
+const event = {pointerId:900000, button:0, clientX:150, clientY:100};
+let starX;
+canvas.getContext().translate = x => { starX = x; };
+for (let i=0; i<45; i++) assert(game.frame());
+canvas.listeners.pointerdown(event);
+canvas.listeners.pointermove({...event, clientX:40});
+assert(game.find('error').hidden);
+for (let i=0; i<45; i++) assert(game.frame());
+canvas.listeners.pointerup(event);
+canvas.listeners.pointerdown(event);
+canvas.listeners.pointerup(event);
+assert.equal(game.find('clock').textContent, '2 / 300秒');
+game.events.error[0]({message:'handler error'});
+assert("'!game.find('"'error').hidden);
+for (let i=0; i<45; i++) assert(game.frame());
+assert.equal(game.find('clock').textContent, '3 / 300秒');
+
+const selftest = load('?selftest');
+assert(selftest.frame());
+selftest.events.error[0]({message:'handler error'});
+assert(selftest.frame());
+assert.match(selftest.find('selftest').textContent,/エラーあり：handler error/);
+selftest.run('render = () => { throw new Error(\"frame failure\"); }');
+assert(selftest.frame());
+assert("'!selftest.frame());
+assert.match(selftest.find('"'selftest').textContent,/エラーあり：frame failure/);
+assert.match(selftest.find('error').textContent,/frame failure/);
+console.log('PASS: capture failure fallback, non-fatal errors allow timer progress, selftest error retention, fatal frame stops');
+EOF
+node /tmp/issue5-node.cjs
+cat > /tmp/verify/issue5-browser.cjs <<'EOF'
+const assert = require('node:assert/strict');
+const puppeteer = require('puppeteer-core');
+const {pathToFileURL} = require('node:url');
+(async () => {
+  const browser = await puppeteer.launch({executablePath:'/tmp/issue5-chromium',pipe:true,args:['--no-sandbox','--disable-gpu']});
+  try {
+    const page = await browser.newPage();
+    const base = pathToFileURL(process.cwd() + '/index.html').href;
+    const requests = [], errors = [];
+    page.on('request', req => requests.push(req.url()));
+    page.on('pageerror', err => errors.push(String(err)));
+    await page.goto(base+'?selftest');
+    await page.waitForFunction(() => document.getElementById('selftest').textContent.includes('完走'));
+    const result = await page."'$eval('"'#selftest', el=>el.textContent);
+    assert.equal(result.match(/合格/g).length, 6);
+    assert.match(result,/エラーなし/);
+    console.log(result);
+    await page.goto(base+'?demo&selftest');
+    const demo = await page."'$eval('"'#test', el=>el.textContent);
+    assert.match(demo,/30 件成功.*エラーなし/);
+    console.log(demo);
+    await page.goto(base+'?demo');
+    await page.waitForFunction(() => document.querySelector('#stats').textContent.includes('敵数 0'));
+    assert(await page."'$eval('"'#error', el=>el.hidden));
+    assert.deepEqual(requests, ['?selftest','?demo&selftest','?demo'].map(query=>base+query));
+    assert.deepEqual(errors, []);
+    console.log('PASS: demo render, no external requests or pageerrors');
+  } finally { await browser.close(); }
+})().catch(err=>{console.error(err); process.exitCode=1;});
+EOF
+node /tmp/verify/issue5-browser.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 867ms:
+PASS: capture failure fallback, non-fatal errors allow timer progress, selftest error retention, fatal frame stops
+node:events:505
+    throw er; // Unhandled 'error' event
+    ^
+
+Error: read ECONNRESET
+    at Pipe.onStreamRead (node:internal/stream_base_commons:221:20)
+Emitted 'error' event on Socket instance at:
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  errno: -104,
+  code: 'ECONNRESET',
+  syscall: 'read'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "/tmp/issue5-chromium --headless --no-sandbox --disable-gpu --dump-dom about:blank
+ls -la /opt/meta-chromium
+ls -la /opt/hatch/bin/hatch-chromium-sandbox
+find /tmp /opt /usr -iname '*chrome*' -type f -executable 2>/dev/null | head -45" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 792ms:
+[1205/035244.152458:ERROR:chrome/app/chrome_main.cc:210] Failed to create a unique user data directory for headless.
+total 349372
+drwxr-xr-x 1 nobody nogroup       520 Jan  1  1970 .
+drwxr-xr-x 1 root   root           66 Dec  5 03:09 ..
+-rw-r--r-- 1 nobody nogroup     66019 Jan  1  1970 MANIFEST.json
+-rw-r--r-- 1 nobody nogroup       650 Jan  1  1970 README.md
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 chrome
+-rw-r--r-- 1 nobody nogroup    580553 Jan  1  1970 chrome_100_percent.pak
+-rw-r--r-- 1 nobody nogroup    946039 Jan  1  1970 chrome_200_percent.pak
+-rwxr-xr-x 1 nobody nogroup   2023248 Jan  1  1970 chrome_crashpad_handler
+-rw-r--r-- 1 nobody nogroup  10824576 Jan  1  1970 icudtl.dat
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libEGL.so
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libGLESv2.so
+lrwxrwxrwx 1 nobody nogroup        12 Jan  1  1970 libGLESv2_test.so -> libGLESv2.so
+-rwxr-xr-x 1 nobody nogroup   4069672 Jan  1  1970 libvk_swiftshader.so
+-rwxr-xr-x 1 nobody nogroup    691632 Jan  1  1970 libvulkan.so.1
+drwxr-xr-x 1 nobody nogroup     13568 Jan  1  1970 locales
+-rw-r--r-- 1 nobody nogroup  27741339 Jan  1  1970 resources.pak
+-rw-r--r-- 1 nobody nogroup    355928 Jan  1  1970 snapshot_blob.bin
+-rw-r--r-- 1 nobody nogroup    709560 Jan  1  1970 v8_context_snapshot.bin
+-rw-r--r-- 1 nobody nogroup       107 Jan  1  1970 vk_swiftshader_icd.json
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/meta-chromium/chrome
+/opt/meta-chromium/chrome_crashpad_handler
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+
+exec
+/bin/bash -lc 'profile=$(mktemp -d /tmp/issue5-profile.XXXXXX)
+/tmp/issue5-chromium --user-data-dir="$profile" --headless --no-sandbox --disable-gpu --dump-dom about:blank
+id
+node -p '"'require(\"os\").tmpdir()'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 48ms:
+[4:4:1205/035247.948331:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+/bin/bash: line 2:     4 Aborted                 /tmp/issue5-chromium --user-data-dir="$profile" --headless --no-sandbox --disable-gpu --dump-dom about:blank
+uid=0(root) gid=0(root) groups=0(root)
+/tmp
+
+codex
+Node では、キャプチャ失敗後も入力が継続し、ハンドラ例外でバナーが出ても時計が進むことを確認しました。この環境では Chromium が起動時に権限エラーで終了するため、ブラウザでの確認はまだ取れていません。
+exec
+/bin/bash -lc "rg -n 'function setupInput|loopFailed|selftest && byId|function frame|setPointerCapture|releasePointerCapture' index.html
+git diff --check
+git diff
+git status --short
+rg -n '<(script|link|img|audio|video|iframe)|fetch\\(|https?://' index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 61ms:
+656:function setupInput(canvas, place) {
+676:      canvas.setPointerCapture(event.pointerId);
+800:  function frame(now) {
+1179:  let loopFailed = false;
+1237:    if (selftest && byId("error").hidden) {
+1243:  function frame(now) {
+1244:    if (loopFailed) return;
+1270:      loopFailed = true;
+diff --git a/index.html b/index.html
+index 8b840c4..9e478a5 100644
+--- a/index.html
++++ b/index.html
+@@ -672,7 +672,11 @@ function setupInput(canvas, place) {
+   canvas.addEventListener("pointerdown", event => {
+     if (pointer || event.button !== 0) return;
+     pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+-    canvas.setPointerCapture(event.pointerId);
++    try {
++      canvas.setPointerCapture(event.pointerId);
++    } catch {
++      // Continue handling pointer events delivered to the canvas without capture.
++    }
+   });
+   canvas.addEventListener("pointermove", event => {
+     if (pointer?.id !== event.pointerId) return;
+@@ -1172,6 +1176,7 @@ function startGame(selftest) {
+     level:byId("level"), kills:byId("kills"), commentary:byId("commentary")
+   };
+   let previous, accumulator = 0, shownPhase, shownChoices;
++  let loopFailed = false;
+ 
+   function begin() {
+     if (world.phase !== "title") world = makeWorld();
+@@ -1229,15 +1234,15 @@ function startGame(selftest) {
+     updateText(hud.level,`Lv ${world.level} ・ 星屑 ${world.xp}/${xpNeeded(world.level)}`);
+     updateText(hud.kills,`撃破 ${world.kills}`);
+     updateText(hud.commentary,world.line);
+-    if (selftest) {
++    if (selftest && byId("error").hidden) {
+       const status = ended ? "完走" : "実行中";
+       updateText(result,`自動プレイ ${status} ／ ${gameRecord(world)} ／ ${assertionReport} ／ エラーなし`);
+     }
+   }
+ 
+   function frame(now) {
++    if (loopFailed) return;
+     try {
+-      if (!byId("error").hidden) return;
+       const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+       previous = now;
+       if (world.phase === "playing") {
+@@ -1262,6 +1267,7 @@ function startGame(selftest) {
+       updateUI();
+       if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
+     } catch (error) {
++      loopFailed = true;
+       showError(error.message);
+     }
+   }
+ M index.html
+?? .logs/codex-run5.log
+?? .logs/codex-run6.log
+?? .prompts/04-fix-notfound-pointer-capture.md
+?? tests/
+6:<link rel="icon" href="data:,">
+114:<script>
+134:<script>
+
+exec
+/bin/bash -lc "cat >> /tmp/issue5-node.cjs <<'EOF'
+const controls = load();
+const field = controls.find('game-canvas');
+field.setPointerCapture = canvas.setPointerCapture;
+controls.run('const move = setupInput(byId(\"game-canvas\"), () => {}); const testWorld = makeWorld();');
+const x = () => controls.run('testWorld.player.x');
+const steps = n => controls.run("'`for (let i=0;i<${n};i++) simulate(testWorld, DATA.simulation.step, move(), testWorld.enabled)`);
+controls.run('"'testWorld.phase = \"playing\"');
+let before=x();
+const key = name => ({key:name,target:{},preventDefault() {}});
+controls.events.keydown[0](key('d'));
+steps(60);
+controls.events.keyup[0](key('d'));
+assert.equal(x()-before,165);
+before=x();
+controls.events.keydown[0](key('ArrowLeft'));
+steps(42);
+controls.events.keyup[0](key('ArrowLeft'));
+assert.equal(x()-before,-115.5);
+before=x();
+field.listeners.pointerdown(event);
+field.listeners.pointermove({...event,clientX:40});
+steps(36);
+field.listeners.pointerup(event);
+assert.equal(x()-before,-99);
+before=x();
+steps(3);
+assert.equal(x(),before);
+for (let i=0;i<5;i++) {
+  field.listeners.pointerdown({...event,pointerId:900000+i});
+  field.listeners.pointerup({...event,pointerId:900000+i});
+}
+assert(controls.find('error').hidden);
+console.log('PASS: fixed-step D +165px, ArrowLeft -115.5px, simulated touch drag -99px then stops, repeated capture exceptions contained');
+EOF
+node /tmp/issue5-node.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 328ms:
+PASS: capture failure fallback, non-fatal errors allow timer progress, selftest error retention, fatal frame stops
+evalmachine.<anonymous>:1
+const move = setupInput(byId("game-canvas"), () => {}); const testWorld = makeWorld();
+                                                                          ^
+
+ReferenceError: makeWorld is not defined
+    at evalmachine.<anonymous>:1:75
+    at Script.runInContext (node:vm:149:12)
+    at Object.runInContext (node:vm:301:6)
+    at Object.run (/tmp/issue5-node.cjs:37:28)
+    at Object.<anonymous> (/tmp/issue5-node.cjs:75:10)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "sed -n '1149,1173p' index.html; rg -n 'const .*World|function .*World|player.x' index.html | head -25" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+function startGame(selftest) {
+  const canvas = byId("game-canvas");
+  if (!selftest && matchMedia("(max-width: 600px)").matches) {
+    canvas.width = 480;
+    canvas.height = 600;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D を利用できません。");
+  byId("game").hidden = false;
+  const result = byId("selftest");
+  result.hidden = !selftest;
+  const assertions = selftest ? runGameAssertions() : [];
+  const assertionReport = assertions.map(({name,passed,message}) =>
+    `${name} ${passed ? "合格" : `不合格（${message}）`}`).join(" ／ ");
+  const assertionsPassed = assertions.every(result => result.passed);
+  const lineCounts = {};
+  const random = selftest ? selftestRandom() : Math.random;
+  const makeWorld = () => createGame(canvas.width,canvas.height,random,lineCounts);
+  let world = makeWorld();
+  const playSound = selftest ? () => {} : setupSound(() => {
+    if (world.phase === "playing") canvas.focus({preventScroll:true});
+  });
+  const input = selftest ? createAutopilot(selftestRandom()) : setupInput(canvas,() => {});
+  const overlay = byId("overlay"), heading = byId("game-heading"), detail = byId("game-detail");
+  const start = byId("start"), retry = byId("retry"), choices = byId("choices");
+195:function createWorld(width, height, random = Math.random) {
+246:    const dx = enemy.x - player.x, dy = enemy.y - player.y;
+258:  if (!target || (target.x === player.x && target.y === player.y)) return player.angle;
+259:  return Math.atan2(target.y-player.y,target.x-player.x);
+266:  return Object.assign(shot, {kind, angle, damage, life, age:0, x:world.player.x, y:world.player.y});
+282:      const dx = enemy.x-player.x, dy = enemy.y-player.y;
+336:      const dx = enemy.x-player.x, dy = enemy.y-player.y;
+364:        const dx = player.x-shot.x, dy = player.y-shot.y;
+380:      shot.x = player.x + Math.cos(shot.angle)*DATA.weapons.orb.range;
+424:    player.x = clamp(player.x + move.x/length*speed*dt,radius,world.width-radius);
+429:    const dx = player.x-enemy.x, dy = player.y-enemy.y;
+443:        Math.hypot(player.x-enemy.x,player.y-enemy.y) <= enemy.radius+radius) {
+537:      ctx.moveTo(player.x,player.y);
+538:      ctx.arc(player.x,player.y,range,player.angle-spread/2,player.angle+spread/2);
+545:        circle(ctx,player.x+Math.cos(angle)*r,player.y+Math.sin(angle)*r,2);
+602:  star(ctx,player.x,player.y,23,-Math.PI/2);
+607:    circle(ctx,player.x+offset,player.y-1,1.9);
+611:  ctx.arc(player.x,player.y+2,4,0.25,Math.PI-0.25);
+614:  circle(ctx,player.x+Math.cos(player.angle)*29,player.y+Math.sin(player.angle)*29,3);
+723:  const world = createWorld(canvas.width,canvas.height);
+776:    place(world.player.x+Math.cos(angle)*78, world.player.y+Math.sin(angle)*78);
+836:      const world = createWorld(720,510,() => 0);
+891:  const world = createWorld(width,height,random);
+928:    const dx = player.x-dust.x, dy = player.y-dust.y;
+1021:    addEnemy(world,"slime",player.x+140,player.y);
+
+exec
+/bin/bash -lc "sed -i 's/const testWorld = makeWorld()/const testWorld = createGame(720,510,() => 0,{})/' /tmp/issue5-node.cjs
+node /tmp/issue5-node.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 230ms:
+PASS: capture failure fallback, non-fatal errors allow timer progress, selftest error retention, fatal frame stops
+node:assert:152
+  throw new AssertionError(obj);
+  ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+0 !== 165
+
+    at Object.<anonymous> (/tmp/issue5-node.cjs:84:8)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 0,
+  expected: 165,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "sed -i 's/controls.events.keydown\\[0\\]/controls.events.keydown.at(-1)/g; s/controls.events.keyup\\[0\\]/controls.events.keyup.at(-1)/g' /tmp/issue5-node.cjs
+node /tmp/issue5-node.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 248ms:
+PASS: capture failure fallback, non-fatal errors allow timer progress, selftest error retention, fatal frame stops
+PASS: fixed-step D +165px, ArrowLeft -115.5px, simulated touch drag -99px then stops, repeated capture exceptions contained
+
+codex
+Issue #5 の修正を `index.html` のみに適用しました。
+
+**変更箇所**
+
+- [index.html:675](/home/hatch/workspace/hoshikuzu-survival/index.html:675) — `setPointerCapture()` の直接呼び出しを `try/catch` で包みました。キャプチャに失敗しても、Canvas に届いた `pointermove` と `pointerup` は既存の処理で扱います。
+- [index.html:1243](/home/hatch/workspace/hoshikuzu-survival/index.html:1243) — `frame()` の停止条件を、エラーバナーの表示から、`frame()` 自身の `catch` でのみ立つ `loopFailed` に変更しました。
+- [index.html:1237](/home/hatch/workspace/hoshikuzu-survival/index.html:1237) — `?selftest` の通常表示が `showError()` の「エラーあり」報告を上書きしないようにしました。`showError()` 本体は変更していません。`?demo` のループには同型の停止条件がなかったため変更していません。
+
+**検証結果**
+
+- Node で `NotFoundError` を注入し、合成タップ5回で例外が伝播せず、バナーも出ないことを確認しました。別のハンドラ例外でバナーを表示した後も時計は 2 秒から 3 秒に進みました。`?selftest` のフレーム内に例外を注入した場合は、エラーが表示され、次のフレームは予約されませんでした。
+- 固定ステップで D を1秒保持すると `+165 px`、ArrowLeft を0.7秒保持すると `−115.5 px`、キャプチャ失敗時の模擬タッチドラッグでは `−99 px` 移動し、指を離すと停止しました。
+- Node で `?selftest` が完走し、不変条件6件が合格しました。`?demo&selftest` は全6武器 × Lv 1〜5 のダメージ照合30件が合格しました。
+- Chromium は起動時に `Operation not permitted` で終了しました。`tests/regression.mjs` のブラウザ判定、実クリック・実タップ、およびブラウザ上の `?selftest`・`?demo` は未確認です。
+
+キーボード処理、SCHEMA の数値、sim/render の分離、固定タイムステップは変更していません。単一 HTML は **50,407 バイト**で、依存や外部リクエストの追加はありません。コミット・プッシュは行っていません。
+tokens used
+53,306
+Issue #5 の修正を `index.html` のみに適用しました。
+
+**変更箇所**
+
+- [index.html:675](/home/hatch/workspace/hoshikuzu-survival/index.html:675) — `setPointerCapture()` の直接呼び出しを `try/catch` で包みました。キャプチャに失敗しても、Canvas に届いた `pointermove` と `pointerup` は既存の処理で扱います。
+- [index.html:1243](/home/hatch/workspace/hoshikuzu-survival/index.html:1243) — `frame()` の停止条件を、エラーバナーの表示から、`frame()` 自身の `catch` でのみ立つ `loopFailed` に変更しました。
+- [index.html:1237](/home/hatch/workspace/hoshikuzu-survival/index.html:1237) — `?selftest` の通常表示が `showError()` の「エラーあり」報告を上書きしないようにしました。`showError()` 本体は変更していません。`?demo` のループには同型の停止条件がなかったため変更していません。
+
+**検証結果**
+
+- Node で `NotFoundError` を注入し、合成タップ5回で例外が伝播せず、バナーも出ないことを確認しました。別のハンドラ例外でバナーを表示した後も時計は 2 秒から 3 秒に進みました。`?selftest` のフレーム内に例外を注入した場合は、エラーが表示され、次のフレームは予約されませんでした。
+- 固定ステップで D を1秒保持すると `+165 px`、ArrowLeft を0.7秒保持すると `−115.5 px`、キャプチャ失敗時の模擬タッチドラッグでは `−99 px` 移動し、指を離すと停止しました。
+- Node で `?selftest` が完走し、不変条件6件が合格しました。`?demo&selftest` は全6武器 × Lv 1〜5 のダメージ照合30件が合格しました。
+- Chromium は起動時に `Operation not permitted` で終了しました。`tests/regression.mjs` のブラウザ判定、実クリック・実タップ、およびブラウザ上の `?selftest`・`?demo` は未確認です。
+
+キーボード処理、SCHEMA の数値、sim/render の分離、固定タイムステップは変更していません。単一 HTML は **50,407 バイト**で、依存や外部リクエストの追加はありません。コミット・プッシュは行っていません。

@@ -1,0 +1,1354 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24457-d743-7c10-a8ae-7c9a8bd9225a
+--------
+user
+# Codex 追加修正指示 (Issue #5, GPT 独立レビューの実在指摘 1 件のみ)
+
+前提: .prompts/04 の修正（setPointerCapture の try/catch、frame の loopFailed 化）は
+適用済みで、実ブラウザ回帰テスト全合格済み。今回はその差分に対する
+gpt-6.2-sol の独立レビューで「実在」と確認された 1 件だけを直す。
+他の変更・リデザイン・数値変更は禁止。git commit / push はしないこと。
+
+## 指摘（実在と照合済み）
+setupInput では pointerdown で `pointer` を記録してからキャプチャを試みる。
+キャプチャに失敗した場合（今回の修正で通常系になった経路）、マウスのドラッグが
+キャンバス外で離されると pointerup がキャンバスに届かず、`pointer` が残留する。
+すると次回以降の pointerdown が `if (pointer || ...)` で拒否され、
+ドラッグ扱いの残留ベクトルがキーボード移動より優先され続ける（blur まで回復しない）。
+※タッチは暗黙のポインタキャプチャで pointerup がキャンバスに届くため対象外だが、
+マウス経路では実在する。
+
+## 要求する変更（index.html の setupInput のみ）
+- window に pointerup と pointercancel のフォールバックリスナーを追加し、
+  追跡中の pointer と同じ pointerId のイベントが window まで来たら
+  `pointer = null` にする。
+- 既存の canvas 側 pointerup ハンドラの動作は変えないこと:
+  通常経路では canvas ハンドラが先に処理して pointer を null にするため、
+  window 側は no-op になる。demo の「タップでダミー配置 (place)」が
+  二重発火したり、逆に発火しなくなったりしないこと
+  （window リスナーでは place を呼ばない。状態クリアだけを行う）。
+- 既存の pointercancel / lostpointercapture の canvas リスナーと競合しないこと。
+
+## 受け入れ条件
+- 自分の Node 自己検証で: キャプチャ失敗 → キャンバス外 pointerup (window 経由)
+  → pointer がクリアされ、次の pointerdown が受理されることを確認する。
+- ?selftest / ?demo の既存検証が従来どおり合格する。
+- 変更は setupInput 内のみ、最小差分。キーボード処理・SCHEMA 数値・
+  sim/render 分離・固定タイムステップは変更しない。
+
+## 報告フォーマット
+- 変更した行と変更内容（変更前→変更後）
+- 自分の検証結果
+
+codex
+`setupInput` と既存の検証手順を確認し、キャンバス外でポインターを解放したときの状態解除だけを追加します。実ブラウザ確認には cloud-desktop スキルを使います。
+exec
+/bin/bash -lc 'cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md' in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "git status --short && rg -n 'setupInput|pointercancel|selftest|loopFailed' index.html && ls -a" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 301ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+ succeeded in 734ms:
+ M index.html
+?? .logs/codex-run5.log
+?? .logs/codex-run6.log
+?? .logs/codex-run7.log
+?? .prompts/04-fix-notfound-pointer-capture.md
+?? .prompts/05-fix-stale-pointer-fallback.md
+?? tests/
+80:  <output id="selftest" role="status" hidden></output>
+121:  const result = document.getElementById("selftest");
+123:  if (query.has("selftest") && !query.has("demo")) {
+159:  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+656:function setupInput(canvas, place) {
+696:  for (const name of ["pointercancel","lostpointercapture"]) {
+773:  const move = setupInput(canvas,place);
+1081:function selftestRandom() {
+1082:  let seed = DATA.selftest.seed;
+1149:function startGame(selftest) {
+1151:  if (!selftest && matchMedia("(max-width: 600px)").matches) {
+1158:  const result = byId("selftest");
+1159:  result.hidden = !selftest;
+1160:  const assertions = selftest ? runGameAssertions() : [];
+1165:  const random = selftest ? selftestRandom() : Math.random;
+1168:  const playSound = selftest ? () => {} : setupSound(() => {
+1171:  const input = selftest ? createAutopilot(selftestRandom()) : setupInput(canvas,() => {});
+1179:  let loopFailed = false;
+1189:    if (!selftest) canvas.focus({preventScroll:true});
+1199:      overlay.hidden = phase === "playing" || (selftest && phase === "upgrade");
+1201:      retry.hidden = !ended || selftest;
+1203:      if (phase === "upgrade" && !selftest) {
+1227:        if (!selftest) retry.focus({preventScroll:true});
+1237:    if (selftest && byId("error").hidden) {
+1244:    if (loopFailed) return;
+1250:        const rate = selftest ? DATA.selftest.timeScale : 1;
+1252:        if (selftest) accumulator = Math.min(accumulator,DATA.selftest.maxStepsPerFrame*step);
+1256:          while (selftest && world.phase === "upgrade") {
+1268:      if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
+1270:      loopFailed = true;
+1284:  if (selftest) {
+1304:    if (query.has("selftest")) runDemoSelftest();
+1306:    startGame(query.has("selftest"));
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+index.html
+tests
+
+exec
+/bin/bash -lc "sed -n '656,716p' index.html; ls -l tests; cat .prompts/05*; cat .logs/codex-run7.log; command -v chromium chromium-browser google-chrome node; git diff -- index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 316ms:
+function setupInput(canvas, place) {
+  const held = new Set();
+  const directions = new Map([
+    ["a",[-1,0]], ["arrowleft",[-1,0]], ["d",[1,0]], ["arrowright",[1,0]],
+    ["w",[0,-1]], ["arrowup",[0,-1]], ["s",[0,1]], ["arrowdown",[0,1]]
+  ]);
+  window.addEventListener("keydown", event => {
+    const key = event.key.toLowerCase();
+    if (!directions.has(key) || event.target.closest?.("select, input, button, a")) return;
+    event.preventDefault();
+    held.add(key);
+  });
+  window.addEventListener("keyup", event => held.delete(event.key.toLowerCase()));
+  window.addEventListener("blur", () => { held.clear(); pointer = null; });
+
+  let pointer = null;
+  canvas.addEventListener("pointerdown", event => {
+    if (pointer || event.button !== 0) return;
+    pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Continue handling pointer events delivered to the canvas without capture.
+    }
+  });
+  canvas.addEventListener("pointermove", event => {
+    if (pointer?.id !== event.pointerId) return;
+    pointer.dx = event.clientX-pointer.x;
+    pointer.dy = event.clientY-pointer.y;
+    pointer.dragged ||= Math.hypot(pointer.dx,pointer.dy) >= DATA.tuning.dragThreshold;
+  });
+  canvas.addEventListener("pointerup", event => {
+    if (pointer?.id !== event.pointerId) return;
+    if (!pointer.dragged) {
+      const rect = canvas.getBoundingClientRect();
+      place((event.clientX-rect.left)*canvas.width/rect.width,
+            (event.clientY-rect.top)*canvas.height/rect.height);
+    }
+    pointer = null;
+  });
+  for (const name of ["pointercancel","lostpointercapture"]) {
+    canvas.addEventListener(name, event => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    });
+  }
+  const move = {x:0,y:0};
+  return () => {
+    move.x = 0;
+    move.y = 0;
+    for (const key of held) {
+      const [x,y] = directions.get(key);
+      move.x += x;
+      move.y += y;
+    }
+    if (pointer?.dragged) {
+      move.x = pointer.dx;
+      move.y = pointer.dy;
+    }
+    return move;
+  };
+}
+total 8
+-rw-rw---- 1 root nogroup 6782 Dec  5 03:49 regression.mjs
+# Codex 追加修正指示 (Issue #5, GPT 独立レビューの実在指摘 1 件のみ)
+
+前提: .prompts/04 の修正（setPointerCapture の try/catch、frame の loopFailed 化）は
+適用済みで、実ブラウザ回帰テスト全合格済み。今回はその差分に対する
+gpt-6.2-sol の独立レビューで「実在」と確認された 1 件だけを直す。
+他の変更・リデザイン・数値変更は禁止。git commit / push はしないこと。
+
+## 指摘（実在と照合済み）
+setupInput では pointerdown で `pointer` を記録してからキャプチャを試みる。
+キャプチャに失敗した場合（今回の修正で通常系になった経路）、マウスのドラッグが
+キャンバス外で離されると pointerup がキャンバスに届かず、`pointer` が残留する。
+すると次回以降の pointerdown が `if (pointer || ...)` で拒否され、
+ドラッグ扱いの残留ベクトルがキーボード移動より優先され続ける（blur まで回復しない）。
+※タッチは暗黙のポインタキャプチャで pointerup がキャンバスに届くため対象外だが、
+マウス経路では実在する。
+
+## 要求する変更（index.html の setupInput のみ）
+- window に pointerup と pointercancel のフォールバックリスナーを追加し、
+  追跡中の pointer と同じ pointerId のイベントが window まで来たら
+  `pointer = null` にする。
+- 既存の canvas 側 pointerup ハンドラの動作は変えないこと:
+  通常経路では canvas ハンドラが先に処理して pointer を null にするため、
+  window 側は no-op になる。demo の「タップでダミー配置 (place)」が
+  二重発火したり、逆に発火しなくなったりしないこと
+  （window リスナーでは place を呼ばない。状態クリアだけを行う）。
+- 既存の pointercancel / lostpointercapture の canvas リスナーと競合しないこと。
+
+## 受け入れ条件
+- 自分の Node 自己検証で: キャプチャ失敗 → キャンバス外 pointerup (window 経由)
+  → pointer がクリアされ、次の pointerdown が受理されることを確認する。
+- ?selftest / ?demo の既存検証が従来どおり合格する。
+- 変更は setupInput 内のみ、最小差分。キーボード処理・SCHEMA 数値・
+  sim/render 分離・固定タイムステップは変更しない。
+
+## 報告フォーマット
+- 変更した行と変更内容（変更前→変更後）
+- 自分の検証結果
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24457-d743-7c10-a8ae-7c9a8bd9225a
+--------
+user
+# Codex 追加修正指示 (Issue #5, GPT 独立レビューの実在指摘 1 件のみ)
+
+前提: .prompts/04 の修正（setPointerCapture の try/catch、frame の loopFailed 化）は
+適用済みで、実ブラウザ回帰テスト全合格済み。今回はその差分に対する
+gpt-6.2-sol の独立レビューで「実在」と確認された 1 件だけを直す。
+他の変更・リデザイン・数値変更は禁止。git commit / push はしないこと。
+
+## 指摘（実在と照合済み）
+setupInput では pointerdown で `pointer` を記録してからキャプチャを試みる。
+キャプチャに失敗した場合（今回の修正で通常系になった経路）、マウスのドラッグが
+キャンバス外で離されると pointerup がキャンバスに届かず、`pointer` が残留する。
+すると次回以降の pointerdown が `if (pointer || ...)` で拒否され、
+ドラッグ扱いの残留ベクトルがキーボード移動より優先され続ける（blur まで回復しない）。
+※タッチは暗黙のポインタキャプチャで pointerup がキャンバスに届くため対象外だが、
+マウス経路では実在する。
+
+## 要求する変更（index.html の setupInput のみ）
+- window に pointerup と pointercancel のフォールバックリスナーを追加し、
+  追跡中の pointer と同じ pointerId のイベントが window まで来たら
+  `pointer = null` にする。
+- 既存の canvas 側 pointerup ハンドラの動作は変えないこと:
+  通常経路では canvas ハンドラが先に処理して pointer を null にするため、
+  window 側は no-op になる。demo の「タップでダミー配置 (place)」が
+  二重発火したり、逆に発火しなくなったりしないこと
+  （window リスナーでは place を呼ばない。状態クリアだけを行う）。
+- 既存の pointercancel / lostpointercapture の canvas リスナーと競合しないこと。
+
+## 受け入れ条件
+- 自分の Node 自己検証で: キャプチャ失敗 → キャンバス外 pointerup (window 経由)
+  → pointer がクリアされ、次の pointerdown が受理されることを確認する。
+- ?selftest / ?demo の既存検証が従来どおり合格する。
+- 変更は setupInput 内のみ、最小差分。キーボード処理・SCHEMA 数値・
+  sim/render 分離・固定タイムステップは変更しない。
+
+## 報告フォーマット
+- 変更した行と変更内容（変更前→変更後）
+- 自分の検証結果
+
+codex
+`setupInput` と既存の検証手順を確認し、キャンバス外でポインターを解放したときの状態解除だけを追加します。実ブラウザ確認には cloud-desktop スキルを使います。
+exec
+/bin/bash -lc 'cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md' in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "git status --short && rg -n 'setupInput|pointercancel|selftest|loopFailed' index.html && ls -a" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 301ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+ succeeded in 734ms:
+ M index.html
+?? .logs/codex-run5.log
+?? .logs/codex-run6.log
+?? .logs/codex-run7.log
+?? .prompts/04-fix-notfound-pointer-capture.md
+?? .prompts/05-fix-stale-pointer-fallback.md
+?? tests/
+80:  <output id="selftest" role="status" hidden></output>
+121:  const result = document.getElementById("selftest");
+123:  if (query.has("selftest") && !query.has("demo")) {
+159:  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+656:function setupInput(canvas, place) {
+696:  for (const name of ["pointercancel","lostpointercapture"]) {
+773:  const move = setupInput(canvas,place);
+1081:function selftestRandom() {
+1082:  let seed = DATA.selftest.seed;
+1149:function startGame(selftest) {
+1151:  if (!selftest && matchMedia("(max-width: 600px)").matches) {
+1158:  const result = byId("selftest");
+1159:  result.hidden = !selftest;
+1160:  const assertions = selftest ? runGameAssertions() : [];
+1165:  const random = selftest ? selftestRandom() : Math.random;
+1168:  const playSound = selftest ? () => {} : setupSound(() => {
+1171:  const input = selftest ? createAutopilot(selftestRandom()) : setupInput(canvas,() => {});
+1179:  let loopFailed = false;
+1189:    if (!selftest) canvas.focus({preventScroll:true});
+1199:      overlay.hidden = phase === "playing" || (selftest && phase === "upgrade");
+1201:      retry.hidden = !ended || selftest;
+1203:      if (phase === "upgrade" && !selftest) {
+1227:        if (!selftest) retry.focus({preventScroll:true});
+1237:    if (selftest && byId("error").hidden) {
+1244:    if (loopFailed) return;
+1250:        const rate = selftest ? DATA.selftest.timeScale : 1;
+1252:        if (selftest) accumulator = Math.min(accumulator,DATA.selftest.maxStepsPerFrame*step);
+1256:          while (selftest && world.phase === "upgrade") {
+1268:      if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
+1270:      loopFailed = true;
+1284:  if (selftest) {
+1304:    if (query.has("selftest")) runDemoSelftest();
+1306:    startGame(query.has("selftest"));
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+index.html
+tests
+
+exec
+/bin/bash -lc "sed -n '656,716p' index.html; ls -l tests; cat .prompts/05*; cat .logs/codex-run7.log; command -v chromium chromium-browser google-chrome node; git diff -- index.html" in /home/hatch/workspace/hoshikuzu-survival
+/usr/bin/node
+diff --git a/index.html b/index.html
+index 8b840c4..9e478a5 100644
+--- a/index.html
++++ b/index.html
+@@ -672,7 +672,11 @@ function setupInput(canvas, place) {
+   canvas.addEventListener("pointerdown", event => {
+     if (pointer || event.button !== 0) return;
+     pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+-    canvas.setPointerCapture(event.pointerId);
++    try {
++      canvas.setPointerCapture(event.pointerId);
++    } catch {
++      // Continue handling pointer events delivered to the canvas without capture.
++    }
+   });
+   canvas.addEventListener("pointermove", event => {
+     if (pointer?.id !== event.pointerId) return;
+@@ -1172,6 +1176,7 @@ function startGame(selftest) {
+     level:byId("level"), kills:byId("kills"), commentary:byId("commentary")
+   };
+   let previous, accumulator = 0, shownPhase, shownChoices;
++  let loopFailed = false;
+ 
+   function begin() {
+     if (world.phase !== "title") world = makeWorld();
+@@ -1229,15 +1234,15 @@ function startGame(selftest) {
+     updateText(hud.level,`Lv ${world.level} ・ 星屑 ${world.xp}/${xpNeeded(world.level)}`);
+     updateText(hud.kills,`撃破 ${world.kills}`);
+     updateText(hud.commentary,world.line);
+-    if (selftest) {
++    if (selftest && byId("error").hidden) {
+       const status = ended ? "完走" : "実行中";
+       updateText(result,`自動プレイ ${status} ／ ${gameRecord(world)} ／ ${assertionReport} ／ エラーなし`);
+     }
+   }
+ 
+   function frame(now) {
++    if (loopFailed) return;
+     try {
+-      if (!byId("error").hidden) return;
+       const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+       previous = now;
+       if (world.phase === "playing") {
+@@ -1262,6 +1267,7 @@ function startGame(selftest) {
+       updateUI();
+       if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
+     } catch (error) {
++      loopFailed = true;
+       showError(error.message);
+     }
+   }
+
+exec
+/bin/bash -lc 'cp index.html /tmp/hoshikuzu-before-fallback.html && head -65 tests/regression.mjs && tail -50 tests/regression.mjs && ls -d /tmp/*chrom* /tmp/*playwright* /opt/* 2>/dev/null' in /home/hatch/workspace/hoshikuzu-survival
+ exited 2 in 298ms:
+// 回帰テスト (dev-only。ゲーム本体 index.html は読み込むだけ)
+// 対象バグ (2026-12-05 iPhone実機で再現): プレイ中にフィールドをタップ/クリックすると
+//   「エラーが発生しました。 NotFoundError: The object can not be found here.」
+//   のバナーが出てゲームがフリーズする。
+// 根本原因: setupInput の pointerdown が canvas.setPointerCapture(pointerId) を
+//   無防備に呼ぶ。WebKit/WKWebView ではタッチの pointerId に対して
+//   NotFoundError を投げる (Chromium でも非アクティブな pointerId では同じ例外)。
+//   さらに frame() は #error 表示中ずっと早期 return するため、致命的でない
+//   ハンドラ例外でもメインループが永久停止していた。
+//
+// 使い方: node tests/regression.mjs [url-or-file]
+//   既定は隣の index.html (file://)。puppeteer-core と Chromium が必要。
+//   環境変数 PUPPETEER_EXECUTABLE_PATH でブラウザを指定できる。
+import puppeteer from 'puppeteer-core';
+
+const target = process.argv[2] ||
+  new URL('../index.html', import.meta.url).href;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+  if (!ok) failures++;
+};
+
+const browser = await puppeteer.launch({
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless: 'new', pipe: true, args: ['--no-sandbox', '--disable-gpu'],
+});
+
+async function newGamePage() {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  const pageerrors = [];
+  page.on('pageerror', e => pageerrors.push(String(e)));
+  await page.goto(target, { waitUntil: 'load' });
+  await page.click('#start');
+  await sleep(300);
+  return { page, pageerrors };
+}
+const clockText = page => page.$eval('#clock', el => el.textContent);
+const bannerVisible = page => page.$eval('#error', el => !el.hidden);
+async function clockAdvances(page, ms = 2000) {
+  const a = await clockText(page);
+  await sleep(ms);
+  const b = await clockText(page);
+  return { advances: a !== b, a, b };
+}
+// 金色ピクセル (プレイヤーの星 + 星屑) の x 中央値。最も金が多いフレームを採用。
+const bestGoldMedianX = page => page.evaluate(() => new Promise(resolve => {
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  let best = null, frames = 0;
+  const tick = () => {
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const xs = [];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (Math.abs(data[i] - 0xd9) < 18 && Math.abs(data[i + 1] - 0xa4) < 18 && Math.abs(data[i + 2] - 0x41) < 18) xs.push(x);
+    }
+    if (!best || xs.length > best.count) {
+      xs.sort((a, b) => a - b);
+      best = { median: xs.length ? xs[xs.length >> 1] : null, count: xs.length };
+    }
+    if (++frames < 24) requestAnimationFrame(tick); else resolve(best);
+  };
+  const box = await (await page.$('#game-canvas')).boundingBox();
+  await page.mouse.click(box.x + box.width * 0.7, box.y + box.height * 0.5);
+  await page.touchscreen.tap(box.x + box.width * 0.3, box.y + box.height * 0.4);
+  await sleep(300);
+  check('real click+tap: no pageerror', pageerrors.length === 0, pageerrors.join(' | '));
+  check('real click+tap: no error banner', !(await bannerVisible(page)));
+  const { advances } = await clockAdvances(page, 1500);
+  check('real click+tap: timer keeps advancing', advances);
+  await page.close();
+}
+
+// ---- 3. キーボード移動: D を1秒保持 → +165px 前後 (SCHEMA 165px/s) ----
+{
+  const { page } = await newGamePage();
+  const g0 = await bestGoldMedianX(page);
+  await page.keyboard.down('d');
+  await sleep(1000);
+  await page.keyboard.up('d');
+  const g1 = await bestGoldMedianX(page);
+  const dx = g1.median - g0.median;
+  check('keyboard D 1s: player moves right ~165px', dx >= 105 && dx <= 225, `dx=${dx}`);
+  await page.keyboard.down('ArrowLeft');
+  await sleep(700);
+  await page.keyboard.up('ArrowLeft');
+  const g2 = await bestGoldMedianX(page);
+  const dx2 = g2.median - g1.median;
+  check('keyboard ArrowLeft 0.7s: player moves left ~-115px', dx2 <= -60 && dx2 >= -175, `dx=${dx2}`);
+  await page.close();
+}
+
+// ---- 4. タッチドラッグでプレイヤーが動く ----
+{
+  const { page, pageerrors } = await newGamePage();
+  const g0 = await bestGoldMedianX(page);
+  const box = await (await page.$('#game-canvas')).boundingBox();
+  const sx = box.x + box.width / 2, sy = box.y + box.height / 2;
+  await page.touchscreen.touchStart(sx, sy);
+  for (let i = 1; i <= 10; i++) await page.touchscreen.touchMove(sx - i * 12, sy);
+  await sleep(600);
+  await page.touchscreen.touchEnd();
+  const g1 = await bestGoldMedianX(page);
+  const dx = g1.median - g0.median;
+  check('touch drag left: player follows', dx <= -40, `dx=${dx}`);
+  check('touch drag: no pageerror / no banner', pageerrors.length === 0 && !(await bannerVisible(page)), pageerrors.join(' | '));
+  await page.close();
+}
+
+await browser.close();
+console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);
+process.exit(failures === 0 ? 0 : 1);
+/opt/hatch
+/opt/hatch-image
+/opt/hatch-private
+/opt/meta-chromium
+/opt/muse
+/tmp/issue5-chromium
+/tmp/puppeteer_dev_chrome_profile-M3ZoUw
+/tmp/puppeteer_dev_chrome_profile-So5FAx
+/tmp/puppeteer_dev_chrome_profile-Wbh09n
+/tmp/puppeteer_dev_chrome_profile-b7mrTC
+/tmp/puppeteer_dev_chrome_profile-oukx0K
+/tmp/puppeteer_dev_chrome_profile-qby3Mp
+/tmp/puppeteer_dev_chrome_profile-uBnHZC
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/index.html
+diff --git a/index.html b/index.html
+index 9e478a58267f54b1fcda546de99a9a097b8110ad..f36ca722ec49c4427e5d86fce017b8dfdfc4dff9
+--- a/index.html
++++ b/index.html
+@@ -698,6 +698,11 @@
+       if (pointer?.id === event.pointerId) pointer = null;
+     });
+   }
++  for (const name of ["pointerup","pointercancel"]) {
++    window.addEventListener(name, event => {
++      if (pointer?.id === event.pointerId) pointer = null;
++    });
++  }
+   const move = {x:0,y:0};
+   return () => {
+     move.x = 0;
+
+exec
+/bin/bash -lc "ls -l /tmp/issue5-chromium; ls -d /tmp/*/node_modules/puppeteer-core /opt/hatch/bin/*chrom*; rg -n 'selftest|demo|setupInput' tests/regression.mjs; rg -n 'dragThreshold' index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 452ms:
+-rwxrwx--- 1 root root 346 Dec  5 03:52 /tmp/issue5-chromium
+/opt/hatch/bin/hatch-chromium-sandbox
+/tmp/hkverify/node_modules/puppeteer-core
+/tmp/verify/node_modules/puppeteer-core
+5:// 根本原因: setupInput の pointerdown が canvas.setPointerCapture(pointerId) を
+163:    laserWidth:7, hitFlash:0.22, dragThreshold:5
+685:    pointer.dragged ||= Math.hypot(pointer.dx,pointer.dy) >= DATA.tuning.dragThreshold;
+
+exec
+/bin/bash -lc "ls -la /tmp/hkverify /tmp/verify; cat /tmp/issue5-chromium; rg -n 'PASS|完走|runDemoSelftest' index.html | tail -15; diff -u /tmp/hoshikuzu-before-fallback.html index.html" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 0ms:
+/tmp/hkverify:
+total 64
+drwxrwx---  3 root root   300 Dec  5 03:35 .
+drwxrwxrwt 25 root root   820 Dec  5 03:56 ..
+-rw-rw----  1 root root  6976 Dec  5 03:31 gpt-review-sol.md
+-rw-rw----  1 root root   325 Dec  5 03:31 gpt-review-usage.txt
+-rw-rw----  1 root root  3539 Dec  5 03:30 gpt_review.py
+drwxrwx--- 26 root root   540 Dec  5 03:24 node_modules
+-rw-rw----  1 root root 11515 Dec  5 03:24 package-lock.json
+-rw-rw----  1 root root    60 Dec  5 03:24 package.json
+-rw-rw----  1 root root  4770 Dec  5 03:34 review-browser.cjs
+-rw-rw----  1 root root  3330 Dec  5 03:25 verify.cjs
+-rw-rw----  1 root root  3587 Dec  5 03:25 verify2.cjs
+-rw-rw----  1 root root  2482 Dec  5 03:27 verify3.cjs
+-rw-rw----  1 root root  1712 Dec  5 03:28 verify4.cjs
+-rw-rw----  1 root root  1713 Dec  5 03:29 verify5.cjs
+-rw-rw----  1 root root  2376 Dec  5 03:35 verify6.cjs
+
+/tmp/verify:
+total 84
+drwxrwx---  3 root root   280 Dec  5 03:54 .
+drwxrwxrwt 25 root root   820 Dec  5 03:56 ..
+-rw-rw----  1 root root  4486 Dec  5 03:54 gpt_review.py
+-rw-rw----  1 root root  2386 Dec  5 03:55 gpt_review_out.txt
+-rw-rw----  1 root root   320 Dec  5 03:55 gpt_review_usage.txt
+-rw-rw----  1 root root  1575 Dec  5 03:52 issue5-browser.cjs
+-rw-rw----  1 root root  1964 Dec  5 03:48 kbd.mjs
+drwxrwx--- 87 root root  1760 Dec  5 03:46 node_modules
+-rw-rw----  1 root root 35813 Dec  5 03:46 package-lock.json
+-rw-rw----  1 root root   278 Dec  5 03:46 package.json
+-rw-rw----  1 root root  1584 Dec  5 03:48 probe.mjs
+-rw-rw----  1 root root  6782 Dec  5 03:53 regression.mjs
+-rw-rw----  1 root root  3771 Dec  5 03:48 repro.mjs
+-rw-rw----  1 root root  1462 Dec  5 03:53 selftest.mjs
+#!/bin/sh
+policy=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+hash=$(sha256sum "$policy" | cut -d ' ' -f1)
+exec /opt/meta-chromium/chrome --single-process --disable-dev-shm-usage --disable-crashpad-for-testing --hatch-webgl-allowed-domains-file="$policy" --hatch-webgl-allowed-domains-sha256="$hash" "$@"
+831:function runDemoSelftest() {
+1243:      const status = ended ? "完走" : "実行中";
+1309:    if (query.has("selftest")) runDemoSelftest();
+--- /tmp/hoshikuzu-before-fallback.html	2026-12-05 03:56:12.047806781 +0000
++++ index.html	2026-12-05 03:56:18.248348987 +0000
+@@ -698,6 +698,11 @@
+       if (pointer?.id === event.pointerId) pointer = null;
+     });
+   }
++  for (const name of ["pointerup","pointercancel"]) {
++    window.addEventListener(name, event => {
++      if (pointer?.id === event.pointerId) pointer = null;
++    });
++  }
+   const move = {x:0,y:0};
+   return () => {
+     move.x = 0;
+
+exec
+/bin/bash -lc 'cat /tmp/verify/selftest.mjs /tmp/verify/issue5-browser.cjs; cmp tests/regression.mjs /tmp/verify/regression.mjs; git diff --check' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+import puppeteer from 'puppeteer-core';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const browser = await puppeteer.launch({
+  executablePath: '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless: 'new', pipe: true, args: ['--no-sandbox', '--disable-gpu'],
+});
+const base = process.argv[2] || 'file:///home/hatch/workspace/hoshikuzu-survival/index.html';
+
+// ?selftest: runs at 60x time scale; poll the output until it says 完走 (max ~30s real time)
+{
+  const page = await browser.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(base + '?selftest', { waitUntil: 'load' });
+  let text = '';
+  for (let i = 0; i < 60; i++) {
+    await sleep(1000);
+    text = await page.$eval('#selftest', el => el.textContent).catch(() => '');
+    if (text.includes('完走')) break;
+  }
+  console.log('SELFTEST:', text);
+  console.log('SELFTEST pageerrors:', errs.length, errs.join(' | '));
+  await page.close();
+}
+
+// ?demo&selftest: demo self-check output element #test
+{
+  const page = await browser.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(base + '?demo&selftest', { waitUntil: 'load' });
+  await sleep(6000);
+  const text = await page.$eval('#test', el => el.textContent).catch(() => '(no #test)');
+  console.log('DEMO SELFTEST:', text);
+  console.log('DEMO pageerrors:', errs.length, errs.join(' | '));
+  await page.close();
+}
+await browser.close();
+const assert = require('node:assert/strict');
+const puppeteer = require('puppeteer-core');
+const {pathToFileURL} = require('node:url');
+(async () => {
+  const browser = await puppeteer.launch({executablePath:'/tmp/issue5-chromium',pipe:true,args:['--no-sandbox','--disable-gpu']});
+  try {
+    const page = await browser.newPage();
+    const base = pathToFileURL(process.cwd() + '/index.html').href;
+    const requests = [], errors = [];
+    page.on('request', req => requests.push(req.url()));
+    page.on('pageerror', err => errors.push(String(err)));
+    await page.goto(base+'?selftest');
+    await page.waitForFunction(() => document.getElementById('selftest').textContent.includes('完走'));
+    const result = await page.$eval('#selftest', el=>el.textContent);
+    assert.equal(result.match(/合格/g).length, 6);
+    assert.match(result,/エラーなし/);
+    console.log(result);
+    await page.goto(base+'?demo&selftest');
+    const demo = await page.$eval('#test', el=>el.textContent);
+    assert.match(demo,/30 件成功.*エラーなし/);
+    console.log(demo);
+    await page.goto(base+'?demo');
+    await page.waitForFunction(() => document.querySelector('#stats').textContent.includes('敵数 0'));
+    assert(await page.$eval('#error', el=>el.hidden));
+    assert.deepEqual(requests, ['?selftest','?demo&selftest','?demo'].map(query=>base+query));
+    assert.deepEqual(errors, []);
+    console.log('PASS: demo render, no external requests or pageerrors');
+  } finally { await browser.close(); }
+})().catch(err=>{console.error(err); process.exitCode=1;});
+
+exec
+/bin/bash -lc "cat > /tmp/hoshikuzu-fallback-node.cjs <<'EOF'
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const canvas = new EventTarget();
+const window = new EventTarget();
+const attempts = [], placements = [];
+canvas.setPointerCapture = id => {
+  attempts.push(id);
+  throw new DOMException('Mock capture failure', 'NotFoundError');
+};
+canvas.getBoundingClientRect = () => ({left:0, top:0, width:100, height:100});
+canvas.width = canvas.height = 100;
+const setupInput = vm.runInNewContext(
+  html.slice(html.indexOf('function setupInput(')).split('\\n}\\n')[0] + '\\n}\\nsetupInput',
+  {window, DATA:{tuning:{dragThreshold:Number(html.match(/dragThreshold:(\\d+)/)[1])}}}
+);
+const input = setupInput(canvas,(...position) => placements.push(position));
+function emit(target, type, props) {
+  target.dispatchEvent(Object.assign(new Event(type), props));
+}
+function pointer(target, type, pointerId, clientX = 0) {
+  emit(target, type, {pointerId, clientX, clientY:0, button:0});
+}
+const moveX = () => input().x;
+emit(window,'keydown',{key:'d'});
+pointer(canvas,'pointerdown',1);
+pointer(canvas,'pointermove',1,20);
+assert.equal(moveX(),20);
+pointer(window,'pointerup',99);
+assert.equal(moveX(),20);
+pointer(window,'pointerup',1);
+assert.equal(moveX(),1,'outside pointerup restores keyboard movement');
+assert.deepEqual(placements,[]);
+pointer(canvas,'pointerdown',2);
+assert.deepEqual(attempts,[1,2],'second pointerdown accepted');
+pointer(canvas,'pointerup',2,8);
+pointer(window,'pointerup',2,8);
+assert.deepEqual(placements,[[8,0]]);
+pointer(canvas,'pointerdown',3);
+pointer(canvas,'pointermove',3,20);
+pointer(window,'pointercancel',3);
+assert.equal(moveX(),1);
+for (const name of ['pointercancel','lostpointercapture']) {
+  pointer(canvas,'pointerdown',4);
+  pointer(canvas,'pointermove',4,20);
+  assert.equal(moveX(),20);
+  pointer(canvas,name,4);
+  if (name === 'pointercancel') pointer(window,name,4);
+  assert.equal(moveX(),1);
+}
+assert.deepEqual(placements,[[8,0]]);
+console.log('PASS: outside pointerup, keyboard recovery, next pointerdown, ID matching, single placement, cancel and lost capture');
+EOF
+node /tmp/hoshikuzu-fallback-node.cjs /tmp/hoshikuzu-before-fallback.html
+node /tmp/hoshikuzu-fallback-node.cjs index.html" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc 'node /tmp/verify/issue5-browser.cjs' in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc 'PUPPETEER_EXECUTABLE_PATH=/tmp/issue5-chromium node /tmp/verify/regression.mjs file:///home/hatch/workspace/hoshikuzu-survival/index.html' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 573ms:
+node:assert:152
+  throw new AssertionError(obj);
+  ^
+
+AssertionError [ERR_ASSERTION]: outside pointerup restores keyboard movement
+
+20 !== 1
+
+    at Object.<anonymous> (/tmp/hoshikuzu-fallback-node.cjs:33:8)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 20,
+  expected: 1,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.1
+PASS: outside pointerup, keyboard recovery, next pointerdown, ID matching, single placement, cancel and lost capture
+
+ exited 1 in 930ms:
+node:events:505
+    throw er; // Unhandled 'error' event
+    ^
+
+Error: read ECONNRESET
+    at Pipe.onStreamRead (node:internal/stream_base_commons:221:20)
+Emitted 'error' event on Socket instance at:
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  errno: -104,
+  code: 'ECONNRESET',
+  syscall: 'read'
+}
+
+Node.js v24.22.1
+
+ exited 1 in 931ms:
+node:events:505
+    throw er; // Unhandled 'error' event
+    ^
+
+Error: read ECONNRESET
+    at Pipe.onStreamRead (node:internal/stream_base_commons:221:20)
+Emitted 'error' event on Socket instance at:
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  errno: -104,
+  code: 'ECONNRESET',
+  syscall: 'read'
+}
+
+Node.js v24.22.1
+
+codex
+Node では修正前にドラッグの残留を再現し、修正後はキーボード移動の復帰と次の `pointerdown` の受理を確認しました。Chromium はこの環境の権限制限で起動できなかったため、組み込みの自己検証も Node で実行します。
+exec
+/bin/bash -lc 'head -35 /tmp/issue5-node.cjs; tail -65 /tmp/issue5-node.cjs; git status --short; git diff --check' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const html = readFileSync('index.html','utf8');
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match=>match[1]);
+function load(search='', {missingCanvas=false, mobile=false, deterministic=false}={}) {
+  const elements = new Map(), events = {};
+  const noop = ()=>{};
+  const ctx = new Proxy({}, {get:(obj,key)=>obj[key] ?? noop});
+  function element(id) {
+    const attrs = new Map();
+    return {id,hidden:true,children:[],listeners:{},dataset:{},width:720,height:510,textContent:'',
+      add(option) { if (!this.children.length) this.value=option.value; this.children.push(option); },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children=children; },
+      setAttribute:(k,v)=>attrs.set(k,String(v)),getAttribute:k=>attrs.get(k),
+      addEventListener(k,v){this.listeners[k]=v;},
+      getContext:()=>missingCanvas?null:ctx,focus:noop,setPointerCapture:noop,
+      getBoundingClientRect:()=>({left:0,top:0,width:356,height:445})
+    };
+  }
+  const find=id=>{
+    if (!elements.has(id)) elements.set(id,element(id));
+    return elements.get(id);
+  };
+  let next,now=0;
+  const sandbox=vm.createContext({
+    assert,location:{search},matchMedia:()=>({matches:mobile}),
+    document:{getElementById:find,createElement:()=>element(),querySelector:find},
+    window:{addEventListener:(name,handler)=>(events[name]??=[]).push(handler)},
+    Option:class{constructor(label,value){this.value=String(value);}},
+    URLSearchParams,requestAnimationFrame:fn=>{next=fn;}
+  });
+  if (deterministic) vm.runInContext("Math.random = () => 0",sandbox);
+  if (deterministic === "seeded") vm.runInContext("let testSeed = 20261205; Math.random = () => (testSeed = (Math.imul(testSeed,1664525)+1013904223) >>> 0)/4294967296",sandbox);
+const game = load();
+const canvas = game.find('game-canvas');
+canvas.setPointerCapture = () => { throw new DOMException('The object can not be found here.', 'NotFoundError'); };
+game.find('start').onclick();
+const event = {pointerId:900000, button:0, clientX:150, clientY:100};
+let starX;
+canvas.getContext().translate = x => { starX = x; };
+for (let i=0; i<45; i++) assert(game.frame());
+canvas.listeners.pointerdown(event);
+canvas.listeners.pointermove({...event, clientX:40});
+assert(game.find('error').hidden);
+for (let i=0; i<45; i++) assert(game.frame());
+canvas.listeners.pointerup(event);
+canvas.listeners.pointerdown(event);
+canvas.listeners.pointerup(event);
+assert.equal(game.find('clock').textContent, '2 / 300秒');
+game.events.error[0]({message:'handler error'});
+assert(!game.find('error').hidden);
+for (let i=0; i<45; i++) assert(game.frame());
+assert.equal(game.find('clock').textContent, '3 / 300秒');
+
+const selftest = load('?selftest');
+assert(selftest.frame());
+selftest.events.error[0]({message:'handler error'});
+assert(selftest.frame());
+assert.match(selftest.find('selftest').textContent,/エラーあり：handler error/);
+selftest.run('render = () => { throw new Error("frame failure"); }');
+assert(selftest.frame());
+assert(!selftest.frame());
+assert.match(selftest.find('selftest').textContent,/エラーあり：frame failure/);
+assert.match(selftest.find('error').textContent,/frame failure/);
+console.log('PASS: capture failure fallback, non-fatal errors allow timer progress, selftest error retention, fatal frame stops');
+const controls = load();
+const field = controls.find('game-canvas');
+field.setPointerCapture = canvas.setPointerCapture;
+controls.run('const move = setupInput(byId("game-canvas"), () => {}); const testWorld = createGame(720,510,() => 0,{});');
+const x = () => controls.run('testWorld.player.x');
+const steps = n => controls.run(`for (let i=0;i<${n};i++) simulate(testWorld, DATA.simulation.step, move(), testWorld.enabled)`);
+controls.run('testWorld.phase = "playing"');
+let before=x();
+const key = name => ({key:name,target:{},preventDefault() {}});
+controls.events.keydown.at(-1)(key('d'));
+steps(60);
+controls.events.keyup.at(-1)(key('d'));
+assert.equal(x()-before,165);
+before=x();
+controls.events.keydown.at(-1)(key('ArrowLeft'));
+steps(42);
+controls.events.keyup.at(-1)(key('ArrowLeft'));
+assert.equal(x()-before,-115.5);
+before=x();
+field.listeners.pointerdown(event);
+field.listeners.pointermove({...event,clientX:40});
+steps(36);
+field.listeners.pointerup(event);
+assert.equal(x()-before,-99);
+before=x();
+steps(3);
+assert.equal(x(),before);
+for (let i=0;i<5;i++) {
+  field.listeners.pointerdown({...event,pointerId:900000+i});
+  field.listeners.pointerup({...event,pointerId:900000+i});
+}
+assert(controls.find('error').hidden);
+console.log('PASS: fixed-step D +165px, ArrowLeft -115.5px, simulated touch drag -99px then stops, repeated capture exceptions contained');
+ M index.html
+?? .logs/codex-run5.log
+?? .logs/codex-run6.log
+?? .logs/codex-run7.log
+?? .prompts/04-fix-notfound-pointer-capture.md
+?? .prompts/05-fix-stale-pointer-fallback.md
+?? tests/
+
+exec
+/bin/bash -lc "node /tmp/issue5-node.cjs && git diff --check && nl -ba index.html | sed -n '696,707p'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 321ms:
+PASS: capture failure fallback, non-fatal errors allow timer progress, selftest error retention, fatal frame stops
+PASS: fixed-step D +165px, ArrowLeft -115.5px, simulated touch drag -99px then stops, repeated capture exceptions contained
+   696	  for (const name of ["pointercancel","lostpointercapture"]) {
+   697	    canvas.addEventListener(name, event => {
+   698	      if (pointer?.id === event.pointerId) pointer = null;
+   699	    });
+   700	  }
+   701	  for (const name of ["pointerup","pointercancel"]) {
+   702	    window.addEventListener(name, event => {
+   703	      if (pointer?.id === event.pointerId) pointer = null;
+   704	    });
+   705	  }
+   706	  const move = {x:0,y:0};
+   707	  return () => {
+
+exec
+/bin/bash -lc "sed -n '1,43p' /tmp/issue5-node.cjs; sed -n '825,875p' index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const html = readFileSync('index.html','utf8');
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match=>match[1]);
+function load(search='', {missingCanvas=false, mobile=false, deterministic=false}={}) {
+  const elements = new Map(), events = {};
+  const noop = ()=>{};
+  const ctx = new Proxy({}, {get:(obj,key)=>obj[key] ?? noop});
+  function element(id) {
+    const attrs = new Map();
+    return {id,hidden:true,children:[],listeners:{},dataset:{},width:720,height:510,textContent:'',
+      add(option) { if (!this.children.length) this.value=option.value; this.children.push(option); },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children=children; },
+      setAttribute:(k,v)=>attrs.set(k,String(v)),getAttribute:k=>attrs.get(k),
+      addEventListener(k,v){this.listeners[k]=v;},
+      getContext:()=>missingCanvas?null:ctx,focus:noop,setPointerCapture:noop,
+      getBoundingClientRect:()=>({left:0,top:0,width:356,height:445})
+    };
+  }
+  const find=id=>{
+    if (!elements.has(id)) elements.set(id,element(id));
+    return elements.get(id);
+  };
+  let next,now=0;
+  const sandbox=vm.createContext({
+    assert,location:{search},matchMedia:()=>({matches:mobile}),
+    document:{getElementById:find,createElement:()=>element(),querySelector:find},
+    window:{addEventListener:(name,handler)=>(events[name]??=[]).push(handler)},
+    Option:class{constructor(label,value){this.value=String(value);}},
+    URLSearchParams,requestAnimationFrame:fn=>{next=fn;}
+  });
+  if (deterministic) vm.runInContext("Math.random = () => 0",sandbox);
+  if (deterministic === "seeded") vm.runInContext("let testSeed = 20261205; Math.random = () => (testSeed = (Math.imul(testSeed,1664525)+1013904223) >>> 0)/4294967296",sandbox);
+  scripts.forEach(script=>vm.runInContext(script,sandbox));
+  return {find,run:src=>vm.runInContext(src,sandbox),events,
+    frame(ms=25){if(!next)return false;const fn=next;next=null;fn(now);now+=ms;return true;}};
+}
+const game = load();
+const canvas = game.find('game-canvas');
+canvas.setPointerCapture = () => { throw new DOMException('The object can not be found here.', 'NotFoundError'); };
+game.find('start').onclick();
+    });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function runDemoSelftest() {
+  const result = byId("test");
+  result.hidden = false;
+  const expectedDamage = {
+    senbei:[12,15,19,23,29], vacuum:[10,13,16,20,24], marimba:[7,9,11,14,17],
+    orb:[9,11,14,18,22], laser:[22,28,34,43,54], sugar:[4,5,6,8,10]
+  };
+  let checked = 0;
+  for (const [id,damage] of Object.entries(expectedDamage)) {
+    for (let level = 1; level <= 5; level++) {
+      const world = createWorld(720,510,() => 0);
+      const {x,y} = world.player;
+      addDummy(world,"slime",x+64,y);
+      fire(world,id,level);
+      const enabled = new Map();
+      for (let i = 0; i < 30; i++) simulate(world,DATA.simulation.step,{x:0,y:0},enabled);
+      const target = world.enemies.items[0];
+      if (world.enemies.used !== 1 || !target.active || world.hits < 1 ||
+          target.lastDamage !== damage[level-1]) {
+        throw new Error(`発動テスト失敗 ${id} Lv ${level}`);
+      }
+      checked++;
+    }
+  }
+  result.textContent = `デモ自己検証 ${checked} 件成功（全武器 × Lv 1〜5）／エラーなし`;
+}
+
+const lines = {
+  playing:["先輩、工房の防衛は任せましたっ！","今度もこんがり守りきりましょう、先輩！"],
+  upgrade:["いい調子っ！ 次の強化、選んじゃいましょう！","星屑ゲットです、先輩！ どれでいきます？"],
+  hit:["いたたっ、先輩、距離を取りましょう！","まだいけますっ！ 空いてる方へ！"],
+  clear:["やりましたね、先輩！ 工房は無事ですっ！","５分間、守りきりました！ お見事ですっ！"],
+  defeat:["先輩、次こそ守りきりましょう！","ここまで粘れましたよっ！ もう一勝負です！"]
+};
+const growthChoices = {
+  speed: {
+    label:() => `移動速度 ＋${Math.round(DATA.growth.speedBonus*100)}%`,
+    apply:player => { player.speed *= 1+DATA.growth.speedBonus; }
+  },
+  hp: {
+    label:() => `最大HP ＋${DATA.growth.hpBonus}・HP ${DATA.growth.heal}回復`,
+    apply:player => {
+      player.maxHp += DATA.growth.hpBonus;
+      player.hp = Math.min(player.maxHp,player.hp+DATA.growth.heal);
+    }
+
+exec
+/bin/bash -lc "sed '/"'^const game = load();/,$d'"' /tmp/issue5-node.cjs > /tmp/hoshikuzu-fallback-modes.cjs
+cat >> /tmp/hoshikuzu-fallback-modes.cjs <<'EOF'
+const self = load('?selftest');
+for (let i=0;i<1200 && self.frame();i++) {}
+const result = self.find('selftest').textContent;
+assert.match(result,/完走.*エラーなし/);
+assert.equal(result.match(/合格/g).length,6);
+console.log(result);
+const demoTest = load('?demo&selftest');
+assert.match(demoTest.find('test').textContent,/30 件成功.*エラーなし/);
+console.log(demoTest.find('test').textContent);
+const demo = load('?demo');
+assert(demo.frame());
+assert.match(demo.find('stats').textContent,/敵数 0/);
+console.log('PASS: ?demo initial frame');
+EOF
+node /tmp/hoshikuzu-fallback-modes.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 1537ms:
+自動プレイ 完走 ／ 生存 147.2秒 ／ 撃破 114体 ／ Lv 10 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ エラーなし
+デモ自己検証 30 件成功（全武器 × Lv 1〜5）／エラーなし
+node:assert:885
+    throw err;
+    ^
+
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /敵数 0/. Input:
+
+''
+
+    at Object.<anonymous> (/tmp/hoshikuzu-fallback-modes.cjs:51:8)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: '',
+  expected: /敵数 0/,
+  operator: 'match',
+  diff: 'simple'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "sed -i '/assert(demo.frame());/a assert(demo.frame());' /tmp/hoshikuzu-fallback-modes.cjs; node /tmp/hoshikuzu-fallback-modes.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 1260ms:
+自動プレイ 完走 ／ 生存 147.2秒 ／ 撃破 114体 ／ Lv 10 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ エラーなし
+デモ自己検証 30 件成功（全武器 × Lv 1〜5）／エラーなし
+node:assert:885
+    throw err;
+    ^
+
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /敵数 0/. Input:
+
+''
+
+    at Object.<anonymous> (/tmp/hoshikuzu-fallback-modes.cjs:52:8)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: '',
+  expected: /敵数 0/,
+  operator: 'match',
+  diff: 'simple'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "sed -n '775,827p' index.html; rg -n 'stats' index.html | head" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+      if (!addDummy(world,type,x,y)) feedback.textContent = "ダミーが上限に達しました！";
+    });
+  };
+  const move = setupInput(canvas,place);
+  byId("add").onclick = () => {
+    const angle = world.enemies.used*2.39996;
+    place(world.player.x+Math.cos(angle)*78, world.player.y+Math.sin(angle)*78);
+    focusCanvas();
+  };
+  byId("clear").onclick = () => {
+    world.commands.push(() => world.enemies.clear());
+    focusCanvas();
+  };
+  const movingButton = byId("moving");
+  movingButton.onclick = () => {
+    const moving = movingButton.getAttribute("aria-pressed") !== "true";
+    movingButton.setAttribute("aria-pressed",moving);
+    movingButton.textContent = moving ? "移動中" : "静止中";
+    world.commands.push(() => { world.moving = moving; });
+    focusCanvas();
+  };
+
+  const labels = ["FPS","敵数","敵プール","弾プール","星屑プール","命中","累積ダメージ"];
+  const counters = labels.map(label => {
+    const span = document.createElement("span"), value = document.createElement("strong");
+    span.append(`${label} `,value);
+    byId("stats").append(span);
+    return value;
+  });
+  let previous, accumulator = 0, fps = 0, frames = 0, sampledTime = 0;
+  function frame(now) {
+    const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+    previous = now;
+    sampledTime += elapsed;
+    frames++;
+    if (sampledTime >= 0.25) {
+      fps = Math.round(frames/sampledTime);
+      sampledTime = 0;
+      frames = 0;
+    }
+    accumulator += Math.min(DATA.simulation.maxFrame,elapsed);
+    while (accumulator >= DATA.simulation.step) {
+      simulate(world,DATA.simulation.step,move(),enabled);
+      accumulator -= DATA.simulation.step;
+    }
+    render(ctx,world);
+    const pools = [world.enemies,world.shots,world.dust];
+    const readings = [fps,world.enemies.used,...pools.map(pool => `${pool.used}/${pool.items.length}`),world.hits,world.damage];
+    readings.forEach((value,index) => {
+      if (counters[index].textContent !== String(value)) counters[index].textContent = value;
+    });
+    requestAnimationFrame(frame);
+  }
+23:.stats { margin:0; padding:10px 12px; display:flex; gap:8px 16px; flex-wrap:wrap; border-top:1px solid #dfd1bc; font-variant-numeric:tabular-nums }
+24:.stats span { white-space:nowrap }
+72:    <div class="stats" id="hud">
+88:        <p class="stats" id="stats"></p>
+801:    byId("stats").append(span);
+
+exec
+/bin/bash -lc "sed -i \"/assert.match(demo.find('stats')/c\\assert.deepEqual(demo.find('stats').children[1].children.map(v => typeof v === 'string' ? v : v.textContent), ['敵数 ', '0']);\" /tmp/hoshikuzu-fallback-modes.cjs
+node /tmp/hoshikuzu-fallback-modes.cjs && git diff --check" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 1118ms:
+自動プレイ 完走 ／ 生存 147.2秒 ／ 撃破 114体 ／ Lv 10 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ エラーなし
+デモ自己検証 30 件成功（全武器 × Lv 1〜5）／エラーなし
+node:assert:152
+  throw new AssertionError(obj);
+  ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
+    '敵数 ',
++   0
+-   '0'
+  ]
+
+    at Object.<anonymous> (/tmp/hoshikuzu-fallback-modes.cjs:52:8)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [ '敵数 ', 0 ],
+  expected: [ '敵数 ', '0' ],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc 'sed -i "s/: v.textContent)/: String(v.textContent))/" /tmp/hoshikuzu-fallback-modes.cjs
+node /tmp/hoshikuzu-fallback-modes.cjs && git diff --check' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 1307ms:
+自動プレイ 完走 ／ 生存 147.2秒 ／ 撃破 114体 ／ Lv 10 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ エラーなし
+デモ自己検証 30 件成功（全武器 × Lv 1〜5）／エラーなし
+PASS: ?demo initial frame
+
+codex
+**変更した行**  
+[index.html の 701〜705 行](/home/hatch/workspace/hoshikuzu-survival/index.html:701)に、`setupInput` 内の5行を追加しました。
+
+- 変更前 → キャンバス外で解放すると、キャプチャに失敗したポインターの追跡が残りました。
+- 変更後 → `window` に届いた `pointerup` と `pointercancel` は、追跡中の `pointerId` と一致するときだけ `pointer` を解除します。ダミー配置は既存のキャンバス側 `pointerup` が処理します。
+
+**検証結果**
+
+- Node で修正前の残留を再現しました。修正後はキャンバス外での解放直後にキーボード移動が復帰し、次の `pointerdown` が受理されました。別 ID のイベント、キャンセル、キャプチャ喪失、タップ1回につき配置1回も確認しました。
+- Node の模擬 DOM で `?selftest` は完走して6項目合格、`?demo&selftest` は30件成功、`?demo` は初期フレームを確認しました。実ブラウザ回帰は、環境の権限制限で Chromium が起動できず未確認です。
+- `git diff --check` は合格しました。コミット・push は行っていません。
+tokens used
+53,014
+**変更した行**  
+[index.html の 701〜705 行](/home/hatch/workspace/hoshikuzu-survival/index.html:701)に、`setupInput` 内の5行を追加しました。
+
+- 変更前 → キャンバス外で解放すると、キャプチャに失敗したポインターの追跡が残りました。
+- 変更後 → `window` に届いた `pointerup` と `pointercancel` は、追跡中の `pointerId` と一致するときだけ `pointer` を解除します。ダミー配置は既存のキャンバス側 `pointerup` が処理します。
+
+**検証結果**
+
+- Node で修正前の残留を再現しました。修正後はキャンバス外での解放直後にキーボード移動が復帰し、次の `pointerdown` が受理されました。別 ID のイベント、キャンセル、キャプチャ喪失、タップ1回につき配置1回も確認しました。
+- Node の模擬 DOM で `?selftest` は完走して6項目合格、`?demo&selftest` は30件成功、`?demo` は初期フレームを確認しました。実ブラウザ回帰は、環境の権限制限で Chromium が起動できず未確認です。
+- `git diff --check` は合格しました。コミット・push は行っていません。

@@ -672,7 +672,11 @@ function setupInput(canvas, place) {
   canvas.addEventListener("pointerdown", event => {
     if (pointer || event.button !== 0) return;
     pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
-    canvas.setPointerCapture(event.pointerId);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Continue handling pointer events delivered to the canvas without capture.
+    }
   });
   canvas.addEventListener("pointermove", event => {
     if (pointer?.id !== event.pointerId) return;
@@ -691,6 +695,11 @@ function setupInput(canvas, place) {
   });
   for (const name of ["pointercancel","lostpointercapture"]) {
     canvas.addEventListener(name, event => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    });
+  }
+  for (const name of ["pointerup","pointercancel"]) {
+    window.addEventListener(name, event => {
       if (pointer?.id === event.pointerId) pointer = null;
     });
   }
@@ -1172,6 +1181,7 @@ function startGame(selftest) {
     level:byId("level"), kills:byId("kills"), commentary:byId("commentary")
   };
   let previous, accumulator = 0, shownPhase, shownChoices;
+  let loopFailed = false;
 
   function begin() {
     if (world.phase !== "title") world = makeWorld();
@@ -1229,15 +1239,15 @@ function startGame(selftest) {
     updateText(hud.level,`Lv ${world.level} ・ 星屑 ${world.xp}/${xpNeeded(world.level)}`);
     updateText(hud.kills,`撃破 ${world.kills}`);
     updateText(hud.commentary,world.line);
-    if (selftest) {
+    if (selftest && byId("error").hidden) {
       const status = ended ? "完走" : "実行中";
       updateText(result,`自動プレイ ${status} ／ ${gameRecord(world)} ／ ${assertionReport} ／ エラーなし`);
     }
   }
 
   function frame(now) {
+    if (loopFailed) return;
     try {
-      if (!byId("error").hidden) return;
       const elapsed = previous === undefined ? 0 : (now-previous)/1000;
       previous = now;
       if (world.phase === "playing") {
@@ -1262,6 +1272,7 @@ function startGame(selftest) {
       updateUI();
       if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
     } catch (error) {
+      loopFailed = true;
       showError(error.message);
     }
   }
