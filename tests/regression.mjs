@@ -797,9 +797,9 @@ try {
     assert.equal(s.phase,'clear',s.report);
     assert.equal(s.time,300);
     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
-    assert.equal(s.selftest.length,101);
+    assert.equal(s.selftest.length,104);
     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
-    assert.match(s.report,/101\/101 PASS/);
+    assert.match(s.report,/104\/104 PASS/);
     assert.deepEqual(errors,[]);
     assert.equal(await banner(page),false);
     await capture(page,'selftest-390x844');
