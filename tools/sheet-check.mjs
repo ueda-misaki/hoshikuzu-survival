@@ -38,7 +38,9 @@ export function assess({ frames, frameWidth, frameHeight }) {
     rule('centerX', frame => frame.centroid.x, frameWidth),
     rule('coverage', frame => frame.coverage)
   ];
-  return { checks, pass: checks.every(check => check.pass) };
+  // BootScene registers each sheet as a horizontal strip of square frames.
+  const grid = { pass: frameWidth === frameHeight, frameWidth, frameHeight };
+  return { checks, grid, pass: grid.pass && checks.every(check => check.pass) };
 }
 
 async function measure(page, dataUrl, frameCount) {
@@ -108,6 +110,8 @@ async function main() {
       console.log(`${check.key}: ${check.pass ? 'PASS' : 'FAIL'} (${check.variation === null ? 'n/a' : (check.variation * 100).toFixed(2) + '%'}; limit ${check.limit * 100}%)` +
         (check.pass ? '' : ` frames ${check.failedFrames.join(', ')}`));
     }
+    const { grid } = verdict;
+    console.log(`runtime grid: ${grid.pass ? 'PASS' : 'FAIL'} (${grid.frameWidth} × ${grid.frameHeight} px per frame; BootScene requires square frames)`);
     console.log(verdict.pass ? 'PASS' : 'FAIL');
     return verdict.pass ? 0 : 1;
   } finally {

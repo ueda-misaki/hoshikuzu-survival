@@ -1,0 +1,77 @@
+{
+  "file": "/home/hatch/workspace/hoshikuzu-ws2/assets/enemy-golem-walk.webp",
+  "alphaThreshold": 16,
+  "width": 256,
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "frames": [
+    {
+      "frame": 1,
+      "bbox": {
+        "x": 4,
+        "y": 23,
+        "width": 120,
+        "height": 101
+      },
+      "centroid": {
+        "x": 64.50950665421753,
+        "y": 68.4657458028222
+      },
+      "coverage": 0.50433349609375,
+      "foot": 123
+    },
+    {
+      "frame": 2,
+      "bbox": {
+        "x": 4,
+        "y": 23,
+        "width": 120,
+        "height": 101
+      },
+      "centroid": {
+        "x": 62.53900225455558,
+        "y": 69.242021724302
+      },
+      "coverage": 0.5076904296875,
+      "foot": 123
+    }
+  ],
+  "checks": [
+    {
+      "key": "bboxWidth",
+      "variation": 0,
+      "limit": 0.12,
+      "failedFrames": [],
+      "pass": true
+    },
+    {
+      "key": "bboxHeight",
+      "variation": 0,
+      "limit": 0.12,
+      "failedFrames": [],
+      "pass": true
+    },
+    {
+      "key": "foot",
+      "variation": 0,
+      "limit": 0.04,
+      "failedFrames": [],
+      "pass": true
+    },
+    {
+      "key": "centerX",
+      "variation": 0.015394565622359024,
+      "limit": 0.06,
+      "failedFrames": [],
+      "pass": true
+    },
+    {
+      "key": "coverage",
+      "variation": 0.00663409927024908,
+      "limit": 0.25,
+      "failedFrames": [],
+      "pass": true
+    }
+  ],
+  "pass": true
+}

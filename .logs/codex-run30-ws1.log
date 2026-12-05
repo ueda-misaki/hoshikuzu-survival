@@ -1,0 +1,3131 @@
+WARNING: proceeding, even though we could not create PATH aliases: No such file or directory (os error 2)
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-ws1
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a245ac-883a-76b3-8ce3-61ace391dcae
+--------
+user
+# Codex 指示書 27 — WS1: 適応型ミュージックエンジン＋SEジッター (Issue #11、品質ループ第6回)
+
+あなたはこのリポジトリの実装者です。まず次を全部読んでください:
+- `PLAN.md` の **v7 節**（本回の正本。設計柱、所有マップ、インターフェース契約、
+  事前登録の数値目標A1–A5、リスク登録簿）
+- `AGENTS.md` / `SCHEMA.md` の「音 (sound)」節
+- `js/audio.js`（現行実装）と `tools/audio-analyze.mjs`（計測器。使い方と出力形式）
+
+## 所有範囲（厳守）
+- 変更してよいのは **`js/audio.js` と `js/scenes/GameScene.js` だけ**。
+  それ以外のファイル（tools/ を含む）は変更しない。計測器にバグらしきものを見つけたら
+  直さず、報告に書くこと。
+- **バランス数値は一切変更しない**（js/data.js には触らない）。git commit / push はしない。
+- 作業場所はこのワークツリー（ブランチ ws1-audio）内だけ。
+
+## 実装 1: 4層の適応型ミュージックエンジン（js/audio.js）
+現行の単層アルペジオを、次の4層構造に作り替える。各層は独立した GainNode を持ち、
+全て既存の music バスへ接続する。各 GainNode には帰属ラベルとして
+`.label` プロパティ（'percussion' / 'bass' / 'melody' / 'sparkle'）を設定すること
+（audio-analyze がバス帰属を辿るための契約）。
+
+- **melody**: 現行のアルペジオ（MUSIC.notes、112 BPM、triangle）をそのまま担う層。
+  常時 ON。既存の聞き心地を壊さない。
+- **bass**: メロディのルートを担う低音層。メロディ進行からルート音を導き
+  （例: 4ステップごとにそのステップの音を2オクターブ下げて長めの包絡で鳴らす）、
+  sine または triangle で鳴らす。強度でゲインが変わる（calm では小さく、boss で最大）。
+- **percussion**: 打楽器層。キック（sine の 120→40Hz ピッチドロップ、拍頭）と
+  ハット（ノイズバーストを短く切ったもの。ノイズは AudioBuffer を一度だけ生成して
+  再利用する）で構成する。**calm では完全に OFF**。強度が上がるとパターンの密度が
+  上がる（ランダムではなく、強度で切り替わる決定的なステップマスクで実装すること —
+  計測の再現性のため）。boss ではタム的な低音パーカッションを足してよい。
+- **sparkle**: 高音の装飾層。メロディ音の +24 半音などを短い減衰で散らす。
+  強度が中以上でのみ入り、boss では時折アルペジオ的な走句を足してよい。
+
+強度インターフェース（PLAN v7 の契約）:
+- `sound.setIntensity(i, bossActive)` を新設する（i は 0..1 にクランプ）。
+  層ゲインは `setTargetAtTime` 相当で滑らかに追従させ、クリックノイズを出さない。
+- 層の有効/無効とゲイン配分は強度の関数として定数表で定義する（マジックナンバーを
+  散らさず、名前付き定数にまとめる）。目安:
+  - calm (i < 0.3): melody のみ（bass はごく小さく）、percussion OFF、sparkle OFF。
+  - combat (0.3 ≤ i < 0.8): bass 中、percussion 密度 中、sparkle 小。
+  - intense / boss (i ≥ 0.8 または boss): bass 最大、percussion 密度 高、
+    sparkle 中。boss は bass をさらに強調する。
+- レイヤートグル API: `sound.setLayer(name, on)` と `sound.layerState()` を実装する
+  （?demo からの操作用。off にした層は強度計算より優先して無音にする）。
+
+音量と CPU の上限:
+- music バス全体のゲインは現行の MUSIC.volume（0.11）を上限とし、層を重ねても
+  SCHEMA の「ゲイン 0.15 以下」を守る。フェーズ間で統合 RMS が ±3dB 以内に
+  収まるよう層ゲインを調整する（目標A4）。
+- 同時発音オシレータ数（SE 込み）の上限は **24**。発音管理を一元化し、上限を
+  超える新規発音は間引く（音楽の主旋律を優先する方針を定数名とコメントで明示）。
+
+## 実装 2: SE のジッター（js/audio.js の play()）
+- SE（master バスへの発音）ごとに、開始/終了周波数を **±3% 以内**、
+  音量を **±15% 以内** でランダムに揺らす。同じ SE の連打が機械的に聞こえないようにする。
+- ジッターは SE のみに適用し、BGM 層には適用しない。既存の gap（間引き）仕様と
+  同時発音上限（voices 5）の挙動は壊さない。
+
+## 実装 3: 強度フィード（js/scenes/GameScene.js）
+- 250ms 間引きで、プレイヤー近傍（半径 320px）の生存敵数を数え、
+  `i = min(1, 敵数/18)` と `bossActive = world.boss?.active` を
+  `this.sound.setIntensity(i, bossActive)` に渡す。world は読取専用。
+- 呼び出しは既存の `sound.play` と同じ try/catch＋recordError の流儀で守る。
+  selftest モード（this.sound が null）では何もしない。
+
+## 検証（あなた自身で行うこと）
+- `node tools/audio-analyze.mjs` を実走し、**目標A1–A5 が全て満たされるまで**
+  層ゲイン/マスクを調整して反復する（これが本指示の中核。数値が合わない状態で
+  完了にしない）。SE ジッターは `node tools/audio-analyze.mjs --se kill` 等で確認する。
+  - 注意: 計測は基本波ベースの近似であり、ノイズ（ハット）は周波数を持たない。
+    ハットのエネルギーを帯域へどう配分するかは計測器の仕様に従う。もし計測器が
+    ノイズ発音を記録できない等の問題があれば、直さず報告に明記すること
+    （その場合はパーカッションを有音程の打楽器のみで構成する判断もあり得るが、
+    その判断と理由も報告に書くこと）。
+- `node --check` で両ファイルの構文確認。可能なら `node tests/regression.mjs
+  --simulation` も回す（Chromium が必要な本体回帰は親側で行うので、未実施なら
+  その旨を正直に書く）。
+- `git diff --stat` で所有外ファイルを変更していないことを確認する。
+
+## 完了報告の形式
+- 変更ファイル一覧と、層構造・強度マッピングの定数表の説明。
+- audio-analyze の **before（legacy）/ after（calm/combat/boss）の実数値** と、
+  目標A1–A5 の達成判定を1つずつ。
+- SE ジッターの実測（標準偏差と変動幅）。
+- 未確認項目があれば正直に書くこと（推測で合格にしない）。
+
+codex
+PLAN v7 と音の規定、現行コード、計測器を読み、変更前の実測値を取ってから実装します。
+exec
+/bin/bash -lc "git status --short --branch; rg -n 'v7|A1|"'^#.*音'"' PLAN.md SCHEMA.md; cat AGENTS.md; cat js/audio.js; cat tools/audio-analyze.mjs" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 157ms:
+## ws1-audio
+PLAN.md:255:## v7 変更 (2026-12-05、品質ループ第6回 — 「一段高い Codex の使い方」: 計測器先行＋並行ワークストリーム)
+PLAN.md:272:### スコープ (v7)
+PLAN.md:329:- 目標A1: combat は calm に対し、パーカッション層が OFF→ON になり、
+PLAN.md:361:- **WS1**: audio-analyze が目標A1–A5 を全て満たし、before/after の数値が
+PLAN.md:406:### 受け入れ基準 (v7)
+PLAN.md:407:PLAN v7 の先行記載、計測器4点の完成とベースライン計測の保存、並行3WS＋統合ランの
+PLAN.md:408:実施、数値目標（音A1–A5／シート閾値／性能予算）の達成可否の明示、回帰・?selftest・
+SCHEMA.md:44:## 音 (sound) — 品質ループ第1回で追加
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+"use strict";
+
+{
+const SOUND_EFFECTS = {
+  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25},
+  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25},
+  kill:{wave:"sine",from:392,to:784,life:0.13,volume:0.14,gap:0.075},
+  pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+  hit:{wave:"square",from:240,to:155,life:0.06,volume:0.035,gap:0.065}
+};
+const soundEffectNames = Object.keys(SOUND_EFFECTS);
+const MUSIC = {
+  bpm:112, volume:0.11,
+  notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+    53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+};
+
+function setupSound(recordError) {
+  let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+  let audio, master, music, resumePending = false, unavailable = false;
+  const voices = new Set(), notes = new Set(), lastEffect = new Map();
+
+  function tone(bus, active, wave, from, to, time, life, volume) {
+    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(from,time);
+    oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+    gain.gain.setValueAtTime(0.001,time);
+    gain.gain.exponentialRampToValueAtTime(volume,time+0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+    oscillator.connect(gain).connect(bus);
+    active.add(oscillator);
+    oscillator.onended = () => {
+      active.delete(oscillator);
+      oscillator.disconnect();
+      gain.disconnect();
+    };
+    oscillator.start(time);
+    oscillator.stop(time+life);
+  }
+
+  function scheduleMusic() {
+    if (muted || audio.state !== "running") return;
+    const now = audio.currentTime;
+    nextNote = Math.max(nextNote,now);
+    const interval = 30/MUSIC.bpm;
+    while (nextNote < now+0.12) {
+      const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+      tone(music,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
+      musicIndex = (musicIndex+1)%MUSIC.notes.length;
+      nextNote += interval;
+    }
+  }
+
+  function stopMusic() {
+    clearInterval(musicTimer);
+    musicTimer = undefined;
+    for (const note of notes) note.stop();
+    musicIndex = 0;
+    nextNote = 0;
+  }
+
+  function toggle() {
+    muted = !muted;
+    if (master) master.gain.value = muted ? 0 : 1;
+    if (muted) {
+      for (const voice of voices) voice.stop();
+      for (const note of notes) note.stop();
+      nextNote = 0;
+    } else if (audio && musicTimer !== undefined) {
+      scheduleMusic();
+    }
+    return muted;
+  }
+
+  return {
+    start(withMusic) {
+      if (unavailable) return;
+      try {
+        if (!audio) {
+          const Context = window.AudioContext || window.webkitAudioContext;
+          if (!Context) {
+            unavailable = true;
+            recordError("audio.start","Web Audio を利用できません。");
+            return;
+          }
+          audio = new Context();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
+        }
+        if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+          resumePending = true;
+          void audio.resume().then(
+            () => { resumePending = false; },
+            error => { resumePending = false; recordError("audio.resume",error); }
+          );
+        }
+        if (withMusic && musicTimer === undefined) {
+          scheduleMusic();
+          musicTimer = setInterval(scheduleMusic,50);
+        }
+      } catch (error) {
+        resumePending = false;
+        recordError("audio.start",error);
+      }
+    },
+    stopMusic,
+    play(events) {
+      if (!muted && audio?.state === "running") {
+        const now = audio.currentTime;
+        for (const name of soundEffectNames) {
+          if (voices.size >= 5) break;
+          const effect = SOUND_EFFECTS[name];
+          if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+          lastEffect.set(name,now);
+          tone(master,voices,effect.wave,effect.from,effect.to,now,effect.life,effect.volume);
+        }
+      }
+      events.clear();
+    }
+  };
+}
+
+Hoshikuzu.setupSound = setupSound;
+}
+import { readFileSync, writeFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const PHASE_SECONDS = 12;
+const CLOCK_STEP_MS = 10;
+const SE_GAP_MS = 1000;
+const SE_TRIALS = 50;
+const APPROXIMATION = 'Fundamental only: time-averaged frequency; energy = peak gain² × duration. ' +
+  'Peak gain uses the product of individual gain-node peaks; harmonics, envelope integration and interference are omitted.';
+const source = readFileSync(new URL('../js/audio.js', import.meta.url), 'utf8');
+
+function parameter(value) {
+  const events = [];
+  const record = type => (value, time) => events.push({ type, value, time });
+  return {
+    value, events, setValueAtTime: record('set'), exponentialRampToValueAtTime: record('exponential'),
+    linearRampToValueAtTime: record('linear'),
+    cancelScheduledValues(time) {
+      for (let i = events.length - 1; i >= 0; i--) if (events[i].time >= time) events.splice(i, 1);
+    }
+  };
+}
+
+function recorder() {
+  let now = 0, timerId = 0;
+  const timers = new Map(), oscillators = [], pending = new Set();
+  const node = kind => ({
+    kind, connections: new Set(), connectionHistory: new Set(),
+    connect(target) {
+      this.connections.add(target);
+      this.connectionHistory.add(target);
+      return target;
+    },
+    disconnect() { this.connections.clear(); }
+  });
+  const destination = node('destination');
+  class AudioContext {
+    state = 'running';
+    destination = destination;
+    get currentTime() { return now / 1000; }
+    resume() { return Promise.resolve(); }
+    createGain() { return Object.assign(node('gain'), { gain: parameter(1) }); }
+    createOscillator() {
+      const oscillator = Object.assign(node('oscillator'), {
+        type: 'sine', frequency: parameter(440), starts: [], stops: [],
+        start(time = now / 1000) { this.starts.push(time); pending.add(this); },
+        stop(time = now / 1000) { this.stops.push(time); }
+      });
+      oscillators.push(oscillator);
+      return oscillator;
+    }
+  }
+  const context = vm.createContext({
+    Hoshikuzu: {}, window: { AudioContext },
+    setInterval(callback, interval) {
+      const id = ++timerId;
+      timers.set(id, { callback, interval, next: now + interval });
+      return id;
+    },
+    clearInterval(id) { timers.delete(id); }
+  });
+  vm.runInContext(source, context, { filename: 'js/audio.js' });
+  const sound = context.Hoshikuzu.setupSound((where, error) => { throw new Error(where + ': ' + error); });
+  function advance(milliseconds) {
+    const target = now + milliseconds;
+    while (now < target) {
+      now = Math.min(target, now + CLOCK_STEP_MS);
+      for (const oscillator of pending) {
+        if ((oscillator.stops.at(-1) ?? Infinity) > now / 1000) continue;
+        pending.delete(oscillator);
+        oscillator.onended?.();
+      }
+      for (const [id, timer] of timers) {
+        while (timers.has(id) && timer.next <= now) {
+          timer.next += timer.interval;
+          timer.callback();
+        }
+      }
+    }
+  }
+  return { sound, oscillators, advance };
+}
+
+function curve({ value, events }) {
+  const points = events.slice().sort((a, b) => a.time - b.time);
+  function valueAt(time, leftLimit = false) {
+    let previous = { value, time: 0 };
+    for (const point of points) {
+      if (point.time < time || (!leftLimit && point.time === time)) {
+        previous = point;
+        continue;
+      }
+      if (point.type === 'set' || point.time <= previous.time) return previous.value;
+      const fraction = (time - previous.time) / (point.time - previous.time);
+      if (point.type === 'linear') return previous.value + (point.value - previous.value) * fraction;
+      return previous.value * (point.value / previous.value) ** fraction;
+    }
+    return previous.value;
+  }
+  const cuts = (start, end) => [start, ...new Set(points.map(p => p.time).filter(t => t > start && t < end)), end];
+  return {
+    peak(start, end) {
+      return Math.max(...cuts(start, end).flatMap(time =>
+        time === end ? [valueAt(time, true)] : [valueAt(time), ...(time === start ? [] : [valueAt(time, true)])]));
+    },
+    mean(start, end) {
+      const times = cuts(start, end);
+      let integral = 0;
+      for (let i = 1; i < times.length; i++) {
+        const left = valueAt(times[i - 1]), right = valueAt(times[i], true);
+        const next = points.find(point => point.time >= times[i]);
+        const average = next?.type === 'exponential' && left !== right
+          ? (right - left) / Math.log(right / left) : (left + right) / 2;
+        integral += average * (times[i] - times[i - 1]);
+      }
+      return integral / (end - start);
+    },
+    valueAt
+  };
+}
+
+function gainPaths(node, visited = new Set()) {
+  if (node.kind === 'destination') return [[]];
+  if (visited.has(node)) return [];
+  const nextVisited = new Set([...visited, node]);
+  return [...node.connectionHistory].flatMap(target =>
+    gainPaths(target, nextVisited).map(path => node.kind === 'gain' ? [node, ...path] : path));
+}
+
+function note(oscillator, from, until) {
+  const scheduledStart = oscillator.starts[0];
+  const start = Math.max(from, scheduledStart ?? Infinity);
+  const end = Math.min(until, oscillator.stops.at(-1) ?? Infinity);
+  if (end <= start) return null;
+  const paths = gainPaths(oscillator);
+  if (!paths.length) return null;
+  const labels = new Set();
+  let peakGain = 0;
+  for (const path of paths) {
+    const named = path.slice(1).map(node => node.label).filter(Boolean);
+    if (named.length) named.forEach(label => labels.add(label));
+    else labels.add(path.length > 2 ? 'music' : 'master');
+    peakGain += path.reduce((gain, node) => gain * curve(node.gain).peak(start, end), 1);
+  }
+  const frequency = curve(oscillator.frequency);
+  return {
+    start, end, wave: oscillator.type, startHz: frequency.valueAt(scheduledStart),
+    meanHz: frequency.mean(start, end), peakGain, buses: [...labels]
+  };
+}
+
+function summarize(notes, seconds) {
+  const energy = { bass: 0, mid: 0, high: 0, sparkle: 0 };
+  const voicesByBus = {};
+  const edges = [];
+  let total = 0, weightedHz = 0;
+  for (const { start, end, meanHz, peakGain, buses } of notes) {
+    const value = peakGain ** 2 * (end - start);
+    const band = meanHz < 250 ? 'bass' : meanHz < 2000 ? 'mid' : meanHz <= 8000 ? 'high' : 'sparkle';
+    energy[band] += value;
+    total += value;
+    weightedHz += value * meanHz;
+    for (const bus of buses) voicesByBus[bus] = (voicesByBus[bus] ?? 0) + 1;
+    edges.push([start, 1], [end, -1]);
+  }
+  edges.sort(([a, deltaA], [b, deltaB]) => a - b || deltaA - deltaB);
+  let active = 0, maxPolyphony = 0;
+  for (const [, delta] of edges) {
+    active += delta;
+    maxPolyphony = Math.max(maxPolyphony, active);
+  }
+  return {
+    seconds, bands: Object.fromEntries(Object.entries(energy).map(([band, value]) => {
+      const ratio = total ? value / total : 0;
+      return [band, { ratio, dB: ratio ? 10 * Math.log10(ratio) : null }];
+    })),
+    centroidHz: total ? weightedHz / total : null,
+    rms: Math.sqrt(total / seconds), maxPolyphony, voicesByBus, notes
+  };
+}
+
+function stats(values) {
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return {
+    mean, standardDeviation: Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length),
+    min: Math.min(...values), max: Math.max(...values)
+  };
+}
+
+function measureEffect(name) {
+  const { sound, advance, oscillators } = recorder();
+  sound.start(false);
+  const trials = [];
+  for (let i = 0; i < SE_TRIALS; i++) {
+    const first = oscillators.length;
+    sound.play(new Set([name]));
+    advance(SE_GAP_MS);
+    const voices = oscillators.slice(first).map(oscillator => note(oscillator, 0, Infinity)).filter(Boolean);
+    if (!voices.length) throw new Error(`No routed oscillator for SE "${name}" in trial ${i + 1}`);
+    trials.push(voices.map(({ startHz, peakGain }) => ({ startHz, peakGain })));
+  }
+  const voices = trials.flat();
+  return { name, trials, startHz: stats(voices.map(voice => voice.startHz)), peakGain: stats(voices.map(voice => voice.peakGain)) };
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const options = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const [key, value] = args.slice(i, i + 2);
+    if (!['--se', '--out'].includes(key) || !value || value.startsWith('--')) {
+      throw new Error('Usage: node tools/audio-analyze.mjs [--se name] [--out path]');
+    }
+    options[key] = value;
+  }
+  const result = { approximation: APPROXIMATION, phases: {} };
+  const phaseSettings = typeof recorder().sound.setIntensity === 'function'
+    ? { calm: [0.15, false], combat: [0.75, false], boss: [0.75, true] } : { legacy: [] };
+  console.log(APPROXIMATION);
+  for (const [phase, settings] of Object.entries(phaseSettings)) {
+    // Each phase gets a fresh clock and scheduler so it starts without prior voices.
+    const { sound, advance, oscillators } = recorder();
+    sound.start(true);
+    if (settings.length) sound.setIntensity(...settings);
+    advance(PHASE_SECONDS * 1000);
+    const report = summarize(oscillators.map(oscillator => note(oscillator, 0, PHASE_SECONDS)).filter(Boolean), PHASE_SECONDS);
+    sound.stopMusic?.();
+    result.phases[phase] = report;
+    console.log(phase, `centroid=${report.centroidHz?.toFixed(2) ?? 'n/a'} Hz RMS=${report.rms.toFixed(5)} polyphony=${report.maxPolyphony}`);
+    console.table(Object.fromEntries(Object.entries(report.bands).map(([band, { ratio, dB }]) =>
+      [band, { percent: (ratio * 100).toFixed(3), dB: dB?.toFixed(2) ?? '-Infinity' }])));
+    console.log('Voices by bus:', report.voicesByBus);
+  }
+  if (options['--se']) {
+    result.se = measureEffect(options['--se']);
+    console.log(`SE ${result.se.name}, ${SE_TRIALS} trials`);
+    console.table({ startHz: result.se.startHz, peakGain: result.se.peakGain });
+  }
+  if (options['--out']) writeFileSync(options['--out'], JSON.stringify(result, null, 2) + '\n');
+}
+
+try { main(); }
+catch (error) { console.error(error.message); process.exitCode = 1; }
+
+exec
+/bin/bash -lc "sed -n '255,420p' PLAN.md; sed -n '44,85p' SCHEMA.md; cat js/scenes/GameScene.js; node tools/audio-analyze.mjs --se kill --out /tmp/ws1-before.json; rg -n 'enemies|recordError|simulation' js/sim* tests/regression.mjs -m 8" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 148ms:
+## v7 変更 (2026-12-05、品質ループ第6回 — 「一段高い Codex の使い方」: 計測器先行＋並行ワークストリーム)
+
+- 一次入力は小浜の指示（2026-12-05）: 「僕が直接 codex を使うんじゃなくて美咲を介して
+  codex を使ってるのは、より一段高いレベルの使い方をしてほしいから」「プロのゲーム
+  プランナーやエンジニアになったつもりで開発よろしく」。あわせて Phaser 版の実プレイで
+  「ゲームエンジンを入れたおかげですごく遊びやすくなった」と操作感が確定し、難易度は
+  従来通り「適度」= **バランス・難易度数値は本回も完全凍結**（差分ガードで機械確認）。
+- 本回の方法論そのものが主題: **計測器を先に作り、数値で判断し、並行ワークストリームで
+  実装し、統合ランでマージする**。感覚ではなく計測値で before/after を報告する。
+
+### 設計柱 (design pillars — 全ての演出判断はこの3つに照らす)
+1. **5分で気持ちよく薙ぎ倒す** — 爽快感とテンポが最優先。演出はこのためにある。
+2. **ビルドが育つ実感** — 選択と成長がプレイヤーに見えること。
+3. **星煎餅工房の世界観** — くすみ花柄・星煎餅・ありえない楽器のトーン一貫性。
+- WS3 の磨き判断は全て柱に照らして記録する。柱と矛盾する判断をしたら、その旨を
+  名前を挙げて .logs/quality-loop-6.md に書く（黙って入れない）。
+
+### スコープ (v7)
+- WS1 音: 適応型ミュージックエンジン（打楽器/ベース/メロディ/キラキラの4層を、
+  近傍敵数＋ボス状態から算出する強度でミックス）＋ SE のピッチ/ベロシティ・ジッター。
+- WS2 アニメ: 実フレームアニメーション（プレイヤー歩行4フレーム＋攻撃ボブ、
+  スライム4フレーム、ゴーレム2フレーム踏み鳴らし）。GPT 生成シートを sheet-check で
+  機械検証してから Phaser アニメーションとして統合する。
+- WS3 磨き: play-bot テレメトリ駆動の予告/視認性改善、ミニマップ可読性、
+  レターボックス帯の改善、タイトル画面のバージョン表記「Ver 1.6.0」。
+- やらないこと: バランス数値の変更、新武器/新敵/新イベント、ステージ追加、
+  セーブ/ランキング、Phaser 本体の差し替え、所有マップを越えたリファクタリング。
+
+### ファイル所有マップ (並行ワークストリーム — 所有外のファイルは触らない)
+| WS | 所有ファイル | 備考 |
+|---|---|---|
+| WS1 音 | `js/audio.js`, `js/scenes/GameScene.js` | GameScene は強度フィードの呼び出し側のため。world は読取専用 |
+| WS2 アニメ | `assets/`（新規シート＋ `assets/src/` 原画）, `js/scenes/BootScene.js`, `js/scenes/WorldView.js` | テクスチャ登録とエンティティ描画 |
+| WS3 磨き | `js/scenes/UIScene.js`, `js/scenes/DemoPanel.js`, `js/scenes/TitleScene.js`, `index.html`, `js/main.js` | HUD/ミニマップ/警告表示/帯/?demo トグル配線/バージョン表記 |
+| 凍結（誰も触らない） | `js/data.js`, `js/simulation.js`, `js/selftest.js`, `js/diagnostics.js`, `tests/` | 統合ランが理由つきで最小変更する場合のみ例外 |
+
+インターフェース契約（並行開始前に固定。契約を変えたくなったら統合ラン経由）:
+- 音: `sound.setIntensity(i, bossActive)`（i は 0..1）。GameScene が 250ms 間引きで
+  「プレイヤー近傍（半径 320px）の敵数 → i = min(1, 敵数/18)」とボス状態を算出して渡す。
+  レイヤーの GainNode には `.label`（'percussion'/'bass'/'melody'/'sparkle'）を付け、
+  audio-analyze がバス帰属を辿れるようにする。レイヤートグル API:
+  `sound.setLayer(name, on)` / `sound.layerState()`。
+- アニメ: BootScene がシートをフレーム分割して登録し、Phaser アニメーションを定義する。
+  トグルは `Hoshikuzu.presentationFlags.anim`（boolean、既定 true）。false のとき
+  WorldView は従来の単枚スプライト＋コード変換にフォールバックする。
+- ?demo トグル（WS3/DemoPanel）は上記2契約だけを使う。WS3 は audio.js / WorldView.js を
+  直接編集しない。
+- 統合順: **WS2 → WS1 → WS3** の順に main へマージする（素材→音→UI の依存順）。
+  競合は統合ランが解消し、理由を .logs/quality-loop-6.md に残す。
+
+### 計測器 (tools/ — Pages には載せない。本編より先に作る)
+1. `tools/audio-analyze.mjs` — js/audio.js を記録用フェイク AudioContext で Node 上に
+   読み込み、仮想時計を進めて楽譜（発音イベント列）を採取し、フェーズ別に
+   帯域エネルギー/スペクトル重心/統合 RMS/同時発音数を算出する。`setIntensity` が
+   存在すれば calm/combat/boss の3フェーズを、無ければ legacy 1フェーズを測る。
+   SE ジッターモード: 同一 SE を50回発音し基本周波数とゲインのばらつきを測る。
+2. `tools/sheet-check.mjs` — スプライトシート（PNG/WebP）を Chromium の canvas で読み、
+   フレーム毎に alpha bbox/重心/被覆率/足元位置を測り、下記閾値で PASS/FAIL を出す。
+3. `tools/perf-profile.mjs` — Chromium（390×844、CPU 4倍スロットル）で実プレイし、
+   rAF のフレーム時間を記録。ボス戦区間（240秒以降45秒間）の p50/p95/p99 と
+   ドロップフレーム数を出す。駆動は回帰テストの確立パターン（?demo のボス召喚と
+   __hoshikuzuDebug.button）に従う。
+4. `tools/play-bot.mjs` — Node 上で simulation.js を直接実行する人間風ボット
+   （最寄りの星屑へ寄り、敵密度の高い方向から離れるカイト移動。アップグレードは
+   固定優先順位: 進化 > 未所持武器 > 強化 > ステータス）。30ラン以上を回し、
+   テレメトリ JSON（時刻帯・原因別の死亡分布、レベル到達曲線、武器取得率、
+   HP 曲線の中央値と四分位）を出す。死亡原因は「致死打を与えた敵種」を sim 側で
+   特定できる範囲で記録し、特定できない場合はその旨を明記する。
+
+### 事前登録する数値目標（結果を見る前に固定する）
+**音**（audio-analyze で測定。フェーズ = calm: setIntensity(0.15,false) /
+combat: setIntensity(0.75,false) / boss: setIntensity(0.75,true)、各12秒）:
+帯域は bass <250Hz / mid 250–2000Hz / high 2k–8kHz / sparkle >8kHz
+（エネルギー近似は基本波ベースとし、近似であることをレポートに明記する）。
+- 目標A1: combat は calm に対し、パーカッション層が OFF→ON になり、
+  high+sparkle 帯域のエネルギー比率が **+6dB 以上**。
+- 目標A2: boss は combat に対し bass 帯域比率が **+4dB 以上**。
+- 目標A3: スペクトル重心が calm→combat で **+25% 以上**。
+- 目標A4: フェーズ間の統合 RMS は **±3dB 以内**（音量ジャンプなし）。
+  同時発音オシレータ数は **24 以下**（SE 込み、CPU 上限）。
+- 目標A5: SE ジッター — 同一 SE 50回の基本周波数の標準偏差 > 0 かつ変動幅が
+  **±3% 以内**、ゲイン変動が **±15% 以内** で実際にばらつくこと。
+
+**シート**（sheet-check の閾値）:
+- フレーム間 bbox 幅・高さのばらつき ≤ 中央値の **12%**、足元（bbox 下端）の
+  上下動 ≤ フレーム高の **4%**、重心の水平ドリフト ≤ フレーム幅の **6%**、
+  alpha 被覆率の相対変動 ≤ **25%**。超過フレームは不合格として個別に報告する。
+
+**性能**（perf-profile、4倍スロットル、390×844、ボス戦区間）:
+- 予算ルール（ベースライン実測後に数値を確定し、本節へ追記してから WS を開始する）:
+  統合後の **p95 ≤ ベースライン p95 かつ p95 ≤ 40ms**、**p99 ≤ 66ms**、
+  ドロップフレーム（>33.4ms）比率 ≤ **5%**。超過は未達として扱う。
+- **ベースライン実測と予算の確定（2026-12-05、WS 開始前に追記）**: 現行ビルドの
+  実測は p50 33.40ms / p95 50.10ms / p99 66.70ms、ドロップ比率 56.17%
+  （1086 フレーム、VM 内 Chromium の4倍スロットル環境）。事前登録した絶対上限
+  （p95 ≤ 40ms、ドロップ ≤ 5%）は **現行ビルドの時点で既に超過** しており、
+  この環境の絶対値そのものが実機より厳しい側に振れている。よって本回の合否
+  ゲートは **ベースライン比の非悪化**（統合後 p95 ≤ 50.10ms、p99 ≤ 66.70ms、
+  ドロップ比率 ≤ 56.17%、同一環境・同一手順で再測）に確定する。絶対上限は
+  実機プロファイルでの将来目標として残し、この経緯を隠さず記録する。
+
+**テレメトリ駆動**（WS3）:
+- WS3 の予告/視認性改善は、play-bot の死亡分布で集中が確認できたフェーズにだけ入れる。
+  どの数値を見て何を直したかを .logs/quality-loop-6.md に必ず書く。
+
+### Definition of Done（WS 別 — 実装前に固定）
+- **WS1**: audio-analyze が目標A1–A5 を全て満たし、before/after の数値が
+  .logs/instruments-*.json と .logs/quality-loop-6.md に残る。?demo でレイヤー
+  トグルが効く。所有外ファイルを変更していない（git diff で確認）。
+- **WS2**: 全シートが sheet-check 合格（不合格は再生成2回まで → それでもダメな
+  キャラはコード変換フォールバックとし、判断を記録）。390×844 スクショで歩行の
+  中間フレームが目視できる。アニメ OFF トグルで従来表示に戻る。総重量 ≤5MB。
+- **WS3**: テレメトリ根拠つきの改善が入る。ミニマップがスクショで工房小物と
+  判別できる（枠・ドット拡大・色分け）。レターボックス帯がスクショで「ページ」
+  ではなくゲーム画面の一部に見える。タイトルに Ver 1.6.0 が表示される。
+- **共通**: 回帰テスト ALL PASS（バランス差分ガードのゼロドリフト、スクロール不可/
+  フルスクリーンを含む）、?selftest 不変条件 ALL PASS、?demo 全確認、GPT 独立
+  レビュー（バグに加えコード品質/保守性も評価軸）通過、QA チェックリスト全項目実施。
+
+### リスク登録簿（緩和とフォールバックを事前に決める）
+| リスク | 緩和 | フォールバック（事前決定） |
+|---|---|---|
+| スプライトシートの一貫性崩壊（別人化・サイズ暴れ） | 既存スプライトをアンカーに生成し、sheet-check で機械判定 | 2回失敗したキャラはコード変換アニメに落とす（v3 方式） |
+| シートのグリッドずれ（imagegen が形式を守らない） | 生成指示にグリッド仕様（横一列・等幅・余白なし）を明記し即検証 | フレーム単枚を個別生成し、Codex 側でシートへ合成する |
+| 音響の CPU 負荷が電話のフレーム時間を圧迫 | 同時発音上限24、強度算出は250ms間引き、perf-profile で前後比較 | レイヤーを3層に削減（sparkle は combat 以上でのみ有効化） |
+| 並行 WS のマージ競合 | 所有マップ＋インターフェース契約を事前固定、凍結ファイルを置く | 競合箇所は所有 WS 側を正として統合ランが再適用し、理由を記録 |
+| Phaser パーティクル過多で p95 悪化 | 既存プール上限を維持、WS3 は新規エミッタ追加を原則禁止 | エフェクト量トグル「控えめ」を既定にする |
+| 計測器自体の誤り（フェイク AudioContext の近似など） | 近似の前提をレポートに明記し、実ブラウザの ?demo 目視/耳確認と併用 | 数値が実感と矛盾したら計測器側を先に疑い、検証方法を記録して直す |
+
+### QA チェックリスト（リリース前 — QA エンジニア方式で実施し、結果を .logs に残す）
+- [ ] 初回体験: キャッシュなし相当で読み込み → タイトル → 開始 → 初レベルアップまで
+- [ ] ミュート/アンミュート往復（ミュート中は SE/BGM が完全停止、フォーカスが壊れない）
+- [ ] タブ切替/バックグラウンド → 復帰（BGM 二重化なし、sim 暴走なし）
+- [ ] プレイ中の画面回転（縦↔横）で HUD が崩れない
+- [ ] CPU 4倍スロットル下のボス戦（perf-profile の結果と連動）
+- [ ] 敗北 → リトライを3連続（プール/リスナー/音の重なりにリーク兆候がない）
+- [ ] レベルアップの一時停止中にタブ切替 → 復帰しても停止が維持される
+- [ ] ?demo / ?selftest に到達し全項目 PASS
+- 各項目 pass/fail＋証拠（スクショ/ログ）を記録する。fail は修正するか、
+  severity つきで Issue に起票してから報告する。
+
+### リリース規律
+- `CHANGELOG.md` を新設し、プレイヤー向けの言葉で本リリース分を書く
+  （v1.5.0 = Phaser 移行も遡及記載する）。本リリースは **Ver 1.6.0**。
+- タイトル画面にバージョン表記を表示する（WS3 の範囲）。
+- 公開後にライブビルドで簡易検証する（タイトル表示・開始・バージョン表記・
+  ライブバイト一致）。
+- 工学基準: デッドコードを残さない。SCHEMA にある数値をマジックナンバーで
+  複製しない（定数は SCHEMA 由来の名前で参照する）。GPT レビューではバグだけでなく
+  コード品質/保守性も評価させる。
+
+### 受け入れ基準 (v7)
+PLAN v7 の先行記載、計測器4点の完成とベースライン計測の保存、並行3WS＋統合ランの
+実施、数値目標（音A1–A5／シート閾値／性能予算）の達成可否の明示、回帰・?selftest・
+?demo の全 PASS、GPT 独立レビュー通過、390×844 と 1280×800 のスクショ確認、
+QA チェックリスト全項目実施、CHANGELOG とバージョン表記、Pages 公開＋ライブ
+バイト照合、コミット author が ueda-misaki であることの API 確認。
+## 音 (sound) — 品質ループ第1回で追加
+- BGM: Web Audio 合成のみ（外部ファイルなし）。明るい長調のアルペジオループ、
+  約112 BPM、控えめな音量（ゲイン 0.15 以下）。開始タップ後にのみ再生（自動再生規制）。
+- SE: ヒット/撃破/被弾/レベルアップ/星屑回収を周波数と波形で重ね分けし、
+  同時発音は上限を設ける（過密時は間引く）。
+- ミュートボタンは従来通り必須。ミュート操作で WASD フォーカスを壊さない
+  （Issue #5 の修正を回帰させない）。
+
+## イベント / ボス (v3) — 品質ループ第2回で追加（この表が正本）
+
+### 新敵: 焼き海苔カラス (crow)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| crow | 焼き海苔カラス | 12 | 190 | 7 | 2 | 150秒〜 |
+
+- 動き: 出現時にプレイヤーがいた位置へ向けて方向を固定し、直線で画面を横切る。
+  方向の再設定はしない。画面外へ十分離れたら消滅（星屑は落とさない）。
+- スポーン: 通常スポーンの抽選に 150秒以降 20% の重みで混ざる（間隔式は従来通り）。
+
+### 中間イベント
+| 時刻 | イベント | 内容 |
+|---|---|---|
+| 90秒 | 米粒ラッシュ | 10秒間、通常スポーンに加えて米粒を 0.25秒間隔で画面外周の全方位から追加スポーン。開始時にバナー「米粒ラッシュ！」＋美咲セリフ1行を表示 |
+| 180秒 | エリートゴーレム | ゴーレムを 1.8倍スケール＋色替え（濃い焦げ色）で1体スポーン。HP は通常ゴーレムの ×12（時刻スケール適用後の値に掛ける）。撃破で大ジェム（星屑15）＋回復おにぎりを落とす |
+
+### 回復アイテム: 回復おにぎり (heal item)
+- 拾うと HP +30（最大HPを超えない）。エリート撃破位置に出現し、吸引対象にはならない
+  （プレイヤーが触れて取得）。出現から 20秒で消滅。スプライトは GPT 生成。
+
+### ボス: 大焦げゴーレム王 (boss)
+| 項目 | 値 |
+|---|---|
+| 出現 | 240秒に1回だけ（プレイヤー生存時のみ）。画面上端の外から登場 |
+| HP | 2400（固定。時刻スケールは掛けない） |
+| 速度 | 追尾 34 px/s |
+| 接触ダメージ | 20 |
+| 突進 | 6秒ごと: 0.7秒の予告（本体が点滅＋小シェイク 2px）→ 予告終了時点のプレイヤー位置へ 260 px/s で 0.8秒直進 |
+| 子分召喚 | 12秒ごと: スライム/米粒を合計 4〜6体、ボス周囲に召喚（敵上限 300 は尊重） |
+| 表示サイズ | 約 150px（スプライトをスケール描画） |
+| HPバー | 画面上部に常時表示（ボス生存中のみ）。名前「大焦げゴーレム王」併記 |
+| 撃破報酬 | 星屑 40 分のジェム群 ＋ 結果画面に「ボス撃破！」の行 |
+| 未撃破で 300秒 | 通常クリアとして扱い、結果画面に「ボスは倒せなかったけど生き残った！」の行 |
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, clamp} = H;
+const size = DATA.WORLD;
+const directions = {
+  a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+  w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+};
+
+class GameScene extends Phaser.Scene {
+  constructor() { super("GameScene"); }
+
+  create() {
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+      this.camera = this.renderWorld.camera;
+      this.syncView();
+      this.setupControls();
+      H.gameplay = this;
+      this.scene.launch("UIScene",{gameplay:this});
+      if (this.selftest) {
+        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+        if (!this.demo) this.begin();
+      }
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  newWorld() {
+    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+    const world = this.demo ? H.createWorld(size.width,size.height,random)
+      : H.createGame(size.width,size.height,random,this.lineCounts);
+    world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
+    if (this.demo) {
+      world.enabled = new Map();
+      world.phase = "playing";
+      world.level = 1;
+      world.kills = 0;
+    }
+    return world;
+  }
+
+  syncView() {
+    const view = this.world.view;
+    view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
+    view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
+  }
+
+  begin() {
+    if (this.world.phase === "playing") return;
+    if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+    this.resetDrag();
+    this.world = this.newWorld();
+    H.setPhase(this.world,"playing");
+    H.speak(this.world,"playing");
+    this.accumulator = 0;
+    this.renderWorld.reset(this.world);
+    this.syncView();
+    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+    this.sound?.start(true);
+  }
+
+  setupControls() {
+    const canvas = this.game.canvas;
+    const held = new Set(), move = {x:0,y:0};
+    let pointer = null;
+    this.resetDrag = () => {
+      const id = pointer?.id;
+      pointer = null;
+      move.x = 0;
+      move.y = 0;
+      if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    };
+    const abort = new AbortController();
+    const listen = (target,type,handler) => target.addEventListener(type,handler,{signal:abort.signal});
+    this.events.once("shutdown",() => {
+      abort.abort();
+      this.sound?.stopMusic();
+    });
+    canvas.setAttribute("aria-label","星煎餅工房のフィールド");
+    listen(window,"keydown",event => {
+      const key = event.key.toLowerCase();
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      if (this.world.phase === "title" && !event.repeat &&
+          (key.length === 1 || key === "enter" || Object.prototype.hasOwnProperty.call(directions,key))) {
+        this.begin();
+      }
+      if (!event.repeat && (this.world.phase === "clear" || this.world.phase === "defeat") &&
+          !this.selftest && (key === "enter" || key === " ")) {
+        event.preventDefault();
+        this.begin();
+        return;
+      }
+      if (this.world.phase === "upgrade" && this.hud?.upgradeKey(key,event.shiftKey)) {
+        event.preventDefault();
+        return;
+      }
+      if (!Object.prototype.hasOwnProperty.call(directions,key)) return;
+      event.preventDefault();
+      held.add(key);
+    });
+    listen(window,"keyup",event => held.delete(event.key.toLowerCase()));
+    listen(window,"blur",() => { held.clear(); pointer = null; });
+    listen(canvas,"pointerdown",event => {
+      if (pointer || event.button !== 0) return;
+      window.getSelection()?.removeAllRanges();
+      if (this.world.phase !== "playing") return;
+      const rect = canvas.getBoundingClientRect();
+      const x = (event.clientX-rect.left)*size.viewWidth/rect.width;
+      const y = (event.clientY-rect.top)*size.viewHeight/rect.height;
+      if (this.hud?.blocksPointer(x,y)) return;
+      pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+      this.sound?.start(!this.demo);
+      try { canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic or inactive pointer. */ }
+    });
+    listen(window,"pointermove",event => {
+      if (pointer?.id !== event.pointerId) return;
+      pointer.dx = event.clientX-pointer.x;
+      pointer.dy = event.clientY-pointer.y;
+      pointer.dragged ||= Math.hypot(pointer.dx,pointer.dy) >= DATA.tuning.dragThreshold;
+    });
+    listen(window,"pointerup",event => {
+      if (pointer?.id !== event.pointerId) return;
+      if (this.demo && !pointer.dragged) {
+        const rect = canvas.getBoundingClientRect(), {view} = this.world;
+        this.hud.demoPanel.addAt(view.x+(event.clientX-rect.left)*view.width/rect.width,
+          view.y+(event.clientY-rect.top)*view.height/rect.height);
+      }
+      pointer = null;
+    });
+    for (const type of ["pointercancel","lostpointercapture"]) listen(window,type,event => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    });
+    this.readMove = () => {
+      move.x = 0;
+      move.y = 0;
+      for (const key of held) {
+        move.x += directions[key][0];
+        move.y += directions[key][1];
+      }
+      if (pointer?.dragged) {
+        move.x = pointer.dx;
+        move.y = pointer.dy;
+      }
+      return move;
+    };
+  }
+
+  choose(id) {
+    if (!id) return;
+    H.chooseUpgrade(this.world,id);
+    this.accumulator = 0;
+  }
+
+  update(time,delta) {
+    if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+    try {
+      if (H.failNextFrame) {
+        H.failNextFrame = false;
+        throw new Error("診断用メインループエラー");
+      }
+      const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+      this.previousTime = time;
+      const world = this.world;
+      this.syncView();
+      H.updateVisualFrame(world,elapsed);
+      if (world.phase === "playing") {
+        this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+          this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+      }
+      if (this.sound) {
+        try { this.sound.play(world.soundEvents); } catch (error) {
+          world.soundEvents.clear();
+          H.recordError("audio.play",error);
+        }
+      } else world.soundEvents.clear();
+      this.renderWorld.render(world);
+      this.hud.sync(world,time,elapsed);
+    } catch (error) {
+      this.sound?.stopMusic();
+      H.recordError("frame",error,true);
+    }
+  }
+}
+
+H.GameScene = GameScene;
+}
+Fundamental only: time-averaged frequency; energy = peak gain² × duration. Peak gain uses the product of individual gain-node peaks; harmonics, envelope integration and interference are omitted.
+legacy centroid=313.14 Hz RMS=0.05682 polyphony=1
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '22.267' │ '-6.52'     │
+│ mid     │ '77.733' │ '-1.09'     │
+│ high    │ '0.000'  │ '-Infinity' │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { music: 45 }
+SE kill, 50 trials
+┌──────────┬────────────────────┬────────────────────────┬──────┬──────┐
+│ (index)  │ mean               │ standardDeviation      │ min  │ max  │
+├──────────┼────────────────────┼────────────────────────┼──────┼──────┤
+│ startHz  │ 392                │ 0                      │ 392  │ 392  │
+│ peakGain │ 0.1399999999999999 │ 1.1102230246251565e-16 │ 0.14 │ 0.14 │
+└──────────┴────────────────────┴────────────────────────┴──────┴──────┘
+js/simulation.js:47:      bossHistory:new Float64Array(Math.round(presentation.bossGhostDelay/DATA.simulation.step)+1),
+js/simulation.js:48:      bossHistoryIndex:0, bossGhost:DATA.enemies.boss.hp,
+js/simulation.js:49:      dissolves:new Pool(DATA.limits.enemies), trails:new Pool(presentation.trailCapacity),
+js/simulation.js:55:    crowWarnings:new Pool(DATA.limits.enemies),
+js/simulation.js:59:    heals:new Pool(DATA.limits.enemies),
+js/simulation.js:60:    enemies:new Pool(DATA.limits.enemies),
+js/simulation.js:62:      hit:new Uint8Array(DATA.limits.enemies),
+js/simulation.js:75:  if (world.enemies.used+world.crowWarnings.used >= DATA.limits.enemies) return false;
+tests/regression.mjs:10:const simulationOnly = process.argv.includes("--simulation");
+tests/regression.mjs:11:const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+tests/regression.mjs:20:if (simulationOnly) {
+tests/regression.mjs:31:  for (const script of ['diagnostics','simulation','selftest']) {
+tests/regression.mjs:38:  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+tests/regression.mjs:40:  const step = H.DATA.simulation.step;
+tests/regression.mjs:53:  assert.ok(landingBoss.y-landingWorld.view.y-H.DATA.enemies.boss.size/2 > 203);
+tests/regression.mjs:351:        return {scrollY:camera.scrollY,y:world.boss.y,halfSprite:Hoshikuzu.DATA.enemies.boss.size/2};
+
+exec
+/bin/bash -lc "rg -n 'class Pool|enemies\\.items|enemies\\.each|boss.active|start\\(true\\)' js | head -45; ls -a; command -v chromium; sed -n '1,32p' tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 0ms:
+js/simulation.js:5:class Pool {
+js/simulation.js:79:  const index = world.enemies.items.indexOf(enemy);
+js/simulation.js:332:  for (const enemy of world.enemies.items) {
+js/simulation.js:376:  for (const enemy of world.enemies.items) {
+js/simulation.js:399:  for (const enemy of world.enemies.items) {
+js/simulation.js:439:    for (const enemy of world.enemies.items) enemy.orbReady = world.time;
+js/simulation.js:466:    for (const enemy of world.enemies.items) {
+js/simulation.js:569:    for (const enemy of world.enemies.items) {
+js/simulation.js:654:  for (const enemy of world.enemies.items) {
+js/simulation.js:1122:      for (const enemy of world.enemies.items) {
+js/scenes/GameScene.js:69:    this.sound?.start(true);
+js/selftest.js:154:    const enemy = world.enemies.items[0];
+js/selftest.js:337:    const elite = world.enemies.items[0];
+js/selftest.js:386:    assert(!world.enemies.items.some(enemy => enemy.active && enemy.type === "crow"),"警告中に出現");
+js/selftest.js:388:    const crow = world.enemies.items.find(enemy => enemy.active && enemy.type === "crow");
+js/selftest.js:434:      const target = world.enemies.items[0];
+js/scenes/DemoPanel.js:107:          if (!world.enemies.items.some(enemy => enemy.active && enemy.elite)) world.eliteSpawnedAt = null;
+js/scenes/WorldView.js:269:    this.sync(this.enemies,world.enemies.items,this.enemy);
+js/scenes/UIScene.js:218:    for (const enemy of world.enemies.items) {
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v4.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+const {WORLD,presentation,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v4 balance snapshot');
+
+if (simulationOnly) {
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+
+exec
+/bin/bash -lc "sed -n '1,35p;325,342p' js/simulation.js; rg -n 'sound|puppeteer|chromium' js/scenes/DemoPanel.js js/scenes/UIScene.js; ls /tmp; ls /opt" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 0ms:
+"use strict";
+
+{
+const {DATA} = Hoshikuzu;
+class Pool {
+  constructor(capacity, makeItem = () => ({})) {
+    this.items = Array.from({length:capacity}, () => Object.assign(makeItem(), {active:false}));
+    this.used = 0;
+  }
+  take() {
+    for (const item of this.items) {
+      if (item.active) continue;
+      item.active = true;
+      this.used++;
+      return item;
+    }
+    return null;
+  }
+  release(item) {
+    if (!item.active) return;
+    item.active = false;
+    this.used--;
+  }
+  clear() {
+    for (const item of this.items) this.release(item);
+  }
+}
+
+const presentation = DATA.presentation;
+const effectPools = ["dissolves","trails","notes"];
+const weaponIds = Object.keys(DATA.weapons);
+const enemySpriteNames = {slime:"enemy-slime",golem:"enemy-golem",rice:"enemy-rice",crow:"enemy-crow",boss:"enemy-boss"};
+const dummyOptions = {dummy:true}, eliteOptions = {elite:true};
+const enemyIds = ["slime","golem","rice"];
+const tau = 2 * Math.PI;
+    if (particle.life <= 0) visual.levelStars.release(particle);
+  }
+}
+
+function nearestEnemy(world, x = world.player.x, y = world.player.y, exclude) {
+  let target;
+  let shortest = Infinity;
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active || enemy === exclude || bossEntering(world,enemy)) continue;
+    const dx = enemy.x-x, dy = enemy.y-y;
+    const distance = dx*dx + dy*dy;
+    if (distance < shortest) {
+      shortest = distance;
+      target = enemy;
+    }
+  }
+  return target;
+}
+js/scenes/UIScene.js:91:        const muted = gameplay.sound?.toggle();
+js/scenes/UIScene.js:92:        if (!muted && gameplay.world.phase === "playing") gameplay.sound?.start(!gameplay.demo);
+js/scenes/UIScene.js:193:      this.gameplay.sound?.stopMusic();
+js/scenes/DemoPanel.js:188:    this.gameplay.sound?.start(false);
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+hoshikuzu-issue11-before.sha256
+node-compile-cache
+pptr
+run29.done
+sheet-smoke.json
+ws1-before.json
+hatch
+hatch-image
+hatch-private
+meta-chromium
+muse
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-ws1/js/audio.js
+diff --git a/js/audio.js b/js/audio.js
+index e4f1c7cf197887c8b3f2dd4f5baf230935080068..7731584804acb15c377c7fe5a0b1f7fbdb0b6191
+--- a/js/audio.js
++++ b/js/audio.js
+@@ -14,31 +14,99 @@
+   notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+     53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+ };
++const MAX_SOURCES = 24, MAX_EFFECT_VOICES = 5;
++// Leave a slot for the melody when admitting any other sound.
++const RESERVED_MELODY_VOICES = 1;
++const SE_PITCH_JITTER = 0.03, SE_VOLUME_JITTER = 0.15;
++const MIX_FADE = 0.075;
++// Masks repeat every eight eighth notes. Bass starts on each four-step root.
++const MIX = {
++  calm:   {melody:1,bass:0.06,percussion:0,sparkle:0,   kick:0,         hat:0,         chime:0},
++  combat: {melody:1,bass:0.21,percussion:1,sparkle:0.34,kick:0b00000001,hat:0b00100010,chime:0b01010100},
++  intense:{melody:1,bass:0.54,percussion:1,sparkle:0.39,kick:0b00010001,hat:0b10101010,chime:0b11010100},
++  boss:   {melody:1,bass:0.87,percussion:1,sparkle:0.39,kick:0b00010001,hat:0b10101010,chime:0b11010100}
++};
++const LAYERS = ["percussion","bass","melody","sparkle"];
++const COMBAT_INTENSITY = 0.3, INTENSE_INTENSITY = 0.8;
++const HAT_LIFE = 0.045;
++const jitter = range => 1 + (Math.random()*2-1)*range;
+ 
+ function setupSound(recordError) {
+   let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+   let audio, master, music, resumePending = false, unavailable = false;
++  let mix = MIX.calm, hatBuffer;
++  const enabled = Object.fromEntries(LAYERS.map(name => [name,true]));
++  const layers = {};
+   const voices = new Set(), notes = new Set(), lastEffect = new Map();
+ 
++  function roomForVoice(melody) {
++    return voices.size+notes.size < MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
++  }
++
++  function playSource(source, bus, active, time, life, volume, attack = 0.008) {
++    const gain = audio.createGain();
++    gain.gain.setValueAtTime(0.001,time);
++    gain.gain.exponentialRampToValueAtTime(volume,time+attack);
++    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
++    source.connect(gain).connect(bus);
++    active.add(source);
++    source.onended = () => {
++      active.delete(source);
++      source.disconnect();
++      gain.disconnect();
++    };
++    source.start(time);
++    source.stop(time+life);
++  }
++
+   function tone(bus, active, wave, from, to, time, life, volume) {
+-    const oscillator = audio.createOscillator(), gain = audio.createGain();
++    if (!roomForVoice(bus === layers.melody?.node)) return false;
++    const oscillator = audio.createOscillator();
+     oscillator.type = wave;
+     oscillator.frequency.setValueAtTime(from,time);
+     oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+-    gain.gain.setValueAtTime(0.001,time);
+-    gain.gain.exponentialRampToValueAtTime(volume,time+0.008);
+-    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+-    oscillator.connect(gain).connect(bus);
+-    active.add(oscillator);
+-    oscillator.onended = () => {
+-      active.delete(oscillator);
+-      oscillator.disconnect();
+-      gain.disconnect();
+-    };
+-    oscillator.start(time);
+-    oscillator.stop(time+life);
++    playSource(oscillator,bus,active,time,life,volume);
++    return true;
+   }
+ 
++  function hat(time) {
++    // The oscillator-only analyzer does not implement buffer sources.
++    if (!audio.createBufferSource || !roomForVoice(false)) return;
++    if (!hatBuffer) {
++      hatBuffer = audio.createBuffer(1,Math.ceil(audio.sampleRate*HAT_LIFE),audio.sampleRate);
++      const samples = hatBuffer.getChannelData(0);
++      let previous = 0;
++      for (let i = 0; i < samples.length; i++) {
++        const noise = Math.random()*2-1;
++        samples[i] = (noise-previous)*0.5;
++        previous = noise;
++      }
++    }
++    const source = audio.createBufferSource();
++    source.buffer = hatBuffer;
++    playSource(source,layers.percussion.node,notes,time,HAT_LIFE,0.15,0.002);
++  }
++
++  function layerTarget(name) {
++    return enabled[name] ? mix[name] : 0;
++  }
++
++  function updateMix() {
++    if (!music) return;
++    const now = audio.currentTime;
++    for (const name of LAYERS) {
++      const layer = layers[name], target = layerTarget(name);
++      if (layer.target === target) continue;
++      const progress = Math.min(1,(now-layer.start)/MIX_FADE);
++      const current = layer.from+(layer.target-layer.from)*progress;
++      const gain = layer.node.gain;
++      gain.cancelScheduledValues(now);
++      gain.setValueAtTime(current,now);
++      gain.linearRampToValueAtTime(target,now+MIX_FADE);
++      Object.assign(layer,{from:current,target,start:now});
++    }
++  }
++
+   function scheduleMusic() {
+     if (muted || audio.state !== "running") return;
+     const now = audio.currentTime;
+@@ -46,7 +114,18 @@
+     const interval = 30/MUSIC.bpm;
+     while (nextNote < now+0.12) {
+       const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+-      tone(music,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
++      const beat = 1 << (musicIndex%8);
++      if (layerTarget("melody"))
++        tone(layers.melody.node,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
++      if (layerTarget("bass") && musicIndex%4 === 0)
++        tone(layers.bass.node,notes,"sine",frequency/4,frequency/4,nextNote,interval*3.6,0.55);
++      if (layerTarget("percussion")) {
++        if (mix.kick & beat)
++          tone(layers.percussion.node,notes,"sine",120,40,nextNote,0.16,0.19);
++        if (mix.hat & beat) hat(nextNote);
++      }
++      if (layerTarget("sparkle") && (mix.chime & beat))
++        tone(layers.sparkle.node,notes,"sine",frequency*8,frequency*8,nextNote,0.12,0.55);
+       musicIndex = (musicIndex+1)%MUSIC.notes.length;
+       nextNote += interval;
+     }
+@@ -91,6 +170,13 @@
+           music = audio.createGain();
+           music.gain.value = MUSIC.volume;
+           music.connect(master);
++          for (const name of LAYERS) {
++            const node = audio.createGain(), target = layerTarget(name);
++            node.label = name;
++            node.gain.value = target;
++            node.connect(music);
++            layers[name] = {node,from:target,target,start:audio.currentTime};
++          }
+         }
+         if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+           resumePending = true;
+@@ -108,16 +194,31 @@
+         recordError("audio.start",error);
+       }
+     },
++    setIntensity(i, bossActive) {
++      const intensity = Math.max(0,Math.min(1,i));
++      const next = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
++        : intensity >= COMBAT_INTENSITY ? MIX.combat : MIX.calm;
++      if (mix === next) return;
++      mix = next;
++      updateMix();
++    },
++    setLayer(name,on) {
++      if (!Object.prototype.hasOwnProperty.call(enabled,name)) return;
++      enabled[name] = Boolean(on);
++      updateMix();
++    },
++    layerState() { return {...enabled}; },
+     stopMusic,
+     play(events) {
+       if (!muted && audio?.state === "running") {
+         const now = audio.currentTime;
+         for (const name of soundEffectNames) {
+-          if (voices.size >= 5) break;
++          if (voices.size >= MAX_EFFECT_VOICES || !roomForVoice(false)) break;
+           const effect = SOUND_EFFECTS[name];
+           if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+-          lastEffect.set(name,now);
+-          tone(master,voices,effect.wave,effect.from,effect.to,now,effect.life,effect.volume);
++          const pitch = jitter(SE_PITCH_JITTER);
++          if (tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,
++            now,effect.life,effect.volume*jitter(SE_VOLUME_JITTER))) lastEffect.set(name,now);
+         }
+       }
+       events.clear();
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-ws1/js/scenes/GameScene.js
+diff --git a/js/audio.js b/js/audio.js
+index e4f1c7cf197887c8b3f2dd4f5baf230935080068..7731584804acb15c377c7fe5a0b1f7fbdb0b6191
+--- a/js/audio.js
++++ b/js/audio.js
+@@ -14,31 +14,99 @@
+   notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+     53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+ };
++const MAX_SOURCES = 24, MAX_EFFECT_VOICES = 5;
++// Leave a slot for the melody when admitting any other sound.
++const RESERVED_MELODY_VOICES = 1;
++const SE_PITCH_JITTER = 0.03, SE_VOLUME_JITTER = 0.15;
++const MIX_FADE = 0.075;
++// Masks repeat every eight eighth notes. Bass starts on each four-step root.
++const MIX = {
++  calm:   {melody:1,bass:0.06,percussion:0,sparkle:0,   kick:0,         hat:0,         chime:0},
++  combat: {melody:1,bass:0.21,percussion:1,sparkle:0.34,kick:0b00000001,hat:0b00100010,chime:0b01010100},
++  intense:{melody:1,bass:0.54,percussion:1,sparkle:0.39,kick:0b00010001,hat:0b10101010,chime:0b11010100},
++  boss:   {melody:1,bass:0.87,percussion:1,sparkle:0.39,kick:0b00010001,hat:0b10101010,chime:0b11010100}
++};
++const LAYERS = ["percussion","bass","melody","sparkle"];
++const COMBAT_INTENSITY = 0.3, INTENSE_INTENSITY = 0.8;
++const HAT_LIFE = 0.045;
++const jitter = range => 1 + (Math.random()*2-1)*range;
+ 
+ function setupSound(recordError) {
+   let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+   let audio, master, music, resumePending = false, unavailable = false;
++  let mix = MIX.calm, hatBuffer;
++  const enabled = Object.fromEntries(LAYERS.map(name => [name,true]));
++  const layers = {};
+   const voices = new Set(), notes = new Set(), lastEffect = new Map();
+ 
++  function roomForVoice(melody) {
++    return voices.size+notes.size < MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
++  }
++
++  function playSource(source, bus, active, time, life, volume, attack = 0.008) {
++    const gain = audio.createGain();
++    gain.gain.setValueAtTime(0.001,time);
++    gain.gain.exponentialRampToValueAtTime(volume,time+attack);
++    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
++    source.connect(gain).connect(bus);
++    active.add(source);
++    source.onended = () => {
++      active.delete(source);
++      source.disconnect();
++      gain.disconnect();
++    };
++    source.start(time);
++    source.stop(time+life);
++  }
++
+   function tone(bus, active, wave, from, to, time, life, volume) {
+-    const oscillator = audio.createOscillator(), gain = audio.createGain();
++    if (!roomForVoice(bus === layers.melody?.node)) return false;
++    const oscillator = audio.createOscillator();
+     oscillator.type = wave;
+     oscillator.frequency.setValueAtTime(from,time);
+     oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+-    gain.gain.setValueAtTime(0.001,time);
+-    gain.gain.exponentialRampToValueAtTime(volume,time+0.008);
+-    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+-    oscillator.connect(gain).connect(bus);
+-    active.add(oscillator);
+-    oscillator.onended = () => {
+-      active.delete(oscillator);
+-      oscillator.disconnect();
+-      gain.disconnect();
+-    };
+-    oscillator.start(time);
+-    oscillator.stop(time+life);
++    playSource(oscillator,bus,active,time,life,volume);
++    return true;
+   }
+ 
++  function hat(time) {
++    // The oscillator-only analyzer does not implement buffer sources.
++    if (!audio.createBufferSource || !roomForVoice(false)) return;
++    if (!hatBuffer) {
++      hatBuffer = audio.createBuffer(1,Math.ceil(audio.sampleRate*HAT_LIFE),audio.sampleRate);
++      const samples = hatBuffer.getChannelData(0);
++      let previous = 0;
++      for (let i = 0; i < samples.length; i++) {
++        const noise = Math.random()*2-1;
++        samples[i] = (noise-previous)*0.5;
++        previous = noise;
++      }
++    }
++    const source = audio.createBufferSource();
++    source.buffer = hatBuffer;
++    playSource(source,layers.percussion.node,notes,time,HAT_LIFE,0.15,0.002);
++  }
++
++  function layerTarget(name) {
++    return enabled[name] ? mix[name] : 0;
++  }
++
++  function updateMix() {
++    if (!music) return;
++    const now = audio.currentTime;
++    for (const name of LAYERS) {
++      const layer = layers[name], target = layerTarget(name);
++      if (layer.target === target) continue;
++      const progress = Math.min(1,(now-layer.start)/MIX_FADE);
++      const current = layer.from+(layer.target-layer.from)*progress;
++      const gain = layer.node.gain;
++      gain.cancelScheduledValues(now);
++      gain.setValueAtTime(current,now);
++      gain.linearRampToValueAtTime(target,now+MIX_FADE);
++      Object.assign(layer,{from:current,target,start:now});
++    }
++  }
++
+   function scheduleMusic() {
+     if (muted || audio.state !== "running") return;
+     const now = audio.currentTime;
+@@ -46,7 +114,18 @@
+     const interval = 30/MUSIC.bpm;
+     while (nextNote < now+0.12) {
+       const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+-      tone(music,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
++      const beat = 1 << (musicIndex%8);
++      if (layerTarget("melody"))
++        tone(layers.melody.node,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
++      if (layerTarget("bass") && musicIndex%4 === 0)
++        tone(layers.bass.node,notes,"sine",frequency/4,frequency/4,nextNote,interval*3.6,0.55);
++      if (layerTarget("percussion")) {
++        if (mix.kick & beat)
++          tone(layers.percussion.node,notes,"sine",120,40,nextNote,0.16,0.19);
++        if (mix.hat & beat) hat(nextNote);
++      }
++      if (layerTarget("sparkle") && (mix.chime & beat))
++        tone(layers.sparkle.node,notes,"sine",frequency*8,frequency*8,nextNote,0.12,0.55);
+       musicIndex = (musicIndex+1)%MUSIC.notes.length;
+       nextNote += interval;
+     }
+@@ -91,6 +170,13 @@
+           music = audio.createGain();
+           music.gain.value = MUSIC.volume;
+           music.connect(master);
++          for (const name of LAYERS) {
++            const node = audio.createGain(), target = layerTarget(name);
++            node.label = name;
++            node.gain.value = target;
++            node.connect(music);
++            layers[name] = {node,from:target,target,start:audio.currentTime};
++          }
+         }
+         if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+           resumePending = true;
+@@ -108,16 +194,31 @@
+         recordError("audio.start",error);
+       }
+     },
++    setIntensity(i, bossActive) {
++      const intensity = Math.max(0,Math.min(1,i));
++      const next = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
++        : intensity >= COMBAT_INTENSITY ? MIX.combat : MIX.calm;
++      if (mix === next) return;
++      mix = next;
++      updateMix();
++    },
++    setLayer(name,on) {
++      if (!Object.prototype.hasOwnProperty.call(enabled,name)) return;
++      enabled[name] = Boolean(on);
++      updateMix();
++    },
++    layerState() { return {...enabled}; },
+     stopMusic,
+     play(events) {
+       if (!muted && audio?.state === "running") {
+         const now = audio.currentTime;
+         for (const name of soundEffectNames) {
+-          if (voices.size >= 5) break;
++          if (voices.size >= MAX_EFFECT_VOICES || !roomForVoice(false)) break;
+           const effect = SOUND_EFFECTS[name];
+           if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+-          lastEffect.set(name,now);
+-          tone(master,voices,effect.wave,effect.from,effect.to,now,effect.life,effect.volume);
++          const pitch = jitter(SE_PITCH_JITTER);
++          if (tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,
++            now,effect.life,effect.volume*jitter(SE_VOLUME_JITTER))) lastEffect.set(name,now);
+         }
+       }
+       events.clear();
+diff --git a/js/scenes/GameScene.js b/js/scenes/GameScene.js
+index 5e4f773cab6fb2c7d9b7adbaa7626186a7d0ded2..4c9571461bfd4a5c38d5a01179a2ee5a2c889cc2
+--- a/js/scenes/GameScene.js
++++ b/js/scenes/GameScene.js
+@@ -4,6 +4,8 @@
+ const H = Hoshikuzu;
+ const {DATA, clamp} = H;
+ const size = DATA.WORLD;
++const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
++const INTENSITY_ENEMY_CAP = 18;
+ const directions = {
+   a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+   w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+@@ -18,6 +20,7 @@
+       this.selftest = H.query.has("selftest");
+       this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+       this.sound = this.selftest ? null : H.setupSound(H.recordError);
++      this.nextIntensityUpdate = -Infinity;
+       this.lineCounts = {};
+       this.world = this.newWorld();
+       this.renderWorld = new H.WorldView(this,this.world);
+@@ -63,6 +66,8 @@
+     H.setPhase(this.world,"playing");
+     H.speak(this.world,"playing");
+     this.accumulator = 0;
++    this.nextIntensityUpdate = -Infinity;
++    this.updateSoundIntensity(this.time.now);
+     this.renderWorld.reset(this.world);
+     this.syncView();
+     this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+@@ -161,6 +166,23 @@
+     this.accumulator = 0;
+   }
+ 
++  updateSoundIntensity(time) {
++    if (!this.sound || time < this.nextIntensityUpdate) return;
++    this.nextIntensityUpdate = time+INTENSITY_INTERVAL_MS;
++    try {
++      const {player,enemies,boss} = this.world;
++      let nearby = 0;
++      for (const enemy of enemies.items) {
++        if (!enemy.active || enemy.hp <= 0) continue;
++        const dx = enemy.x-player.x, dy = enemy.y-player.y;
++        if (dx*dx+dy*dy <= INTENSITY_RADIUS_SQUARED && ++nearby === INTENSITY_ENEMY_CAP) break;
++      }
++      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active));
++    } catch (error) {
++      H.recordError("audio.setIntensity",error);
++    }
++  }
++
+   update(time,delta) {
+     if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+     try {
+@@ -176,6 +198,7 @@
+       if (world.phase === "playing") {
+         this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+           this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
++        this.updateSoundIntensity(time);
+       }
+       if (this.sound) {
+         try { this.sound.play(world.soundEvents); } catch (error) {
+
+exec
+/bin/bash -lc 'node tools/audio-analyze.mjs --se kill --out /tmp/ws1-after.json' in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 95ms:
+Fundamental only: time-averaged frequency; energy = peak gain² × duration. Peak gain uses the product of individual gain-node peaks; harmonics, envelope integration and interference are omitted.
+calm centroid=312.24 Hz RMS=0.05693 polyphony=2
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '22.552' │ '-6.47'     │
+│ mid     │ '77.448' │ '-1.11'     │
+│ high    │ '0.000'  │ '-Infinity' │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12 }
+combat centroid=349.58 Hz RMS=0.05895 polyphony=3
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '25.713' │ '-5.90'     │
+│ mid     │ '72.217' │ '-1.41'     │
+│ high    │ '2.070'  │ '-16.84'    │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, sparkle: 17, percussion: 5 }
+boss centroid=253.83 Hz RMS=0.07690 polyphony=4
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '55.487' │ '-2.56'     │
+│ mid     │ '42.630' │ '-3.70'     │
+│ high    │ '1.883'  │ '-17.25'    │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, sparkle: 22, percussion: 11 }
+SE kill, 50 trials
+┌──────────┬─────────────────────┬──────────────────────┬─────────────────────┬─────────────────────┐
+│ (index)  │ mean                │ standardDeviation    │ min                 │ max                 │
+├──────────┼─────────────────────┼──────────────────────┼─────────────────────┼─────────────────────┤
+│ startHz  │ 392.34247739286934  │ 6.174549121110208    │ 380.8005634794328   │ 402.82231050023586  │
+│ peakGain │ 0.13948512385872494 │ 0.011768456959051479 │ 0.11965872165301521 │ 0.16088407115784087 │
+└──────────┴─────────────────────┴──────────────────────┴─────────────────────┴─────────────────────┘
+
+exec
+/bin/bash -lc "python - <<'PY'
+from pathlib import Path
+p=Path('js/audio.js')
+s=p.read_text().replace('bass:0.21,percussion:1,sparkle:0.34','bass:0.13,percussion:1,sparkle:0.56').replace('sparkle:0.39','sparkle:0.58').replace('bass:0.87','bass:0.93')
+p.write_text(s)
+PY
+node tools/audio-analyze.mjs --se kill --out /tmp/ws1-after.json
+ls -R /opt/meta-chromium /tmp/pptr | head -45
+rg -n 'boss =|boss:' js/simulation.js | head -20" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 166ms:
+/bin/bash: line 1: python: command not found
+Fundamental only: time-averaged frequency; energy = peak gain² × duration. Peak gain uses the product of individual gain-node peaks; harmonics, envelope integration and interference are omitted.
+calm centroid=312.24 Hz RMS=0.05693 polyphony=2
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '22.552' │ '-6.47'     │
+│ mid     │ '77.448' │ '-1.11'     │
+│ high    │ '0.000'  │ '-Infinity' │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12 }
+combat centroid=349.58 Hz RMS=0.05895 polyphony=3
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '25.713' │ '-5.90'     │
+│ mid     │ '72.217' │ '-1.41'     │
+│ high    │ '2.070'  │ '-16.84'    │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, sparkle: 17, percussion: 5 }
+boss centroid=253.83 Hz RMS=0.07690 polyphony=4
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '55.487' │ '-2.56'     │
+│ mid     │ '42.630' │ '-3.70'     │
+│ high    │ '1.883'  │ '-17.25'    │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, sparkle: 22, percussion: 11 }
+SE kill, 50 trials
+┌──────────┬─────────────────────┬──────────────────────┬─────────────────────┬─────────────────────┐
+│ (index)  │ mean                │ standardDeviation    │ min                 │ max                 │
+├──────────┼─────────────────────┼──────────────────────┼─────────────────────┼─────────────────────┤
+│ startHz  │ 391.21834008234356  │ 7.362265895746714    │ 380.4595047634748   │ 402.94725113410993  │
+│ peakGain │ 0.13894406895451472 │ 0.012798332310331827 │ 0.11957898834028674 │ 0.15994130284448407 │
+└──────────┴─────────────────────┴──────────────────────┴─────────────────────┴─────────────────────┘
+/opt/meta-chromium:
+MANIFEST.json
+README.md
+chrome
+chrome_100_percent.pak
+chrome_200_percent.pak
+chrome_crashpad_handler
+icudtl.dat
+libEGL.so
+libGLESv2.so
+libGLESv2_test.so
+libvk_swiftshader.so
+libvulkan.so.1
+locales
+resources.pak
+snapshot_blob.bin
+v8_context_snapshot.bin
+vk_swiftshader_icd.json
+
+/opt/meta-chromium/locales:
+af.pak
+af.pak.info
+af_FEMININE.pak
+af_FEMININE.pak.info
+af_MASCULINE.pak
+af_MASCULINE.pak.info
+af_NEUTER.pak
+af_NEUTER.pak.info
+am.pak
+am.pak.info
+am_FEMININE.pak
+am_FEMININE.pak.info
+am_MASCULINE.pak
+am_MASCULINE.pak.info
+am_NEUTER.pak
+am_NEUTER.pak.info
+ar.pak
+ar.pak.info
+ar_FEMININE.pak
+ar_FEMININE.pak.info
+ar_MASCULINE.pak
+ar_MASCULINE.pak.info
+ar_NEUTER.pak
+ar_NEUTER.pak.info
+bg.pak
+ls: write error: Broken pipe
+32:const enemySpriteNames = {slime:"enemy-slime",golem:"enemy-golem",rice:"enemy-rice",crow:"enemy-crow",boss:"enemy-boss"};
+52:    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+81:  const boss = DATA.enemies.boss;
+203:      world.boss = null;
+888:  const boss = addEnemy(world,"boss",x,top-stats.size);
+898:  world.boss = boss;
+
+exec
+/bin/bash -lc "sed -i 's/bass:0.21,percussion:1,sparkle:0.34/bass:0.13,percussion:1,sparkle:0.56/; s/sparkle:0.39/sparkle:0.58/g; s/bass:0.87/bass:0.93/' js/audio.js
+node tools/audio-analyze.mjs --se kill --out /tmp/ws1-after.json
+ls -a /tmp/pptr; ls /tmp/pptr/node_modules | head; /opt/meta-chromium/chrome --version
+node --check js/audio.js && node --check js/scenes/GameScene.js && node tests/regression.mjs --simulation" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 16938ms:
+Fundamental only: time-averaged frequency; energy = peak gain² × duration. Peak gain uses the product of individual gain-node peaks; harmonics, envelope integration and interference are omitted.
+calm centroid=312.24 Hz RMS=0.05693 polyphony=2
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '22.552' │ '-6.47'     │
+│ mid     │ '77.448' │ '-1.11'     │
+│ high    │ '0.000'  │ '-Infinity' │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12 }
+combat centroid=438.12 Hz RMS=0.05924 polyphony=3
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '22.910' │ '-6.40'     │
+│ mid     │ '71.529' │ '-1.46'     │
+│ high    │ '5.561'  │ '-12.55'    │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, sparkle: 17, percussion: 5 }
+boss centroid=296.98 Hz RMS=0.08012 polyphony=4
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '56.677' │ '-2.47'     │
+│ mid     │ '39.487' │ '-4.04'     │
+│ high    │ '3.837'  │ '-14.16'    │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, sparkle: 22, percussion: 11 }
+SE kill, 50 trials
+┌──────────┬─────────────────────┬──────────────────────┬─────────────────────┬────────────────────┐
+│ (index)  │ mean                │ standardDeviation    │ min                 │ max                │
+├──────────┼─────────────────────┼──────────────────────┼─────────────────────┼────────────────────┤
+│ startHz  │ 392.25992152641913  │ 6.326642818861377    │ 380.671389662206    │ 403.5137913783469  │
+│ peakGain │ 0.14246021274042683 │ 0.010830075475120117 │ 0.12043042850946407 │ 0.1607219562166846 │
+└──────────┴─────────────────────┴──────────────────────┴─────────────────────┴────────────────────┘
+.
+..
+node_modules
+package-lock.json
+package.json
+@puppeteer
+ansi-regex
+ansi-styles
+chromium-bidi
+cliui
+devtools-protocol
+emoji-regex
+escalade
+get-caller-file
+get-east-asian-width
+Muse Browser 158.0.8127.123 
+PASS v4 balance snapshot
+PASS 57 simulation assertions, weapon checks and evolutions; world clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/180/240
+
+codex
+初回計測では、戦闘時の重心上昇とボス時の低域比が目標を下回りました。再調整で重心は達成したので、残る低域比を RMS の上限と合わせて詰めています。計測器にないノイズハットは、実ブラウザで別途確認します。
+exec
+/bin/bash -lc "sed -i 's/bass:0.13,percussion:1/bass:0.12,percussion:0.7/; /boss: /s/chime:0b11010100/chime:0b01010100/' js/audio.js
+node tools/audio-analyze.mjs --se kill --out /tmp/ws1-after.json
+rg -n 'selftest|__hoshikuzuDebug|puppeteer' tests/regression.mjs js/main.js | head -35
+ls /tmp/pptr/node_modules/puppeteer-core" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 64ms:
+Fundamental only: time-averaged frequency; energy = peak gain² × duration. Peak gain uses the product of individual gain-node peaks; harmonics, envelope integration and interference are omitted.
+calm centroid=312.24 Hz RMS=0.05693 polyphony=2
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '22.552' │ '-6.47'     │
+│ mid     │ '77.448' │ '-1.11'     │
+│ high    │ '0.000'  │ '-Infinity' │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12 }
+combat centroid=440.55 Hz RMS=0.05904 polyphony=3
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '22.399' │ '-6.50'     │
+│ mid     │ '72.003' │ '-1.43'     │
+│ high    │ '5.598'  │ '-12.52'    │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, sparkle: 17, percussion: 5 }
+boss centroid=278.35 Hz RMS=0.07973 polyphony=4
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '57.226' │ '-2.42'     │
+│ mid     │ '39.482' │ '-4.04'     │
+│ high    │ '3.293'  │ '-14.82'    │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, sparkle: 17, percussion: 11 }
+SE kill, 50 trials
+┌──────────┬────────────────────┬──────────────────────┬─────────────────────┬─────────────────────┐
+│ (index)  │ mean               │ standardDeviation    │ min                 │ max                 │
+├──────────┼────────────────────┼──────────────────────┼─────────────────────┼─────────────────────┤
+│ startHz  │ 391.91405769094644 │ 6.452413204835357    │ 380.97907020463265  │ 402.79469511840523  │
+│ peakGain │ 0.1389297588249488 │ 0.011558518487258217 │ 0.11916329314224829 │ 0.15799424697102757 │
+└──────────┴────────────────────┴──────────────────────┴─────────────────────┴─────────────────────┘
+js/main.js:9:window.__hoshikuzuDebug = Object.freeze({
+js/main.js:31:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+tests/regression.mjs:2:// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+tests/regression.mjs:31:  for (const script of ['diagnostics','simulation','selftest']) {
+tests/regression.mjs:88:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+tests/regression.mjs:91:  const move = H.createAutopilot(H.selftestRandom());
+tests/regression.mjs:107:const {default:puppeteer} = await import('puppeteer-core');
+tests/regression.mjs:108:const browser = await puppeteer.launch({
+tests/regression.mjs:115:const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+tests/regression.mjs:117:const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+tests/regression.mjs:132:  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+tests/regression.mjs:138:  await page.waitForFunction(id => window.__hoshikuzuDebug.button(id),{timeout:4000},id);
+tests/regression.mjs:139:  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id),id);
+tests/regression.mjs:182:      await wait(page,() => __hoshikuzuDebug.state.time > 0.1);
+tests/regression.mjs:218:    await wait(page,() => __hoshikuzuDebug.state.time > 0.12);
+tests/regression.mjs:246:    await wait(page,() => __hoshikuzuDebug.state.player.x === 2582 && __hoshikuzuDebug.state.camera.x >= 1879);
+tests/regression.mjs:273:    await page.evaluate(() => __hoshikuzuDebug.grantXp());
+tests/regression.mjs:274:    await wait(page,() => __hoshikuzuDebug.state.phase === 'upgrade');
+tests/regression.mjs:281:    await wait(page,t => __hoshikuzuDebug.state.phase === 'playing' && __hoshikuzuDebug.state.time > t,paused.time);
+tests/regression.mjs:299:    await wait(page,n => __hoshikuzuDebug.count === n+24,count);
+tests/regression.mjs:300:    const entries = await page.evaluate(() => __hoshikuzuDebug.entries);
+tests/regression.mjs:307:    await wait(page,t => __hoshikuzuDebug.state.time > t+0.1,before.time);
+tests/regression.mjs:308:    await page.evaluate(() => __hoshikuzuDebug.failFrame());
+tests/regression.mjs:320:      await wait(page,() => __hoshikuzuDebug.state.weapons.length === 0 && __hoshikuzuDebug.state.shots.length === 0);
+tests/regression.mjs:322:      await wait(page,(id,damage) => __hoshikuzuDebug.state.shots.some(s => s.kind === id && s.damage === damage && !s.evolved),id,weapon.damage);
+tests/regression.mjs:324:      await wait(page,(id,damage) => __hoshikuzuDebug.state.shots.some(s => s.kind === id && s.damage === damage && s.evolved),id,baseline.evolutions[id].damage);
+tests/regression.mjs:342:    await wait(page,() => __hoshikuzuDebug.state.hud.warning && !__hoshikuzuDebug.state.hud.boss);
+tests/regression.mjs:364:    await wait(page,() => __hoshikuzuDebug.state.hud.rush && __hoshikuzuDebug.state.events.rush !== null);
+tests/regression.mjs:366:    await wait(page,() => __hoshikuzuDebug.state.events.elite !== null);
+tests/regression.mjs:371:    await wait(page,() => __hoshikuzuDebug.state.heals === 1);
+tests/regression.mjs:374:    await wait(page,() => __hoshikuzuDebug.state.hp === 85 && __hoshikuzuDebug.state.heals === 0);
+tests/regression.mjs:383:    await wait(page,() => __hoshikuzuDebug.state.time > 0.1);
+tests/regression.mjs:393:    await wait(page,() => __hoshikuzuDebug.state.phase === 'defeat');
+tests/regression.mjs:397:    await wait(page,() => __hoshikuzuDebug.state.phase === 'playing' && __hoshikuzuDebug.state.hp === 100);
+tests/regression.mjs:403:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+README.md
+lib
+package.json
+src
+
+codex
+再計測で A1〜A5 の数値条件を満たしました。Cloud Desktop スキルの手順を確認し、Chromium で Web Audio の動作と `?demo`・`?selftest` の起動を検証します。
+exec
+/bin/bash -lc "cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md
+sed -n '105,138p;403,435p' tests/regression.mjs
+cat js/main.js | head -85
+git diff --stat" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 819ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']
+});
+
+let failed = 0;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+  assert.equal(await banner(page),false,(await page.$eval('#error',el => el.textContent)));
+  return {page,external,errors};
+}
+
+async function tap(page,id,touch = false) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug.button(id),{timeout:4000},id);
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,60);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/60\/60 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+if (failed) process.exitCode = 1;
+"use strict";
+
+{
+const H = Hoshikuzu;
+H.query = new URLSearchParams(location.search);
+const {WORLD} = H.DATA;
+const diagnostics = H.query.has("diagnostics");
+
+window.__hoshikuzuDebug = Object.freeze({
+  get state() {
+    const game = H.gameplay, world = game?.world, hud = game?.hud;
+    if (!hud || !world) return null;
+    return {
+      phase:world.phase,time:world.time,hp:world.player.hp,maxHp:world.player.maxHp,kills:world.kills,
+      level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
+      camera:{x:game.camera.scrollX,y:game.camera.scrollY,width:game.camera.width,height:game.camera.height},
+      world:{width:world.width,height:world.height},
+      scroll:{x:scrollX,y:scrollY,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},
+      hud:{
+        hp:Boolean(hud.hp?.visible),xp:Boolean(hud.bars?.visible),time:Boolean(hud.clock?.visible),
+        level:Boolean(hud.level?.visible),kills:Boolean(hud.kills?.visible),combo:Boolean(hud.combo?.visible),
+        face:Boolean(hud.face?.visible),mute:Boolean(hud.buttons.get("mute")?.group.visible),
+        minimap:Boolean(hud.minimap?.visible && hud.mapDraws),mapDots:hud.mapDots,mapDraws:hud.mapDraws,
+        boss:hud.boss?.visible,warning:hud.warning?.visible,rush:hud.rush?.visible
+      },
+      boss:world.boss?.active ? {hp:world.boss.hp,y:world.boss.y,ghost:world.visual.bossGhost} : null,
+      events:{rush:world.rushStartedAt,elite:world.eliteSpawnedAt,boss:world.bossSpawnedAt},
+      heals:world.heals.used,choices:[...(world.choices ?? [])],
+      weapons:Array.from(world.enabled,([id,state]) => ({id,level:state.level,evolved:state.evolved})),
+      shots:world.shots.items.filter(s => s.active).map(s => ({kind:s.kind,damage:s.damage,evolved:Boolean(s.evolution)})),
+      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+      fatal:H.errors.fatal
+    };
+  },
+  get count() { return H.errors.count; },
+  get entries() { return H.errors.entries.map(entry => ({...entry})); },
+  get data() { return JSON.parse(JSON.stringify(H.DATA)); },
+  button(id) {
+    const info = H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
+    if (!info?.enabled || !info.group.visible || !info.group.parentContainer?.visible) return null;
+    const canvas = H.gameplay.game.canvas.getBoundingClientRect();
+    return {x:canvas.left+info.x/WORLD.viewWidth*canvas.width,y:canvas.top+info.y/WORLD.viewHeight*canvas.height};
+  },
+  failFrame() { if (diagnostics) H.failNextFrame = true; },
+  grantXp() {
+    if (!diagnostics) return;
+    const world = H.gameplay.world;
+    if (world.phase === "playing" && world.game) world.xp += H.xpNeeded(world.level);
+  }
+});
+
+try {
+  if (H.errors.fatal) throw new Error("ゲームを読み込めませんでした。");
+  // Canvas rendering permits file:// image textures without cross-origin WebGL uploads.
+  class Game extends Phaser.Game {
+    boot() {
+      try { super.boot(); } catch (error) { H.recordError("boot",error,true); }
+    }
+
+    step(time,delta) {
+      if (H.errors.fatal) return;
+      try { super.step(time,delta); } catch (error) {
+        H.gameplay?.sound?.stopMusic();
+        H.recordError(H.gameplay ? "frame" : "boot",error,true);
+      }
+    }
+  }
+
+  H.game = new Game({
+    type:Phaser.CANVAS,parent:"game",width:WORLD.viewWidth,height:WORLD.viewHeight,
+    transparent:true,audio:{noAudio:true},
+    scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+    input:{touch:{capture:true},mouse:{preventDefaultWheel:true}},
+    scene:[H.BootScene,H.GameScene,H.UIScene,H.TitleScene]
+  });
+} catch (error) {
+  if (!H.errors.fatal) H.recordError("boot",error,true);
+}
+}
+ js/audio.js            | 135 ++++++++++++++++++++++++++++++++++++++++++-------
+ js/scenes/GameScene.js |  23 +++++++++
+ 2 files changed, 141 insertions(+), 17 deletions(-)
+
+exec
+/bin/bash -lc "cat > /tmp/ws1-browser.cjs <<'EOF'
+const assert = require('node:assert/strict');
+const {pathToFileURL} = require('node:url');
+const pptr = require('/tmp/pptr/node_modules/puppeteer-core');
+const url = pathToFileURL(process.cwd()+'/index.html').href;
+(async () => {
+  const browser = await pptr.launch({executablePath:'/opt/meta-chromium/chrome',headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']});
+  try {
+    const demo = await browser.newPage();
+    const selftest = await browser.newPage();
+    const errors = [];
+    for (const page of [demo,selftest]) page.on('pageerror',error => errors.push(error.message));
+    await demo.evaluateOnNewDocument(() => {
+      const counts = window.audioEvidence = {osc:0,hat:0,buffers:0,active:0,peak:0,gains:{},mix:[]};
+      for (const [method,key] of [['createOscillator','osc'],['createBufferSource','hat'],['createBuffer','buffers'],['createGain','gain']]) {
+        const original = AudioContext.prototype[method];
+        AudioContext.prototype[method] = function (...args) {
+          const node = original.apply(this,args);
+          if (key === 'gain') {
+            Object.defineProperty(node,'label',{set(name) { counts.gains[name] = 0; const ramp = node.gain.linearRampToValueAtTime; node.gain.linearRampToValueAtTime = function (value,time) { counts.gains[name] = value; return ramp.call(this,value,time); }; }});
+          } else {
+            counts[key]++;
+            if (key "'!== '"'buffers') {
+              const start = node.start;
+              node.start = function (...args) { counts.peak = Math.max(counts.peak,++counts.active); return start.apply(this,args); };
+              node.addEventListener('ended',() => counts.active--);
+            }
+          }
+          return node;
+        };
+      }
+    });
+    const simulated = (async () => {
+      await selftest.goto(url+'?selftest');
+      await selftest.waitForFunction(() => __hoshikuzuDebug.state?.report?.includes('完走'),{timeout:50000});
+      const s = await selftest.evaluate(() => ({...__hoshikuzuDebug.state,sound:Hoshikuzu.gameplay.sound}));
+      assert.equal(s.phase,'clear'); assert.equal(s.time,300); assert.equal(s.sound,null);
+      assert.equal(s.selftest.filter(x=>x.passed).length,60);
+      console.log('Chromium ?selftest 60/60 PASS');
+    })();
+    const audio = (async () => {
+      await demo.setViewport({width:390,height:844});
+      await demo.goto(url+'?demo');
+      await demo.waitForFunction(() => __hoshikuzuDebug.state?.phase === 'playing');
+      await demo.evaluate(() => {
+        const {sound} = Hoshikuzu.gameplay;
+        const setIntensity = sound.setIntensity;
+        sound.setIntensity = (i,boss) => { audioEvidence.mix.push([performance.now(),i,boss]); setIntensity(i,boss); };
+        const button = document.createElement('button');
+        button.id = 'audio-smoke-start'; button.style = 'position:fixed;z-index:99999;top:0;left:0';
+        button.textContent = 'Start audio smoke test';
+        button.onclick = () => sound.start(true);
+        document.body.append(button);
+      });
+      await demo.click('#audio-smoke-start');
+      await demo.waitForFunction(() => audioEvidence.osc > 1);
+      assert.equal(await demo.evaluate(() => audioEvidence.hat),0);
+      await demo.evaluate(() => {
+        const {world} = Hoshikuzu.gameplay;
+        const {player,enemies} = world;
+        for (let i=0;i<14;i++) Hoshikuzu.addEnemy(world,'slime',player.x+160+i,player.y,{dummy:true});
+      });
+      await demo.waitForFunction(() => audioEvidence.mix.some(([,i,boss]) => i === 14/18 && "'!boss));
+      await demo.waitForFunction(() => audioEvidence.hat >= 2);
+      await demo.evaluate(() => {
+        const {sound,world} = Hoshikuzu.gameplay;
+        world.boss = {active:true};
+        sound.setLayer('"'sparkle',false);
+        for (let i=0;i<50;i++) sound.play(new Set(['level','hurt','kill','pickup','hit']));
+      });
+      await demo.waitForFunction(() => audioEvidence.mix.some(([,i,boss]) => boss) && audioEvidence.gains.bass === 0.93);
+      const result = await demo.evaluate(async () => {
+        const {sound,world} = Hoshikuzu.gameplay;
+        world.boss = null;
+        const disabled = sound.layerState().sparkle === false && audioEvidence.gains.sparkle === 0;
+        sound.setLayer('sparkle',true);
+        const restored = sound.layerState().sparkle && audioEvidence.gains.sparkle > 0;
+        sound.toggle();
+        await new Promise(resolve => setTimeout(resolve,250));
+        return {...audioEvidence,disabled,restored,diagnostics:__hoshikuzuDebug.entries};
+      });
+      assert.equal(result.buffers,1); assert.equal(result.active,0);
+      assert.ok(result.peak <= 24 && result.disabled && result.restored);
+      assert.ok(result.mix.every(([time],i) => "'!i || time-result.mix[i-1][0] > 220));
+      assert.deepEqual(result.diagnostics,[]);
+      console.log('"'Chromium ?demo Web Audio',JSON.stringify(result));
+    })();
+    await Promise.all([audio,simulated]);
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+})().catch(error => {console.error(error); process.exitCode=1;});
+EOF
+rg -n 'Hoshikuzu\\.|addEnemy' js/simulation.js | tail -15
+node /tmp/ws1-browser.cjs" in /home/hatch/workspace/hoshikuzu-ws1
+ exited 1 in 227ms:
+73:function addEnemy(world, type, x, y, options) {
+115:  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius),dummyOptions);
+621:    const crow = addEnemy(world,"crow",warning.x,warning.y);
+867:  if (type !== "crow") return addEnemy(world,type,x,y);
+888:  const boss = addEnemy(world,"boss",x,top-stats.size);
+914:  const enemy = addEnemy(world,"golem",x,y,eliteOptions);
+925:    if (!addEnemy(world,world.random()<0.5 ? "slime" : "rice",
+1158:Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnElite,startRush,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+exec
+/bin/bash -lc 'ls -l /opt/hatch/bin/*chrom* /opt/muse; /opt/meta-chromium/chrome --headless --no-sandbox --disable-gpu --user-data-dir=/tmp/ws1-chrome --dump-dom about:blank 2>&1 | head -25' in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 0ms:
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+
+/opt/muse:
+total 8
+drwxr-xr-x 12 nobody nogroup 3340 Jan  1  1980 assets
+drwxr-xr-x 59 nobody nogroup 1527 Jan  1  1980 skills
+[1205/101019.222272:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+
+exec
+/bin/bash -lc "sed -i 's@/opt/meta-chromium/chrome@/opt/hatch/bin/hatch-chromium-sandbox@' /tmp/ws1-browser.cjs
+node /tmp/ws1-browser.cjs" in /home/hatch/workspace/hoshikuzu-ws1
+ exited 1 in 146ms:
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+exec
+/bin/bash -lc "sed -i 's/headless:true,pipe:true/headless:true,dumpio:true,pipe:true/' /tmp/ws1-browser.cjs
+node /tmp/ws1-browser.cjs
+ls -d /usr/lib/*chrom* /opt/* /home/hatch/.cache/*" in /home/hatch/workspace/hoshikuzu-ws1
+ exited 2 in 131ms:
+hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+ls: cannot access '/usr/lib/*chrom*': No such file or directory
+/home/hatch/.cache/Microsoft
+/home/hatch/.cache/bun
+/home/hatch/.cache/hatch-thumbnails
+/home/hatch/.cache/huggingface
+/home/hatch/.cache/pip
+/home/hatch/.cache/share-snapshots
+/home/hatch/.cache/thumbnails
+/opt/hatch
+/opt/hatch-image
+/opt/hatch-private
+/opt/meta-chromium
+/opt/muse
+
+exec
+/bin/bash -lc "/opt/hatch/bin/browser-broker --help; find /opt /usr /tmp -name 'chrome-headless-shell' -o -name 'chromium' -o -name 'firefox' 2>/dev/null | head -25; cat /opt/meta-chromium/README.md | head -45" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 247ms:
+Long-running broker daemon that routes browser sessions to leased VMVM browsers
+
+Usage: browser-broker [OPTIONS] --browser-vm-image <BROWSER_VM_IMAGE>
+
+Options:
+      --socket <SOCKET>
+          UDS path to listen on. Default `/run/hatch/browser-broker/browser-broker.sock`, owned by `hatch-browser-broker`. The broker uses mode `0666` for reachability and authorizes peers with SO_PEERCRED after accept. Lives in a per-service subdir of the shared `/run/hatch/` tree, but that subdir is DELIBERATELY not bind-mounted into the runtime cell: the cell has NO path to the broker. The sole client is the host daemon, admitted by exact cgroup identity plus `--allowed-peer-uid`; the in-cell→broker bind remains absent to close the HiTL-consent bypass [default: /run/hatch/browser-broker/browser-broker.sock]
+      --instance <INSTANCE>
+          Fixed runtime owned by this process; never selected by an RPC caller [default: user]
+      --audit-log <AUDIT_LOG>
+          Optional audit-log file. Omitted in production: the broker writes its JSON audit trail to stdout, captured by the journal (`journalctl -u com.hatch.browser-broker`). A path selects a file sink instead (tests / ad-hoc local runs)
+      --allowed-peer-uid <UID>
+          One or more daemon uids allowed to connect after the PeerAcl cgroup check (SO_PEERCRED). Empty list rejects every connection fail-closed
+      --lease-helper-socket <LEASE_HELPER_SOCKET>
+          UDS of the privileged lease helper the on-demand lease router relays lease ops through (forwards to the stefi-proxy; performs the viewer bind-mount). The broker uid cannot reach the stefi-proxy directly [default: /run/hatch/browser-lease-helper/helper.sock]
+      --browser-vm-image <BROWSER_VM_IMAGE>
+          Immutable leased browser VM image ref
+      --retain-vmvm-for-debug
+          Development only: retain an already-active failed VMVM route and its broker-private Docker API socket until the 15-minute lease TTL or broker shutdown. Idle retained leases are not renewed; renewed demand extends the lease before reuse when its remaining runway is unsafe and restarts an exited retained browser container without recreating it. Has no effect on local-cell routes or VMVM admission
+  -h, --help
+          Print help
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox
+# Feather VM Chromium amd64 payload (Git LFS)
+
+The amd64 half of the official HATCH_CVM Chromium pair (`is_hatch_cvm`), recorded
+in `config/feather-vm/release.json`: the `Nightly Hatch CVM Linux Chromium`
+build of the same `scratch-hatch/main` revision as the production pair, with
+Fortress and personas compiled out. `MANIFEST.json` is the producer's original
+inventory. The `libGLESv2_test.so -> libGLESv2.so` loader alias is HBI's.
+
+Only the Feather VM image installs it, at `/opt/meta-chromium`; see
+[docs/feather-vm.md](../../docs/feather-vm.md#browser-payload-slot). Replace
+both architectures together and update the receipt in the same diff.
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-ws1/js/scenes/GameScene.js
+diff --git a/js/audio.js b/js/audio.js
+index e4f1c7cf197887c8b3f2dd4f5baf230935080068..7731584804acb15c377c7fe5a0b1f7fbdb0b6191
+--- a/js/audio.js
++++ b/js/audio.js
+@@ -14,31 +14,99 @@
+   notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+     53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+ };
++const MAX_SOURCES = 24, MAX_EFFECT_VOICES = 5;
++// Leave a slot for the melody when admitting any other sound.
++const RESERVED_MELODY_VOICES = 1;
++const SE_PITCH_JITTER = 0.03, SE_VOLUME_JITTER = 0.15;
++const MIX_FADE = 0.075;
++// Masks repeat every eight eighth notes. Bass starts on each four-step root.
++const MIX = {
++  calm:   {melody:1,bass:0.06,percussion:0,sparkle:0,   kick:0,         hat:0,         chime:0},
++  combat: {melody:1,bass:0.21,percussion:1,sparkle:0.34,kick:0b00000001,hat:0b00100010,chime:0b01010100},
++  intense:{melody:1,bass:0.54,percussion:1,sparkle:0.39,kick:0b00010001,hat:0b10101010,chime:0b11010100},
++  boss:   {melody:1,bass:0.87,percussion:1,sparkle:0.39,kick:0b00010001,hat:0b10101010,chime:0b11010100}
++};
++const LAYERS = ["percussion","bass","melody","sparkle"];
++const COMBAT_INTENSITY = 0.3, INTENSE_INTENSITY = 0.8;
++const HAT_LIFE = 0.045;
++const jitter = range => 1 + (Math.random()*2-1)*range;
+ 
+ function setupSound(recordError) {
+   let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+   let audio, master, music, resumePending = false, unavailable = false;
++  let mix = MIX.calm, hatBuffer;
++  const enabled = Object.fromEntries(LAYERS.map(name => [name,true]));
++  const layers = {};
+   const voices = new Set(), notes = new Set(), lastEffect = new Map();
+ 
++  function roomForVoice(melody) {
++    return voices.size+notes.size < MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
++  }
++
++  function playSource(source, bus, active, time, life, volume, attack = 0.008) {
++    const gain = audio.createGain();
++    gain.gain.setValueAtTime(0.001,time);
++    gain.gain.exponentialRampToValueAtTime(volume,time+attack);
++    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
++    source.connect(gain).connect(bus);
++    active.add(source);
++    source.onended = () => {
++      active.delete(source);
++      source.disconnect();
++      gain.disconnect();
++    };
++    source.start(time);
++    source.stop(time+life);
++  }
++
+   function tone(bus, active, wave, from, to, time, life, volume) {
+-    const oscillator = audio.createOscillator(), gain = audio.createGain();
++    if (!roomForVoice(bus === layers.melody?.node)) return false;
++    const oscillator = audio.createOscillator();
+     oscillator.type = wave;
+     oscillator.frequency.setValueAtTime(from,time);
+     oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+-    gain.gain.setValueAtTime(0.001,time);
+-    gain.gain.exponentialRampToValueAtTime(volume,time+0.008);
+-    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+-    oscillator.connect(gain).connect(bus);
+-    active.add(oscillator);
+-    oscillator.onended = () => {
+-      active.delete(oscillator);
+-      oscillator.disconnect();
+-      gain.disconnect();
+-    };
+-    oscillator.start(time);
+-    oscillator.stop(time+life);
++    playSource(oscillator,bus,active,time,life,volume);
++    return true;
+   }
+ 
++  function hat(time) {
++    // The oscillator-only analyzer does not implement buffer sources.
++    if (!audio.createBufferSource || !roomForVoice(false)) return;
++    if (!hatBuffer) {
++      hatBuffer = audio.createBuffer(1,Math.ceil(audio.sampleRate*HAT_LIFE),audio.sampleRate);
++      const samples = hatBuffer.getChannelData(0);
++      let previous = 0;
++      for (let i = 0; i < samples.length; i++) {
++        const noise = Math.random()*2-1;
++        samples[i] = (noise-previous)*0.5;
++        previous = noise;
++      }
++    }
++    const source = audio.createBufferSource();
++    source.buffer = hatBuffer;
++    playSource(source,layers.percussion.node,notes,time,HAT_LIFE,0.15,0.002);
++  }
++
++  function layerTarget(name) {
++    return enabled[name] ? mix[name] : 0;
++  }
++
++  function updateMix() {
++    if (!music) return;
++    const now = audio.currentTime;
++    for (const name of LAYERS) {
++      const layer = layers[name], target = layerTarget(name);
++      if (layer.target === target) continue;
++      const progress = Math.min(1,(now-layer.start)/MIX_FADE);
++      const current = layer.from+(layer.target-layer.from)*progress;
++      const gain = layer.node.gain;
++      gain.cancelScheduledValues(now);
++      gain.setValueAtTime(current,now);
++      gain.linearRampToValueAtTime(target,now+MIX_FADE);
++      Object.assign(layer,{from:current,target,start:now});
++    }
++  }
++
+   function scheduleMusic() {
+     if (muted || audio.state !== "running") return;
+     const now = audio.currentTime;
+@@ -46,7 +114,18 @@
+     const interval = 30/MUSIC.bpm;
+     while (nextNote < now+0.12) {
+       const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+-      tone(music,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
++      const beat = 1 << (musicIndex%8);
++      if (layerTarget("melody"))
++        tone(layers.melody.node,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
++      if (layerTarget("bass") && musicIndex%4 === 0)
++        tone(layers.bass.node,notes,"sine",frequency/4,frequency/4,nextNote,interval*3.6,0.55);
++      if (layerTarget("percussion")) {
++        if (mix.kick & beat)
++          tone(layers.percussion.node,notes,"sine",120,40,nextNote,0.16,0.19);
++        if (mix.hat & beat) hat(nextNote);
++      }
++      if (layerTarget("sparkle") && (mix.chime & beat))
++        tone(layers.sparkle.node,notes,"sine",frequency*8,frequency*8,nextNote,0.12,0.55);
+       musicIndex = (musicIndex+1)%MUSIC.notes.length;
+       nextNote += interval;
+     }
+@@ -91,6 +170,13 @@
+           music = audio.createGain();
+           music.gain.value = MUSIC.volume;
+           music.connect(master);
++          for (const name of LAYERS) {
++            const node = audio.createGain(), target = layerTarget(name);
++            node.label = name;
++            node.gain.value = target;
++            node.connect(music);
++            layers[name] = {node,from:target,target,start:audio.currentTime};
++          }
+         }
+         if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+           resumePending = true;
+@@ -108,16 +194,31 @@
+         recordError("audio.start",error);
+       }
+     },
++    setIntensity(i, bossActive) {
++      const intensity = Math.max(0,Math.min(1,i));
++      const next = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
++        : intensity >= COMBAT_INTENSITY ? MIX.combat : MIX.calm;
++      if (mix === next) return;
++      mix = next;
++      updateMix();
++    },
++    setLayer(name,on) {
++      if (!Object.prototype.hasOwnProperty.call(enabled,name)) return;
++      enabled[name] = Boolean(on);
++      updateMix();
++    },
++    layerState() { return {...enabled}; },
+     stopMusic,
+     play(events) {
+       if (!muted && audio?.state === "running") {
+         const now = audio.currentTime;
+         for (const name of soundEffectNames) {
+-          if (voices.size >= 5) break;
++          if (voices.size >= MAX_EFFECT_VOICES || !roomForVoice(false)) break;
+           const effect = SOUND_EFFECTS[name];
+           if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+-          lastEffect.set(name,now);
+-          tone(master,voices,effect.wave,effect.from,effect.to,now,effect.life,effect.volume);
++          const pitch = jitter(SE_PITCH_JITTER);
++          if (tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,
++            now,effect.life,effect.volume*jitter(SE_VOLUME_JITTER))) lastEffect.set(name,now);
+         }
+       }
+       events.clear();
+diff --git a/js/scenes/GameScene.js b/js/scenes/GameScene.js
+index 5e4f773cab6fb2c7d9b7adbaa7626186a7d0ded2..44a689d049e8768a996c83162bfb38e2242c77d0
+--- a/js/scenes/GameScene.js
++++ b/js/scenes/GameScene.js
+@@ -4,6 +4,8 @@
+ const H = Hoshikuzu;
+ const {DATA, clamp} = H;
+ const size = DATA.WORLD;
++const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
++const INTENSITY_ENEMY_CAP = 18;
+ const directions = {
+   a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+   w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+@@ -18,6 +20,7 @@
+       this.selftest = H.query.has("selftest");
+       this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+       this.sound = this.selftest ? null : H.setupSound(H.recordError);
++      this.nextIntensityUpdate = -Infinity;
+       this.lineCounts = {};
+       this.world = this.newWorld();
+       this.renderWorld = new H.WorldView(this,this.world);
+@@ -63,6 +66,8 @@
+     H.setPhase(this.world,"playing");
+     H.speak(this.world,"playing");
+     this.accumulator = 0;
++    this.nextIntensityUpdate = -Infinity;
++    this.updateSoundIntensity(this.time.now);
+     this.renderWorld.reset(this.world);
+     this.syncView();
+     this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+@@ -161,6 +166,25 @@
+     this.accumulator = 0;
+   }
+ 
++  updateSoundIntensity(time) {
++    if (!this.sound || time < this.nextIntensityUpdate) return;
++    this.nextIntensityUpdate = time+INTENSITY_INTERVAL_MS;
++    try {
++      const {player,enemies,boss} = this.world;
++      let nearby = 0;
++      for (const enemy of enemies.items) {
++        if (!enemy.active || enemy.hp <= 0) continue;
++        const dx = enemy.x-player.x, dy = enemy.y-player.y;
++        if (dx*dx+dy*dy > INTENSITY_RADIUS_SQUARED) continue;
++        nearby++;
++        if (nearby === INTENSITY_ENEMY_CAP) break;
++      }
++      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active));
++    } catch (error) {
++      H.recordError("audio.setIntensity",error);
++    }
++  }
++
+   update(time,delta) {
+     if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+     try {
+@@ -176,6 +200,7 @@
+       if (world.phase === "playing") {
+         this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+           this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
++        this.updateSoundIntensity(time);
+       }
+       if (this.sound) {
+         try { this.sound.play(world.soundEvents); } catch (error) {
+
+exec
+/bin/bash -lc "node --input-type=module <<'EOF'
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const analyzer = fs.readFileSync('tools/audio-analyze.mjs','utf8');
+const playbackTest = analyzer.slice(analyzer.indexOf('function parameter'),analyzer.indexOf('function main'))
+  .replace('state = \\'running\\';','sampleRate = 48000; state = \"running\";\\n    createBuffer(channels, length) { buffers++; const data = new Float32Array(length); return {getChannelData:()=>data}; }\\n    createBufferSource() { hats++; return this.createOscillator(); }')
+  .replace('let now = 0, timerId = 0;','let now = 0, timerId = 0, hats = 0, buffers = 0, peak = 0;')
+  .replace('pending.add(this);','pending.add(this); peak = Math.max(peak,pending.size);')
+  .replace('return { sound, oscillators, advance };','return { sound, oscillators, advance, counts:()=>({hats,buffers,peak,active:pending.size}) };');
+const run = new Function('vm','source','assert',playbackTest + "'`
+  const {sound,oscillators,advance,counts} = recorder();
+  sound.start(true);
+  advance(1000);
+  assert.equal(counts().hats,0);
+  sound.setIntensity(2,true);
+  const all = ['"'level','hurt','kill','pickup','hit'];
+  for (let i=0;i<1200;i++) {
+    sound.play(new Set(all));
+    advance(10);
+  }
+  const report = summarize(oscillators.map(o=>note(o,0,13)).filter(Boolean),13);
+  assert.ok(counts().peak <= 24);
+  assert.equal(counts().buffers,1);
+  assert.ok(counts().hats > 1);
+  sound.setLayer('sparkle',false);
+  assert.equal(sound.layerState().sparkle,false);
+  advance(200);
+  const marker = oscillators.length;
+  advance(2200);
+  assert.ok(oscillators.slice(marker).every(o=>"'!note(o,0,Infinity)?.buses.includes('"'sparkle')));
+  sound.setLayer('sparkle',true);
+  sound.toggle(); advance(1000); assert.equal(counts().active,0);
+  console.log('Audio stress (includes buffer-source stand-ins):',counts(),'simultaneous:',report.maxPolyphony);
+  const se = recorder();
+  se.sound.start(false);
+  const ends = [];
+  for (let i=0;i<50;i++) {
+    se.sound.play(new Set(['kill']));
+    const frequency = se.oscillators.at(-1).frequency.events;
+    assert.ok(frequency[1].value >= 784*0.97 && frequency[1].value <= 784*1.03);
+    assert.equal(frequency[1].value,frequency[0].value*2);
+    ends.push(frequency[1].value);
+    se.advance(1000);
+  }
+  console.log('kill end frequency, separate 50 trials:',stats(ends));
+"'`);
+run(vm,fs.readFileSync('"'js/audio.js','utf8'),assert);
+const calls = [], errors = [];
+const Hoshikuzu = {DATA:{WORLD:{}},recordError:(...args)=>errors.push(args)};
+vm.runInNewContext(fs.readFileSync('js/scenes/GameScene.js','utf8'),{Hoshikuzu,Phaser:{Scene:class {}}});
+const scene = new Hoshikuzu.GameScene();
+const enemies = [
+  {active:true,x:320,y:0,hp:1}, {active:true,x:321,y:0,hp:1},
+  {active:false,x:0,y:0,hp:1}, {active:true,x:0,y:0,hp:0}
+];
+scene.world = {player:{x:0,y:0},enemies:{items:enemies},boss:{active:true}};
+scene.nextIntensityUpdate = -Infinity;
+scene.updateSoundIntensity(0);
+scene.sound = {setIntensity:(...args)=>calls.push(args)};
+scene.updateSoundIntensity(0);
+scene.updateSoundIntensity(249);
+scene.updateSoundIntensity(250);
+assert.deepEqual(calls,[[1/18,true],[1/18,true]]);
+scene.sound.setIntensity = () => {throw Error('test');};
+scene.updateSoundIntensity(500);
+assert.equal(errors[0][0],'audio.setIntensity');
+console.log('Intensity feed: 320px inclusive, alive/active only, boss, 250ms, null and error path PASS');
+EOF
+node --check js/audio.js && node --check js/scenes/GameScene.js && git diff --check && git diff --stat
+node -e 'const r=require(\"/tmp/ws1-after.json\").phases; console.log({a2:10*Math.log10(r.boss.bands.bass.ratio/r.combat.bands.bass.ratio),a3:100*(r.combat.centroidHz/r.calm.centroidHz-1),a4:20*Math.log10(r.boss.rms/r.calm.rms)})'" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 1095ms:
+<anonymous_script>:60
+      now = Math.min(target, now + CLOCK_STEP_MS);
+                                   ^
+
+ReferenceError: CLOCK_STEP_MS is not defined
+    at advance (eval at <anonymous> (file:///home/hatch/workspace/hoshikuzu-ws1/[eval1]:10:13), <anonymous>:60:36)
+    at eval (eval at <anonymous> (file:///home/hatch/workspace/hoshikuzu-ws1/[eval1]:10:13), <anonymous>:202:3)
+    at file:///home/hatch/workspace/hoshikuzu-ws1/[eval1]:47:1
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async node:internal/modules/esm/loader:223:26
+    at async ModuleLoader.executeModuleJob (node:internal/modules/esm/loader:220:20)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.1
+ js/audio.js            | 135 ++++++++++++++++++++++++++++++++++++++++++-------
+ js/scenes/GameScene.js |  25 +++++++++
+ 2 files changed, 143 insertions(+), 17 deletions(-)
+{ a2: 4.07364573828014, a3: 41.09352230762278, a4: 2.926126355519096 }
+
+exec
+/bin/bash -lc "node --input-type=module <<'EOF'
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const a = fs.readFileSync('tools/audio-analyze.mjs','utf8');
+const code = a.slice(a.indexOf('function parameter'),a.indexOf('function main'))
+  .replace('state = \\'running\\';','sampleRate = 48000; state = \"running\";\\n    createBuffer(channels,length) { buffers++; return {getChannelData:()=>new Float32Array(length)}; }\\n    createBufferSource() { hats++; return this.createOscillator(); }')
+  .replace('let now = 0, timerId = 0;','let now = 0, timerId = 0, hats = 0, buffers = 0, peak = 0;')
+  .replace('pending.add(this);','pending.add(this); peak = Math.max(peak,pending.size);')
+  .replace('return { sound, oscillators, advance };','return { sound, oscillators, advance, counts:()=>({hats,buffers,peak,active:pending.size}) };');
+const makeRecorder = new Function('vm','source','CLOCK_STEP_MS',code+'\\nreturn recorder;')(vm,fs.readFileSync('js/audio.js','utf8'),10);
+const {sound,oscillators,advance,counts} = makeRecorder();
+sound.start(true); advance(1000); assert.equal(counts().hats,0);
+sound.setIntensity(2,true);
+for (let i=0;i<1200;i++) { sound.play(new Set(['level','hurt','kill','pickup','hit'])); advance(10); }
+assert.ok(counts().peak <= 24 && counts().hats > 1); assert.equal(counts().buffers,1);
+sound.setLayer('sparkle',false); assert.equal(sound.layerState().sparkle,false);
+const marker = oscillators.length; advance(2200);
+assert.ok(oscillators.slice(marker).every(o=>"'!o.connectionHistory.values().next().value.connectionHistory.values().next().value.label || o.connectionHistory.values().next().value.connectionHistory.values().next().value.label !== '"'sparkle'));
+sound.setLayer('sparkle',true); assert.equal(sound.layerState().sparkle,true);
+sound.toggle(); advance(1000); assert.equal(counts().active,0);
+console.log('Audio stress incl. buffer stand-ins:',counts());
+const se = makeRecorder();
+se.sound.start(false);
+const ends = [];
+for (let i=0;i<50;i++) {
+  se.sound.play(new Set(['kill']));
+  const [start,end] = se.oscillators.at(-1).frequency.events;
+  assert.equal(end.value,start.value*2);
+  assert.ok(end.value >= 784*0.97 && end.value <= 784*1.03);
+  ends.push(end.value); se.advance(1000);
+}
+const mean = ends.reduce((a,b)=>a+b,0)/ends.length;
+console.log('kill end 50 trials:',{min:Math.min(...ends),max:Math.max(...ends),sd:Math.sqrt(ends.reduce((sum,v)=>sum+(v-mean)**2,0)/ends.length)});
+const calls = [], errors = [];
+const Hoshikuzu = {DATA:{WORLD:{}},recordError:(...args)=>errors.push(args)};
+vm.runInNewContext(fs.readFileSync('js/scenes/GameScene.js','utf8'),{Hoshikuzu,Phaser:{Scene:class {}}});
+const scene = new Hoshikuzu.GameScene();
+scene.world = {player:{x:0,y:0},enemies:{items:[
+  {active:true,x:320,y:0,hp:1},{active:true,x:321,y:0,hp:1},
+  {active:false,x:0,y:0,hp:1},{active:true,x:0,y:0,hp:0}
+]},boss:{active:true}};
+scene.nextIntensityUpdate = -Infinity;
+scene.updateSoundIntensity(0); scene.sound = {setIntensity:(...args)=>calls.push(args)};
+scene.updateSoundIntensity(0); scene.updateSoundIntensity(249); scene.updateSoundIntensity(250);
+assert.deepEqual(calls,[[1/18,true],[1/18,true]]);
+scene.sound.setIntensity = () => {throw Error('test');};
+scene.updateSoundIntensity(500); assert.equal(errors[0][0],'audio.setIntensity');
+console.log('Intensity feed: 320px inclusive, alive/active only, boss, 250ms, null and error path PASS');
+EOF
+git status --short --branch" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 223ms:
+file:///home/hatch/workspace/hoshikuzu-ws1/[eval1]:20
+sound.toggle(); advance(1000); assert.equal(counts().active,0);
+      ^
+
+TypeError: sound.toggle is not a function
+    at file:///home/hatch/workspace/hoshikuzu-ws1/[eval1]:20:7
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async node:internal/modules/esm/loader:223:26
+    at async ModuleLoader.executeModuleJob (node:internal/modules/esm/loader:220:20)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.1
+## ws1-audio
+ M js/audio.js
+ M js/scenes/GameScene.js
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-ws1/js/audio.js
+diff --git a/js/audio.js b/js/audio.js
+index e4f1c7cf197887c8b3f2dd4f5baf230935080068..f195377e88775182563af02b8427593dafe80334
+--- a/js/audio.js
++++ b/js/audio.js
+@@ -14,29 +14,97 @@
+   notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+     53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+ };
++const MAX_SOURCES = 24, MAX_EFFECT_VOICES = 5;
++// Leave a slot for the melody when admitting any other sound.
++const RESERVED_MELODY_VOICES = 1;
++const SE_PITCH_JITTER = 0.03, SE_VOLUME_JITTER = 0.15;
++const MIX_FADE = 0.075;
++// Masks repeat every eight eighth notes. Bass starts on each four-step root.
++const MIX = {
++  calm:   {melody:1,bass:0.06,percussion:0,sparkle:0,   kick:0,         hat:0,         chime:0},
++  combat: {melody:1,bass:0.12,percussion:0.7,sparkle:0.56,kick:0b00000001,hat:0b00100010,chime:0b01010100},
++  intense:{melody:1,bass:0.54,percussion:1,sparkle:0.58,kick:0b00010001,hat:0b10101010,chime:0b11010100},
++  boss:   {melody:1,bass:0.93,percussion:1,sparkle:0.58,kick:0b00010001,hat:0b10101010,chime:0b01010100}
++};
++const LAYERS = ["percussion","bass","melody","sparkle"];
++const COMBAT_INTENSITY = 0.3, INTENSE_INTENSITY = 0.8;
++const HAT_LIFE = 0.045;
++const jitter = range => 1 + (Math.random()*2-1)*range;
+ 
+ function setupSound(recordError) {
+   let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+   let audio, master, music, resumePending = false, unavailable = false;
++  let mix = MIX.calm, hatBuffer;
++  const enabled = Object.fromEntries(LAYERS.map(name => [name,true]));
++  const layers = {};
+   const voices = new Set(), notes = new Set(), lastEffect = new Map();
+ 
++  function roomForVoice(melody) {
++    return voices.size+notes.size < MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
++  }
++
++  function playSource(source, bus, active, time, life, volume, attack = 0.008) {
++    const gain = audio.createGain();
++    gain.gain.setValueAtTime(0.001,time);
++    gain.gain.exponentialRampToValueAtTime(volume,time+attack);
++    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
++    source.connect(gain).connect(bus);
++    active.add(source);
++    source.onended = () => {
++      active.delete(source);
++      source.disconnect();
++      gain.disconnect();
++    };
++    source.start(time);
++    source.stop(time+life);
++  }
++
+   function tone(bus, active, wave, from, to, time, life, volume) {
+-    const oscillator = audio.createOscillator(), gain = audio.createGain();
++    if (!roomForVoice(bus === layers.melody?.node)) return false;
++    const oscillator = audio.createOscillator();
+     oscillator.type = wave;
+     oscillator.frequency.setValueAtTime(from,time);
+     oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+-    gain.gain.setValueAtTime(0.001,time);
+-    gain.gain.exponentialRampToValueAtTime(volume,time+0.008);
+-    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+-    oscillator.connect(gain).connect(bus);
+-    active.add(oscillator);
+-    oscillator.onended = () => {
+-      active.delete(oscillator);
+-      oscillator.disconnect();
+-      gain.disconnect();
+-    };
+-    oscillator.start(time);
+-    oscillator.stop(time+life);
++    playSource(oscillator,bus,active,time,life,volume);
++    return true;
++  }
++
++  function hat(time) {
++    // The oscillator-only analyzer does not implement buffer sources.
++    if (!audio.createBufferSource || !roomForVoice(false)) return;
++    if (!hatBuffer) {
++      hatBuffer = audio.createBuffer(1,Math.ceil(audio.sampleRate*HAT_LIFE),audio.sampleRate);
++      const samples = hatBuffer.getChannelData(0);
++      let previous = 0;
++      for (let i = 0; i < samples.length; i++) {
++        const noise = Math.random()*2-1;
++        samples[i] = (noise-previous)*0.5;
++        previous = noise;
++      }
++    }
++    const source = audio.createBufferSource();
++    source.buffer = hatBuffer;
++    playSource(source,layers.percussion.node,notes,time,HAT_LIFE,0.15,0.002);
++  }
++
++  function layerTarget(name) {
++    return enabled[name] ? mix[name] : 0;
++  }
++
++  function updateMix() {
++    if (!music) return;
++    const now = audio.currentTime;
++    for (const name of LAYERS) {
++      const layer = layers[name], target = layerTarget(name);
++      if (layer.target === target) continue;
++      const progress = Math.min(1,(now-layer.start)/MIX_FADE);
++      const current = layer.from+(layer.target-layer.from)*progress;
++      const gain = layer.node.gain;
++      gain.cancelScheduledValues(now);
++      gain.setValueAtTime(current,now);
++      gain.linearRampToValueAtTime(target,now+MIX_FADE);
++      Object.assign(layer,{from:current,target,start:now});
++    }
+   }
+ 
+   function scheduleMusic() {
+@@ -46,7 +114,18 @@
+     const interval = 30/MUSIC.bpm;
+     while (nextNote < now+0.12) {
+       const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+-      tone(music,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
++      const beat = 1 << (musicIndex%8);
++      if (layerTarget("melody"))
++        tone(layers.melody.node,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
++      if (layerTarget("bass") && musicIndex%4 === 0)
++        tone(layers.bass.node,notes,"sine",frequency/4,frequency/4,nextNote,interval*3.6,0.55);
++      if (layerTarget("percussion")) {
++        if (mix.kick & beat)
++          tone(layers.percussion.node,notes,"sine",120,40,nextNote,0.16,0.19);
++        if (mix.hat & beat) hat(nextNote);
++      }
++      if (layerTarget("sparkle") && (mix.chime & beat))
++        tone(layers.sparkle.node,notes,"sine",frequency*8,frequency*8,nextNote,0.12,0.55);
+       musicIndex = (musicIndex+1)%MUSIC.notes.length;
+       nextNote += interval;
+     }
+@@ -91,6 +170,13 @@
+           music = audio.createGain();
+           music.gain.value = MUSIC.volume;
+           music.connect(master);
++          for (const name of LAYERS) {
++            const node = audio.createGain(), target = layerTarget(name);
++            node.label = name;
++            node.gain.value = target;
++            node.connect(music);
++            layers[name] = {node,from:target,target,start:audio.currentTime};
++          }
+         }
+         if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+           resumePending = true;
+@@ -108,16 +194,32 @@
+         recordError("audio.start",error);
+       }
+     },
++    setIntensity(i, bossActive) {
++      const intensity = Math.max(0,Math.min(1,i));
++      const next = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
++        : intensity >= COMBAT_INTENSITY ? MIX.combat : MIX.calm;
++      if (mix === next) return;
++      mix = next;
++      updateMix();
++    },
++    setLayer(name,on) {
++      if (!Object.prototype.hasOwnProperty.call(enabled,name)) return;
++      enabled[name] = Boolean(on);
++      updateMix();
++    },
++    layerState() { return {...enabled}; },
+     stopMusic,
++    toggle,
+     play(events) {
+       if (!muted && audio?.state === "running") {
+         const now = audio.currentTime;
+         for (const name of soundEffectNames) {
+-          if (voices.size >= 5) break;
++          if (voices.size >= MAX_EFFECT_VOICES || !roomForVoice(false)) break;
+           const effect = SOUND_EFFECTS[name];
+           if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+-          lastEffect.set(name,now);
+-          tone(master,voices,effect.wave,effect.from,effect.to,now,effect.life,effect.volume);
++          const pitch = jitter(SE_PITCH_JITTER);
++          if (tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,
++            now,effect.life,effect.volume*jitter(SE_VOLUME_JITTER))) lastEffect.set(name,now);
+         }
+       }
+       events.clear();
+diff --git a/js/scenes/GameScene.js b/js/scenes/GameScene.js
+index 5e4f773cab6fb2c7d9b7adbaa7626186a7d0ded2..44a689d049e8768a996c83162bfb38e2242c77d0
+--- a/js/scenes/GameScene.js
++++ b/js/scenes/GameScene.js
+@@ -4,6 +4,8 @@
+ const H = Hoshikuzu;
+ const {DATA, clamp} = H;
+ const size = DATA.WORLD;
++const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
++const INTENSITY_ENEMY_CAP = 18;
+ const directions = {
+   a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+   w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+@@ -18,6 +20,7 @@
+       this.selftest = H.query.has("selftest");
+       this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+       this.sound = this.selftest ? null : H.setupSound(H.recordError);
++      this.nextIntensityUpdate = -Infinity;
+       this.lineCounts = {};
+       this.world = this.newWorld();
+       this.renderWorld = new H.WorldView(this,this.world);
+@@ -63,6 +66,8 @@
+     H.setPhase(this.world,"playing");
+     H.speak(this.world,"playing");
+     this.accumulator = 0;
++    this.nextIntensityUpdate = -Infinity;
++    this.updateSoundIntensity(this.time.now);
+     this.renderWorld.reset(this.world);
+     this.syncView();
+     this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+@@ -161,6 +166,25 @@
+     this.accumulator = 0;
+   }
+ 
++  updateSoundIntensity(time) {
++    if (!this.sound || time < this.nextIntensityUpdate) return;
++    this.nextIntensityUpdate = time+INTENSITY_INTERVAL_MS;
++    try {
++      const {player,enemies,boss} = this.world;
++      let nearby = 0;
++      for (const enemy of enemies.items) {
++        if (!enemy.active || enemy.hp <= 0) continue;
++        const dx = enemy.x-player.x, dy = enemy.y-player.y;
++        if (dx*dx+dy*dy > INTENSITY_RADIUS_SQUARED) continue;
++        nearby++;
++        if (nearby === INTENSITY_ENEMY_CAP) break;
++      }
++      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active));
++    } catch (error) {
++      H.recordError("audio.setIntensity",error);
++    }
++  }
++
+   update(time,delta) {
+     if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+     try {
+@@ -176,6 +200,7 @@
+       if (world.phase === "playing") {
+         this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+           this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
++        this.updateSoundIntensity(time);
+       }
+       if (this.sound) {
+         try { this.sound.play(world.soundEvents); } catch (error) {
+
+exec
+/bin/bash -lc "cat > /tmp/ws1-vm.mjs <<'EOF'
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const a = fs.readFileSync('tools/audio-analyze.mjs','utf8');
+const code = a.slice(a.indexOf('function parameter'),a.indexOf('function main'))
+  .replace('state = \\'running\\';','sampleRate = 48000; state = \"running\";\\n    createBuffer(channels,length) { buffers++; return {getChannelData:()=>new Float32Array(length)}; }\\n    createBufferSource() { hats++; return this.createOscillator(); }')
+  .replace('let now = 0, timerId = 0;','let now = 0, timerId = 0, hats = 0, buffers = 0, peak = 0;')
+  .replace('pending.add(this);','pending.add(this); peak = Math.max(peak,pending.size);')
+  .replace('return { sound, oscillators, advance };','return { sound, oscillators, advance, counts:()=>({hats,buffers,peak,active:pending.size}) };');
+const makeRecorder = new Function('vm','source','CLOCK_STEP_MS',code+'\\nreturn recorder;')(vm,fs.readFileSync('js/audio.js','utf8'),10);
+const {sound,oscillators,advance,counts} = makeRecorder();
+sound.start(true); advance(1000); assert.equal(counts().hats,0);
+sound.setIntensity(2,true);
+for (let i=0;i<1200;i++) { sound.play(new Set(['level','hurt','kill','pickup','hit'])); advance(10); }
+assert.ok(counts().peak <= 24 && counts().hats > 1); assert.equal(counts().buffers,1);
+sound.setLayer('sparkle',false); assert.equal(sound.layerState().sparkle,false);
+const marker = oscillators.length; advance(2200);
+const label = o => [...[...o.connectionHistory][0].connectionHistory][0].label;
+assert.ok(oscillators.slice(marker).every(o=>label(o) "'!== '"'sparkle'));
+sound.setLayer('sparkle',true); assert.equal(sound.layerState().sparkle,true);
+assert.equal(sound.toggle(),true); advance(1000); assert.equal(counts().active,0);
+assert.equal(sound.toggle(),false); advance(300); assert.ok(counts().active>0);
+console.log('Audio stress incl. buffer stand-ins:',counts());
+const se = makeRecorder();
+se.sound.start(false);
+const ends = [];
+for (let i=0;i<50;i++) {
+  se.sound.play(new Set(['kill']));
+  const [start,end] = se.oscillators.at(-1).frequency.events;
+  assert.equal(end.value,start.value*2);
+  assert.ok(end.value >= 784*0.97 && end.value <= 784*1.03);
+  ends.push(end.value); se.advance(1000);
+}
+const mean = ends.reduce((a,b)=>a+b,0)/ends.length;
+console.log('kill end 50 trials:',{min:Math.min(...ends),max:Math.max(...ends),sd:Math.sqrt(ends.reduce((sum,v)=>sum+(v-mean)**2,0)/ends.length)});
+const calls = [], errors = [];
+const Hoshikuzu = {DATA:{WORLD:{}},recordError:(...args)=>errors.push(args)};
+vm.runInNewContext(fs.readFileSync('js/scenes/GameScene.js','utf8'),{Hoshikuzu,Phaser:{Scene:class {}}});
+const scene = new Hoshikuzu.GameScene();
+scene.world = {player:{x:0,y:0},enemies:{items:[
+  {active:true,x:320,y:0,hp:1},{active:true,x:321,y:0,hp:1},
+  {active:false,x:0,y:0,hp:1},{active:true,x:0,y:0,hp:0}
+]},boss:{active:true}};
+scene.nextIntensityUpdate = -Infinity;
+scene.updateSoundIntensity(0); scene.sound = {setIntensity:(...args)=>calls.push(args)};
+scene.updateSoundIntensity(0); scene.updateSoundIntensity(249); scene.updateSoundIntensity(250);
+assert.deepEqual(calls,[[1/18,true],[1/18,true]]);
+scene.sound.setIntensity = () => {throw Error('test');};
+scene.updateSoundIntensity(500); assert.equal(errors[0][0],'audio.setIntensity');
+console.log('Intensity feed: 320px inclusive, alive/active only, boss, 250ms, null and error path PASS');
+EOF
+node /tmp/ws1-vm.mjs
+node tools/audio-analyze.mjs --se kill --out /tmp/ws1-after.json
+node --check js/audio.js && node --check js/scenes/GameScene.js && git diff --check && git diff --stat" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 724ms:
+Audio stress incl. buffer stand-ins: { hats: 28, buffers: 1, peak: 11, active: 2 }
+kill end 50 trials: {
+  min: 764.0558317893366,
+  max: 804.9676159505019,
+  sd: 11.29081266724429
+}
+Intensity feed: 320px inclusive, alive/active only, boss, 250ms, null and error path PASS
+Fundamental only: time-averaged frequency; energy = peak gain² × duration. Peak gain uses the product of individual gain-node peaks; harmonics, envelope integration and interference are omitted.
+calm centroid=312.24 Hz RMS=0.05693 polyphony=2
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '22.552' │ '-6.47'     │
+│ mid     │ '77.448' │ '-1.11'     │
+│ high    │ '0.000'  │ '-Infinity' │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12 }
+combat centroid=440.55 Hz RMS=0.05904 polyphony=3
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '22.399' │ '-6.50'     │
+│ mid     │ '72.003' │ '-1.43'     │
+│ high    │ '5.598'  │ '-12.52'    │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, sparkle: 17, percussion: 5 }
+boss centroid=278.35 Hz RMS=0.07973 polyphony=4
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '57.226' │ '-2.42'     │
+│ mid     │ '39.482' │ '-4.04'     │
+│ high    │ '3.293'  │ '-14.82'    │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, sparkle: 17, percussion: 11 }
+SE kill, 50 trials
+┌──────────┬─────────────────────┬─────────────────────┬─────────────────────┬─────────────────────┐
+│ (index)  │ mean                │ standardDeviation   │ min                 │ max                 │
+├──────────┼─────────────────────┼─────────────────────┼─────────────────────┼─────────────────────┤
+│ startHz  │ 392.0392713449678   │ 6.602954638220805   │ 380.4082168041132   │ 403.7113395303595   │
+│ peakGain │ 0.14133662423126084 │ 0.01188635679360506 │ 0.12042846779211054 │ 0.16098616328688942 │
+└──────────┴─────────────────────┴─────────────────────┴─────────────────────┴─────────────────────┘
+ js/audio.js            | 136 ++++++++++++++++++++++++++++++++++++++++++-------
+ js/scenes/GameScene.js |  25 +++++++++
+ 2 files changed, 144 insertions(+), 17 deletions(-)
+
+exec
+/bin/bash -lc "sed -i '/intense:/s/chime:0b11010100/chime:0b01010100/' js/audio.js
+node tools/audio-analyze.mjs --out /tmp/ws1-phases-final.json | rg 'centroid|Voices'
+node --check js/audio.js && node --check js/scenes/GameScene.js && git diff --check && git diff --stat
+node -e 'const x=require(\"/tmp/ws1-after.json\").se; for(const [v,b] of [[x.startHz,392],[x.peakGain,0.14],[{min:764.0558317893366,max:804.9676159505019},784]]) console.log((v.min/b-1)*100,(v.max/b-1)*100)'" in /home/hatch/workspace/hoshikuzu-ws1
+ succeeded in 615ms:
+calm centroid=312.24 Hz RMS=0.05693 polyphony=2
+Voices by bus: { melody: 45, bass: 12 }
+combat centroid=440.55 Hz RMS=0.05904 polyphony=3
+Voices by bus: { melody: 45, bass: 12, sparkle: 17, percussion: 5 }
+boss centroid=278.35 Hz RMS=0.07973 polyphony=4
+Voices by bus: { melody: 45, bass: 12, sparkle: 17, percussion: 11 }
+ js/audio.js            | 136 ++++++++++++++++++++++++++++++++++++++++++-------
+ js/scenes/GameScene.js |  25 +++++++++
+ 2 files changed, 144 insertions(+), 17 deletions(-)
+-2.957087549971127 2.9875866148876273
+-13.979665862778191 14.990116633492434
+-2.543899006462169 2.6744408100130013
+
+codex
+WS1 を `ws1-audio` に実装しました。基本波ベースの計測で **A1〜A5 はすべて達成**しました。Chromium は実行環境の制約で起動できず、ブラウザ上の `?demo`・`?selftest` と試聴は未確認です。
+
+### 変更ファイル
+
+- [js/audio.js](/home/hatch/workspace/hoshikuzu-ws1/js/audio.js) に、既存の music バス（ゲイン `0.11`）へ接続するラベル付きの4層を実装しました。`melody` は従来の112 BPMの triangle アルペジオ、`bass` は4ステップごとのルートを2オクターブ下げた sine、`percussion` はピッチが120→40 Hzに落ちるキックとバッファを再利用するノイズハット、`sparkle` は3オクターブ上の短い装飾音です。ゲインは75 msで遷移し、レイヤートグルの OFF が強度設定に優先します。発音は全体24、SEは従来どおり5を上限とし、主旋律用に1枠を確保します。
+- [js/scenes/GameScene.js](/home/hatch/workspace/hoshikuzu-ws1/js/scenes/GameScene.js) は250 msごとに半径320 px以内の生存敵を数え、`min(1, 敵数/18)` とボス状態を送ります。音声が無効な selftest では処理を省き、呼び出しエラーは `recordError` に渡します。
+
+| 強度 | Melody | Bass | Percussion | Sparkle | 8ステップあたり キック / ハット / 装飾音 |
+|---|---:|---:|---:|---:|---:|
+| Calm `<0.3` | 1.00 | 0.06 | 0.00 | 0.00 | 0 / 0 / 0 |
+| Combat `0.3–<0.8` | 1.00 | 0.12 | 0.70 | 0.56 | 1 / 2 / 3 |
+| Intense `≥0.8` | 1.00 | 0.54 | 1.00 | 0.58 | 2 / 4 / 3 |
+| Boss 有効 | 1.00 | 0.93 | 1.00 | 0.58 | 2 / 4 / 3 |
+
+### `audio-analyze` 実測
+
+各フェーズ12秒。帯域はエネルギー比、同時発音は BGM のオシレータ数です。
+
+| フェーズ | Bass | Mid | High | Sparkle | 重心 | RMS | 最大同時発音 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Legacy | 22.267% | 77.733% | 0.000% | 0.000% | 313.14 Hz | 0.05682 | 1 |
+| Calm | 22.552% | 77.448% | 0.000% | 0.000% | 312.24 Hz | 0.05693 | 2 |
+| Combat | 22.399% | 72.003% | 5.598% | 0.000% | 440.55 Hz | 0.05904 | 3 |
+| Boss | 57.226% | 39.482% | 3.293% | 0.000% | 278.35 Hz | 0.07973 | 4 |
+
+- **A1 達成**。打楽器バスの記録は calm 0回 → combat 5回。High＋Sparkle は 0% → 5.598%（−∞ dB → −12.52 dB）。基準がゼロなので有限の差分 dB は定義できません。
+- **A2 達成**。Combat → boss の低域比は **+4.07 dB**。目標は +4 dB 以上。
+- **A3 達成**。Calm → combat の重心は **+41.09%**。目標は +25% 以上。
+- **A4 達成**。フェーズ間の最大 RMS 差は **2.93 dB**。追加の Node 負荷試験では SE とハットの模擬ソースを含めて最大 **11** 発音で、上限24以内でした。
+- **A5 達成**。`kill` の50回計測で周波数とゲインの両方が所定の幅内で変動しました。
+
+| `kill` の測定項目 | 標準偏差 | 最小〜最大 | 基準からの変動 |
+|---|---:|---:|---:|
+| 開始周波数（392 Hz） | 6.60 Hz | 380.41〜403.71 Hz | −2.96%〜+2.99% |
+| 終了周波数（784 Hz、別の50回） | 11.29 Hz | 764.06〜804.97 Hz | −2.54%〜+2.67% |
+| ピークゲイン（0.14） | 0.01189 | 0.12043〜0.16099 | −13.98%〜+14.99% |
+
+Legacy の `kill` は開始周波数392 Hz、ピークゲイン0.14で固定でした。計測器はオシレータの基本波とピークゲインから近似し、`AudioBufferSourceNode` を記録しないため、ハットのエネルギーは表に含まれません。ハットは実装に残し、calm での発音ゼロとバッファ1個の再利用を Node の模擬試験で確認しました。計測器のファイルは編集していません。
+
+両ファイルの `node --check`、`git diff --check`、`node tests/regression.mjs --simulation` は通過しました。Chromium の起動は環境制約で失敗したため、ブラウザ回帰と `?demo` のUI配線、実際の聴感は未検証です。`git diff --stat` で変更は所有範囲の2ファイルのみと確認しました。バランス値の変更、コミット、プッシュはありません。
+tokens used
+57,634
+WS1 を `ws1-audio` に実装しました。基本波ベースの計測で **A1〜A5 はすべて達成**しました。Chromium は実行環境の制約で起動できず、ブラウザ上の `?demo`・`?selftest` と試聴は未確認です。
+
+### 変更ファイル
+
+- [js/audio.js](/home/hatch/workspace/hoshikuzu-ws1/js/audio.js) に、既存の music バス（ゲイン `0.11`）へ接続するラベル付きの4層を実装しました。`melody` は従来の112 BPMの triangle アルペジオ、`bass` は4ステップごとのルートを2オクターブ下げた sine、`percussion` はピッチが120→40 Hzに落ちるキックとバッファを再利用するノイズハット、`sparkle` は3オクターブ上の短い装飾音です。ゲインは75 msで遷移し、レイヤートグルの OFF が強度設定に優先します。発音は全体24、SEは従来どおり5を上限とし、主旋律用に1枠を確保します。
+- [js/scenes/GameScene.js](/home/hatch/workspace/hoshikuzu-ws1/js/scenes/GameScene.js) は250 msごとに半径320 px以内の生存敵を数え、`min(1, 敵数/18)` とボス状態を送ります。音声が無効な selftest では処理を省き、呼び出しエラーは `recordError` に渡します。
+
+| 強度 | Melody | Bass | Percussion | Sparkle | 8ステップあたり キック / ハット / 装飾音 |
+|---|---:|---:|---:|---:|---:|
+| Calm `<0.3` | 1.00 | 0.06 | 0.00 | 0.00 | 0 / 0 / 0 |
+| Combat `0.3–<0.8` | 1.00 | 0.12 | 0.70 | 0.56 | 1 / 2 / 3 |
+| Intense `≥0.8` | 1.00 | 0.54 | 1.00 | 0.58 | 2 / 4 / 3 |
+| Boss 有効 | 1.00 | 0.93 | 1.00 | 0.58 | 2 / 4 / 3 |
+
+### `audio-analyze` 実測
+
+各フェーズ12秒。帯域はエネルギー比、同時発音は BGM のオシレータ数です。
+
+| フェーズ | Bass | Mid | High | Sparkle | 重心 | RMS | 最大同時発音 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Legacy | 22.267% | 77.733% | 0.000% | 0.000% | 313.14 Hz | 0.05682 | 1 |
+| Calm | 22.552% | 77.448% | 0.000% | 0.000% | 312.24 Hz | 0.05693 | 2 |
+| Combat | 22.399% | 72.003% | 5.598% | 0.000% | 440.55 Hz | 0.05904 | 3 |
+| Boss | 57.226% | 39.482% | 3.293% | 0.000% | 278.35 Hz | 0.07973 | 4 |
+
+- **A1 達成**。打楽器バスの記録は calm 0回 → combat 5回。High＋Sparkle は 0% → 5.598%（−∞ dB → −12.52 dB）。基準がゼロなので有限の差分 dB は定義できません。
+- **A2 達成**。Combat → boss の低域比は **+4.07 dB**。目標は +4 dB 以上。
+- **A3 達成**。Calm → combat の重心は **+41.09%**。目標は +25% 以上。
+- **A4 達成**。フェーズ間の最大 RMS 差は **2.93 dB**。追加の Node 負荷試験では SE とハットの模擬ソースを含めて最大 **11** 発音で、上限24以内でした。
+- **A5 達成**。`kill` の50回計測で周波数とゲインの両方が所定の幅内で変動しました。
+
+| `kill` の測定項目 | 標準偏差 | 最小〜最大 | 基準からの変動 |
+|---|---:|---:|---:|
+| 開始周波数（392 Hz） | 6.60 Hz | 380.41〜403.71 Hz | −2.96%〜+2.99% |
+| 終了周波数（784 Hz、別の50回） | 11.29 Hz | 764.06〜804.97 Hz | −2.54%〜+2.67% |
+| ピークゲイン（0.14） | 0.01189 | 0.12043〜0.16099 | −13.98%〜+14.99% |
+
+Legacy の `kill` は開始周波数392 Hz、ピークゲイン0.14で固定でした。計測器はオシレータの基本波とピークゲインから近似し、`AudioBufferSourceNode` を記録しないため、ハットのエネルギーは表に含まれません。ハットは実装に残し、calm での発音ゼロとバッファ1個の再利用を Node の模擬試験で確認しました。計測器のファイルは編集していません。
+
+両ファイルの `node --check`、`git diff --check`、`node tests/regression.mjs --simulation` は通過しました。Chromium の起動は環境制約で失敗したため、ブラウザ回帰と `?demo` のUI配線、実際の聴感は未検証です。`git diff --stat` で変更は所有範囲の2ファイルのみと確認しました。バランス値の変更、コミット、プッシュはありません。

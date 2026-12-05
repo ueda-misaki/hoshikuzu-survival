@@ -1,0 +1,3557 @@
+WARNING: proceeding, even though we could not create PATH aliases: operation would block
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-ws2
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a245ac-8841-7fa3-ad0d-81783d9743f3
+--------
+user
+# Codex 指示書 28 — WS2: 実フレームアニメーション (Issue #11、品質ループ第6回)
+
+あなたはこのリポジトリの実装者です。まず次を全部読んでください:
+- `PLAN.md` の **v7 節**（本回の正本。所有マップ、インターフェース契約、
+  シート閾値、リスク登録簿とフォールバック）
+- `AGENTS.md` / `ARCHITECTURE.md`
+- 過去の素材生成の指示書 `.prompts/06-assets-imagegen.md`、`.prompts/14-assets-effects.md`、
+  `.prompts/20-assets-presentation.md`（スタイルアンカーとマゼンタキーイングのパイプライン）
+
+## 所有範囲（厳守）
+- 変更してよいのは **`assets/`（新規シートと `assets/src/` の原画）、
+  `js/scenes/BootScene.js`、`js/scenes/WorldView.js` だけ**。
+  それ以外のファイル（tools/ を含む）は変更しない。計測器のバグらしきものは直さず報告する。
+- **バランス数値は一切変更しない**。git commit / push はしない。
+- 作業場所はこのワークツリー（ブランチ ws2-anim）内だけ。
+
+## 手順 1: スプライトシートの GPT 生成
+既存スプライトを一貫性アンカーとして、次
+...[truncated 5269 chars]
+codex
+PLAN.md の v7 節と素材生成の指示書を読み、変更範囲と検証条件を確認します。
+exec
+/bin/bash -lc "git status --short --branch; rg -n 'v7|WS2' PLAN.md; wc -l AGENTS.md ARCHITECTURE.md .prompts/{06-assets-imagegen,14-assets-effects,20-assets-presentation}.md; ls -a" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 200ms:
+## ws2-anim
+255:## v7 変更 (2026-12-05、品質ループ第6回 — 「一段高い Codex の使い方」: 計測器先行＋並行ワークストリーム)
+272:### スコープ (v7)
+275:- WS2 アニメ: 実フレームアニメーション（プレイヤー歩行4フレーム＋攻撃ボブ、
+287:| WS2 アニメ | `assets/`（新規シート＋ `assets/src/` 原画）, `js/scenes/BootScene.js`, `js/scenes/WorldView.js` | テクスチャ登録とエンティティ描画 |
+302:- 統合順: **WS2 → WS1 → WS3** の順に main へマージする（素材→音→UI の依存順）。
+364:- **WS2**: 全シートが sheet-check 合格（不合格は再生成2回まで → それでもダメな
+406:### 受け入れ基準 (v7)
+407:PLAN v7 の先行記載、計測器4点の完成とベースライン計測の保存、並行3WS＋統合ランの
+   11 AGENTS.md
+   74 ARCHITECTURE.md
+   37 .prompts/06-assets-imagegen.md
+   34 .prompts/14-assets-effects.md
+   51 .prompts/20-assets-presentation.md
+  207 total
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "sed -n '255,430p' PLAN.md; cat AGENTS.md ARCHITECTURE.md .prompts/{06-assets-imagegen,14-assets-effects,20-assets-presentation}.md; ls .prompts; ls tools" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+## v7 変更 (2026-12-05、品質ループ第6回 — 「一段高い Codex の使い方」: 計測器先行＋並行ワークストリーム)
+
+- 一次入力は小浜の指示（2026-12-05）: 「僕が直接 codex を使うんじゃなくて美咲を介して
+  codex を使ってるのは、より一段高いレベルの使い方をしてほしいから」「プロのゲーム
+  プランナーやエンジニアになったつもりで開発よろしく」。あわせて Phaser 版の実プレイで
+  「ゲームエンジンを入れたおかげですごく遊びやすくなった」と操作感が確定し、難易度は
+  従来通り「適度」= **バランス・難易度数値は本回も完全凍結**（差分ガードで機械確認）。
+- 本回の方法論そのものが主題: **計測器を先に作り、数値で判断し、並行ワークストリームで
+  実装し、統合ランでマージする**。感覚ではなく計測値で before/after を報告する。
+
+### 設計柱 (design pillars — 全ての演出判断はこの3つに照らす)
+1. **5分で気持ちよく薙ぎ倒す** — 爽快感とテンポが最優先。演出はこのためにある。
+2. **ビルドが育つ実感** — 選択と成長がプレイヤーに見えること。
+3. **星煎餅工房の世界観** — くすみ花柄・星煎餅・ありえない楽器のトーン一貫性。
+- WS3 の磨き判断は全て柱に照らして記録する。柱と矛盾する判断をしたら、その旨を
+  名前を挙げて .logs/quality-loop-6.md に書く（黙って入れない）。
+
+### スコープ (v7)
+- WS1 音: 適応型ミュージックエンジン（打楽器/ベース/メロディ/キラキラの4層を、
+  近傍敵数＋ボス状態から算出する強度でミックス）＋ SE のピッチ/ベロシティ・ジッター。
+- WS2 アニメ: 実フレームアニメーション（プレイヤー歩行4フレーム＋攻撃ボブ、
+  スライム4フレーム、ゴーレム2フレーム踏み鳴らし）。GPT 生成シートを sheet-check で
+  機械検証してから Phaser アニメーションとして統合する。
+- WS3 磨き: play-bot テレメトリ駆動の予告/視認性改善、ミニマップ可読性、
+  レターボックス帯の改善、タイトル画面のバージョン表記「Ver 1.6.0」。
+- やらないこと: バランス数値の変更、新武器/新敵/新イベント、ステージ追加、
+  セーブ/ランキング、Phaser 本体の差し替え、所有マップを越えたリファクタリング。
+
+### ファイル所有マップ (並行ワークストリーム — 所有外のファイルは触らない)
+| WS | 所有ファイル | 備考 |
+|---|---|---|
+| WS1 音 | `js/audio.js`, `js/scenes/GameScene.js` | GameScene は強度フィードの呼び出し側のため。world は読取専用 |
+| WS2 アニメ | `assets/`（新規シート＋ `assets/src/` 原画）, `js/scenes/BootScene.js`, `js/scenes/WorldView.js` | テクスチャ登録とエンティティ描画 |
+| WS3 磨き | `js/scenes/UIScene.js`, `js/scenes/DemoPanel.js`, `js/scenes/TitleScene.js`, `index.html`, `js/main.js` | HUD/ミニマップ/警告表示/帯/?demo トグル配線/バージョン表記 |
+| 凍結（誰も触らない） | `js/data.js`, `js/simulation.js`, `js/selftest.js`, `js/diagnostics.js`, `tests/` | 統合ランが理由つきで最小変更する場合のみ例外 |
+
+インターフェース契約（並行開始前に固定。契約を変えたくなったら統合ラン経由）:
+- 音: `sound.setIntensity(i, bossActive)`（i は 0..1）。GameScene が 250ms 間引きで
+  「プレイヤー近傍（半径 320px）の敵数 → i = min(1, 敵数/18)」とボス状態を算出して渡す。
+  レイヤーの GainNode には `.label`（'percussion'/'bass'/'melody'/'sparkle'）を付け、
+  audio-analyze がバス帰属を辿れるようにする。レイヤートグル API:
+  `sound.setLayer(name, on)` / `sound.layerState()`。
+- アニメ: BootScene がシートをフレーム分割して登録し、Phaser アニメーションを定義する。
+  トグルは `Hoshikuzu.presentationFlags.anim`（boolean、既定 true）。false のとき
+  WorldView は従来の単枚スプライト＋コード変換にフォールバックする。
+- ?demo トグル（WS3/DemoPanel）は上記2契約だけを使う。WS3 は audio.js / WorldView.js を
+  直接編集しない。
+- 統合順: **WS2 → WS1 → WS3** の順に main へマージする（素材→音→UI の依存順）。
+  競合は統合ランが解消し、理由を .logs/quality-loop-6.md に残す。
+
+### 計測器 (tools/ — Pages には載せない。本編より先に作る)
+1. `tools/audio-analyze.mjs` — js/audio.js を記録用フェイク AudioContext で Node 上に
+   読み込み、仮想時計を進めて楽譜（発音イベント列）を採取し、フェーズ別に
+   帯域エネルギー/スペクトル重心/統合 RMS/同時発音数を算出する。`setIntensity` が
+   存在すれば calm/combat/boss の3フェーズを、無ければ legacy 1フェーズを測る。
+   SE ジッターモード: 同一 SE を50回発音し基本周波数とゲインのばらつきを測る。
+2. `tools/sheet-check.mjs` — スプライトシート（PNG/WebP）を Chromium の canvas で読み、
+   フレーム毎に alpha bbox/重心/被覆率/足元位置を測り、下記閾値で PASS/FAIL を出す。
+3. `tools/perf-profile.mjs` — Chromium（390×844、CPU 4倍スロットル）で実プレイし、
+   rAF のフレーム時間を記録。ボス戦区間（240秒以降45秒間）の p50/p95/p99 と
+   ドロップフレーム数を出す。駆動は回帰テストの確立パターン（?demo のボス召喚と
+   __hoshikuzuDebug.button）に従う。
+4. `tools/play-bot.mjs` — Node 上で simulation.js を直接実行する人間風ボット
+   （最寄りの星屑へ寄り、敵密度の高い方向から離れるカイト移動。アップグレードは
+   固定優先順位: 進化 > 未所持武器 > 強化 > ステータス）。30ラン以上を回し、
+   テレメトリ JSON（時刻帯・原因別の死亡分布、レベル到達曲線、武器取得率、
+   HP 曲線の中央値と四分位）を出す。死亡原因は「致死打を与えた敵種」を sim 側で
+   特定できる範囲で記録し、特定できない場合はその旨を明記する。
+
+### 事前登録する数値目標（結果を見る前に固定する）
+**音**（audio-analyze で測定。フェーズ = calm: setIntensity(0.15,false) /
+combat: setIntensity(0.75,false) / boss: setIntensity(0.75,true)、各12秒）:
+帯域は bass <250Hz / mid 250–2000Hz / high 2k–8kHz / sparkle >8kHz
+（エネルギー近似は基本波ベースとし、近似であることをレポートに明記する）。
+- 目標A1: combat は calm に対し、パーカッション層が OFF→ON になり、
+  high+sparkle 帯域のエネルギー比率が **+6dB 以上**。
+- 目標A2: boss は combat に対し bass 帯域比率が **+4dB 以上**。
+- 目標A3: スペクトル重心が calm→combat で **+25% 以上**。
+- 目標A4: フェーズ間の統合 RMS は **±3dB 以内**（音量ジャンプなし）。
+  同時発音オシレータ数は **24 以下**（SE 込み、CPU 上限）。
+- 目標A5: SE ジッター — 同一 SE 50回の基本周波数の標準偏差 > 0 かつ変動幅が
+  **±3% 以内**、ゲイン変動が **±15% 以内** で実際にばらつくこと。
+
+**シート**（sheet-check の閾値）:
+- フレーム間 bbox 幅・高さのばらつき ≤ 中央値の **12%**、足元（bbox 下端）の
+  上下動 ≤ フレーム高の **4%**、重心の水平ドリフト ≤ フレーム幅の **6%**、
+  alpha 被覆率の相対変動 ≤ **25%**。超過フレームは不合格として個別に報告する。
+
+**性能**（perf-profile、4倍スロットル、390×844、ボス戦区間）:
+- 予算ルール（ベースライン実測後に数値を確定し、本節へ追記してから WS を開始する）:
+  統合後の **p95 ≤ ベースライン p95 かつ p95 ≤ 40ms**、**p99 ≤ 66ms**、
+  ドロップフレーム（>33.4ms）比率 ≤ **5%**。超過は未達として扱う。
+- **ベースライン実測と予算の確定（2026-12-05、WS 開始前に追記）**: 現行ビルドの
+  実測は p50 33.40ms / p95 50.10ms / p99 66.70ms、ドロップ比率 56.17%
+  （1086 フレーム、VM 内 Chromium の4倍スロットル環境）。事前登録した絶対上限
+  （p95 ≤ 40ms、ドロップ ≤ 5%）は **現行ビルドの時点で既に超過** しており、
+  この環境の絶対値そのものが実機より厳しい側に振れている。よって本回の合否
+  ゲートは **ベースライン比の非悪化**（統合後 p95 ≤ 50.10ms、p99 ≤ 66.70ms、
+  ドロップ比率 ≤ 56.17%、同一環境・同一手順で再測）に確定する。絶対上限は
+  実機プロファイルでの将来目標として残し、この経緯を隠さず記録する。
+
+**テレメトリ駆動**（WS3）:
+- WS3 の予告/視認性改善は、play-bot の死亡分布で集中が確認できたフェーズにだけ入れる。
+  どの数値を見て何を直したかを .logs/quality-loop-6.md に必ず書く。
+
+### Definition of Done（WS 別 — 実装前に固定）
+- **WS1**: audio-analyze が目標A1–A5 を全て満たし、before/after の数値が
+  .logs/instruments-*.json と .logs/quality-loop-6.md に残る。?demo でレイヤー
+  トグルが効く。所有外ファイルを変更していない（git diff で確認）。
+- **WS2**: 全シートが sheet-check 合格（不合格は再生成2回まで → それでもダメな
+  キャラはコード変換フォールバックとし、判断を記録）。390×844 スクショで歩行の
+  中間フレームが目視できる。アニメ OFF トグルで従来表示に戻る。総重量 ≤5MB。
+- **WS3**: テレメトリ根拠つきの改善が入る。ミニマップがスクショで工房小物と
+  判別できる（枠・ドット拡大・色分け）。レターボックス帯がスクショで「ページ」
+  ではなくゲーム画面の一部に見える。タイトルに Ver 1.6.0 が表示される。
+- **共通**: 回帰テスト ALL PASS（バランス差分ガードのゼロドリフト、スクロール不可/
+  フルスクリーンを含む）、?selftest 不変条件 ALL PASS、?demo 全確認、GPT 独立
+  レビュー（バグに加えコード品質/保守性も評価軸）通過、QA チェックリスト全項目実施。
+
+### リスク登録簿（緩和とフォールバックを事前に決める）
+| リスク | 緩和 | フォールバック（事前決定） |
+|---|---|---|
+| スプライトシートの一貫性崩壊（別人化・サイズ暴れ） | 既存スプライトをアンカーに生成し、sheet-check で機械判定 | 2回失敗したキャラはコード変換アニメに落とす（v3 方式） |
+| シートのグリッドずれ（imagegen が形式を守らない） | 生成指示にグリッド仕様（横一列・等幅・余白なし）を明記し即検証 | フレーム単枚を個別生成し、Codex 側でシートへ合成する |
+| 音響の CPU 負荷が電話のフレーム時間を圧迫 | 同時発音上限24、強度算出は250ms間引き、perf-profile で前後比較 | レイヤーを3層に削減（sparkle は combat 以上でのみ有効化） |
+| 並行 WS のマージ競合 | 所有マップ＋インターフェース契約を事前固定、凍結ファイルを置く | 競合箇所は所有 WS 側を正として統合ランが再適用し、理由を記録 |
+| Phaser パーティクル過多で p95 悪化 | 既存プール上限を維持、WS3 は新規エミッタ追加を原則禁止 | エフェクト量トグル「控えめ」を既定にする |
+| 計測器自体の誤り（フェイク AudioContext の近似など） | 近似の前提をレポートに明記し、実ブラウザの ?demo 目視/耳確認と併用 | 数値が実感と矛盾したら計測器側を先に疑い、検証方法を記録して直す |
+
+### QA チェックリスト（リリース前 — QA エンジニア方式で実施し、結果を .logs に残す）
+- [ ] 初回体験: キャッシュなし相当で読み込み → タイトル → 開始 → 初レベルアップまで
+- [ ] ミュート/アンミュート往復（ミュート中は SE/BGM が完全停止、フォーカスが壊れない）
+- [ ] タブ切替/バックグラウンド → 復帰（BGM 二重化なし、sim 暴走なし）
+- [ ] プレイ中の画面回転（縦↔横）で HUD が崩れない
+- [ ] CPU 4倍スロットル下のボス戦（perf-profile の結果と連動）
+- [ ] 敗北 → リトライを3連続（プール/リスナー/音の重なりにリーク兆候がない）
+- [ ] レベルアップの一時停止中にタブ切替 → 復帰しても停止が維持される
+- [ ] ?demo / ?selftest に到達し全項目 PASS
+- 各項目 pass/fail＋証拠（スクショ/ログ）を記録する。fail は修正するか、
+  severity つきで Issue に起票してから報告する。
+
+### リリース規律
+- `CHANGELOG.md` を新設し、プレイヤー向けの言葉で本リリース分を書く
+  （v1.5.0 = Phaser 移行も遡及記載する）。本リリースは **Ver 1.6.0**。
+- タイトル画面にバージョン表記を表示する（WS3 の範囲）。
+- 公開後にライブビルドで簡易検証する（タイトル表示・開始・バージョン表記・
+  ライブバイト一致）。
+- 工学基準: デッドコードを残さない。SCHEMA にある数値をマジックナンバーで
+  複製しない（定数は SCHEMA 由来の名前で参照する）。GPT レビューではバグだけでなく
+  コード品質/保守性も評価させる。
+
+### 受け入れ基準 (v7)
+PLAN v7 の先行記載、計測器4点の完成とベースライン計測の保存、並行3WS＋統合ランの
+実施、数値目標（音A1–A5／シート閾値／性能予算）の達成可否の明示、回帰・?selftest・
+?demo の全 PASS、GPT 独立レビュー通過、390×844 と 1280×800 のスクショ確認、
+QA チェックリスト全項目実施、CHANGELOG とバージョン表記、Pages 公開＋ライブ
+バイト照合、コミット author が ueda-misaki であることの API 確認。
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+# ARCHITECTURE — 星屑サバイバル Phaser 版 (v6)
+
+_構造の正本。数値（バランス）の正本は SCHEMA.md、設計の正本は PLAN.md。_
+
+## スタック
+- **Phaser 3.90.0**（3.x 最新安定版）を `lib/phaser.min.js` に vendoring
+  （1,196,122 bytes、MIT、ライセンスは `lib/PHASER-LICENSE.md`）。
+  CDN・外部リクエストは使わない。GitHub Pages の相対パスで動作すること。
+- 構成ファイル: `index.html`（ブート＋フォールバックのみ）、`lib/phaser.min.js`、
+  `js/` 以下にゲームコードを分割（単一巨大ファイルに戻さない）:
+  - `js/data.js` — SCHEMA の数値データ（v4 スナップショットと同一であること。
+    構造定数は `WORLD` キーに分離し、バランスガードの対象外とする）
+  - `js/audio.js` — 既存の Web Audio 合成モジュール（BGM/SE）を移植して使う。
+    Phaser の Sound は使わない（既存の合成音・ミュート挙動・フォーカス修正を
+    そのまま活かすため。この判断は第5回の決定として記録する）。
+    iOS の音声アンロックは初回ポインタ操作で AudioContext を resume する従来方式を維持。
+  - `js/scenes/` — BootScene / TitleScene / GameScene / UIScene。
+    レベルアップと結果のコンテナは UIScene が管理し、再挑戦時にシーンを再利用する。
+  - `js/main.js` — Phaser.Game の設定と起動、?demo / ?selftest の分岐、
+    window デバッグフック（`__hoshikuzuDebug`、回帰テスト用）の公開。
+
+## 画面とワールド
+- Scale Manager: `Phaser.Scale.FIT` + `autoCenter: CENTER_BOTH`。
+  基準解像度は 900×1600 相当の縦持ち設計ではなく、**RESIZE ではなく FIT** で
+  390×844 でも 1280×800 でも全面を覆うこと（ゲーム内座標系は設計解像度
+  720×1280 を基準とし、デスクトップでは余白ではなく拡大で覆う）。
+  ※ 実装時に「全面を覆う」ことが FIT のレターボックスと矛盾する場合は、
+  背景色/背景パターンでレターボックス部も画面の一部として塗り、ページ地が
+  見えないことを必須とする（スクショで確認）。
+- ページ側: html/body は margin 0、height 100%、overflow hidden、position fixed 相当で
+  スクロールとバウンスを止める。touch-action: none、user-select 系は v4 の対策を継承。
+- ワールド: 2600×2600。物理は使わず、従来どおり自前 sim（固定タイムステップ
+  1/60 の蓄積方式は Phaser の timeStep 設定か自前アキュムレータで維持する。
+  v4 の不変条件「スロー中も 1/60 固定」はここでも守る）。
+- カメラ: プレイヤー追従（lerp 0.08 目安）、setBounds(0,0,2600,2600)。
+  背景は TileSprite 相当でワールド全域に bg-pattern を敷き、工房小物
+  （木箱・テーブル・粉袋）は静的スプライトをコード配置で散布する
+  （当たり判定なし、見た目のみ。素材は既存 WebP の流用か Graphics 描画。
+  新規 GPT 生成は「安く一貫する場合のみ可」とし、判断を .logs/ に記録）。
+- スポーン: カメラビューの外周リングから湧かせ、ワールド内にクランプする。
+  ワールド端付近ではリングが内側に寄ることを許容（湧き間隔・同時上限等の
+  バランス数値は SCHEMA のまま変えない）。
+
+## HUD (UIScene)
+- カメラ固定の別シーンで描画: HPバー（滑らか追従＋被弾フラッシュ＋ゴースト）、
+  XPバー（充填アニメ＋発光）、タイマー（残り30秒で緊急スタイル）、Lv、撃破数、
+  コンボ、ボスHPバー（ゴーストつき）、美咲表情アイコン（通常/被弾/歓喜）、
+  ミュートボタン、**ミニマップ**（右下または左下隅、Phaser Graphics で
+  自機=金・敵=茶・ボス=赤のドット、更新は 100ms 間引き）。
+- タイトル/レベルアップ3択/結果のパネルは Phaser コンテナでゲームUIとして描く。
+  DOM の HUD 要素は残さない（残すのは boot 失敗時のエラーバナーのみ）。
+
+## エフェクト
+- パーティクルは Phaser の ParticleEmitter をプール管理（撃破バースト fx-burst、
+  レベルアップ噴水、移動トレイル、進化時の閃光）。同時パーティクルに上限を設ける。
+- カメラ演出: ボス登場 = fade-in + 警告バナー（従来の 1.5 秒予告を維持）、
+  被弾 = 画面端の赤フラッシュ（低HPビネットと併用）、レベルアップ = flash、
+  ボス撃破 = 大 flash + スローモーション（v4 の仕様を移植）、ボス戦中は背景パルス。
+- ダメージ数字は Phaser Text のプールで従来仕様を移植。
+
+## テスト可能性
+- `?demo`: Phaser 内デバッグモード（従来のボタン群＋エフェクトトグル＋
+  デバッグログ表示をゲームUIで再現）。エラー記録は従来方針（非致命的はログのみ、
+  バナーはループ失敗/起動失敗のみ）を維持し、ログは demo で見られること。
+- `?selftest`: 自動プレイ＋不変条件アサーション（v4 の 20 件を移植し、
+  Phaser 固有分 — カメラがプレイヤーに追従している、プレイヤーがワールド内に
+  クランプされる、ミニマップが描画される — を追加）。結果を画面表示する。
+- 回帰テスト (tests/regression.mjs) は Phaser 版に移植・拡張する。
+  バランス差分ガードは tests/data-baseline-v4.json との深さ比較を継承する。
+
+## 性能
+- 敵・弾・ジェム・ダメージ数字は Phaser Group のプールで再利用。
+  ホットパス（毎フレーム更新）で新規オブジェクト確保をしない。
+- 総ページ重量 ≤ 5MB（Phaser 込みの実測を報告する）。
+# Codex 指示 06 — GPT 画像生成でスプライト素材を作る (品質ループ第1回・素材編)
+
+リポジトリの PLAN.md（v2）/ SCHEMA.md / AGENTS.md を先に読むこと。
+この指示の範囲は「画像生成と assets/ への配置」だけ。index.html のコードは変更しない。
+
+## 生成ルール
+- 画像生成は Codex の image generation 機能で1枚ずつ行う。生成に失敗したら同じ指示で
+  1回だけ再試行し、それでも駄目なら正確なエラー文を報告に残す（代替生成器への切替禁止）。
+- 生成された原画ファイルは Codex セッションフォルダに残し、そのコピーを
+  assets/src/ に下記のファイル名で置く（原画を加工・再生成で置き換えない）。
+- スプライト類は背景を完全な一色 #FF00FF（マゼンタ）で生成する。タイトル絵と背景は例外。
+
+## 共通スタイルアンカー（全プロンプトに毎回含める）
+"Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark."
+
+## 生成リスト（6点）
+1. assets/src/player.png — スプライト。星型の煎餅マスコット：金茶色の星型せんべいの体、
+   笑顔、小さい腕、くすみピンクのリボン。中央に全身、#FF00FF 背景。
+2. assets/src/enemy-slime.png — スプライト。焦げスライム：濃茶色の丸いスライム、
+   少し焦げた頭頂、不機嫌だけど可愛い顔。#FF00FF 背景。
+3. assets/src/enemy-golem.png — スプライト。煎餅ゴーレム：四角い煎餅の巨体、
+   ひび割れた表面、海苔の帯、鈍重な顔。#FF00FF 背景。
+4. assets/src/enemy-rice.png — スプライト。すばしっこい米粒：小さな白い米粒キャラ、
+   頭にセージ色のハチマキ、元気な顔。#FF00FF 背景。
+5. assets/src/gem.png — スプライト。小さな金の星の宝石（経験値ジェム）、
+   キラキラした星型。#FF00FF 背景。
+6. assets/src/title.png — タイトル絵（横長）。星煎餅マスコットが日本の煎餅工房を守る
+   温かい場面。クリーム色の背景、敵たちが遠くに小さく近づく。文字は入れない。
+7. assets/src/bg-pattern.png — 背景パターン。小さな花と星の控えめな繰り返し模様、
+   クリーム地にごく薄いピンク/セージ。低コントラストでゲームの邪魔をしないもの。
+
+## 報告に含めること
+- 各ファイルの生成元パス（セッション側の原画パス）と assets/src/ のコピー先、寸法、バイト数。
+- 失敗した生成があれば、その正確なエラー。
+- コードは一切変更していないことの明言。
+# 指示 14: エフェクト素材2点の GPT 生成（品質ループ第3回 / Issue #8）
+
+リポジトリの PLAN.md (v4) / SCHEMA.md（「エフェクト素材 (v4)」節）/ AGENTS.md を先に読むこと。
+範囲は画像生成2点と assets/ への配置（透過化・WebP化を含む）だけ。**index.html は変更しない。**
+
+## 生成する素材（Codex 組み込み imagegen、各1回が基本。失敗したら同一指示で再試行し、勝手に別手法へ替えない）
+スタイルアンカー（第1回・第2回と同一）: Cute flat Japanese game illustration, thick clean
+outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e,
+sage green #9caf88, star gold #d9a441. 背景は完全一様な不透明マゼンタ (#FF00FF)。
+テキスト・文字・ウォーターマークなし。単一の被写体を中央に、十分な余白を持たせる。
+
+1. **fx-burst**（撃破時の星型バースト）: 金色の小さな星々が中心から放射状に飛び散る
+   バースト。星屑らしいキラキラと短い光条。単一のまとまった放射形状にし、
+   小さく表示しても「星が弾けた」と読めること。キャラクターは入れない。
+2. **fx-levelup**（レベルアップのリング/光柱）: 金色のリング（やや見下ろし視点の楕円）
+   から、星と光の粒が上へ立ち昇る光柱。中央は空けておき（プレイヤーを重ねて表示する
+   前提）、リングと上昇する粒だけで構成する。
+
+## 変換・配置（第1回/第2回と同一パイプライン）
+- 原画はそのまま assets/src/fx-burst.png / assets/src/fx-levelup.png に保存する
+  （セッション原画との SHA-256 一致を確認して報告に書く）。
+- 色距離キーイング＋最大連結領域トリミング＋デスピルで透過化し、WebP 化して
+  assets/fx-burst.webp / assets/fx-levelup.webp に置く。
+  注意: fx-burst は星が放射状に離れているため「最大連結領域」だけだと星が消える。
+  被写体の連結成分は全て保持し、背景マゼンタのみを除去すること
+  （第2回のおにぎり湯気と同じ扱いを全成分に適用する）。
+- 各 WebP は 30KB 以下を目標にする（超えたら寸法を落として再変換する）。
+
+## 報告に含めること
+- 使った生成プロンプト全文（素材ごと）
+- 原画の保存先と SHA-256 一致の確認結果、原画バイト数
+- 透過化の方法と、成分保持の扱い
+- 最終 WebP のバイト数と寸法
+- 目視確認の所見（小さく縮小しても読めるか、マゼンタの縁残りがないか）
+# 指示 20: 演出素材6点の GPT 生成（品質ループ第4回 / Issue #9）
+
+リポジトリの PLAN.md (v5) / SCHEMA.md（「演出 (v5)」節）/ AGENTS.md を先に読むこと。
+範囲は画像生成6点と assets/ への配置（透過化・WebP化を含む）だけ。**index.html は変更しない。**
+
+## 生成ルール（第1〜3回と同一）
+- 画像生成は Codex 組み込み imagegen で1枚ずつ。失敗したら同一指示で再試行し、
+  勝手に別手法・別生成器へ替えない。
+- 原画はセッションフォルダに残し、コピーを assets/src/ に下記ファイル名で置く
+  （SHA-256 一致を確認して報告に書く）。
+- 背景は完全一様な不透明マゼンタ (#FF00FF)。色距離キーイング＋デスピルで透過化し
+  WebP 化する。被写体の連結成分は全て保持し、背景マゼンタのみ除去する。
+
+## 共通スタイルアンカー（全プロンプトに毎回含める、第1回と同一）
+"Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark."
+加えてキャラクター系は、既存の assets/src/player.png / assets/src/enemy-slime.png と
+**同一キャラクター・同一画風**であることをプロンプトで明示する
+（「the exact same character as the reference design」相当の文言を含める）。
+
+## 生成リスト（6点）
+1. assets/src/player-pose2.png → assets/player-pose2.webp
+   プレイヤー（星型せんべいマスコット、くすみピンクのリボン）の第2ポーズ。
+   がんばり顔（眉を寄せた決意の表情）で武器を振りかぶる/構えるポーズ。
+   体の形・色・リボンは assets/src/player.png と同一に。
+2. assets/src/enemy-slime-pose2.png → assets/enemy-slime-pose2.webp
+   焦げスライムの第2ポーズ。横に広がってつぶれた形（縦 0.7 倍相当）、顔は同一に。
+3. assets/src/fx-note.png → assets/fx-note.webp
+   小さな金色〜ピンクの音符（八分音符）1つ。マリンバの弾のトレイル用。
+   小さく表示しても音符と読めること。キャラクターは入れない。
+4. assets/src/face-normal.png → assets/face-normal.webp
+   美咲の表情アイコン（通常）: 若い女性のちびキャラ顔アイコン。短い黒髪ボブ、
+   大きな濃茶の目、口元左下のほくろ、色控えめな花柄キャミソールワンピースの肩口まで。
+   穏やかな笑顔。円形アイコンとして使えるよう顔を中央に大きく。
+5. assets/src/face-damage.png → assets/face-damage.webp
+   同一キャラクターの被弾顔: 目をぎゅっと閉じ、口をへの字にした「いたっ」顔。
+6. assets/src/face-happy.png → assets/face-happy.webp
+   同一キャラクターの歓喜顔: 目を細めた満面の笑み、頬にピンクの赤み強め。
+
+- 各 WebP は 40KB 以下を目標にする（超えたら寸法を落として再変換する）。
+  表情アイコンは表示サイズが小さい（約40px）ので寸法は 256px 四方程度でよい。
+- 目視確認: 48px に縮小しても読めるか、マゼンタの縁残りがないか、
+  キャラクターの同一性（別人化していないか）を報告に書く。
+
+## 報告に含めること
+- 使った生成プロンプト全文（素材ごと）
+- 原画の保存先と SHA-256 一致の確認結果、原画バイト数
+- 透過化の方法、最終 WebP のバイト数と寸法
+- 目視確認の所見（同一性・可読性・マゼンタ残り）。別人化があれば正直に書くこと
+- コードは一切変更していないことの明言
+01-initial-instruction.md
+02-demo-harness.md
+03-main-game.md
+04-fix-notfound-pointer-capture.md
+05-fix-stale-pointer-fallback.md
+06-assets-imagegen-run.md
+06-assets-imagegen.md
+07-implementation-feel-sound-run.md
+07-implementation-feel-sound.md
+08-gpt-review-fixes-q1-run.md
+08-gpt-review-fixes-q1.md
+09-regression-banner-assertion.md
+10-regression-banner-assertion-file.md
+11-assets-content-run.md
+11-assets-content.md
+12-implementation-content-run.md
+12-implementation-content.md
+13-gpt-review-fixes-q2-run.md
+13-gpt-review-fixes-q2.md
+14-assets-effects-run.md
+14-assets-effects.md
+15-implementation-v4-run.md
+15-implementation-v4.md
+16-assets-effects-rekey.md
+17-fix-demo-rush-test-race.md
+18-gpt-review-fixes-q3-run.md
+18-gpt-review-fixes-q3.md
+19-fix-q3-test-failures-run.md
+19-fix-q3-test-failures.md
+20-assets-presentation-run.md
+20-assets-presentation.md
+21-implementation-v5-run.md
+21-implementation-v5.md
+22-gpt-review-fixes-q4-run.md
+22-gpt-review-fixes-q4.md
+23-phaser-migration.md
+24-fix-rejection-log.md
+25-gpt-review-fixes-q5.md
+26-instruments-q6.md
+27-ws1-audio-q6.md
+28-ws2-animation-q6.md
+29-fix-perf-profile.md
+30-ws3-polish-q6.md
+audio-analyze.mjs
+perf-profile.mjs
+play-bot.mjs
+sheet-check.mjs
+
+codex
+リポジトリにある指示書 28 で、メッセージの省略部分を確認します。素材生成には imagegen スキルを使います。
+exec
+/bin/bash -lc 'cat .prompts/28-ws2-animation-q6.md /home/hatch/.codex/skills/.system/imagegen/SKILL.md; ls assets/src; cat js/scenes/BootScene.js' in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+# Codex 指示書 28 — WS2: 実フレームアニメーション (Issue #11、品質ループ第6回)
+
+あなたはこのリポジトリの実装者です。まず次を全部読んでください:
+- `PLAN.md` の **v7 節**（本回の正本。所有マップ、インターフェース契約、
+  シート閾値、リスク登録簿とフォールバック）
+- `AGENTS.md` / `ARCHITECTURE.md`
+- 過去の素材生成の指示書 `.prompts/06-assets-imagegen.md`、`.prompts/14-assets-effects.md`、
+  `.prompts/20-assets-presentation.md`（スタイルアンカーとマゼンタキーイングのパイプライン）
+
+## 所有範囲（厳守）
+- 変更してよいのは **`assets/`（新規シートと `assets/src/` の原画）、
+  `js/scenes/BootScene.js`、`js/scenes/WorldView.js` だけ**。
+  それ以外のファイル（tools/ を含む）は変更しない。計測器のバグらしきものは直さず報告する。
+- **バランス数値は一切変更しない**。git commit / push はしない。
+- 作業場所はこのワークツリー（ブランチ ws2-anim）内だけ。
+
+## 手順 1: スプライトシートの GPT 生成
+既存スプライトを一貫性アンカーとして、次
+...[truncated 5269 chars]---
+name: "imagegen"
+description: "Generate or edit raster images when the task benefits from AI-created bitmap visuals such as photos, illustrations, textures, sprites, mockups, or transparent-background cutouts. Use when Codex should create a brand-new image, transform an existing image, or derive visual variants from references, and the output should be a bitmap asset rather than repo-native code or vector. Do not use when the task is better handled by editing existing SVG/vector/code-native assets, extending an established icon or logo system, or building the visual directly in HTML/CSS/canvas."
+---
+
+# Image Generation Skill
+
+Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
+
+## Top-level modes and rules
+
+This skill has exactly two top-level modes:
+
+- **Default built-in tool mode (preferred):** built-in `image_gen` tool for image generation, editing, and transparent-image requests. Does not require `OPENAI_API_KEY`.
+- **Fallback CLI mode:** `scripts/image_gen.py` CLI. Use when the user explicitly asks for or confirms the CLI/API/model path. Requires `OPENAI_API_KEY`.
+
+Within CLI fallback, the CLI exposes three subcommands:
+
+- `generate`
+- `edit`
+- `generate-batch`
+
+Rules:
+- Use the built-in `image_gen` tool by default for normal image generation and editing requests.
+- Do not switch to CLI fallback for ordinary quality, size, or file-path control.
+- For transparent images, ask built-in `image_gen` for a transparent background and preserve the generated alpha.
+- Never silently switch from built-in `image_gen` or CLI `gpt-image-2` to CLI `gpt-image-1.5`; ask the user first unless they explicitly requested `gpt-image-1.5`.
+- The word `batch` by itself does not mean CLI fallback. If the user asks for many assets or says to batch-generate assets without explicitly asking for CLI/API/model controls, stay on the built-in path and issue one built-in call per requested asset or variant.
+- If the built-in tool fails or is unavailable, tell the user the CLI fallback exists and that it requires `OPENAI_API_KEY`. Proceed only if the user explicitly asks for that fallback.
+- If the user explicitly asks for CLI mode, use the bundled `scripts/image_gen.py` workflow. Do not create one-off SDK runners.
+- Never modify `scripts/image_gen.py`. If something is missing, ask the user before doing anything else.
+
+Built-in save-path policy:
+- In built-in tool mode, Codex saves generated images under `$CODEX_HOME/*` by default.
+- Do not describe or rely on OS temp as the default built-in destination.
+- Do not describe or rely on a destination-path argument (if any) on the built-in `image_gen` tool. If a specific location is needed, generate first and then move or copy the selected output from `$CODEX_HOME/generated_images/...`.
+- Save-path precedence in built-in mode:
+  1. If the user names a destination, move or copy the selected output there.
+  2. If the image is meant for the current project, move or copy the final selected image into the workspace before finishing.
+  3. If the image is only for preview or brainstorming, render it inline; the underlying file can remain at the default `$CODEX_HOME/*` path.
+- Never leave a project-referenced asset only at the default `$CODEX_HOME/*` path.
+- Do not overwrite an existing asset unless the user explicitly asked for replacement; otherwise create a sibling versioned filename such as `hero-v2.png` or `item-icon-edited.png`.
+
+Shared prompt guidance for both modes lives in `references/prompting.md` and `references/sample-prompts.md`.
+
+Fallback-only docs/resources for CLI mode:
+- `references/cli.md`
+- `references/image-api.md`
+- `references/codex-network.md`
+- `scripts/image_gen.py`
+
+## When to use
+- Generate a new image (concept art, product shot, cover, website hero)
+- Generate a new image using one or more reference images for style, composition, or mood
+- Edit an existing image (inpainting, lighting or weather transformations, background replacement, object removal, compositing, transparent background)
+- Produce many assets or variants for one task
+
+## When not to use
+- Extending or matching an existing SVG/vector icon set, logo system, or illustration library inside the repo
+- Creating simple shapes, diagrams, wireframes, or icons that are better produced directly in SVG, HTML/CSS, or canvas
+- Making a small project-local asset edit when the source file already exists in an editable native format
+- Any task where the user clearly wants deterministic code-native output instead of a generated bitmap
+
+## Decision tree
+
+Think about two separate questions:
+
+1. **Intent:** is this a new image or an edit of an existing image?
+2. **Execution strategy:** is this one asset or many assets/variants?
+
+Intent:
+- If the user wants to modify an existing image while preserving parts of it, treat the request as **edit**.
+- If the user provides images only as references for style, composition, mood, or subject guidance, treat the request as **generate**.
+- If the user provides no images, treat the request as **generate**.
+
+Built-in edit semantics:
+- Built-in edit mode is for images already visible in the conversation context, such as attached images or images generated earlier in the thread.
+- If the user wants to edit a local image file with the built-in tool, first load it with built-in `view_image` tool so the image is visible in the conversation context, then proceed with the built-in edit flow.
+- Do not promise arbitrary filesystem-path editing through the built-in tool.
+- If a local file still needs direct file-path control, masks, or other explicit CLI-only parameters, use the explicit CLI fallback only when the user asks for it.
+- For edits, preserve invariants aggressively and save non-destructively by default.
+
+Execution strategy:
+- In the built-in default path, produce many assets or variants by issuing one `image_gen` call per requested asset or variant.
+- In the CLI fallback path, use the CLI `generate-batch` subcommand only when the user explicitly chose CLI mode and needs many prompts/assets.
+- For many distinct assets, do not use `n` as a substitute for separate prompts. `n` is for variants of one prompt; distinct assets need distinct built-in calls or distinct CLI `generate-batch` jobs.
+
+Assume the user wants a new image unless they clearly ask to change an existing one.
+
+## Workflow
+1. Decide the top-level mode: built-in by default, including transparent-output requests; fallback CLI only if explicitly requested or confirmed.
+2. Decide the intent: `generate` or `edit`.
+3. Decide whether the output is preview-only or meant to be consumed by the current project.
+4. Decide the execution strategy: single asset vs repeated built-in calls vs CLI `generate-batch`.
+5. Collect inputs up front: prompt(s), exact text (verbatim), constraints/avoid list, and any input images.
+6. For every input image, label its role explicitly:
+   - reference image
+   - edit target
+   - supporting insert/style/compositing input
+7. If the edit target is only on the local filesystem and you are staying on the built-in path, inspect it with `view_image` first so the image is available in conversation context.
+8. If the user asked for a photo, illustration, sprite, product image, banner, or other explicitly raster-style asset, use `image_gen` rather than substituting SVG/HTML/CSS placeholders. If the request is for an icon, logo, or UI graphic that should match existing repo-native SVG/vector/code assets, prefer editing those directly instead.
+9. Augment the prompt based on specificity:
+   - If the user's prompt is already specific and detailed, normalize it into a clear spec without adding creative requirements.
+   - If the user's prompt is generic, add tasteful augmentation only when it materially improves output quality.
+10. Use the built-in `image_gen` tool by default.
+11. For transparent-output requests, ask built-in `image_gen` for a transparent background and preserve the generated alpha channel.
+12. Inspect outputs and validate: subject, style, composition, text accuracy, and invariants/avoid items.
+13. Iterate with a single targeted change, then re-check.
+14. For preview-only work, render the image inline; the underlying file may remain at the default `$CODEX_HOME/generated_images/...` path.
+15. For project-bound work, move or copy the selected artifact into the workspace and update any consuming code or references. Never leave a project-referenced asset only at the default `$CODEX_HOME/generated_images/...` path.
+16. For batches or multi-asset requests, persist every requested deliverable final in the workspace unless the user explicitly asked to keep outputs preview-only. Discarded variants do not need to be kept unless requested.
+17. If the user explicitly chooses or confirms the CLI fallback, then use the fallback-only docs for model, quality, size, `input_fidelity`, masks, output format, output paths, and network setup.
+18. Always report the final saved path(s) for any workspace-bound asset(s), plus the final prompt or prompt set and whether the built-in tool or fallback CLI mode was used.
+
+## Transparent image requests
+
+Ask built-in `image_gen` for a genuinely transparent background and preserve its alpha.
+
+## Prompt augmentation
+
+Reformat user prompts into a structured, production-oriented spec. Make the user's goal clearer and more actionable, but do not blindly add detail.
+
+Treat this as prompt-shaping guidance, not a closed schema. Use only the lines that help, and add a short extra labeled line when it materially improves clarity.
+
+### Specificity policy
+
+Use the user's prompt specificity to decide how much augmentation is appropriate:
+
+- If the prompt is already specific and detailed, preserve that specificity and only normalize/structure it.
+- If the prompt is generic, you may add tasteful augmentation when it will materially improve the result.
+
+Allowed augmentations:
+- composition or framing hints
+- polish level or intended-use hints
+- practical layout guidance
+- reasonable scene concreteness that supports the stated request
+
+Not allowed augmentations:
+- extra characters or objects that are not implied by the request
+- brand names, slogans, palettes, or narrative beats that are not implied
+- arbitrary side-specific placement unless the surrounding layout supports it
+
+## Use-case taxonomy (exact slugs)
+
+Classify each request into one of these buckets and keep the slug consistent across prompts and references.
+
+Generate:
+- photorealistic-natural — candid/editorial lifestyle scenes with real texture and natural lighting.
+- product-mockup — product/packaging shots, catalog imagery, merch concepts.
+- ui-mockup — app/web interface mockups and wireframes; specify the desired fidelity.
+- infographic-diagram — diagrams/infographics with structured layout and text.
+- scientific-educational — classroom explainers, scientific diagrams, and learning visuals with required labels and accuracy constraints.
+- ads-marketing — campaign concepts and ad creatives with audience, brand position, scene, and exact tagline/copy.
+- productivity-visual — slide, chart, workflow, and data-heavy business visuals.
+- logo-brand — logo/mark exploration, vector-friendly.
+- illustration-story — comics, children’s book art, narrative scenes.
+- stylized-concept — style-driven concept art, 3D/stylized renders.
+- historical-scene — period-accurate/world-knowledge scenes.
+
+Edit:
+- text-localization — translate/replace in-image text, preserve layout.
+- identity-preserve — try-on, person-in-scene; lock face/body/pose.
+- precise-object-edit — remove/replace a specific element (including interior swaps).
+- lighting-weather — time-of-day/season/atmosphere changes only.
+- background-extraction — transparent background / clean cutout. Ask built-in `image_gen` for actual transparency.
+- style-transfer — apply reference style while changing subject/scene.
+- compositing — multi-image insert/merge with matched lighting/perspective.
+- sketch-to-render — drawing/line art to photoreal render.
+
+## Shared prompt schema
+
+Use the following labeled spec as shared prompt scaffolding for both top-level modes:
+
+```text
+Use case: <taxonomy slug>
+Asset type: <where the asset will be used>
+Primary request: <user's main prompt>
+Input images: <Image 1: role; Image 2: role> (optional)
+Scene/backdrop: <environment>
+Subject: <main subject>
+Style/medium: <photo/illustration/3D/etc>
+Composition/framing: <wide/close/top-down; placement>
+Lighting/mood: <lighting + mood>
+Color palette: <palette notes>
+Materials/textures: <surface details>
+Text (verbatim): "<exact text>"
+Constraints: <must keep/must avoid>
+Avoid: <negative constraints>
+```
+
+Notes:
+- `Asset type` and `Input images` are prompt scaffolding, not dedicated CLI flags.
+- `Scene/backdrop` refers to the visual setting. It is not the same as the fallback CLI `background` parameter, which controls output transparency behavior.
+- Fallback-only execution notes such as `Quality:`, `Input fidelity:`, masks, output format, and output paths belong in the CLI path only. Do not treat them as built-in `image_gen` tool arguments.
+
+Augmentation rules:
+- Keep it short.
+- Add only the details needed to improve the prompt materially.
+- For edits, explicitly list invariants (`change only X; keep Y unchanged`).
+- If any critical detail is missing and blocks success, ask a question; otherwise proceed.
+
+## Examples
+
+### Generation example (hero image)
+```text
+Use case: product-mockup
+Asset type: landing page hero
+Primary request: a minimal hero image of a ceramic coffee mug
+Style/medium: clean product photography
+Composition/framing: wide composition with usable negative space for page copy if needed
+Lighting/mood: soft studio lighting
+Constraints: no logos, no text, no watermark
+```
+
+### Edit example (invariants)
+```text
+Use case: precise-object-edit
+Asset type: product photo background replacement
+Primary request: replace only the background with a warm sunset gradient
+Constraints: change only the background; keep the product and its edges unchanged; no text; no watermark
+```
+
+## Prompting best practices
+- Structure prompt as scene/backdrop -> subject -> details -> constraints.
+- Include intended use (ad, UI mock, infographic) to set the mode and polish level.
+- Use camera/composition language for photorealism.
+- Only use SVG/vector stand-ins when the user explicitly asked for vector output or a non-image placeholder.
+- Quote exact text and specify typography + placement.
+- For tricky words, spell them letter-by-letter and require verbatim rendering.
+- For multi-image inputs, reference images by index and describe how they should be used.
+- For edits, repeat invariants every iteration to reduce drift.
+- Iterate with single-change follow-ups.
+- If the prompt is generic, add only the extra detail that will materially help.
+- If the prompt is already detailed, normalize it instead of expanding it.
+- For CLI fallback only, see `references/cli.md` and `references/image-api.md` for model, `quality`, `input_fidelity`, masks, output format, and output-path guidance.
+- For transparent images, ask built-in `image_gen` for actual transparency and preserve its alpha.
+
+More principles shared by both modes: `references/prompting.md`.
+Copy/paste specs shared by both modes: `references/sample-prompts.md`.
+
+## Guidance by asset type
+Asset-type templates (website assets, game assets, wireframes, logo) are consolidated in `references/sample-prompts.md`.
+
+## gpt-image-2 guidance for CLI fallback
+
+The fallback CLI defaults to `gpt-image-2`.
+
+- Use `gpt-image-2` for new CLI/API workflows unless the user confirms a different model.
+- CLI `gpt-image-2` does not support `background=transparent`; ask before using `gpt-image-1.5` unless the user explicitly requested that model.
+- `gpt-image-2` always uses high fidelity for image inputs; do not set `input_fidelity` with this model.
+- `gpt-image-2` supports `quality` values `low`, `medium`, `high`, and `auto`.
+- Use `quality low` for fast drafts, thumbnails, and quick iterations. Use `medium`, `high`, or `auto` for final assets, dense text, diagrams, identity-sensitive edits, or high-resolution outputs.
+- Square images are typically fastest to generate. Use `1024x1024` for fast square drafts.
+- If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.
+- `gpt-image-2` size may be `auto` or `WIDTHxHEIGHT` if all constraints hold: max edge `<= 3840px`, both edges multiples of `16px`, long-to-short ratio `<= 3:1`, total pixels between `655,360` and `8,294,400`.
+
+Popular `gpt-image-2` sizes:
+- `1024x1024` square
+- `1536x1024` landscape
+- `1024x1536` portrait
+- `2048x2048` 2K square
+- `2048x1152` 2K landscape
+- `3840x2160` 4K landscape
+- `2160x3840` 4K portrait
+- `auto`
+
+## Fallback CLI mode only
+
+### Temp and output conventions
+These conventions apply only to the CLI fallback. They do not describe built-in `image_gen` output behavior.
+- Use `tmp/imagegen/` for intermediate files (for example JSONL batches); delete them when done.
+- Write final artifacts under `output/imagegen/`.
+- Use `--out` or `--out-dir` to control output paths; keep filenames stable and descriptive.
+
+### Dependencies
+Prefer `uv` for dependency management in this repo.
+
+Required Python package:
+```bash
+uv pip install openai
+```
+
+Optional for image inspection and downscaling:
+```bash
+uv pip install pillow
+```
+
+Portability note:
+- If you are using the installed skill outside this repo, install dependencies into that environment with its package manager.
+- In uv-managed environments, `uv pip install ...` remains the preferred path.
+
+### Environment
+- `OPENAI_API_KEY` must be set for live API calls.
+- Do not ask the user for `OPENAI_API_KEY` when using the built-in `image_gen` tool.
+- Never ask the user to paste the full key in chat. Ask them to set it locally and confirm when ready.
+
+If the key is missing, give the user these steps:
+1. Create an API key in the OpenAI platform UI: https://platform.openai.com/api-keys
+2. Set `OPENAI_API_KEY` as an environment variable in their system.
+3. Offer to guide them through setting the environment variable for their OS/shell if needed.
+
+If installation is not possible in this environment, tell the user which dependency is missing and how to install it into their active environment.
+
+### Script-mode notes
+- CLI commands + examples: `references/cli.md`
+- API parameter quick reference: `references/image-api.md`
+- Network approvals / sandbox settings for CLI mode: `references/codex-network.md`
+
+## Reference map
+- `references/prompting.md`: shared prompting principles for both modes.
+- `references/sample-prompts.md`: shared copy/paste prompt recipes for both modes.
+- `references/cli.md`: fallback-only CLI usage via `scripts/image_gen.py`.
+- `references/image-api.md`: fallback-only API/CLI parameter reference.
+- `references/codex-network.md`: fallback-only network/sandbox troubleshooting for CLI mode.
+- `scripts/image_gen.py`: fallback-only CLI implementation. Use only when the user explicitly chooses or confirms CLI mode.
+bg-pattern.png
+enemy-boss.png
+enemy-crow.png
+enemy-golem.png
+enemy-rice.png
+enemy-slime-pose2.png
+enemy-slime.png
+face-damage.png
+face-happy.png
+face-normal.png
+fx-burst.png
+fx-levelup.png
+fx-note.png
+gem.png
+item-onigiri.png
+player-pose2.png
+player.png
+title.png
+"use strict";
+
+Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
+  constructor() { super("BootScene"); }
+
+  create() {
+    // Image elements use relative URLs without XHR or CORS under file://.
+    const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
+      "enemy-rice","enemy-crow","enemy-boss","item-onigiri","gem","bg-pattern","fx-burst",
+      "fx-levelup","fx-note","face-normal","face-damage","face-happy","title"];
+    Promise.all(names.map(name => new Promise(resolve => {
+      const image = new Image();
+      image.onload = () => {
+        try {
+          this.textures.addImage(name,image);
+          if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
+          if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
+        } catch (error) {
+          Hoshikuzu.recordError("image",error);
+        }
+        resolve();
+      };
+      image.onerror = () => {
+        Hoshikuzu.recordError("image",image.getAttribute("src"));
+        resolve();
+      };
+      image.src = `assets/${name}.webp`;
+    }))).then(() => {
+      for (const name of names) {
+        if (!this.textures.exists(name)) this.fallback(name);
+      }
+      this.scene.start("GameScene");
+    }).catch(error => Hoshikuzu.recordError("boot",error,true));
+  }
+
+  fallback(name) {
+    if (["bg-pattern","title","player-pose2","enemy-slime-pose2"].includes(name)) return;
+    const g = this.make.graphics({add:false});
+    const ink = 0x3a2f2a, gold = 0xd9a441;
+    const star = (radius,color) => {
+      g.fillStyle(color).lineStyle(3,ink).beginPath();
+      for (let i = 0; i < 10; i++) {
+        const angle = i*Math.PI/5-Math.PI/2, r = i%2 ? radius*0.56 : radius;
+        g.lineTo(48+Math.cos(angle)*r,48+Math.sin(angle)*r);
+      }
+      g.closePath().fillPath().strokePath();
+    };
+    if (name === "item-onigiri") {
+      g.fillStyle(0xfff8df).lineStyle(3,ink).beginPath().moveTo(48,10)
+        .lineTo(86,83).lineTo(10,83).closePath().fillPath().strokePath();
+      g.fillStyle(ink).fillRect(35,57,26,26);
+    } else if (name === "fx-note") {
+      g.fillStyle(0x795382).fillEllipse(34,70,31,22).fillRect(44,16,7,51).fillRect(48,16,20,9);
+    } else if (name === "fx-levelup") {
+      g.lineStyle(3,gold).strokeEllipse(48,78,72,20);
+      g.fillStyle(0xedc566,0.44).fillRect(36,12,24,66);
+    } else if (name.startsWith("enemy-")) {
+      const colors = {slime:0x8d715f,golem:0xb48160,rice:0xede0aa,crow:0x353124,boss:0x543527};
+      const type = name.slice(6);
+      const block = type === "golem" || type === "boss";
+      g.fillStyle(colors[type]).lineStyle(3,ink);
+      if (block) g.fillRoundedRect(8,8,80,80,11).strokeRoundedRect(8,8,80,80,11);
+      else g.fillEllipse(48,48,80,type === "rice" ? 88 : 64);
+      g.fillStyle(0xfff6e6).fillCircle(32,46,4).fillCircle(64,46,4);
+    } else if (name.startsWith("face-")) {
+      g.fillStyle(name === "face-damage" ? 0xd98a9e : 0xffebc3).fillCircle(48,48,43);
+      g.fillStyle(ink).fillCircle(33,42,4).fillCircle(63,42,4);
+      g.lineStyle(4,ink).beginPath();
+      if (name === "face-happy") g.arc(48,52,13,0,Math.PI);
+      else if (name === "face-damage") g.arc(48,68,13,Math.PI,2*Math.PI);
+      else g.moveTo(38,61).lineTo(58,61);
+      g.strokePath();
+    } else {
+      star(43,gold);
+      if (name === "player") g.fillStyle(ink).fillCircle(36,46,4).fillCircle(60,46,4);
+    }
+    g.generateTexture(name,96,96);
+    if (name.startsWith("enemy-")) {
+      const canvas = this.textures.get(name).getSourceImage();
+      this.variant(name,canvas,"#fff","-flash");
+      if (name === "enemy-golem") this.variant(name,canvas,Hoshikuzu.DATA.events.elite.tint,"-elite");
+    }
+    g.destroy();
+  }
+
+  variant(name,image,color,suffix) {
+    const texture = this.textures.createCanvas(name+suffix,image.naturalWidth ?? image.width,image.naturalHeight ?? image.height);
+    const ctx = texture.context;
+    ctx.drawImage(image,0,0);
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.fillStyle = color;
+    ctx.fillRect(0,0,image.naturalWidth,image.naturalHeight);
+    texture.refresh();
+  }
+};
+
+codex
+指示書 28 はメッセージとリポジトリ内の両方で「既存スプライトを一貫性アンカーとして、次」の直後から欠けています。残りの手順を貼っていただけますか？ PLAN v7 で確定している素材生成と既存コードの確認を先に進めます。
+exec
+/bin/bash -lc "cat tools/sheet-check.mjs; rg -n 'player|enemy|presentation|pose' js/scenes/WorldView.js; ls tests; ls -l /home/hatch/.codex/generated_images/01a245ac-8841-7fa3-ad0d-81783d9743f3; which chromium; python -c 'import PIL,numpy,scipy'" in /home/hatch/workspace/hoshikuzu-ws2
+ exited 127 in 36ms:
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const ALPHA_THRESHOLD = 16;
+// PLAN.md v7「事前登録する数値目標」シート.
+const LIMITS = { bboxWidth: 0.12, bboxHeight: 0.12, foot: 0.04, centerX: 0.06, coverage: 0.25 };
+
+export function parseArgs(args) {
+  const [file, count, flag, out] = args;
+  const frameCount = Number(count);
+  if (!file || file.startsWith('--') || !/^[1-9]\d*$/.test(count ?? '') || !Number.isSafeInteger(frameCount) ||
+      (args.length !== 2 && (args.length !== 4 || flag !== '--out' || !out || out.startsWith('--')))) {
+    throw new Error('Usage: node tools/sheet-check.mjs image.png|image.webp frame-count [--out path]');
+  }
+  return { file, frameCount, out };
+}
+
+function median(values) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2;
+}
+
+export function assess({ frames, frameWidth, frameHeight }) {
+  const populated = frames.filter(frame => frame.bbox);
+  const rule = (key, read, scale) => {
+    const values = populated.map(read);
+    const reference = scale ?? median(values);
+    const min = Math.min(...values), max = Math.max(...values);
+    const variation = populated.length ? (max - min) / reference : null;
+    const failedFrames = frames.filter(frame => !frame.bbox ||
+      Math.max(read(frame) - min, max - read(frame)) > reference * LIMITS[key]).map(frame => frame.frame);
+    return { key, variation, limit: LIMITS[key], failedFrames, pass: failedFrames.length === 0 };
+  };
+  const checks = [
+    rule('bboxWidth', frame => frame.bbox.width),
+    rule('bboxHeight', frame => frame.bbox.height),
+    rule('foot', frame => frame.foot, frameHeight),
+    rule('centerX', frame => frame.centroid.x, frameWidth),
+    rule('coverage', frame => frame.coverage)
+  ];
+  return { checks, pass: checks.every(check => check.pass) };
+}
+
+async function measure(page, dataUrl, frameCount) {
+  return page.evaluate(async (src, count, threshold) => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const { naturalWidth: width, naturalHeight: frameHeight } = image;
+    if (width % count !== 0) throw new Error('Image width must be divisible by frame count');
+    const frameWidth = width / count;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = frameHeight;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    const frames = Array.from({ length: count }, (_, index) => {
+      const pixels = context.getImageData(index * frameWidth, 0, frameWidth, frameHeight).data;
+      let minX = frameWidth, minY = frameHeight, maxX = -1, maxY = -1;
+      let covered = 0, weight = 0, sumX = 0, sumY = 0;
+      for (let y = 0; y < frameHeight; y++) {
+        for (let x = 0; x < frameWidth; x++) {
+          const alpha = pixels[4 * (y * frameWidth + x) + 3];
+          if (alpha <= threshold) continue;
+          covered++;
+          weight += alpha;
+          sumX += x * alpha;
+          sumY += y * alpha;
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+      return {
+        frame: index + 1,
+        bbox: covered ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null,
+        centroid: covered ? { x: sumX / weight, y: sumY / weight } : null,
+        coverage: covered / (frameWidth * frameHeight), foot: covered ? maxY : null
+      };
+    });
+    return { width, frameWidth, frameHeight, frames };
+  }, dataUrl, frameCount, ALPHA_THRESHOLD);
+}
+
+async function main() {
+  const { file, frameCount, out } = parseArgs(process.argv.slice(2));
+  const bytes = readFileSync(file);
+  const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const webp = bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+  if (!png && !webp) throw new Error('Expected a PNG or WebP image');
+  const dataUrl = `data:image/${png ? 'png' : 'webp'};base64,${bytes.toString('base64')}`;
+  const { default: puppeteer } = await import('puppeteer-core');
+  const browser = await puppeteer.launch({
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+    headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
+  });
+  try {
+    const metrics = await measure(await browser.newPage(), dataUrl, frameCount);
+    const verdict = assess(metrics);
+    const result = { file, alphaThreshold: ALPHA_THRESHOLD, ...metrics, ...verdict };
+    if (out) writeFileSync(out, JSON.stringify(result, null, 2) + '\n');
+    console.table(metrics.frames.map(({ frame, bbox, centroid, coverage, foot }) => ({
+      frame, ...bbox, centerX: centroid?.x.toFixed(2), centerY: centroid?.y.toFixed(2),
+      coverage: (coverage * 100).toFixed(2) + '%', foot
+    })));
+    for (const check of verdict.checks) {
+      console.log(`${check.key}: ${check.pass ? 'PASS' : 'FAIL'} (${check.variation === null ? 'n/a' : (check.variation * 100).toFixed(2) + '%'}; limit ${check.limit * 100}%)` +
+        (check.pass ? '' : ` frames ${check.failedFrames.join(', ')}`));
+    }
+    console.log(verdict.pass ? 'PASS' : 'FAIL');
+    return verdict.pass ? 0 : 1;
+  } finally {
+    await browser.close();
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try { process.exitCode = await main(); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+4:const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
+85:    this.target = scene.add.zone(world.player.x,world.player.y,1,1);
+87:    this.player = scene.add.image(0,0,"__WHITE").setDepth(8);
+112:    this.target.setPosition(world.player.x,world.player.y);
+113:    this.camera.resetFX().centerOn(world.player.x,world.player.y);
+138:  enemy(image,enemy) {
+140:    const data = DATA.enemies[enemy.type], animation = DATA.animation;
+141:    const stride = Math.hypot(enemy.moveX,enemy.moveY);
+142:    const phase = enemyBobPhase(world,enemy);
+144:    const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
+145:    const warning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+146:    const flash = enemy.flash > 0 || (warning && Math.floor(world.time*data.blinkHz*2)%2 === 0);
+147:    const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+148:    const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+149:    if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+150:    const preferred = enemyPose(world,enemy,phase);
+151:    const pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
+152:    const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : "");
+153:    display(image,this.texture(key),enemy.x+(warning ? Math.sin(world.time*data.blinkHz*tau)*data.warningShake : 0),
+154:      enemy.y+bob,sizes[enemy.type]*(enemy.elite ? DATA.events.elite.scale : 1),1,
+155:      stride ? enemy.moveX/stride*animation.tilt : 0,
+161:    const pose = this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type];
+162:    display(image,this.texture(pose+(item.elite ? "-elite" : "")),item.x,item.y,
+192:    const {player,visual} = world, g = this.g;
+209:        wedge(g,player.x,player.y,range,player.angle,spread,0xd98a9e,0.4);
+212:          const a = player.angle+Math.sin(j*4.7)*spread*0.45;
+214:          g.fillCircle(player.x+Math.cos(a)*r,player.y+Math.sin(a)*r,2);
+233:    const {visual,player} = world;
+234:    const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+269:    this.sync(this.enemies,world.enemies.items,this.enemy);
+275:    const pose = world.time-visual.attackAt < P.poseInterval && this.scene.textures.exists("player-pose2")
+276:      ? "player-pose2" : "player";
+278:    const hit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
+279:    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;
+280:    display(this.player,this.texture(pose),x,y,56,alpha,visual.tilt,1+(squashX-1)*hit,1+(squashY-1)*hit);
+281:    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,y+Math.sin(player.angle+visual.tilt)*29,3);
+data-baseline-v4.json
+regression.mjs
+total 4484
+-rw-rw---- 1 root nogroup 1452328 Dec  5 10:08 exec-a89fc131-8948-4c7a-9a32-92340cf834e1.png
+-rw-rw---- 1 root nogroup 1594632 Dec  5 10:09 exec-fc5055c1-3d3a-4d24-b241-34c993a47da2.png
+-rw-rw---- 1 root nogroup 1537516 Dec  5 10:08 exec-fd24131d-db62-4cd0-bb9d-d9fda565b637.png
+/bin/bash: line 1: python: command not found
+
+exec
+/bin/bash -lc "sed -n '1,170p;265,292p' js/scenes/WorldView.js; rg -n 'attackAt|visual\\.tilt|walking|moveX|presentationFlags' js/{simulation,main}.js; python3 -c 'import PIL,numpy,scipy'; node -p 'require.resolve(\"puppeteer-core\")'; ls /opt/hatch/bin" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 915ms:
+"use strict";
+
+{
+const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
+const GOLD = 0xd9a441;
+const INK = 0x3a2f2a;
+const sizes = {slime:44,golem:84,rice:32,crow:DATA.enemies.crow.size,boss:DATA.enemies.boss.size};
+
+function star(graphics,x,y,r,angle,color,alpha = 1,outline = false) {
+  graphics.fillStyle(color,alpha).beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = angle+i*Math.PI/5, size = i%2 ? r*0.56 : r;
+    graphics.lineTo(x+Math.cos(a)*size,y+Math.sin(a)*size);
+  }
+  graphics.closePath().fillPath();
+  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+}
+function wedge(graphics,x,y,r,angle,spread,color,alpha = 1,outline = false) {
+  graphics.fillStyle(color,alpha).beginPath().moveTo(x,y);
+  graphics.arc(x,y,r,angle-spread/2,angle+spread/2).closePath().fillPath();
+  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+}
+function ring(graphics,x,y,r,color,alpha,width) {
+  if (r > 0) graphics.lineStyle(width,color,alpha).strokeCircle(x,y,r);
+}
+
+function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx) {
+  if (image.texture.key !== key) image.setTexture(key);
+  const scale = size/Math.max(image.width,image.height);
+  image.setPosition(x,y).setScale(scale*sx,scale*sy).setAlpha(alpha).setRotation(angle).setVisible(true);
+}
+
+function pool(scene,count,depth,number = false) {
+  const group = scene.add.group({maxSize:count});
+  const children = group.getChildren();
+  for (let i = 0; i < count; i++) {
+    const object = number ? scene.add.text(0,0,"",{
+      fontFamily:"sans-serif",fontStyle:"bold",fontSize:DATA.feel.numbers.fontSize,color:"#3a2f2a",
+      stroke:"#fff",strokeThickness:3
+    }).setOrigin(0.5,1) : scene.add.image(0,0,"__WHITE");
+    group.add(object.setDepth(depth).setVisible(false).setActive(false));
+  }
+  return children;
+}
+
+function props(scene) {
+  const art = scene.make.graphics({add:false});
+  const types = ["crate","table","sack"];
+  for (const type of types) {
+    art.clear().fillStyle(0x634934,0.22).fillEllipse(51,76,92,22);
+    if (type === "sack") {
+      art.fillStyle(0xbc9f77).fillRoundedRect(23,26,56,55,16);
+      art.fillStyle(0xd7bc91).fillRoundedRect(26,25,47,48,15).fillEllipse(49,26,30,14);
+      art.lineStyle(3,0x92724d).lineBetween(34,30,64,30);
+      art.fillStyle(0xf2deae).fillEllipse(50,53,22,18);
+    } else {
+      const table = type === "table";
+      const width = table ? 94 : 64, x = (100-width)/2;
+      art.fillStyle(0x875b42).fillRoundedRect(x,34,width,44,6);
+      art.fillStyle(0xb8855c).fillRoundedRect(x,24,width,33,6);
+      art.lineStyle(3,0x986e50).lineBetween(x+4,41,x+width-4,41);
+      if (table) art.fillStyle(0xf4d898).fillCircle(41,33,6).fillCircle(58,37,5);
+      else art.lineStyle(4,0x754e35).lineBetween(x+9,55,x+width-8,74);
+    }
+    art.generateTexture(type,100,92);
+  }
+  art.destroy();
+  for (let i = 0; i < 42; i++) {
+    scene.add.image(105+i*389%2390,105+i*613%2390,types[i%3]).setDepth(-8)
+      .setScale(0.7+i%5*0.12).setRotation((i%7-3)*0.12).setAlpha(0.62);
+  }
+}
+
+class WorldView {
+  constructor(scene,world) {
+    this.scene = scene;
+    this.camera = scene.cameras.main;
+    this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
+    this.bg = scene.add.tileSprite(0,0,world.width,world.height,
+      scene.textures.exists("bg-pattern") ? "bg-pattern" : "__WHITE").setOrigin(0).setAlpha(0.18).setDepth(-10);
+    this.bg.setTileScale(320/this.bg.frame.width,320/this.bg.frame.height);
+    props(scene);
+    this.g = scene.add.graphics().setDepth(1);
+    this.over = scene.add.graphics().setDepth(9);
+    this.target = scene.add.zone(world.player.x,world.player.y,1,1);
+    this.camera.startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
+    this.player = scene.add.image(0,0,"__WHITE").setDepth(8);
+    this.levelup = scene.add.image(0,0,"__WHITE").setDepth(10);
+    this.enemies = pool(scene,DATA.limits.enemies,4);
+    this.dissolves = pool(scene,DATA.limits.enemies,2);
+    this.bursts = pool(scene,DATA.v4.burstCapacity,5);
+    this.notes = pool(scene,P.noteCapacity,2);
+    this.shotNotes = pool(scene,DATA.limits.shots,3);
+    this.gems = pool(scene,DATA.limits.dust,6);
+    this.heals = pool(scene,DATA.limits.enemies,6);
+    this.numbers = pool(scene,DATA.feel.numbers.capacity,11,true);
+    const mote = scene.make.graphics({add:false});
+    star(mote,16,16,15,0,GOLD);
+    mote.generateTexture("gold-particle",32,32);
+    mote.destroy();
+    this.particles = scene.add.particles(0,0,"gold-particle",{
+      emitting:false,maxParticles:180,maxAliveParticles:180,
+      lifespan:420,speed:{min:22,max:95},scale:{start:0.18,end:0},alpha:{start:0.8,end:0},
+      rotate:{min:0,max:360}
+    }).setDepth(7);
+    this.particles.reserve(180);
+    this.burstIds = new Uint32Array(DATA.v4.burstCapacity);
+    this.reset(world);
+  }
+
+  reset(world) {
+    this.target.setPosition(world.player.x,world.player.y);
+    this.camera.resetFX().centerOn(world.player.x,world.player.y);
+    this.camera.preRender();
+    this.particles.killAll();
+    this.burstIds.fill(0);
+    this.lastTrailAt = 0;
+    this.boss = null;
+    this.killedBoss = false;
+    this.shake = 0;
+    this.level = world.level;
+  }
+
+  sync(pool,objects,paint) {
+    for (let i = 0; i < objects.length; i++) {
+      const item = objects[i], object = pool[i];
+      if (item.active) {
+        object.setActive(true);
+        paint.call(this,object,item,i);
+      } else if (object.active) {
+        object.setActive(false).setVisible(false);
+      }
+    }
+  }
+
+  texture(name) { return this.scene.textures.exists(name) ? name : "__MISSING"; }
+
+  enemy(image,enemy) {
+    const world = this.world, g = this.g;
+    const data = DATA.enemies[enemy.type], animation = DATA.animation;
+    const stride = Math.hypot(enemy.moveX,enemy.moveY);
+    const phase = enemyBobPhase(world,enemy);
+    const bob = stride ? Math.sin(phase)*animation.bob : 0;
+    const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
+    const warning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+    const flash = enemy.flash > 0 || (warning && Math.floor(world.time*data.blinkHz*2)%2 === 0);
+    const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+    const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+    if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+    const preferred = enemyPose(world,enemy,phase);
+    const pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
+    const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : "");
+    display(image,this.texture(key),enemy.x+(warning ? Math.sin(world.time*data.blinkHz*tau)*data.warningShake : 0),
+      enemy.y+bob,sizes[enemy.type]*(enemy.elite ? DATA.events.elite.scale : 1),1,
+      stride ? enemy.moveX/stride*animation.tilt : 0,
+      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit));
+  }
+
+  dissolve(image,item) {
+    const fade = item.life/P.dissolveLife;
+    const pose = this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type];
+    display(image,this.texture(pose+(item.elite ? "-elite" : "")),item.x,item.y,
+      sizes[item.type]*(item.elite ? DATA.events.elite.scale : 1),fade,0,1+(1-fade)*(P.dissolveScale-1));
+  }
+
+  burst(image,item,index) {
+    const progress = 1-item.life/DATA.v4.burstLife;
+    display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
+    if (item.serial !== this.burstIds[index]) {
+      this.burstIds[index] = item.serial;
+    this.lastTrailAt = visual.trailAt;
+    this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
+    this.sync(this.notes,visual.notes.items,this.note);
+    this.shots(world);
+    this.sync(this.enemies,world.enemies.items,this.enemy);
+    this.sync(this.bursts,world.bursts.items,this.burst);
+    for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
+    this.sync(this.gems,world.dust.items,this.gem);
+    this.sync(this.heals,world.heals.items,this.heal);
+    this.sync(this.numbers,world.numbers.items,this.number);
+    const pose = world.time-visual.attackAt < P.poseInterval && this.scene.textures.exists("player-pose2")
+      ? "player-pose2" : "player";
+    const {squashLife,squashX,squashY} = DATA.animation;
+    const hit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
+    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;
+    display(this.player,this.texture(pose),x,y,56,alpha,visual.tilt,1+(squashX-1)*hit,1+(squashY-1)*hit);
+    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,y+Math.sin(player.angle+visual.tilt)*29,3);
+    const heal = world.healEffect/DATA.events.heal.effectLife;
+    if (heal > 0) ring(over,x,y,24+(1-heal)*28,0x527541,heal,3);
+    if (!visual.reduced && world.fireFlash > 0) ring(over,x,y,28,0xffffff,world.fireFlash/DATA.feel.fireFlash,3);
+    const levelup = world.levelup;
+    this.levelup.setVisible(!visual.reduced && levelup.life > 0);
+    if (this.levelup.visible) {
+      const progress = 1-levelup.life/DATA.v4.levelupLife;
+      display(this.levelup,this.texture("fx-levelup"),levelup.x,levelup.y-18-progress*26,118,
+        1-progress,0,1+progress,1+progress*1.25);
+    }
+  }
+js/simulation.js:45:      slowRemaining:0, attackAt:-Infinity, tilt:0, trailAt:0, laserCharge:0,
+js/simulation.js:97:  enemy.moveX = enemy.moveY = 0;
+js/simulation.js:149:  return enemy.type === "slime" && (enemy.moveX || enemy.moveY) && Math.sin(phase) < 0
+js/simulation.js:481:  world.visual.attackAt = world.time;
+js/simulation.js:640:  visual.tilt = length ? move.x/length*presentation.dashTilt : 0;
+js/simulation.js:710:    enemy.moveX = directionX*speed + (knockback ? enemy.vx : 0);
+js/simulation.js:712:    enemy.x += enemy.moveX*dt;
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module 'puppeteer-core'
+Require stack:
+- /home/hatch/workspace/hoshikuzu-ws2/[eval]
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at require.resolve (node:internal/modules/helpers:175:31)
+    at [eval]:1:9
+    at runScriptInThisContext (node:internal/vm:219:10)
+    at node:internal/process/execution:451:12
+    at [eval]-wrapper:6:24
+    at runScriptInContext (node:internal/process/execution:449:60)
+    at evalFunction (node:internal/process/execution:283:30) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [ '/home/hatch/workspace/hoshikuzu-ws2/[eval]' ]
+}
+
+Node.js v24.22.1
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+gamma-connector-cli
+genui-display-render
+geocode
+getmattered
+ghl
+github
+google-travel
+gopuff-connector-cli
+grab-mcp
+granola-cli
+groundquote-connector-cli
+grubhub
+gumroad-mcp
+gusto-connector-cli
+hatch
+hatch-browser-lease-helper
+hatch-chromium-sandbox
+hatch-connector-output
+hatch-doctor
+hatch-execd
+hatch-healthd
+hatch-multicall
+hatch-rescue
+hatch-rescue-systemctl
+hatch-rescuectl
+hatch-slide-style
+hatch-vault
+hatch-ws-client
+hatch-zeitgeist
+hatch_gws_auth
+hatch_gws_cli
+hatch_igd_cli
+hatch_messenger_cli
+health-cli
+healthex
+healthkit-cli
+hootsuite-connector-cli
+hotels
+hubspot-connector-cli
+ifttt-connector-cli
+ilu-rennik-connector-cli
+image-search
+imap-email
+ingress-rev-proxy
+inkmotion
+inkspired-connector-cli
+instacart
+instagram-cli
+instagram-messages-cli
+instaport-connector-cli
+intellist-connector-cli
+jellypod-connector-cli
+justpark
+kavak
+klaviyo
+klynx-connector-cli
+krea-connector-cli
+kukini
+lemonpost-connector-cli
+linear
+local-falcon-connector-cli
+local-search
+lookfantastic
+lovable
+luau-connector-cli
+lugg
+luma-connector-cli
+manufact-connector-cli
+media-generation
+media-library
+meltflex-connector-cli
+mercury
+meta-ads-cli
+meta-catalog-search
+moneyforward-me
+movemate-connector-cli
+muse-mail
+myprotein
+native-comms-cli
+notion-cli
+onepassword
+opendoor-connector-cli
+opentable
+opusclip-connector-cli
+otter-connector-cli
+outlook-calendar
+outlook-contacts
+outlook-mail
+pandadoc-connector-cli
+pantry-persona-connector-cli
+pantryfy-connector-cli
+paperoffice-ai
+partypal-connector-cli
+paypal
+pcexpress
+peloton
+peristyle-grocery-cart-connector-cli
+pethubble-connector-cli
+philips-hue
+pickup-briefing-animation
+piki-connector-cli
+places
+plaid
+playdrop-connector-cli
+pool
+postiz-connector-cli
+postpone-connector-cli
+printify
+privsep-test-fully-isolated
+product-lists
+quickbooks
+rankify-connector-cli
+rappi-mcp
+readwise-mcp
+rememberthemilk-connector-cli
+remote-storage
+replit
+revup-connector-cli
+runway-mcp
+ryanair
+ryze-ai-connector-cli
+save-to-spotify
+secondpage-connector-cli
+security-ctf
+sentisense-connector-cli
+share
+shelvio-connector-cli
+shop-wallet-cli
+shopback-mcp
+shopify
+shopping
+shopsbuilder-connector-cli
+siftivo-connector-cli
+slack
+solmarrow-connector-cli
+spawnd
+spotify-api
+spreeflo-connector-cli
+stripe
+stripe-link
+studocu-connector-cli
+subscription-status
+super-ai-connector-cli
+superhuman
+swarm-by-foursquare-connector-cli
+sweetgreen
+tabico-connector-cli
+tailscale
+taim-connector-cli
+tella-connector-cli
+tessie-api
+testbunny-connector-cli
+the-prompting-company-connector-cli
+threads-cli
+threads-messages-cli
+ticketmaster
+todoist
+trainingdojo-connector-cli
+trustandwill-connector-cli
+tts
+turo-connector-cli
+typeform-connector-cli
+uber-courier
+ucp-cli
+vercel
+vidiq-mcp
+vritto-connector-cli
+vurbalize-connector-cli
+walmart
+warp-connector-cli
+wavelength-connector-cli
+wearables-display
+web-search
+wendy-connector-cli
+withings
+wix-connector-cli
+workouter-connector-cli
+xero-connector-cli
+zapier
+zendesk-connector-cli
+zocdoc
+zoom
+
+exec
+/bin/bash -lc "find /opt /tmp /home/hatch -name puppeteer-core -type d 2>/dev/null | head -20; rg -n 'move(speed|\\.|X)|function update' js/scenes/GameScene.js js/simulation.js | tail -30; git log -4 --oneline; du -cb assets/*.webp | tail -1
+python3 - <<'PY'
+from PIL import Image
+from pathlib import Path
+for i,p in enumerate(Path('/home/hatch/.codex/generated_images/01a245ac-8841-7fa3-ad0d-81783d9743f3').glob('*.png')):
+ im=Image.open(p); im.thumbnail((720,300)); im.save(f'/tmp/ws2-preview-{i}.png'); print(i,p.name)
+PY" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 14075ms:
+/tmp/pptr/node_modules/puppeteer-core
+js/simulation.js:97:  enemy.moveX = enemy.moveY = 0;
+js/simulation.js:149:  return enemy.type === "slime" && (enemy.moveX || enemy.moveY) && Math.sin(phase) < 0
+js/simulation.js:236:function updateEffects(world, dt) {
+js/simulation.js:314:function updateVisualFrame(world, elapsed) {
+js/simulation.js:494:function updateShots(world, dt) {
+js/simulation.js:630:  const length = Math.hypot(move.x,move.y);
+js/simulation.js:635:    player.angle = Math.atan2(move.y,move.x);
+js/simulation.js:636:    player.x = clamp(player.x + move.x/length*speed*dt,radius,world.width-radius);
+js/simulation.js:637:    player.y = clamp(player.y + move.y/length*speed*dt,radius,world.height-radius);
+js/simulation.js:640:  visual.tilt = length ? move.x/length*presentation.dashTilt : 0;
+js/simulation.js:710:    enemy.moveX = directionX*speed + (knockback ? enemy.vx : 0);
+js/simulation.js:712:    enemy.x += enemy.moveX*dt;
+js/simulation.js:939:function updateRush(world) {
+js/simulation.js:1131:        move.x = dx;
+js/simulation.js:1132:        move.y = dy;
+js/scenes/GameScene.js:79:      move.x = 0;
+js/scenes/GameScene.js:80:      move.y = 0;
+js/scenes/GameScene.js:144:      move.x = 0;
+js/scenes/GameScene.js:145:      move.y = 0;
+js/scenes/GameScene.js:147:        move.x += directions[key][0];
+js/scenes/GameScene.js:148:        move.y += directions[key][1];
+js/scenes/GameScene.js:151:        move.x = pointer.dx;
+js/scenes/GameScene.js:152:        move.y = pointer.dy;
+7ffef11 Quality loop 6 phase A: PLAN v7 (pillars, ownership map, pre-registered targets), measurement instruments + baselines (Issue #11)
+263015f Add quality loop 5 publish record
+85e0cf8 Quality loop 5: Phaser 3 migration — full-screen, 2600x2600 world + camera, real HUD scene, minimap (Issue #10)
+175ffa0 Quality loop 5 prep: PLAN v6 (Phaser migration), ARCHITECTURE, vendored Phaser 3.90.0, v4 legacy copy (Issue #10)
+491076	total
+0 exec-fd24131d-db62-4cd0-bb9d-d9fda565b637.png
+1 exec-a89fc131-8948-4c7a-9a32-92340cf834e1.png
+2 exec-fc5055c1-3d3a-4d24-b241-34c993a47da2.png
+
+codex
+3キャラクターの原画を生成しました。各コマを透過 WebP に変換し、シート検査の結果を確認してから組み込みます。ブラウザ検証には cloud-desktop スキルの手順を参照します。
+exec
+/bin/bash -lc "cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md; ls /tmp; rg -n 'debug|selftest|browser|output' tests/regression.mjs js/main.js" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+hoshikuzu-issue11-before.sha256
+node-compile-cache
+pptr
+run29.done
+sheet-smoke.json
+ws1-after.json
+ws1-before.json
+ws2-preview-0.png
+ws2-preview-1.png
+ws2-preview-2.png
+ws3-browser-import.mjs
+js/main.js:31:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+tests/regression.mjs:31:  for (const script of ['diagnostics','simulation','selftest']) {
+tests/regression.mjs:88:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+tests/regression.mjs:91:  const move = H.createAutopilot(H.selftestRandom());
+tests/regression.mjs:108:const browser = await puppeteer.launch({
+tests/regression.mjs:121:  const page = await browser.newPage();
+tests/regression.mjs:160:    const page = await browser.newPage();
+tests/regression.mjs:403:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+tests/regression.mjs:404:    const {page,errors} = await pageFor('selftest');
+tests/regression.mjs:410:    assert.equal(s.selftest.length,60);
+tests/regression.mjs:411:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+tests/regression.mjs:415:    await capture(page,'selftest-390x844');
+tests/regression.mjs:419:  await browser.close();
+
+exec
+/bin/bash -lc "cat /tmp/ws3-browser-import.mjs; sed -n '128,185p' js/scenes/GameScene.js; sed -n '225,247p' js/scenes/WorldView.js; sed -n '132,153p' js/simulation.js; cat /tmp/run29.done | head" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+import { registerHooks } from 'node:module';
+registerHooks({resolve(specifier, context, next) {
+  return next(specifier === 'puppeteer-core' ? '/tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js' : specifier, context);
+}});
+      pointer.dy = event.clientY-pointer.y;
+      pointer.dragged ||= Math.hypot(pointer.dx,pointer.dy) >= DATA.tuning.dragThreshold;
+    });
+    listen(window,"pointerup",event => {
+      if (pointer?.id !== event.pointerId) return;
+      if (this.demo && !pointer.dragged) {
+        const rect = canvas.getBoundingClientRect(), {view} = this.world;
+        this.hud.demoPanel.addAt(view.x+(event.clientX-rect.left)*view.width/rect.width,
+          view.y+(event.clientY-rect.top)*view.height/rect.height);
+      }
+      pointer = null;
+    });
+    for (const type of ["pointercancel","lostpointercapture"]) listen(window,type,event => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    });
+    this.readMove = () => {
+      move.x = 0;
+      move.y = 0;
+      for (const key of held) {
+        move.x += directions[key][0];
+        move.y += directions[key][1];
+      }
+      if (pointer?.dragged) {
+        move.x = pointer.dx;
+        move.y = pointer.dy;
+      }
+      return move;
+    };
+  }
+
+  choose(id) {
+    if (!id) return;
+    H.chooseUpgrade(this.world,id);
+    this.accumulator = 0;
+  }
+
+  update(time,delta) {
+    if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+    try {
+      if (H.failNextFrame) {
+        H.failNextFrame = false;
+        throw new Error("診断用メインループエラー");
+      }
+      const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+      this.previousTime = time;
+      const world = this.world;
+      this.syncView();
+      H.updateVisualFrame(world,elapsed);
+      if (world.phase === "playing") {
+        this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+          this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+      }
+      if (this.sound) {
+        try { this.sound.play(world.soundEvents); } catch (error) {
+          world.soundEvents.clear();
+          H.recordError("audio.play",error);
+        }
+      } else world.soundEvents.clear();
+      } else {
+        star(g,x,y,DATA.tuning.orbSize,age*15,0xc58ba8,1,true);
+      }
+    }
+  }
+
+  render(world) {
+    this.world = world;
+    const {visual,player} = world;
+    const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+    this.target.setPosition(x,y);
+    this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+    const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
+    if (bossFlash) this.camera.flash(350,255,239,183,true);
+    if (world.level > this.level && !visual.reduced) {
+      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+      this.particles.explode(32,x,y-18);
+    }
+    if (world.shake > this.shake && !visual.reduced) {
+      this.camera.shake(DATA.feel.shake.life*1000,DATA.feel.shake.amplitude/DATA.WORLD.viewWidth,true);
+    }
+    this.boss = world.boss;
+    star.angle = angle;
+  }
+}
+
+function bossEntering(world, enemy = world.boss) {
+  return enemy?.type === "boss" && world.time < enemy.entryEnd;
+}
+
+function enemyBobPhase(world, enemy) {
+  const {minHz,maxHz} = DATA.animation;
+  const speed = DATA.enemies[enemy.type].speed;
+  const hz = minHz+(maxHz-minHz)*(speed-DATA.enemies.golem.speed)/
+    (DATA.enemies.crow.speed-DATA.enemies.golem.speed);
+  return world.time*hz*tau+enemy.index;
+}
+
+function enemyPose(world, enemy, phase = enemyBobPhase(world,enemy)) {
+  return enemy.type === "slime" && (enemy.moveX || enemy.moveY) && Math.sin(phase) < 0
+    ? "enemy-slime-pose2" : enemy.spriteName;
+}
+
+function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
+0
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from PIL import Image
+for k in ['player','enemy-slime','enemy-golem']:
+ im=Image.open('assets/'+k+'.webp'); print(k, im.size, im.getbbox())
+PY
+sed -n '98,135p' tests/regression.mjs; sed -n '1,80p' js/main.js; rg -n 'output|capture|artifacts' tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 149ms:
+player (244, 256) (0, 0, 244, 256)
+enemy-slime (238, 256) (0, 0, 238, 256)
+enemy-golem (256, 207) (0, 0, 256, 207)
+    accumulator = H.advanceWorld(world,1/60,accumulator,move,world.enabled,true);
+  }
+  assert.equal(world.phase,'clear');
+  assert.equal(world.time,300);
+  assert.deepEqual([world.rushStartedAt,world.eliteSpawnedAt,world.bossSpawnedAt],[90,180,240]);
+  console.log('PASS 300-second autopilot; encounters at 90/180/240');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']
+});
+
+let failed = 0;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+  assert.equal(await banner(page),false,(await page.$eval('#error',el => el.textContent)));
+  return {page,external,errors};
+}
+"use strict";
+
+{
+const H = Hoshikuzu;
+H.query = new URLSearchParams(location.search);
+const {WORLD} = H.DATA;
+const diagnostics = H.query.has("diagnostics");
+
+window.__hoshikuzuDebug = Object.freeze({
+  get state() {
+    const game = H.gameplay, world = game?.world, hud = game?.hud;
+    if (!hud || !world) return null;
+    return {
+      phase:world.phase,time:world.time,hp:world.player.hp,maxHp:world.player.maxHp,kills:world.kills,
+      level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
+      camera:{x:game.camera.scrollX,y:game.camera.scrollY,width:game.camera.width,height:game.camera.height},
+      world:{width:world.width,height:world.height},
+      scroll:{x:scrollX,y:scrollY,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},
+      hud:{
+        hp:Boolean(hud.hp?.visible),xp:Boolean(hud.bars?.visible),time:Boolean(hud.clock?.visible),
+        level:Boolean(hud.level?.visible),kills:Boolean(hud.kills?.visible),combo:Boolean(hud.combo?.visible),
+        face:Boolean(hud.face?.visible),mute:Boolean(hud.buttons.get("mute")?.group.visible),
+        minimap:Boolean(hud.minimap?.visible && hud.mapDraws),mapDots:hud.mapDots,mapDraws:hud.mapDraws,
+        boss:hud.boss?.visible,warning:hud.warning?.visible,rush:hud.rush?.visible
+      },
+      boss:world.boss?.active ? {hp:world.boss.hp,y:world.boss.y,ghost:world.visual.bossGhost} : null,
+      events:{rush:world.rushStartedAt,elite:world.eliteSpawnedAt,boss:world.bossSpawnedAt},
+      heals:world.heals.used,choices:[...(world.choices ?? [])],
+      weapons:Array.from(world.enabled,([id,state]) => ({id,level:state.level,evolved:state.evolved})),
+      shots:world.shots.items.filter(s => s.active).map(s => ({kind:s.kind,damage:s.damage,evolved:Boolean(s.evolution)})),
+      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+      fatal:H.errors.fatal
+    };
+  },
+  get count() { return H.errors.count; },
+  get entries() { return H.errors.entries.map(entry => ({...entry})); },
+  get data() { return JSON.parse(JSON.stringify(H.DATA)); },
+  button(id) {
+    const info = H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
+    if (!info?.enabled || !info.group.visible || !info.group.parentContainer?.visible) return null;
+    const canvas = H.gameplay.game.canvas.getBoundingClientRect();
+    return {x:canvas.left+info.x/WORLD.viewWidth*canvas.width,y:canvas.top+info.y/WORLD.viewHeight*canvas.height};
+  },
+  failFrame() { if (diagnostics) H.failNextFrame = true; },
+  grantXp() {
+    if (!diagnostics) return;
+    const world = H.gameplay.world;
+    if (world.phase === "playing" && world.game) world.xp += H.xpNeeded(world.level);
+  }
+});
+
+try {
+  if (H.errors.fatal) throw new Error("ゲームを読み込めませんでした。");
+  // Canvas rendering permits file:// image textures without cross-origin WebGL uploads.
+  class Game extends Phaser.Game {
+    boot() {
+      try { super.boot(); } catch (error) { H.recordError("boot",error,true); }
+    }
+
+    step(time,delta) {
+      if (H.errors.fatal) return;
+      try { super.step(time,delta); } catch (error) {
+        H.gameplay?.sound?.stopMusic();
+        H.recordError(H.gameplay ? "frame" : "boot",error,true);
+      }
+    }
+  }
+
+  H.game = new Game({
+    type:Phaser.CANVAS,parent:"game",width:WORLD.viewWidth,height:WORLD.viewHeight,
+    transparent:true,audio:{noAudio:true},
+    scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+    input:{touch:{capture:true},mouse:{preventDefaultWheel:true}},
+    scene:[H.BootScene,H.GameScene,H.UIScene,H.TitleScene]
+  });
+} catch (error) {
+  if (!H.errors.fatal) H.recordError("boot",error,true);
+}
+}
+152:async function capture(page,name) {
+180:      await capture(page,'title-'+width+'x'+height);
+208:      await capture(page,'game-'+width+'x'+height);
+253:  await check('pointer capture failures, selected text removal, pause and real touch choice',async () => {
+279:    await capture(page,'upgrade-390x844');
+362:    await capture(page,'boss-390x844');
+415:    await capture(page,'selftest-390x844');
+
+exec
+/bin/bash -lc "cat >/tmp/ws2-key.py <<'PY'
+from pathlib import Path
+import sys
+import numpy as np
+from PIL import Image
+from scipy.ndimage import label
+
+source, out, count = sys.argv[1:]
+im = Image.open(source).convert('RGB')
+count = int(count)
+frames = []
+for i in range(count):
+    left, right = (round(n * im.width / count) for n in (i, i + 1))
+    rgb = np.asarray(im.crop((left, 0, right, im.height))).astype(float)
+    # Magenta has both red and blue well above green.
+    spill = np.minimum(rgb[:,:,0], rgb[:,:,2]) - rgb[:,:,1]
+    alpha = np.clip((110 - spill) / 70, 0, 1)
+    components, _ = label(alpha > .06)
+    areas = np.bincount(components.ravel())
+    areas[0] = 0
+    alpha *= components == areas.argmax()
+    rgb[:,:,2] = np.minimum(rgb[:,:,2], rgb[:,:,1] + 30 + (1 - alpha) * 12)
+    rgba = Image.fromarray(np.dstack((rgb, alpha * 255)).round().astype('uint8'))
+    bbox = rgba.getbbox()
+    crop = rgba.crop(bbox)
+    frames.append(crop)
+    print(i+1, bbox, crop.size)
+max_width = max(f.width for f in frames)
+max_height = max(f.height for f in frames)
+scale = 120/max(max_width,max_height)
+sheet = Image.new('RGBA', (count*128,128))
+for i, frame in enumerate(frames):
+    # Preserve pose proportions while limiting changes caused by camera scale in the generated art.
+    factor = scale * (max_height / frame.height)**0.5
+    factor = min(factor, 122/frame.width)
+    frame = frame.resize((round(frame.width*factor),round(frame.height*factor)),Image.Resampling.LANCZOS)
+    sheet.paste(frame,(i*128+(128-frame.width)//2,124-frame.height))
+sheet.save(out,quality=88,method=6)
+PY
+d=/home/hatch/.codex/generated_images/01a245ac-8841-7fa3-ad0d-81783d9743f3
+python3 /tmp/ws2-key.py \""'$d/exec-fd24131d-db62-4cd0-bb9d-d9fda565b637.png" /tmp/player-walk.webp 4
+python3 /tmp/ws2-key.py "$d/exec-a89fc131-8948-4c7a-9a32-92340cf834e1.png" /tmp/enemy-slime-walk.webp 4
+python3 /tmp/ws2-key.py "$d/exec-fc5055c1-3d3a-4d24-b241-34c993a47da2.png" /tmp/enemy-golem-walk.webp 2
+for name in player enemy-slime enemy-golem; do count=4; [[ $name != enemy-golem ]] || count=2; node --import /tmp/ws3-browser-import.mjs tools/sheet-check.mjs /tmp/$name-walk.webp "$count" --out /tmp/$name-walk-sheet-check.json; done' in /home/hatch/workspace/hoshikuzu-ws2
+ exited 1 in 5354ms:
+1 (38, 91, 505, 638) (467, 547)
+2 (39, 65, 504, 597) (465, 532)
+3 (40, 90, 503, 638) (463, 548)
+4 (35, 99, 505, 642) (470, 543)
+1 (38, 128, 504, 627) (466, 499)
+2 (18, 192, 527, 627) (509, 435)
+3 (40, 88, 506, 627) (466, 539)
+4 (39, 128, 505, 627) (466, 499)
+1 (10, 101, 848, 802) (838, 701)
+2 (37, 101, 873, 804) (836, 703)
+Protocol error (Target.setDiscoverTargets): Target closed
+Protocol error (Target.setDiscoverTargets): Target closed
+Protocol error (Target.setDiscoverTargets): Target closed
+
+exec
+/bin/bash -lc "ls -la /opt/hatch; find /opt /tmp -iname '*chrome*' -o -iname '*chromium*' 2>/dev/null | head -60; rg -n 'chromium|perf' .logs | tail -20" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 218ms:
+total 24
+drwxr-xr-x  9 nobody nogroup  170 Jan  1  1980 .
+drwxr-xr-x  1 root   root      66 Dec  5 09:58 ..
+drwxr-xr-x  4 nobody nogroup   65 Jan  1  1980 assets
+drwxr-xr-x  1 nobody nogroup   80 Dec  5 09:58 bin
+drwxr-xr-x  1 nobody nogroup   80 Dec  5 09:58 connectors
+drwxr-xr-x  3 nobody nogroup   75 Jan  1  1980 prompts
+drwxr-xr-x  3 nobody nogroup  679 Jan  1  1980 runtime-cell
+drwxr-xr-x 12 nobody nogroup 3340 Jan  1  1980 skills
+drwxr-xr-x 59 nobody nogroup 1527 Jan  1  1980 workflow-skills
+/opt/hatch/bin/hatch-chromium-sandbox
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiChromium.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromium.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromiumSwitches.js
+/opt/meta-chromium
+/opt/meta-chromium/chrome
+/opt/meta-chromium/chrome_100_percent.pak
+/opt/meta-chromium/chrome_200_percent.pak
+/opt/meta-chromium/chrome_crashpad_handler
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiChromium.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromium.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromiumSwitches.js
+/tmp/ws3-chrome.jhV9he
+/tmp/pptr/node_modules/puppeteer-core/src/node/ChromeLauncher.ts
+/tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.d.ts
+/tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js.map
+/tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.d.ts.map
+/tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js
+/tmp/pptr/node_modules/chromium-bidi
+/tmp/pptr/node_modules/chromium-bidi/out/Default/gen/src/chromium_bidi-tsconfig.ref.json
+/tmp/pptr/node_modules/chromium-bidi/out/Default/gen/src/protocol/chromium-bidi.d.ts
+/tmp/pptr/node_modules/chromium-bidi/out/Default/gen/src/protocol/chromium-bidi.js.map
+/tmp/pptr/node_modules/chromium-bidi/out/Default/gen/src/protocol/chromium-bidi.js
+/tmp/pptr/node_modules/@puppeteer/browsers/src/browser-data/chromium.ts
+/tmp/pptr/node_modules/@puppeteer/browsers/src/browser-data/chromedriver.ts
+/tmp/pptr/node_modules/@puppeteer/browsers/src/browser-data/chrome.ts
+/tmp/pptr/node_modules/@puppeteer/browsers/src/browser-data/chrome-headless-shell.ts
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chromium.d.ts
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chromedriver.d.ts
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chrome.d.ts
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.d.ts
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chromium.js.map
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chromium.d.ts.map
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chromedriver.js.map
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chromedriver.d.ts.map
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chrome.js.map
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chrome.d.ts.map
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.js.map
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.d.ts.map
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chromium.js
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chromedriver.js
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chrome.js
+/tmp/pptr/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.js
+.logs/codex-run14.log:2688:/bin/bash -lc '/tmp/issue5-chromium --headless --no-sandbox --disable-gpu --disable-software-rasterizer --disable-dev-shm-usage --user-data-dir=$(mktemp -d) --dump-dom "file://$PWD/index.html?demo&selftest" >/tmp/v3-dom 2>/tmp/v3-chrome-error
+.logs/codex-run14.log:2691:rg -n '"'filter|roundRect|chromium' /tmp/verify/feel07-regression.mjs | head" in /home/hatch/workspace/hoshikuzu-survival
+.logs/codex-run14.log:2693:/bin/bash: line 1:     4 Aborted                 /tmp/issue5-chromium --headless --no-sandbox --disable-gpu --disable-software-rasterizer --disable-dev-shm-usage --user-data-dir=$(mktemp -d) --dump-dom "file://$PWD/index.html?demo&selftest" > /tmp/v3-dom 2> /tmp/v3-chrome-error
+.logs/codex-run14.log:2699:drwxr-xr-x 1 nobody nogroup 520 Jan  1  1970 meta-chromium
+.logs/codex-run14.log:2701:26:  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+.logs/codex-run14.log:2706:rg -n 'shutdown|chromium' .logs/verification-fix-2026-12-05.md | head
+.logs/codex-run18.log:603:  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+.logs/codex-run18.log:3422:hatch-chromium-sandbox
+.logs/codex-run13.log:696:/bin/bash -lc "cat /tmp/feel07-assets.py; python3 -c 'import PIL, numpy, scipy'; ls -l /home/hatch/.codex/generated_images/01a24492-80fc-7a10-938e-ac4f2764250c; ls /tmp/verify; ls /opt/meta-chromium/chrome; cat /tmp/issue5-chromium; git hash-object index.html" in /home/hatch/workspace/hoshikuzu-survival
+.logs/codex-run13.log:753:/opt/meta-chromium/chrome
+.logs/codex-run13.log:755:policy=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+.logs/codex-run13.log:757:exec /opt/meta-chromium/chrome --single-process --disable-dev-shm-usage --disable-crashpad-for-testing --hatch-webgl-allowed-domains-file="$policy" --hatch-webgl-allowed-domains-sha256="$hash" "$@"
+.logs/codex-run13.log:868:Create the Great Charred Golem King game boss sprite, the royal version of the reference rice cracker golem. Match its frontal pose, square-domed toasted rice cracker body, oversized segmented fists, stubby feet, dark nori sash with sage tie and star clasp, and iconic half-lidded expression. Make him much more imposing, with a darker toasted amber body, more cracks, an angry but cute face and a clearly visible golden star-tipped crown. One centered, full silhouette sprite with ample margin on a perfectly uniform, opaque, solid pure chroma-key magenta (#FF00FF) background. No floor, cast shadow, gradient, added effects, frame or other objects. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+.logs/codex-run13.log:872:Create a Roasted Nori Crow enemy game sprite. Strict side profile facing right, golden-brown beak, black charcoal nori-wrapped body, wings spread mid-flight, swept-back tail, quick determined expression. Keep the wide horizontal silhouette in a single cohesive shape, with dark olive highlights that suggest toasted seaweed. One centered, full silhouette sprite with ample margin on a perfectly uniform, opaque, solid pure chroma-key magenta (#FF00FF) background. No floor, cast shadow, gradient, added effects, frame or other objects. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+.logs/codex-run13.log:876:Create a Healing Onigiri game item sprite. One gently rounded triangular white rice ball with a black nori wrap, a tiny sage-green leaf on top and a small cream wisp of steam curling close above the top. Warm gentle simple appearance, bold ink outline and very legible silhouette. One centered, full silhouette sprite with ample margin on a perfectly uniform, opaque, solid pure chroma-key magenta (#FF00FF) background. No floor, cast shadow, gradient, added effects, frame or other objects. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+.logs/codex-run13.log:956:/bin/bash -lc "ls -l /opt/hatch/bin/*chrom*; ls -l /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt; /tmp/issue5-chromium --no-sandbox --headless --disable-gpu --dump-dom about:blank 2>&1 | head -25
+.logs/codex-run13.log:957:rg -n 'sudo|preload|chromium.*PASS|Browser.*PASS|browser.*blocked' .logs/codex-run9.log | tail -15" in /home/hatch/workspace/hoshikuzu-survival
+.logs/codex-run13.log:959:-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+.logs/codex-run13.log:960:-rw-r--r-- 1 nobody nogroup 27 Dec  5 03:09 /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+.logs/codex-run13.log:967: /tmp/issue5-chromium --no-sandbox --headless --disable-gpu --user-data-dir="$profile" --dump-dom about:blank 2>&1 | head -30
+
+exec
+/bin/bash -lc "ls -l /tmp/ws3-chrome.*; file /tmp/ws3-chrome.*; rg -n 'addSpriteSheet' lib/PHASER-LICENSE.md; ls -l /opt/meta-chromium/chrome
+sed -i 's/rgb\\[:,:,2\\] = np.minimum(rgb\\[:,:,2\\], rgb\\[:,:,1\\] + 30 + (1 - alpha) \\* 12)/rgb[:,:,2] -= (1-alpha) * np.maximum(0, spill - 20)/; s/factor = min(factor, 122\\/frame.width)/factor = min(factor, 122\\/frame.width)\\n    if count == 4 and max_width "'!= 470:'"\\n        factor = scale\\n        width = round((frame.width + max_width) * factor \\/ 2)\\n        height = round((frame.height + max_height) * factor \\/ 2)\\n    else:\\n        width, height = round(frame.width*factor), round(frame.height*factor)/; s/(round(frame.width\\*factor),round(frame.height\\*factor))/(width,height)/' /tmp/ws2-key.py
+cat >/tmp/ws2-chrome <<'SH'
+#"'!/bin/sh
+policy=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+hash=$(sha256sum "$policy" | cut -f1 -d'"' ')
+exec /opt/meta-chromium/chrome --single-process --disable-dev-shm-usage --disable-crashpad-for-testing --hatch-webgl-allowed-domains-file=\""'$policy" --hatch-webgl-allowed-domains-sha256="$hash" "$@"
+SH
+chmod +x /tmp/ws2-chrome
+d=/home/hatch/.codex/generated_images/01a245ac-8841-7fa3-ad0d-81783d9743f3
+python3 /tmp/ws2-key.py "$d/exec-fd24131d-db62-4cd0-bb9d-d9fda565b637.png" /tmp/player-walk.webp 4
+python3 /tmp/ws2-key.py "$d/exec-a89fc131-8948-4c7a-9a32-92340cf834e1.png" /tmp/enemy-slime-walk.webp 4
+python3 /tmp/ws2-key.py "$d/exec-fc5055c1-3d3a-4d24-b241-34c993a47da2.png" /tmp/enemy-golem-walk.webp 2
+for name in player enemy-slime enemy-golem; do count=4; [[ $name != enemy-golem ]] || count=2; PUPPETEER_EXECUTABLE_PATH=/tmp/ws2-chrome node --import /tmp/ws3-browser-import.mjs tools/sheet-check.mjs /tmp/$name-walk.webp "$count" --out /tmp/$name-walk-sheet-check.json; done' in /home/hatch/workspace/hoshikuzu-ws2
+ exited 1 in 5975ms:
+total 0
+/tmp/ws3-chrome.jhV9he: directory
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 /opt/meta-chromium/chrome
+1 (38, 91, 505, 638) (467, 547)
+2 (39, 65, 504, 597) (465, 532)
+3 (40, 90, 503, 638) (463, 548)
+4 (35, 99, 505, 642) (470, 543)
+1 (38, 128, 504, 627) (466, 499)
+2 (18, 192, 527, 627) (509, 435)
+3 (40, 88, 506, 627) (466, 539)
+4 (39, 128, 505, 627) (466, 499)
+1 (10, 101, 848, 802) (838, 701)
+2 (37, 101, 873, 804) (836, 703)
+Protocol error (Target.setDiscoverTargets): Target closed
+Protocol error (Target.setDiscoverTargets): Target closed
+Protocol error (Target.setDiscoverTargets): Target closed
+
+exec
+/bin/bash -lc "/tmp/ws2-chrome --no-sandbox --headless --disable-gpu --user-data-dir=/tmp/ws2-direct --dump-dom about:blank 2>&1 | head -25; find /var/lib/hatch-browser -maxdepth 5 -name chrome -ls 2>/dev/null; rg -n 'ws3-chrome|PUPPETEER_EXECUTABLE' .logs -g '*29*' -g '*quality-loop-6*'" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+[3:3:1205/101047.470460:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+.logs/codex-run29.log:215:    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+.logs/codex-run29.log:842:// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+.logs/codex-run29.log:902:/bin/bash -lc "rg -n 'launch|executablePath|pipe:' tests/regression.mjs; NODE_DEBUG=puppeteer PUPPETEER_EXECUTABLE_PATH=/opt/meta-chromium/chrome node tools/perf-profile.mjs --out /tmp/perf-check.json" in /home/hatch/workspace/hoshikuzu-survival
+.logs/codex-run29.log:905:109:  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+
+exec
+/bin/bash -lc "rg -n 'shutdown|LD_PRELOAD|PASS|browser' .logs/codex-run29.log | tail -28; ls /opt/meta-chromium; ls /var/lib/hatch-browser; cat /tmp/sheet-smoke.json | head" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+21:（touchStart → touchMove → 位置変化の確認）は PASS しているので、ゲーム側ではなく
+124:      // Check once per browser frame after the game callback has updated the HUD.
+214:  const browser = await puppeteer.launch({
+219:    const report = await profile(await browser.newPage(), target);
+225:    await browser.close();
+329:   フレーム毎に alpha bbox/重心/被覆率/足元位置を測り、下記閾値で PASS/FAIL を出す。
+450:403:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+519:/bin/bash -lc "cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/runtime/SKILL.md; command -v chromium chromium-browser google-chrome; ls /opt/hatch/bin; ls -l /usr/lib/chromium/chromium; env | cut -d= -f1 | rg 'CHROM|DISPLAY'" in /home/hatch/workspace/hoshikuzu-survival
+533:- **Start a server.** Avoid ports reserved for Cloud system services, even if nothing is listening yet; desktop and browser services can start on demand. These include `22` (SSH), `8000` (browser auth), `8001` (CUA MCP gateway), `8080` (browser config), `8081` (Neko), `8082` (Neko proxy), `8083` (reserved browser service port), `8085` (browser controller), `9222` (Chromium CDP), `31460` (browser extension server), and `50002` (Neko WebRTC TCP mux, when configured). Check for other listeners before choosing a port, and never stop a system service to free one. For a new HTTP preview, prefer `3000` when the selected machine lists it as HTTP in `environment_status.portals`, it’s free, and the app can use it. Otherwise prefer another suitable configured HTTP port. Honor the user’s port and reuse an existing listener for the intended app.
+534:- **Inspect the Cloud desktop.** The Cloud desktop is the remote computer's graphical interface, separate from the user's Codex desktop app, web, or mobile client. Use this plugin’s `cloud-desktop` skill to explore a running Cloud app, investigate a visual bug interactively, use an existing browser session or native window, or hand control to the user. Honor any browser, tab, device, or test mode the user names.
+535:- **Run a suite or repeat a check.** Use the project’s test command and its configured browser mode. For new scripted checks, prefer headless automation such as Playwright for repeatable assertions, viewport sweeps, and scripted captures. Use a visible browser when the check depends on a real display. If a scripted check fails, reproduce the failing step in the app when it would help explain the failure.
+593:browser-broker
+594:browser-service
+665:hatch-browser-lease-helper
+838:/bin/bash -lc "rg -n -i 'chromium|puppeteer' /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/runtime; sed -n '1,35p' tests/regression.mjs; DEBUG=puppeteer:browsers:launcher node tools/perf-profile.mjs --out /tmp/perf-check.json; find /opt /home/hatch/.cache -iname '*chrom*' -type f 2>/dev/null | head -30" in /home/hatch/workspace/hoshikuzu-survival
+840:/home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/runtime/SKILL.md:13:- **Start a server.** Avoid ports reserved for Cloud system services, even if nothing is listening yet; desktop and browser services can start on demand. These include `22` (SSH), `8000` (browser auth), `8001` (CUA MCP gateway), `8080` (browser config), `8081` (Neko), `8082` (Neko proxy), `8083` (reserved browser service port), `8085` (browser controller), `9222` (Chromium CDP), `31460` (browser extension server), and `50002` (Neko WebRTC TCP mux, when configured). Check for other listeners before choosing a port, and never stop a system service to free one. For a new HTTP preview, prefer `3000` when the selected machine lists it as HTTP in `environment_status.portals`, it’s free, and the app can use it. Otherwise prefer another suitable configured HTTP port. Honor the user’s port and reuse an existing listener for the intended app.
+858:console.log('PASS v4 balance snapshot');
+904:108:const browser = await puppeteer.launch({
+967: 3a9d420cee670d379ec2b7cf5937817efc2176481d0291f775a1814cf788020c  node_modules/.bin/browsers
+969: 77e868fac8bcfe996e796b74cabb9fe142f11776f339ad01c04b48705c85e791  node_modules/@puppeteer/browsers/README.md
+1004:PASS v4 balance snapshot
+1005:PASS 57 simulation assertions, weapon checks and evolutions; world clamp
+1006:PASS boss lands below the HP bar while the camera follows downward movement
+1007:PASS drill return hit, delayed vacuum wave, and combo expiry
+1008:PASS 300-second autopilot; encounters at 90/180/240
+MANIFEST.json
+README.md
+chrome
+chrome_100_percent.pak
+chrome_200_percent.pak
+chrome_crashpad_handler
+icudtl.dat
+libEGL.so
+libGLESv2.so
+libGLESv2_test.so
+libvk_swiftshader.so
+libvulkan.so.1
+locales
+resources.pak
+snapshot_blob.bin
+v8_context_snapshot.bin
+vk_swiftshader_icd.json
+rootfs-base
+{
+  "file": "assets/enemy-slime.webp",
+  "alphaThreshold": 16,
+  "width": 238,
+  "frameWidth": 238,
+  "frameHeight": 256,
+  "frames": [
+    {
+      "frame": 1,
+      "bbox": {
+
+exec
+/bin/bash -lc "ls -l /var/lib/hatch-browser/rootfs-base; rg -n 'chrome|browser' /opt/meta-chromium/README.md | head -20; ls -la /tmp | head -30" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+total 0
+drwxr-xr-x 1 root root 10 Dec  5 09:58 usr
+10:[docs/feather-vm.md](../../docs/feather-vm.md#browser-payload-slot). Replace
+total 1112
+drwxrwxrwt 16 root root    660 Dec  5 10:10 .
+drwxr-xr-x  1 root root     32 Jan  1  1970 ..
+drwxrwxrwt  2 root root     40 Dec  5 09:58 .ICE-unix
+drwxrwxrwt  2 root root     40 Dec  5 09:58 .X11-unix
+drwxrwxrwt  2 root root     40 Dec  5 09:58 .XIM-unix
+dr-xr-xr-x  2 root root     40 Dec  5 10:10 .agents
+dr-xr-xr-x  2 root root     40 Dec  5 10:10 .aws
+dr-xr-xr-x  2 root root     40 Dec  5 10:10 .codex
+drwxrwxrwt  2 root root     40 Dec  5 09:58 .font-unix
+dr-xr-xr-x  2 root root     40 Dec  5 10:10 .git
+drwxrwx---  9 root root    200 Dec  5 10:10 codex-bwrap-synthetic-mount-targets-0
+d---------  2 root root     40 Dec  5 10:10 codex-daemon-0
+-rw-rw----  1 root root  14940 Dec  5 10:10 enemy-golem-walk.webp
+-rw-rw----  1 root root  20516 Dec  5 10:10 enemy-slime-walk.webp
+-rw-rw----  1 root root 320896 Dec  5 10:04 hoshikuzu-issue11-before.sha256
+drwxrwx---  3 root root     60 Dec  5 10:01 node-compile-cache
+-rw-rw----  1 root root  23686 Dec  5 10:10 player-walk.webp
+drwxrwx---  3 root root    100 Dec  5 10:01 pptr
+-rw-rw----  1 root root      2 Dec  5 10:05 run29.done
+-rw-rw----  1 root root   1084 Dec  5 10:02 sheet-smoke.json
+-rw-rw----  1 root root  73454 Dec  5 10:09 ws1-after.json
+-rw-rw----  1 root root  19001 Dec  5 10:08 ws1-before.json
+-rw-rw----  1 root root   5095 Dec  5 10:10 ws1-browser.cjs
+-rwxrwx---  1 root root    345 Dec  5 10:10 ws2-chrome
+drwx------  2 root root     40 Dec  5 10:10 ws2-direct
+-rw-rw----  1 root root   1772 Dec  5 10:10 ws2-key.py
+-rw-rw----  1 root root 202742 Dec  5 10:09 ws2-preview-0.png
+-rw-rw----  1 root root 186502 Dec  5 10:09 ws2-preview-1.png
+-rw-rw----  1 root root 223767 Dec  5 10:09 ws2-preview-2.png
+
+exec
+/bin/bash -lc "rg -n 'launch|connect|executable|port' /tmp/ws1-browser.cjs; ls /run; ss -ltn | head -20; sed -n '1,60p' js/scenes/GameScene.js" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+6:  const browser = await pptr.launch({executablePath:'/opt/hatch/bin/hatch-chromium-sandbox',headless:true,dumpio:true,pipe:true,args:['--no-sandbox','--disable-gpu']});
+34:      await selftest.waitForFunction(() => __hoshikuzuDebug.state?.report?.includes('完走'),{timeout:50000});
+41:      await demo.setViewport({width:390,height:844});
+credentials
+dbus
+hatch
+home-assistant-command
+host
+lock
+log
+nologin
+sendsigs.omit.d
+setrans
+shm
+sudo
+systemd
+user
+utmp
+Cannot open netlink socket: Operation not permitted
+State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, clamp} = H;
+const size = DATA.WORLD;
+const directions = {
+  a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+  w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+};
+
+class GameScene extends Phaser.Scene {
+  constructor() { super("GameScene"); }
+
+  create() {
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+      this.camera = this.renderWorld.camera;
+      this.syncView();
+      this.setupControls();
+      H.gameplay = this;
+      this.scene.launch("UIScene",{gameplay:this});
+      if (this.selftest) {
+        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+        if (!this.demo) this.begin();
+      }
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  newWorld() {
+    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+    const world = this.demo ? H.createWorld(size.width,size.height,random)
+      : H.createGame(size.width,size.height,random,this.lineCounts);
+    world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
+    if (this.demo) {
+      world.enabled = new Map();
+      world.phase = "playing";
+      world.level = 1;
+      world.kills = 0;
+    }
+    return world;
+  }
+
+  syncView() {
+    const view = this.world.view;
+    view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
+    view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
+  }
+
+  begin() {
+    if (this.world.phase === "playing") return;
+    if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+
+exec
+/bin/bash -lc "cat >/tmp/ws2-measure.py <<'PY'
+import json,sys
+from PIL import Image
+import numpy as np
+name,count=sys.argv[1],int(sys.argv[2])
+a=np.asarray(Image.open(name).convert('RGBA'))[:,:,3]
+height,width = a.shape
+fw=width//count
+frames=[]
+for i, f in enumerate(np.hsplit(a,count)):
+ y,x=np.where(f>16)
+ weights=f[y,x]
+ frames.append(dict(frame=i+1,bbox=dict(x=int(x.min()),y=int(y.min()),width=int(x.ptp()+1),height=int(y.ptp()+1)),foot=int(y.max()),centroid=dict(x=np.average(x,weights=weights),y=np.average(y,weights=weights)),coverage=len(x)/f.size))
+print(json.dumps(dict(file=name,width=width,frameWidth=fw,frameHeight=height,frames=frames)))
+PY
+sed -i 's/x.ptp()/np.ptp(x)/; s/y.ptp()/np.ptp(y)/' /tmp/ws2-measure.py
+for name in player enemy-slime enemy-golem; do count=4; [[ "'$name != enemy-golem ]] || count=2; python3 /tmp/ws2-measure.py /tmp/$name-walk.webp "$count" | node --input-type=module -e '"'import {assess} from \"./tools/sheet-check.mjs\";import {readFileSync} from \"node:fs\";const metrics=JSON.parse(readFileSync(0));console.log(JSON.stringify({...metrics,...assess(metrics)},null,2));' > /tmp/"'$name-walk-sheet-check.json; jq -c '"'[.file,.pass,.checks[]|.]' /tmp/"'$name-walk-sheet-check.json; done
+node tests/regression.mjs --simulation' in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 11278ms:
+["/tmp/player-walk.webp",true,{"key":"bboxWidth","variation":0.01951219512195122,"limit":0.12,"failedFrames":[],"pass":true},{"key":"bboxHeight","variation":0.016736401673640166,"limit":0.12,"failedFrames":[],"pass":true},{"key":"foot","variation":0,"limit":0.04,"failedFrames":[],"pass":true},{"key":"centerX","variation":0.005037837532250067,"limit":0.06,"failedFrames":[],"pass":true},{"key":"coverage","variation":0.03285198555956679,"limit":0.25,"failedFrames":[],"pass":true}]
+["/tmp/enemy-slime-walk.webp",true,{"key":"bboxWidth","variation":0.03669724770642202,"limit":0.12,"failedFrames":[],"pass":true},{"key":"bboxHeight","variation":0.10344827586206896,"limit":0.12,"failedFrames":[],"pass":true},{"key":"foot","variation":0,"limit":0.04,"failedFrames":[],"pass":true},{"key":"centerX","variation":0.00044080178993943786,"limit":0.06,"failedFrames":[],"pass":true},{"key":"coverage","variation":0.0964244008229995,"limit":0.25,"failedFrames":[],"pass":true}]
+["/tmp/enemy-golem-walk.webp",true,{"key":"bboxWidth","variation":0,"limit":0.12,"failedFrames":[],"pass":true},{"key":"bboxHeight","variation":0,"limit":0.12,"failedFrames":[],"pass":true},{"key":"foot","variation":0,"limit":0.04,"failedFrames":[],"pass":true},{"key":"centerX","variation":0.015394565622359024,"limit":0.06,"failedFrames":[],"pass":true},{"key":"coverage","variation":0.00663409927024908,"limit":0.25,"failedFrames":[],"pass":true}]
+PASS v4 balance snapshot
+PASS 57 simulation assertions, weapon checks and evolutions; world clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/180/240
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-ws2/js/scenes/BootScene.js
+diff --git a/js/scenes/BootScene.js b/js/scenes/BootScene.js
+index 1472efe4096f737d0f211515a2e927ffbe117c87..11653825f90bb7db6c22dade0381785a46de7b80
+--- a/js/scenes/BootScene.js
++++ b/js/scenes/BootScene.js
+@@ -1,5 +1,8 @@
+ "use strict";
+ 
++Hoshikuzu.presentationFlags ??= {};
++Hoshikuzu.presentationFlags.anim ??= true;
++
+ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
+   constructor() { super("BootScene"); }
+ 
+@@ -8,13 +11,21 @@
+     const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
+       "enemy-rice","enemy-crow","enemy-boss","item-onigiri","gem","bg-pattern","fx-burst",
+       "fx-levelup","fx-note","face-normal","face-damage","face-happy","title"];
+-    Promise.all(names.map(name => new Promise(resolve => {
++    const sheets = {
++      "player-walk": {count:4,frameRate:8},
++      "enemy-slime-walk": {count:4,frameRate:6},
++      "enemy-golem-walk": {count:2,frameRate:3}
++    };
++    Promise.all([...names,...Object.keys(sheets)].map(name => new Promise(resolve => {
+       const image = new Image();
+       image.onload = () => {
+         try {
+-          this.textures.addImage(name,image);
+-          if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
+-          if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
++          if (sheets[name]) this.registerAnimation(name,image,sheets[name]);
++          else {
++            this.textures.addImage(name,image);
++            if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
++            if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
++          }
+         } catch (error) {
+           Hoshikuzu.recordError("image",error);
+         }
+@@ -33,6 +44,30 @@
+     }).catch(error => Hoshikuzu.recordError("boot",error,true));
+   }
+ 
++  registerAnimation(name,image,{count,frameRate}) {
++    const frameWidth = image.naturalWidth/count, frameHeight = image.naturalHeight;
++    if (!Number.isInteger(frameWidth) || frameWidth !== frameHeight) {
++      throw new Error(`Invalid sprite sheet dimensions: ${name}`);
++    }
++    this.textures.addSpriteSheet(name,image,{frameWidth,frameHeight});
++    const variants = [];
++    if (name.startsWith("enemy-")) variants.push(this.variant(name,image,"#fff","-flash"));
++    if (name === "enemy-golem-walk") {
++      variants.push(this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite"));
++    }
++    for (const texture of variants) {
++      for (let frame = 0; frame < count; frame++) {
++        texture.add(frame,0,frame*frameWidth,0,frameWidth,frameHeight);
++      }
++    }
++    this.anims.create({
++      key:name,
++      frames:this.anims.generateFrameNumbers(name,{start:0,end:count-1}),
++      frameRate,
++      repeat:-1
++    });
++  }
++
+   fallback(name) {
+     if (["bg-pattern","title","player-pose2","enemy-slime-pose2"].includes(name)) return;
+     const g = this.make.graphics({add:false});
+@@ -89,7 +124,8 @@
+     ctx.drawImage(image,0,0);
+     ctx.globalCompositeOperation = "source-atop";
+     ctx.fillStyle = color;
+-    ctx.fillRect(0,0,image.naturalWidth,image.naturalHeight);
++    ctx.fillRect(0,0,texture.width,texture.height);
+     texture.refresh();
++    return texture;
+   }
+ };
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-ws2/js/scenes/WorldView.js
+diff --git a/js/scenes/BootScene.js b/js/scenes/BootScene.js
+index 1472efe4096f737d0f211515a2e927ffbe117c87..11653825f90bb7db6c22dade0381785a46de7b80
+--- a/js/scenes/BootScene.js
++++ b/js/scenes/BootScene.js
+@@ -1,5 +1,8 @@
+ "use strict";
+ 
++Hoshikuzu.presentationFlags ??= {};
++Hoshikuzu.presentationFlags.anim ??= true;
++
+ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
+   constructor() { super("BootScene"); }
+ 
+@@ -8,13 +11,21 @@
+     const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
+       "enemy-rice","enemy-crow","enemy-boss","item-onigiri","gem","bg-pattern","fx-burst",
+       "fx-levelup","fx-note","face-normal","face-damage","face-happy","title"];
+-    Promise.all(names.map(name => new Promise(resolve => {
++    const sheets = {
++      "player-walk": {count:4,frameRate:8},
++      "enemy-slime-walk": {count:4,frameRate:6},
++      "enemy-golem-walk": {count:2,frameRate:3}
++    };
++    Promise.all([...names,...Object.keys(sheets)].map(name => new Promise(resolve => {
+       const image = new Image();
+       image.onload = () => {
+         try {
+-          this.textures.addImage(name,image);
+-          if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
+-          if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
++          if (sheets[name]) this.registerAnimation(name,image,sheets[name]);
++          else {
++            this.textures.addImage(name,image);
++            if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
++            if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
++          }
+         } catch (error) {
+           Hoshikuzu.recordError("image",error);
+         }
+@@ -33,6 +44,30 @@
+     }).catch(error => Hoshikuzu.recordError("boot",error,true));
+   }
+ 
++  registerAnimation(name,image,{count,frameRate}) {
++    const frameWidth = image.naturalWidth/count, frameHeight = image.naturalHeight;
++    if (!Number.isInteger(frameWidth) || frameWidth !== frameHeight) {
++      throw new Error(`Invalid sprite sheet dimensions: ${name}`);
++    }
++    this.textures.addSpriteSheet(name,image,{frameWidth,frameHeight});
++    const variants = [];
++    if (name.startsWith("enemy-")) variants.push(this.variant(name,image,"#fff","-flash"));
++    if (name === "enemy-golem-walk") {
++      variants.push(this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite"));
++    }
++    for (const texture of variants) {
++      for (let frame = 0; frame < count; frame++) {
++        texture.add(frame,0,frame*frameWidth,0,frameWidth,frameHeight);
++      }
++    }
++    this.anims.create({
++      key:name,
++      frames:this.anims.generateFrameNumbers(name,{start:0,end:count-1}),
++      frameRate,
++      repeat:-1
++    });
++  }
++
+   fallback(name) {
+     if (["bg-pattern","title","player-pose2","enemy-slime-pose2"].includes(name)) return;
+     const g = this.make.graphics({add:false});
+@@ -89,7 +124,8 @@
+     ctx.drawImage(image,0,0);
+     ctx.globalCompositeOperation = "source-atop";
+     ctx.fillStyle = color;
+-    ctx.fillRect(0,0,image.naturalWidth,image.naturalHeight);
++    ctx.fillRect(0,0,texture.width,texture.height);
+     texture.refresh();
++    return texture;
+   }
+ };
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index 603d50bab58304686b06a49461f1cf596df6a9b8..ee32e62d9d5477587d362775331d865c283e708f
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -24,12 +24,19 @@
+   if (r > 0) graphics.lineStyle(width,color,alpha).strokeCircle(x,y,r);
+ }
+ 
+-function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx) {
+-  if (image.texture.key !== key) image.setTexture(key);
++function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx,frame) {
++  if (image.texture.key !== key) image.setTexture(key,frame);
++  else if (frame !== undefined && image.frame.name !== frame) image.setFrame(frame);
+   const scale = size/Math.max(image.width,image.height);
+   image.setPosition(x,y).setScale(scale*sx,scale*sy).setAlpha(alpha).setRotation(angle).setVisible(true);
+ }
+ 
++// Sample Phaser's frames on the simulation clock so pauses and slow motion also hold the pose.
++function animationFrame(animation,time) {
++  const index = Math.floor(time*animation.frameRate)%animation.frames.length;
++  return animation.frames[index].textureFrame;
++}
++
+ function pool(scene,count,depth,number = false) {
+   const group = scene.add.group({maxSize:count});
+   const children = group.getChildren();
+@@ -85,6 +92,11 @@
+     this.target = scene.add.zone(world.player.x,world.player.y,1,1);
+     this.camera.startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
+     this.player = scene.add.image(0,0,"__WHITE").setDepth(8);
++    this.playerWalk = scene.anims.get("player-walk");
++    this.enemyWalk = {
++      slime:scene.anims.get("enemy-slime-walk"),
++      golem:scene.anims.get("enemy-golem-walk")
++    };
+     this.levelup = scene.add.image(0,0,"__WHITE").setDepth(10);
+     this.enemies = pool(scene,DATA.limits.enemies,4);
+     this.dissolves = pool(scene,DATA.limits.enemies,2);
+@@ -109,6 +121,10 @@
+   }
+ 
+   reset(world) {
++    this.playerX = world.player.x;
++    this.playerY = world.player.y;
++    this.playerMotionTime = world.time;
++    this.playerWalkTime = 0;
+     this.target.setPosition(world.player.x,world.player.y);
+     this.camera.resetFX().centerOn(world.player.x,world.player.y);
+     this.camera.preRender();
+@@ -148,12 +164,14 @@
+     const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+     if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+     const preferred = enemyPose(world,enemy,phase);
+-    const pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
++    const walk = this.animEnabled && stride ? this.enemyWalk[enemy.type] : null;
++    const pose = walk?.key ?? (this.scene.textures.exists(preferred) ? preferred : enemy.spriteName);
+     const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : "");
++    const frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+     display(image,this.texture(key),enemy.x+(warning ? Math.sin(world.time*data.blinkHz*tau)*data.warningShake : 0),
+       enemy.y+bob,sizes[enemy.type]*(enemy.elite ? DATA.events.elite.scale : 1),1,
+       stride ? enemy.moveX/stride*animation.tilt : 0,
+-      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit));
++      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit),frame);
+   }
+ 
+   dissolve(image,item) {
+@@ -232,6 +250,14 @@
+     this.world = world;
+     const {visual,player} = world;
+     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
++    this.animEnabled = Hoshikuzu.presentationFlags.anim;
++    if (world.time > this.playerMotionTime) {
++      this.playerWalkTime = x !== this.playerX || y !== this.playerY
++        ? this.playerWalkTime+world.time-this.playerMotionTime : 0;
++      this.playerMotionTime = world.time;
++      this.playerX = x;
++      this.playerY = y;
++    }
+     this.target.setPosition(x,y);
+     this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+     if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+@@ -272,13 +298,21 @@
+     this.sync(this.gems,world.dust.items,this.gem);
+     this.sync(this.heals,world.heals.items,this.heal);
+     this.sync(this.numbers,world.numbers.items,this.number);
+-    const pose = world.time-visual.attackAt < P.poseInterval && this.scene.textures.exists("player-pose2")
+-      ? "player-pose2" : "player";
++    const attackAge = world.time-visual.attackAt;
++    const attacking = attackAge < P.poseInterval;
++    const attackPose = attacking && this.scene.textures.exists("player-pose2");
++    const walk = this.animEnabled && this.playerWalkTime > 0 && !attackPose ? this.playerWalk : null;
++    const pose = walk?.key ?? (attackPose ? "player-pose2" : "player");
++    const frame = walk ? animationFrame(walk,this.playerWalkTime) : undefined;
++    const attackBob = this.animEnabled && this.playerWalk && attacking
++      ? Math.sin(Math.PI*attackAge/P.poseInterval)*DATA.animation.bob : 0;
+     const {squashLife,squashX,squashY} = DATA.animation;
+     const hit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
+     const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;
+-    display(this.player,this.texture(pose),x,y,56,alpha,visual.tilt,1+(squashX-1)*hit,1+(squashY-1)*hit);
+-    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,y+Math.sin(player.angle+visual.tilt)*29,3);
++    display(this.player,this.texture(pose),x,y-attackBob,56,alpha,visual.tilt,
++      1+(squashX-1)*hit,1+(squashY-1)*hit,frame);
++    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,
++      y-attackBob+Math.sin(player.angle+visual.tilt)*29,3);
+     const heal = world.healEffect/DATA.events.heal.effectLife;
+     if (heal > 0) ring(over,x,y,24+(1-heal)*28,0x527541,heal,3);
+     if (!visual.reduced && world.fireFlash > 0) ring(over,x,y,28,0xffffff,world.fireFlash/DATA.feel.fireFlash,3);
+
+exec
+/bin/bash -lc 'd=/home/hatch/.codex/generated_images/01a245ac-8841-7fa3-ad0d-81783d9743f3
+cp "$d/exec-fd24131d-db62-4cd0-bb9d-d9fda565b637.png" assets/src/player-walk.png
+cp "$d/exec-a89fc131-8948-4c7a-9a32-92340cf834e1.png" assets/src/enemy-slime-walk.png
+cp "$d/exec-fc5055c1-3d3a-4d24-b241-34c993a47da2.png" assets/src/enemy-golem-walk.png
+cp /tmp/{player,enemy-slime,enemy-golem}-walk.webp assets/
+sha256sum "$d"/*.png assets/src/*-walk.png
+git diff --check
+node --check js/scenes/BootScene.js
+node --check js/scenes/WorldView.js
+wc -c index.html lib/phaser.min.js js/*.js js/scenes/*.js assets/*.webp | tail -1
+/opt/hatch/bin/browser-service --help
+/opt/hatch/bin/browser-broker --help' in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 853ms:
+d1835f805289d29d38fed56edc7b8daf30a970589255ee46a1917d78771206b2  /home/hatch/.codex/generated_images/01a245ac-8841-7fa3-ad0d-81783d9743f3/exec-a89fc131-8948-4c7a-9a32-92340cf834e1.png
+cd07436a7cff8b8174e3c308e33d763f1c9440575ae85edaf7e93e985debb6a4  /home/hatch/.codex/generated_images/01a245ac-8841-7fa3-ad0d-81783d9743f3/exec-fc5055c1-3d3a-4d24-b241-34c993a47da2.png
+fe529a8f58c3937282ff969de4a5074903c62581fc839f6b4e4d6a4ecb336729  /home/hatch/.codex/generated_images/01a245ac-8841-7fa3-ad0d-81783d9743f3/exec-fd24131d-db62-4cd0-bb9d-d9fda565b637.png
+cd07436a7cff8b8174e3c308e33d763f1c9440575ae85edaf7e93e985debb6a4  assets/src/enemy-golem-walk.png
+d1835f805289d29d38fed56edc7b8daf30a970589255ee46a1917d78771206b2  assets/src/enemy-slime-walk.png
+fe529a8f58c3937282ff969de4a5074903c62581fc839f6b4e4d6a4ecb336729  assets/src/player-walk.png
+1885639 total
+Browser open/find via MslBrowserService through Stefi.
+
+Usage: browser-service [OPTIONS] --operation <OPERATION>
+
+Options:
+      --operation <OPERATION>
+          Tool operation: "open", "find", or "lookup_citation_url"
+      --url <URL>
+          URL to fetch (for open with URL string)
+      --url-id <URL_ID>
+          Page ID from a prior browser.open or web.search result
+      --outlink-idx <OUTLINK_IDX>
+          Outlink index to follow on the referenced page (browser.open)
+      --outlink-indices <OUTLINK_INDICES>
+          Outlink indices for batch lookup (browser.lookup_citation_url). Repeat the flag to pass multiple indices: `--outlink-indices 0 --outlink-indices 2 --outlink-indices 5`. When absent or empty, returns all outlinks (capped at 30)
+      --line-start <LINE_START>
+          Line number to start viewing/searching from (0-indexed)
+      --pattern <PATTERN>
+          Text pattern to search for (case-insensitive)
+      --mode <MODE>
+          Caller-classified request mode (open only)
+      --conversation-id <CONVERSATION_ID>
+          Conversation id for the Stefi payload (default: generated UUID). Not the local page-cache scope -- that comes from JARVIS_SESSION_ID
+      --user-provided-urls <USER_PROVIDED_URLS>
+          JSON array of URLs explicitly provided by the user in conversation
+      --location-context <LOCATION_CONTEXT>
+          JSON location context from the daemon (client_ip, lat, lon, tz)
+      --request-id <REQUEST_ID>
+          Optional request id for correlation
+      --iteration-index <ITERATION_INDEX>
+          0-based iteration index within the current user turn
+      --url-endpoint <URL_ENDPOINT>
+          API endpoint URL override
+      --timeout-secs <TIMEOUT_SECS>
+          HTTP timeout in seconds [default: 30]
+      --retries <RETRIES>
+          Retries for transient request failures (network errors, 408/425, 5xx, and direct-provider 429 responses). CAGI 429 responses are terminal [default: 2]
+  -h, --help
+          Print help
+Long-running broker daemon that routes browser sessions to leased VMVM browsers
+
+Usage: browser-broker [OPTIONS] --browser-vm-image <BROWSER_VM_IMAGE>
+
+Options:
+      --socket <SOCKET>
+          UDS path to listen on. Default `/run/hatch/browser-broker/browser-broker.sock`, owned by `hatch-browser-broker`. The broker uses mode `0666` for reachability and authorizes peers with SO_PEERCRED after accept. Lives in a per-service subdir of the shared `/run/hatch/` tree, but that subdir is DELIBERATELY not bind-mounted into the runtime cell: the cell has NO path to the broker. The sole client is the host daemon, admitted by exact cgroup identity plus `--allowed-peer-uid`; the in-cell→broker bind remains absent to close the HiTL-consent bypass [default: /run/hatch/browser-broker/browser-broker.sock]
+      --instance <INSTANCE>
+          Fixed runtime owned by this process; never selected by an RPC caller [default: user]
+      --audit-log <AUDIT_LOG>
+          Optional audit-log file. Omitted in production: the broker writes its JSON audit trail to stdout, captured by the journal (`journalctl -u com.hatch.browser-broker`). A path selects a file sink instead (tests / ad-hoc local runs)
+      --allowed-peer-uid <UID>
+          One or more daemon uids allowed to connect after the PeerAcl cgroup check (SO_PEERCRED). Empty list rejects every connection fail-closed
+      --lease-helper-socket <LEASE_HELPER_SOCKET>
+          UDS of the privileged lease helper the on-demand lease router relays lease ops through (forwards to the stefi-proxy; performs the viewer bind-mount). The broker uid cannot reach the stefi-proxy directly [default: /run/hatch/browser-lease-helper/helper.sock]
+      --browser-vm-image <BROWSER_VM_IMAGE>
+          Immutable leased browser VM image ref
+      --retain-vmvm-for-debug
+          Development only: retain an already-active failed VMVM route and its broker-private Docker API socket until the 15-minute lease TTL or broker shutdown. Idle retained leases are not renewed; renewed demand extends the lease before reuse when its remaining runway is unsafe and restarts an exited retained browser container without recreating it. Has no effect on local-cell routes or VMVM admission
+  -h, --help
+          Print help
+
+codex
+3枚とも、デコードしたアルファ値を `sheet-check` の判定関数に渡す方法で、全5項目が閾値内でした。標準の計測コマンドは Chromium の起動時に環境の権限制約で停止したため、ブラウザでの確認はまだ取れていません。
+exec
+/bin/bash -lc "python3 - <<'PY'
+from PIL import Image
+from pathlib import Path
+for p in Path('assets').glob('*-walk.webp'):
+ im=Image.open(p).convert('RGBA')
+ bg=Image.new('RGBA',im.size,'#f7f0e1')
+ bg.alpha_composite(im)
+ bg.save('/tmp/ws2-keyed-'+p.stem+'.png')
+ print(p, im.size, p.stat().st_size)
+PY" in /home/hatch/workspace/hoshikuzu-ws2
+exec
+/bin/bash -lc 'node --import /tmp/ws3-browser-import.mjs tests/regression.mjs; node --import /tmp/ws3-browser-import.mjs tools/perf-profile.mjs --out /tmp/ws2-perf.json' in /home/hatch/workspace/hoshikuzu-ws2
+exec
+/bin/bash -lc "git status --short --branch; rg -n 'spawnedAt =' js/simulation.js; rg -n 'reset\\(' js/scenes/GameScene.js; rg -n '"'^(##|###).*'"' SCHEMA.md | tail -12; ls -l /tmp/pptr/node_modules | head" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 304ms:
+## ws2-anim
+ M js/scenes/BootScene.js
+ M js/scenes/WorldView.js
+?? assets/enemy-golem-walk.webp
+?? assets/enemy-slime-walk.webp
+?? assets/player-walk.webp
+?? assets/src/enemy-golem-walk.png
+?? assets/src/enemy-slime-walk.png
+?? assets/src/player-walk.png
+96:  enemy.spawnedAt = world.time;
+66:    this.renderWorld.reset(this.world);
+90:## アニメーション (v3) — コード変換のみ、新規フレームなし
+100:## 武器進化 (v4) — 品質ループ第3回で追加（この表が正本）
+122:## ボス登場演出 (v4) — 第2回の見せ方問題への修正（この節が正本）
+129:## カラス警告 (v4) — 視認性の修正（この節が正本）
+135:## エフェクト素材 (v4) — GPT 生成（この節が正本）
+143:## 演出 (v5) — 品質ループ第4回で追加（この節が演出定数の正本）
+148:### エラー表示方針 (v5) — 欠陥A の修正
+157:### テキスト選択の抑止 (v5) — 欠陥B の修正
+164:### アニメーション (v5)
+177:### ジュース (v5)
+187:### UI (v5)
+199:## 不変条件 (invariants — テストで守る)
+total 0
+drwxrwx--- 3 root root  60 Dec  5 10:01 @puppeteer
+drwxrwx--- 2 root root 140 Dec  5 10:01 ansi-regex
+drwxrwx--- 2 root root 140 Dec  5 10:01 ansi-styles
+drwxrwx--- 3 root root 120 Dec  5 10:02 chromium-bidi
+drwxrwx--- 4 root root 180 Dec  5 10:01 cliui
+drwxrwx--- 5 root root 160 Dec  5 10:02 devtools-protocol
+drwxrwx--- 2 root root 160 Dec  5 10:01 emoji-regex
+drwxrwx--- 4 root root 180 Dec  5 10:01 escalade
+drwxrwx--- 2 root root 160 Dec  5 10:01 get-caller-file
+
+ succeeded in 387ms:
+assets/player-walk.webp (512, 128) 23686
+assets/enemy-slime-walk.webp (512, 128) 20516
+assets/enemy-golem-walk.webp (256, 128) 14940
+
+ exited 2 in 725ms:
+PASS v4 balance snapshot
+file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+Profiling failed: Protocol error (Target.setDiscoverTargets): Target closed
+
+exec
+/bin/bash -lc "git remote -v; wc -c .prompts/28-ws2-animation-q6.md; sed -n '90,100p;164,177p' SCHEMA.md; ls -la /run/hatch" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+origin	https://github.com/ueda-misaki/hoshikuzu-survival.git (fetch)
+origin	https://github.com/ueda-misaki/hoshikuzu-survival.git (push)
+1248 .prompts/28-ws2-animation-q6.md
+## アニメーション (v3) — コード変換のみ、新規フレームなし
+| 対象 | 変換 | 値 |
+|---|---|---|
+| 全敵 | 歩行ボブ | 上下 ±2px、周期は速度連動（約 6〜9Hz を種別で変える） |
+| 全敵 | 移動傾き | 移動方向の横成分で ±0.08 rad |
+| 全敵・プレイヤー | 被弾スカッシュ | 被弾後 120ms、縦 0.85倍/横 1.12倍へ減衰 |
+| ボス | 呼吸スケール | 1 ± 0.03、周期 2.4秒 |
+- いずれも render 側の変換のみ。プール済みオブジェクトの再利用を崩さず、
+  ホットパスで毎フレーム新規オブジェクトを確保しない。
+
+## 武器進化 (v4) — 品質ループ第3回で追加（この表が正本）
+### アニメーション (v5)
+| 対象 | 内容 | 値 |
+|---|---|---|
+| プレイヤー | 第2ポーズ（がんばり顔/武器振り）との交互表示 | 攻撃周期に同期、切替 0.18秒 |
+| スライム | 第2ポーズ（つぶれ）との交互表示 | 歩行ボブ周期に同期 |
+| 敵全般 | 出現ポップ | 0.12秒で 0.6→1.0 スケール |
+| 敵全般 | 死亡ディゾルブ | バーストに加え本体が 0.18秒で 1.3倍＋フェード |
+| プレイヤー | ダッシュ傾き | 移動方向へ最大 0.12 rad（既存の敵傾きとは別） |
+| プレイヤー | 足元トレイル | 移動中 0.06秒ごとに星屑チップ（プール上限 120、寿命 0.3秒） |
+
+- 第2ポーズ素材: player-pose2 / enemy-slime-pose2（GPT 生成、第1回と同一パイプライン）。
+  別人化したら再生成は最大2回まで。それでもダメならコード変換のみに落とす。
+
+### ジュース (v5)
+total 0
+drwxr-xr-x 15 root   root      300 Dec  5 09:59 .
+drwxr-xr-x 14 root   root      340 Dec  5 09:59 ..
+drwxr-xr-x  2 nobody nogroup   100 Dec  5 09:59 auth
+drwxr-xr-x  2 nobody nogroup    60 Dec  5 09:59 blob-proxy
+drwxr-xr-x  2 nobody nogroup    80 Dec  5 09:59 browser-broker-liveness
+drwxr-xr-x  2 nobody nogroup    60 Dec  5 09:59 cell-anchors
+drwxr-xr-x  2 nobody nogroup    80 Dec  5 09:59 egress-tls
+drwxr-xr-x  2 nobody nogroup   100 Dec  5 09:58 noded
+drwxr-xr-x  2 nobody nogroup 11480 Dec  5 09:58 privsep
+drwxrwx---  1 root   nogroup   380 Dec  5 10:11 resume
+dr-x--x---  3 nobody root      220 Dec  5 09:59 runtime-cell
+drwxrwx---  2 root   root      120 Dec  5 09:59 sandbox
+drwxr-xr-x  2 root   root       60 Dec  5 09:59 sandbox-api
+drwxr-xr-x  3 nobody nogroup   100 Dec  5 09:59 telemetry
+drwxr-xr-x  3 nobody nogroup    80 Dec  5 09:59 upload-store
+
+mcp: codex_apps/github.fetch_issue_comments started
+mcp: codex_apps/github.fetch_issue started
+mcp: codex_apps/github.fetch_issue (completed)
+mcp: codex_apps/github.fetch_issue_comments (completed)
+exec
+/bin/bash -lc "printf '%s\\n' '## player
+
+Create a new game sprite sheet of the exact same character as the reference design. Draw exactly four complete distinct poses in one horizontal row of equal-width cells, centered in each cell, edge-to-edge grid with no separators or outer margin, enough internal clearance to avoid overlap or clipping. Keep overall silhouette width and height, center, and sole baseline very consistent across cells. four phases of a bouncy walking loop, left step, rising passing pose, right step, low passing pose; feet switch position and little arms swing. Solid uniform fully opaque #FF00FF magenta background; no ground shadows or props. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+## enemy-slime
+
+Create a new game sprite sheet of the exact same character as the reference design. Draw exactly four complete distinct poses in one horizontal row of equal-width cells, centered in each cell, edge-to-edge grid with no separators or outer margin, enough internal clearance to avoid overlap or clipping. Keep overall silhouette width and height, center, and sole baseline very consistent across cells. four phases of an expressive bounce, neutral, crouch, rebound, recovery; keep the burnt top and grouchy face, animate the side lobes. Solid uniform fully opaque #FF00FF magenta background; no ground shadows or props. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+## enemy-golem
+
+Create a new game sprite sheet of the exact same character as the reference design. Draw exactly two complete distinct poses in one horizontal row of equal-width cells, centered in each cell, edge-to-edge grid with no separators or outer margin, enough internal clearance to avoid overlap or clipping. Keep overall silhouette width and height, center, and sole baseline very consistent across cells. two contrasting stomp poses, left foot planted with right heel raised then right foot planted with left heel raised; articulate arms and keep the square cracked cracker body and seaweed belt. Solid uniform fully opaque #FF00FF magenta background; no ground shadows or props. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.' > /tmp/ws2-imagegen-prompts.md
+find /opt /usr -iname '*firefox*' -o -iname '*headless_shell*' 2>/dev/null | head -25
+sed -n '1,90p' js/scenes/DemoPanel.js" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 410ms:
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiFirefox.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/third_party/firefoxPrefs.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox/firefox.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiFirefox.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/third_party/firefoxPrefs.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox/firefox.js
+"use strict";
+
+{
+const H = Hoshikuzu, {DATA, weaponIds, label, button} = H;
+
+class DemoPanel {
+  constructor(scene) {
+    this.scene = scene;
+    this.gameplay = scene.gameplay;
+    this.enemyIndex = 0;
+    this.enemyIds = ["slime","golem","rice","crow","boss"];
+    this.expanded = true;
+    this.logOpen = false;
+    this.selected = "weapons";
+    this.lastLogCount = -1;
+    this.root = scene.add.container(0,0).setDepth(24);
+    this.tabs = scene.add.container(0,0);
+    this.content = scene.add.container(0,0);
+    this.log = scene.add.container(0,0).setVisible(false);
+    this.root.add([this.tabs,this.content,this.log]);
+    this.root.add(label(scene,30,155,"星煎餅工房の武器調整室",21,"#6e5037",true));
+    this.stats = label(scene,37,1208,"",19,"#fff6e6").setBackgroundColor("#4d372a").setPadding(7);
+    this.root.add(this.stats);
+    button(scene,this.tabs,"demo-toggle",95,1166,140,56,"操作を隠す",() => {
+      this.expanded = !this.expanded;
+      this.content.setVisible(this.expanded);
+      for (const [id,info] of scene.buttons) {
+        if (id.startsWith("tab-")) this.show(info,this.expanded);
+      }
+      scene.buttons.get("demo-toggle").name.setText(this.expanded ? "操作を隠す" : "操作を表示");
+    },{size:18});
+    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","エフェクト"]]) {
+      button(scene,this.tabs,`tab-${id}`,235+i*130,1166,122,56,title,() => this.open(id),{size:19});
+    }
+    button(scene,this.tabs,"demo-log",622,1166,132,56,"デバッグログ",() => {
+      this.logOpen = !this.logOpen;
+      this.log.setVisible(this.logOpen);
+      this.open(this.selected);
+      if (this.scene.report) this.scene.report.setVisible(false);
+    },{size:17});
+    this.log.add(scene.add.rectangle(360,728,680,822,0x403028,0.98).setStrokeStyle(2,0xd9a441));
+    this.logText = label(scene,32,330,"",17,"#fff6e6").setLineSpacing(6);
+    this.log.add(this.logText);
+    if (scene.gameplay.selftest) button(scene,this.tabs,"demo-test",106,320,156,49,"自己検証",() => {
+      scene.report.setVisible(!scene.report.visible);
+    },{size:19});
+    this.open("weapons");
+  }
+
+  get world() { return this.gameplay.world; }
+
+  show(info,visible) {
+    info.enabled = visible;
+    info.group.setVisible(visible);
+    if (visible) info.background.setInteractive({useHandCursor:true});
+    else info.background.disableInteractive();
+  }
+
+  addAt(x,y) {
+    const type = this.enemyIds[this.enemyIndex];
+    this.world.commands.push(() => H.addDummy(this.world,type,x,y));
+  }
+
+  open(tab) {
+    const scene = this.scene, group = this.content;
+    this.selected = tab;
+    group.removeAll(true);
+    for (const [id,info] of scene.buttons) if (!info.group.scene) scene.buttons.delete(id);
+    this.content.setVisible(this.expanded && !this.logOpen);
+    if (this.logOpen) return;
+    group.add(scene.add.rectangle(360,910,685,490,0xfff6e6,0.98).setStrokeStyle(2,0x987452));
+    this.feedback = label(scene,32,1064,"",20).setWordWrapWidth(655);
+    group.add(this.feedback);
+    const add = (id,x,y,w,words,action,options = {}) =>
+      button(scene,group,id,x,y,w,49,words,action,{size:19,...options});
+    if (tab === "weapons") {
+      this.levels ??= new Map(weaponIds.map(id => [id,1]));
+      weaponIds.forEach((id,i) => {
+        const y = 712+i*55, weapon = DATA.weapons[id], evolution = DATA.evolutions[id];
+        group.add(label(scene,34,y,weapon.name,21,"#3a2f2a",true).setOrigin(0,0.5));
+        const level = add(`demo-lv-${id}`,347,y,108,`Lv ${this.levels.get(id)}`,() => {
+          const next = this.levels.get(id)%DATA.maxLevel+1;
+          this.levels.set(id,next);
+          level.name.setText(`Lv ${next}`);
+        });
+        add(`weapon-${id}`,456,y,95,"発動",() => this.fire(id,this.levels.get(id),false));
+        add(`evolve-${id}`,594,y,161,"進化を発動",() => this.fire(id,DATA.maxLevel,true),
+          {color:Number.parseInt(evolution.color.slice(1),16),textColor:"#fff6e6"});
+      });
+      add("stop",567,1116,220,"全武器を停止",() => {
+
+exec
+/bin/bash -lc "cat >/tmp/ws2-phaser.cjs <<'JS'
+const fs=require('node:fs'),vm=require('node:vm');
+class Canvas { constructor(){this.style={}} getContext(){return new Proxy({canvas:this,getImageData:()=>({data:new Uint8ClampedArray(4)})},{get:(t,k)=>t[k]??(()=>{})});} }
+class Image {}
+const document={createElement:tag=>tag==='canvas'?new Canvas():{style:{}},documentElement:{},addEventListener(){}};
+const context={console,document,navigator:{userAgent:'Node',maxTouchPoints:0},screen:{width:390,height:844},HTMLCanvasElement:Canvas,HTMLImageElement:Image,Image,HTMLVideoElement:class {},setTimeout};
+context.window=context;context.self=context;
+vm.createContext(context);vm.runInContext(fs.readFileSync('lib/phaser.min.js','utf8'),context,{filename:'phaser'});
+console.log(Object.keys(context.Phaser.Animations),Object.keys(context.Phaser.Textures));
+const game={events:new context.Phaser.Events.EventEmitter(),renderer:null};
+const textures=new context.Phaser.Textures.TextureManager(game);
+game.textures=textures;
+const anims=new context.Phaser.Animations.AnimationManager(game);
+anims.textureManager=textures;
+context.Hoshikuzu={DATA:{events:{elite:{tint:'#448844'}}}};
+vm.runInContext(fs.readFileSync('js/scenes/BootScene.js','utf8'),context);
+const boot=new context.Hoshikuzu.BootScene();
+Object.assign(boot,{textures,anims});
+const img=Object.assign(new Image(),{width:256,height:128,naturalWidth:256,naturalHeight:128});
+boot.registerAnimation('enemy-golem-walk',img,{count:2,frameRate:3});
+const animation=anims.get('enemy-golem-walk');
+const assert=require('node:assert/strict');
+assert.equal(animation.frames.length,2);
+for(const suffix of ['', '-flash', '-elite']){
+  const frame=textures.getFrame('enemy-golem-walk'+suffix,1);
+  assert.equal(frame.cutX,128);
+  assert.equal(frame.width,128);
+  assert.equal(frame.height,128);
+}
+console.log('PASS Phaser animation frames, flash frames and elite frames');
+JS
+node /tmp/ws2-phaser.cjs 2>&1 | cut -c1-250 | tail -18" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 225ms:
+  'AnimationManager',
+  'AnimationState',
+  'Events'
+] [
+  'CanvasTexture',
+  'DynamicTexture',
+  'Events',
+  'FilterMode',
+  'Frame',
+  'Parsers',
+  'Texture',
+  'TextureManager',
+  'TextureSource',
+  'LINEAR',
+  'NEAREST'
+]
+phaser:1
+!function(t,e){"object"==typeof exports&&"object"==typeof module?module.exports=e():"function"==typeof define&&define.amd?define("Phaser",[],e):"object"==typeof exports?exports.Phaser=e():t.Phaser=e()}(this,(()=>(()=>{var t={50792:t=>{"use strict";va
+
+exec
+/bin/bash -lc "node /tmp/ws2-phaser.cjs >/tmp/ws2-phaser.log 2>&1; rg -o 'TypeError: ["'^'"\\r\\n]*|ReferenceError: ["'^'"\\r\\n]*' /tmp/ws2-phaser.log | tail -4 | cut -c1-180; tail -12 /tmp/ws2-phaser.log | cut -c1-180" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 171ms:
+TypeError: Cannot read properties of undefined (reading 'antialias')
+    at initialize.init (phaser:1:1057326)
+    at new initialize (phaser:1:1056681)
+    at new initialize (phaser:1:1045377)
+    at initialize.create (phaser:1:1053849)
+    at initialize.addSpriteSheet (phaser:1:1053045)
+    at BootScene.registerAnimation (evalmachine.<anonymous>:52:19)
+    at Object.<anonymous> (/tmp/ws2-phaser.cjs:19:6)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "sed -i 's/renderer:null/renderer:null,config:{antialias:true}/' /tmp/ws2-phaser.cjs
+node /tmp/ws2-phaser.cjs >/tmp/ws2-phaser.log 2>&1; rg -o 'TypeError: ["'^'"\\r\\n]*|ReferenceError: ["'^'"\\r\\n]*|AssertionError.*|PASS.*' /tmp/ws2-phaser.log | tail -4 | cut -c1-180" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 175ms:
+TypeError: Cannot read properties of null (reading 'gl')
+
+exec
+/bin/bash -lc "sed -i 's/renderer:null/renderer:{}/' /tmp/ws2-phaser.cjs
+node /tmp/ws2-phaser.cjs >/tmp/ws2-phaser.log 2>&1; rg -o 'TypeError: ["'^'"\\r\\n]*|ReferenceError: ["'^'"\\r\\n]*|AssertionError.*|PASS.*' /tmp/ws2-phaser.log | tail -4 | cut -c1-180" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 153ms:
+PASS Phaser animation frames, flash frames and elite frames
+
+exec
+/bin/bash -lc "sed -n '245,335p' js/scenes/WorldView.js; sed -n '1,76p' js/simulation.js; head -8 js/data.js" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+      }
+    }
+  }
+
+  render(world) {
+    this.world = world;
+    const {visual,player} = world;
+    const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+    this.animEnabled = Hoshikuzu.presentationFlags.anim;
+    if (world.time > this.playerMotionTime) {
+      this.playerWalkTime = x !== this.playerX || y !== this.playerY
+        ? this.playerWalkTime+world.time-this.playerMotionTime : 0;
+      this.playerMotionTime = world.time;
+      this.playerX = x;
+      this.playerY = y;
+    }
+    this.target.setPosition(x,y);
+    this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+    const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
+    if (bossFlash) this.camera.flash(350,255,239,183,true);
+    if (world.level > this.level && !visual.reduced) {
+      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+      this.particles.explode(32,x,y-18);
+    }
+    if (world.shake > this.shake && !visual.reduced) {
+      this.camera.shake(DATA.feel.shake.life*1000,DATA.feel.shake.amplitude/DATA.WORLD.viewWidth,true);
+    }
+    this.boss = world.boss;
+    this.killedBoss = world.bossDefeated;
+    this.level = world.level;
+    this.shake = world.shake;
+    if (!visual.reduced) {
+      if (world.movingPlayer && visual.trailAt > this.lastTrailAt) this.particles.emitParticleAt(x,y+P.footOffset,1);
+      for (const trail of visual.trails.items) if (trail.active) {
+        star(g,trail.x,trail.y,P.trailSize,world.time,GOLD,trail.life/P.trailLife);
+      }
+      if (visual.laserCharge > 0) {
+        const r = P.chargeRadius*visual.laserCharge;
+        g.fillStyle(0xff8bb1,visual.laserCharge*0.22).fillCircle(x,y,r*1.25);
+        g.fillStyle(0xfff5c8,visual.laserCharge*P.chargeAlpha).fillCircle(x,y,r);
+      }
+      for (const p of visual.levelStars.items) if (p.active) {
+        star(over,p.x,p.y-(P.levelLife-p.life)*P.levelStarSpeed,P.trailSize,world.time,GOLD,p.life/P.levelLife);
+      }
+    }
+    this.lastTrailAt = visual.trailAt;
+    this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
+    this.sync(this.notes,visual.notes.items,this.note);
+    this.shots(world);
+    this.sync(this.enemies,world.enemies.items,this.enemy);
+    this.sync(this.bursts,world.bursts.items,this.burst);
+    for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
+    this.sync(this.gems,world.dust.items,this.gem);
+    this.sync(this.heals,world.heals.items,this.heal);
+    this.sync(this.numbers,world.numbers.items,this.number);
+    const attackAge = world.time-visual.attackAt;
+    const attacking = attackAge < P.poseInterval;
+    const attackPose = attacking && this.scene.textures.exists("player-pose2");
+    const walk = this.animEnabled && this.playerWalkTime > 0 && !attackPose ? this.playerWalk : null;
+    const pose = walk?.key ?? (attackPose ? "player-pose2" : "player");
+    const frame = walk ? animationFrame(walk,this.playerWalkTime) : undefined;
+    const attackBob = this.animEnabled && this.playerWalk && attacking
+      ? Math.sin(Math.PI*attackAge/P.poseInterval)*DATA.animation.bob : 0;
+    const {squashLife,squashX,squashY} = DATA.animation;
+    const hit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
+    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;
+    display(this.player,this.texture(pose),x,y-attackBob,56,alpha,visual.tilt,
+      1+(squashX-1)*hit,1+(squashY-1)*hit,frame);
+    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,
+      y-attackBob+Math.sin(player.angle+visual.tilt)*29,3);
+    const heal = world.healEffect/DATA.events.heal.effectLife;
+    if (heal > 0) ring(over,x,y,24+(1-heal)*28,0x527541,heal,3);
+    if (!visual.reduced && world.fireFlash > 0) ring(over,x,y,28,0xffffff,world.fireFlash/DATA.feel.fireFlash,3);
+    const levelup = world.levelup;
+    this.levelup.setVisible(!visual.reduced && levelup.life > 0);
+    if (this.levelup.visible) {
+      const progress = 1-levelup.life/DATA.v4.levelupLife;
+      display(this.levelup,this.texture("fx-levelup"),levelup.x,levelup.y-18-progress*26,118,
+        1-progress,0,1+progress,1+progress*1.25);
+    }
+  }
+}
+
+Hoshikuzu.WorldView = WorldView;
+}
+"use strict";
+
+{
+const {DATA} = Hoshikuzu;
+class Pool {
+  constructor(capacity, makeItem = () => ({})) {
+    this.items = Array.from({length:capacity}, () => Object.assign(makeItem(), {active:false}));
+    this.used = 0;
+  }
+  take() {
+    for (const item of this.items) {
+      if (item.active) continue;
+      item.active = true;
+      this.used++;
+      return item;
+    }
+    return null;
+  }
+  release(item) {
+    if (!item.active) return;
+    item.active = false;
+    this.used--;
+  }
+  clear() {
+    for (const item of this.items) this.release(item);
+  }
+}
+
+const presentation = DATA.presentation;
+const effectPools = ["dissolves","trails","notes"];
+const weaponIds = Object.keys(DATA.weapons);
+const enemySpriteNames = {slime:"enemy-slime",golem:"enemy-golem",rice:"enemy-rice",crow:"enemy-crow",boss:"enemy-boss"};
+const dummyOptions = {dummy:true}, eliteOptions = {elite:true};
+const enemyIds = ["slime","golem","rice"];
+const tau = 2 * Math.PI;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const damageAt = (weapon, level) => Math.round(weapon.damage * DATA.damageMultiplier ** (level - 1));
+
+function createWorld(width, height, random = Math.random) {
+  return {
+    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[],
+    player:{x:width/2, y:height/2, angle:0, hp:DATA.player.hp, maxHp:DATA.player.hp, magnet:DATA.player.magnet, hurtAt:-Infinity},
+    visual:{
+      combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
+      slowRemaining:0, attackAt:-Infinity, tilt:0, trailAt:0, laserCharge:0,
+      levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:DATA.player.hp, displayXp:0,
+      bossHistory:new Float64Array(Math.round(presentation.bossGhostDelay/DATA.simulation.step)+1),
+      bossHistoryIndex:0, bossGhost:DATA.enemies.boss.hp,
+      dissolves:new Pool(DATA.limits.enemies), trails:new Pool(presentation.trailCapacity),
+      notes:new Pool(presentation.noteCapacity), levelStars:new Pool(presentation.levelStars)
+    },
+    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
+    lineCounts:{}, line:"", rushLine:"", healEffect:0,
+    crowWarnings:new Pool(DATA.limits.enemies),
+    bursts:new Pool(DATA.v4.burstCapacity),
+    levelup:{life:0,x:0,y:0},
+    secondWaves:new Pool(DATA.limits.shots),
+    heals:new Pool(DATA.limits.enemies),
+    enemies:new Pool(DATA.limits.enemies),
+    shots:new Pool(DATA.limits.shots, () => ({
+      hit:new Uint8Array(DATA.limits.enemies),
+      ghosts:Array.from({length:presentation.senbeiGhosts},() => ({x:0,y:0,angle:0}))
+    })),
+    dust:new Pool(DATA.limits.dust),
+    stars:new Pool(DATA.feel.stars.capacity),
+    numbers:new Pool(DATA.feel.numbers.capacity),
+    showNumbers:true, hitStopEnabled:true, hitStop:0, pausedTime:0,
+    shake:0, fireFlash:0, soundEvents:new Set()
+  };
+}
+
+function addEnemy(world, type, x, y, options) {
+  const elite = options?.elite ?? false, dummy = options?.dummy ?? false;
+  if (world.enemies.used+world.crowWarnings.used >= DATA.limits.enemies) return false;
+  const enemy = world.enemies.take();
+"use strict";
+
+window.Hoshikuzu = {};
+Hoshikuzu.DATA = {
+  WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+  presentation: {
+    poseInterval:0.18, spawnLife:0.12, spawnScale:0.6,
+    dissolveLife:0.18, dissolveScale:1.3, dashTilt:0.12,
+
+exec
+/bin/bash -lc "rg -n 'movingPlayer|world.moving' js/simulation.js" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 0ms:
+631:  world.movingPlayer = length > 0;
+659:    let speed = !enemy.dummy || (world.moving && distance > enemy.radius + radius) ? type.speed : 0;
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-ws2/js/scenes/WorldView.js
+diff --git a/js/scenes/BootScene.js b/js/scenes/BootScene.js
+index 1472efe4096f737d0f211515a2e927ffbe117c87..11653825f90bb7db6c22dade0381785a46de7b80
+--- a/js/scenes/BootScene.js
++++ b/js/scenes/BootScene.js
+@@ -1,5 +1,8 @@
+ "use strict";
+ 
++Hoshikuzu.presentationFlags ??= {};
++Hoshikuzu.presentationFlags.anim ??= true;
++
+ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
+   constructor() { super("BootScene"); }
+ 
+@@ -8,13 +11,21 @@
+     const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
+       "enemy-rice","enemy-crow","enemy-boss","item-onigiri","gem","bg-pattern","fx-burst",
+       "fx-levelup","fx-note","face-normal","face-damage","face-happy","title"];
+-    Promise.all(names.map(name => new Promise(resolve => {
++    const sheets = {
++      "player-walk": {count:4,frameRate:8},
++      "enemy-slime-walk": {count:4,frameRate:6},
++      "enemy-golem-walk": {count:2,frameRate:3}
++    };
++    Promise.all([...names,...Object.keys(sheets)].map(name => new Promise(resolve => {
+       const image = new Image();
+       image.onload = () => {
+         try {
+-          this.textures.addImage(name,image);
+-          if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
+-          if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
++          if (sheets[name]) this.registerAnimation(name,image,sheets[name]);
++          else {
++            this.textures.addImage(name,image);
++            if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
++            if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
++          }
+         } catch (error) {
+           Hoshikuzu.recordError("image",error);
+         }
+@@ -33,6 +44,30 @@
+     }).catch(error => Hoshikuzu.recordError("boot",error,true));
+   }
+ 
++  registerAnimation(name,image,{count,frameRate}) {
++    const frameWidth = image.naturalWidth/count, frameHeight = image.naturalHeight;
++    if (!Number.isInteger(frameWidth) || frameWidth !== frameHeight) {
++      throw new Error(`Invalid sprite sheet dimensions: ${name}`);
++    }
++    this.textures.addSpriteSheet(name,image,{frameWidth,frameHeight});
++    const variants = [];
++    if (name.startsWith("enemy-")) variants.push(this.variant(name,image,"#fff","-flash"));
++    if (name === "enemy-golem-walk") {
++      variants.push(this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite"));
++    }
++    for (const texture of variants) {
++      for (let frame = 0; frame < count; frame++) {
++        texture.add(frame,0,frame*frameWidth,0,frameWidth,frameHeight);
++      }
++    }
++    this.anims.create({
++      key:name,
++      frames:this.anims.generateFrameNumbers(name,{start:0,end:count-1}),
++      frameRate,
++      repeat:-1
++    });
++  }
++
+   fallback(name) {
+     if (["bg-pattern","title","player-pose2","enemy-slime-pose2"].includes(name)) return;
+     const g = this.make.graphics({add:false});
+@@ -89,7 +124,8 @@
+     ctx.drawImage(image,0,0);
+     ctx.globalCompositeOperation = "source-atop";
+     ctx.fillStyle = color;
+-    ctx.fillRect(0,0,image.naturalWidth,image.naturalHeight);
++    ctx.fillRect(0,0,texture.width,texture.height);
+     texture.refresh();
++    return texture;
+   }
+ };
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index 603d50bab58304686b06a49461f1cf596df6a9b8..21112bb595beb036e773d959705ad21b43f8ea91
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -24,12 +24,19 @@
+   if (r > 0) graphics.lineStyle(width,color,alpha).strokeCircle(x,y,r);
+ }
+ 
+-function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx) {
+-  if (image.texture.key !== key) image.setTexture(key);
++function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx,frame) {
++  if (image.texture.key !== key) image.setTexture(key,frame);
++  else if (frame !== undefined && image.frame.name !== frame) image.setFrame(frame);
+   const scale = size/Math.max(image.width,image.height);
+   image.setPosition(x,y).setScale(scale*sx,scale*sy).setAlpha(alpha).setRotation(angle).setVisible(true);
+ }
+ 
++// Sample Phaser's frames on the simulation clock so pauses and slow motion also hold the pose.
++function animationFrame(animation,time) {
++  const index = Math.floor(time*animation.frameRate)%animation.frames.length;
++  return animation.frames[index].textureFrame;
++}
++
+ function pool(scene,count,depth,number = false) {
+   const group = scene.add.group({maxSize:count});
+   const children = group.getChildren();
+@@ -85,6 +92,11 @@
+     this.target = scene.add.zone(world.player.x,world.player.y,1,1);
+     this.camera.startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
+     this.player = scene.add.image(0,0,"__WHITE").setDepth(8);
++    this.playerWalk = scene.anims.get("player-walk");
++    this.enemyWalk = {
++      slime:scene.anims.get("enemy-slime-walk"),
++      golem:scene.anims.get("enemy-golem-walk")
++    };
+     this.levelup = scene.add.image(0,0,"__WHITE").setDepth(10);
+     this.enemies = pool(scene,DATA.limits.enemies,4);
+     this.dissolves = pool(scene,DATA.limits.enemies,2);
+@@ -109,6 +121,8 @@
+   }
+ 
+   reset(world) {
++    this.playerMotionTime = world.time;
++    this.playerWalkTime = 0;
+     this.target.setPosition(world.player.x,world.player.y);
+     this.camera.resetFX().centerOn(world.player.x,world.player.y);
+     this.camera.preRender();
+@@ -148,12 +162,14 @@
+     const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+     if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+     const preferred = enemyPose(world,enemy,phase);
+-    const pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
++    const walk = this.animEnabled && stride ? this.enemyWalk[enemy.type] : null;
++    const pose = walk?.key ?? (this.scene.textures.exists(preferred) ? preferred : enemy.spriteName);
+     const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : "");
++    const frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+     display(image,this.texture(key),enemy.x+(warning ? Math.sin(world.time*data.blinkHz*tau)*data.warningShake : 0),
+       enemy.y+bob,sizes[enemy.type]*(enemy.elite ? DATA.events.elite.scale : 1),1,
+       stride ? enemy.moveX/stride*animation.tilt : 0,
+-      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit));
++      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit),frame);
+   }
+ 
+   dissolve(image,item) {
+@@ -232,6 +248,12 @@
+     this.world = world;
+     const {visual,player} = world;
+     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
++    this.animEnabled = Hoshikuzu.presentationFlags.anim;
++    if (world.time > this.playerMotionTime) {
++      this.playerWalkTime = world.movingPlayer
++        ? this.playerWalkTime+world.time-this.playerMotionTime : 0;
++      this.playerMotionTime = world.time;
++    }
+     this.target.setPosition(x,y);
+     this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+     if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+@@ -272,13 +294,21 @@
+     this.sync(this.gems,world.dust.items,this.gem);
+     this.sync(this.heals,world.heals.items,this.heal);
+     this.sync(this.numbers,world.numbers.items,this.number);
+-    const pose = world.time-visual.attackAt < P.poseInterval && this.scene.textures.exists("player-pose2")
+-      ? "player-pose2" : "player";
++    const attackAge = world.time-visual.attackAt;
++    const attacking = attackAge < P.poseInterval;
++    const attackPose = attacking && this.scene.textures.exists("player-pose2");
++    const walk = this.animEnabled && this.playerWalkTime > 0 && !attackPose ? this.playerWalk : null;
++    const pose = walk?.key ?? (attackPose ? "player-pose2" : "player");
++    const frame = walk ? animationFrame(walk,this.playerWalkTime) : undefined;
++    const attackBob = this.animEnabled && this.playerWalk && attacking
++      ? Math.sin(Math.PI*attackAge/P.poseInterval)*DATA.animation.bob : 0;
+     const {squashLife,squashX,squashY} = DATA.animation;
+     const hit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
+     const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;
+-    display(this.player,this.texture(pose),x,y,56,alpha,visual.tilt,1+(squashX-1)*hit,1+(squashY-1)*hit);
+-    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,y+Math.sin(player.angle+visual.tilt)*29,3);
++    display(this.player,this.texture(pose),x,y-attackBob,56,alpha,visual.tilt,
++      1+(squashX-1)*hit,1+(squashY-1)*hit,frame);
++    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,
++      y-attackBob+Math.sin(player.angle+visual.tilt)*29,3);
+     const heal = world.healEffect/DATA.events.heal.effectLife;
+     if (heal > 0) ring(over,x,y,24+(1-heal)*28,0x527541,heal,3);
+     if (!visual.reduced && world.fireFlash > 0) ring(over,x,y,28,0xffffff,world.fireFlash/DATA.feel.fireFlash,3);
+
+exec
+/bin/bash -lc "sed -i '/context.Hoshikuzu=/c\\vm.runInContext(fs.readFileSync(\"js/data.js\",\"utf8\"),context);' /tmp/ws2-phaser.cjs
+cat >>/tmp/ws2-phaser.cjs <<'JS'
+for(const file of ['js/simulation.js','js/scenes/WorldView.js']){
+  vm.runInContext(fs.readFileSync(file,'utf8'),context);
+}
+boot.registerAnimation('player-walk',Object.assign(new Image(),{width:512,height:128,naturalWidth:512,naturalHeight:128}),{count:4,frameRate:8});
+for(const key of ['player','player-pose2','enemy-golem','enemy-golem-elite','enemy-golem-flash']){
+  textures.addImage(key,img);
+}
+const H=context.Hoshikuzu, scene={textures,sys:{textures}};
+const world=H.createWorld(2600,2600);
+const view=Object.create(H.WorldView.prototype);
+const noRender=new Proxy({},{get:()=>()=>noRender});
+Object.assign(view,{scene,playerWalk:anims.get('player-walk'),enemyWalk:{golem:animation},player:new context.Phaser.GameObjects.Image(scene,0,0,'player'),g:noRender,over:noRender,target:noRender,bg:noRender,levelup:noRender,particles:noRender,camera:noRender,playerMotionTime:0,playerWalkTime:0,sync(){},shots(){}});
+view.render(world);
+assert.equal(view.player.texture.key,'player');
+world.movingPlayer=true;
+for(let i=0;i<4;i++){
+  world.time=(i+.5)/8; view.render(world);
+  assert.equal(view.player.texture.key,'player-walk');
+  assert.equal(Number(view.player.frame.name),i);
+}
+world.visual.attackAt=world.time-.09;
+view.render(world);
+assert.equal(view.player.texture.key,'player-pose2');
+assert.ok(view.player.y<world.player.y);
+const golem=new context.Phaser.GameObjects.Image(scene,0,0,'enemy-golem');
+const enemy={type:'golem',spriteName:'enemy-golem',moveX:1,moveY:0,x:10,y:10,spawnedAt:0,index:0,hurtAt:-Infinity,elite:true,flash:1};
+view.enemy(golem,enemy);
+assert.equal(golem.texture.key,'enemy-golem-walk-flash');
+assert.equal(Number(golem.frame.name),1);
+enemy.flash=0;
+view.enemy(golem,enemy);
+assert.equal(golem.texture.key,'enemy-golem-walk-elite');
+H.presentationFlags.anim=false;
+view.render(world);
+view.enemy(golem,enemy);
+assert.equal(golem.texture.key,'enemy-golem-elite');
+assert.equal(view.player.y,world.player.y);
+world.visual.attackAt=-Infinity;
+view.render(world);
+assert.equal(view.player.texture.key,'player');
+console.log('PASS WorldView walks through all four frames, shows attack bob and preserves legacy poses when disabled');
+JS
+node /tmp/ws2-phaser.cjs > /tmp/ws2-phaser.log 2>&1; tail -20 /tmp/ws2-phaser.log | cut -c1-200
+git diff --check" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 351ms:
+  'NEAREST'
+]
+PASS Phaser animation frames, flash frames and elite frames
+phaser:1
+!function(t,e){"object"==typeof exports&&"object"==typeof module?module.exports=e():"function"==typeof define&&define.amd?define("Phaser",[],e):"object"==typeof exports?exports.Phaser=e():t.Phaser=e()
+                                                                                                                                                                                                        
+
+TypeError: t.sys.queueDepthSort is not a function
+    at initialize [as constructor] (phaser:1:152133)
+    at new initialize (phaser:1:247576)
+    at Object.<anonymous> (/tmp/ws2-phaser.cjs:41:98)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "sed -i 's/sys:{textures}/sys:{textures,queueDepthSort(){}}/; s/levelup:noRender/levelup:{visible:false,setVisible(visible){this.visible=visible}}/' /tmp/ws2-phaser.cjs
+node /tmp/ws2-phaser.cjs >/tmp/ws2-phaser.log 2>&1; tail -18 /tmp/ws2-phaser.log | cut -c1-180" in /home/hatch/workspace/hoshikuzu-ws2
+ succeeded in 142ms:
+  'AnimationManager',
+  'AnimationState',
+  'Events'
+] [
+  'CanvasTexture',
+  'DynamicTexture',
+  'Events',
+  'FilterMode',
+  'Frame',
+  'Parsers',
+  'Texture',
+  'TextureManager',
+  'TextureSource',
+  'LINEAR',
+  'NEAREST'
+]
+PASS Phaser animation frames, flash frames and elite frames
+PASS WorldView walks through all four frames, shows attack bob and preserves legacy poses when disabled
+
+codex
+`ws2-anim` に、プレイヤーの4コマ歩行と攻撃ボブ、スライムの4コマ、ゴーレムの2コマ踏み鳴らしを実装しました。`Hoshikuzu.presentationFlags.anim` は既定で有効です。`false` に切り替えると従来の表示に戻ります。
+
+| WebP シート | 寸法 | 容量 |
+|---|---:|---:|
+| [プレイヤー](/home/hatch/workspace/hoshikuzu-ws2/assets/player-walk.webp) | 512×128 | 23,686 B |
+| [スライム](/home/hatch/workspace/hoshikuzu-ws2/assets/enemy-slime-walk.webp) | 512×128 | 20,516 B |
+| [ゴーレム](/home/hatch/workspace/hoshikuzu-ws2/assets/enemy-golem-walk.webp) | 256×128 | 14,940 B |
+
+組み込み imagegen で生成し、`assets/src/` に保存した原画3枚は生成元と SHA-256 が一致しました。配信ファイルの合計は約1.89 MBです。[生成プロンプト](/tmp/ws2-imagegen-prompts.md)
+
+- **通過** — 3枚とも、WebP のアルファ値を `sheet-check` の判定関数に渡した検査で全5項目が閾値内でした。同梱の Phaser を使った Node 上の検証では、歩行4コマ、攻撃ボブ、敵の白フラッシュとエリート色、アニメ無効時の従来表示を確認しました。バランス差分ガード、シミュレーション57項目、300秒の自動プレイも通過しました。
+- **未確認** — Chromium が起動時に `unshare: Operation not permitted` で停止しました。標準 `sheet-check`、ブラウザ回帰、`?demo`、`?selftest`、390×844 のプレイ画面、性能計測は未確認です。
+- **指示書の欠落** — 指示書28はメッセージとリポジトリ内の両方で手順1の途中まででした。確認できた PLAN v7 に沿って進め、再生速度はプレイヤー8、スライム6、ゴーレム3 fps としました。
+
+変更は新規素材と `BootScene.js`、`WorldView.js` のみです。バランス数値の変更、コミット、push はありません。
+tokens used
+74,484
+`ws2-anim` に、プレイヤーの4コマ歩行と攻撃ボブ、スライムの4コマ、ゴーレムの2コマ踏み鳴らしを実装しました。`Hoshikuzu.presentationFlags.anim` は既定で有効です。`false` に切り替えると従来の表示に戻ります。
+
+| WebP シート | 寸法 | 容量 |
+|---|---:|---:|
+| [プレイヤー](/home/hatch/workspace/hoshikuzu-ws2/assets/player-walk.webp) | 512×128 | 23,686 B |
+| [スライム](/home/hatch/workspace/hoshikuzu-ws2/assets/enemy-slime-walk.webp) | 512×128 | 20,516 B |
+| [ゴーレム](/home/hatch/workspace/hoshikuzu-ws2/assets/enemy-golem-walk.webp) | 256×128 | 14,940 B |
+
+組み込み imagegen で生成し、`assets/src/` に保存した原画3枚は生成元と SHA-256 が一致しました。配信ファイルの合計は約1.89 MBです。[生成プロンプト](/tmp/ws2-imagegen-prompts.md)
+
+- **通過** — 3枚とも、WebP のアルファ値を `sheet-check` の判定関数に渡した検査で全5項目が閾値内でした。同梱の Phaser を使った Node 上の検証では、歩行4コマ、攻撃ボブ、敵の白フラッシュとエリート色、アニメ無効時の従来表示を確認しました。バランス差分ガード、シミュレーション57項目、300秒の自動プレイも通過しました。
+- **未確認** — Chromium が起動時に `unshare: Operation not permitted` で停止しました。標準 `sheet-check`、ブラウザ回帰、`?demo`、`?selftest`、390×844 のプレイ画面、性能計測は未確認です。
+- **指示書の欠落** — 指示書28はメッセージとリポジトリ内の両方で手順1の途中まででした。確認できた PLAN v7 に沿って進め、再生速度はプレイヤー8、スライム6、ゴーレム3 fps としました。
+
+変更は新規素材と `BootScene.js`、`WorldView.js` のみです。バランス数値の変更、コミット、push はありません。

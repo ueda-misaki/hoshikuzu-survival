@@ -1,0 +1,107 @@
+{
+  "file": "/home/hatch/workspace/hoshikuzu-ws2/assets/player-walk.webp",
+  "alphaThreshold": 16,
+  "width": 512,
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "frames": [
+    {
+      "frame": 1,
+      "bbox": {
+        "x": 13,
+        "y": 4,
+        "width": 102,
+        "height": 120
+      },
+      "centroid": {
+        "x": 63.669099253122596,
+        "y": 65.90373963405777
+      },
+      "coverage": 0.5042724609375,
+      "foot": 123
+    },
+    {
+      "frame": 2,
+      "bbox": {
+        "x": 12,
+        "y": 6,
+        "width": 103,
+        "height": 118
+      },
+      "centroid": {
+        "x": 63.02425604899459,
+        "y": 68.02039711026521
+      },
+      "coverage": 0.5101318359375,
+      "foot": 123
+    },
+    {
+      "frame": 3,
+      "bbox": {
+        "x": 13,
+        "y": 4,
+        "width": 101,
+        "height": 120
+      },
+      "centroid": {
+        "x": 63.03197932899948,
+        "y": 65.84684721479329
+      },
+      "coverage": 0.4981689453125,
+      "foot": 123
+    },
+    {
+      "frame": 4,
+      "bbox": {
+        "x": 12,
+        "y": 5,
+        "width": 103,
+        "height": 119
+      },
+      "centroid": {
+        "x": 63.10133256962678,
+        "y": 67.90088909334743
+      },
+      "coverage": 0.51483154296875,
+      "foot": 123
+    }
+  ],
+  "checks": [
+    {
+      "key": "bboxWidth",
+      "variation": 0.01951219512195122,
+      "limit": 0.12,
+      "failedFrames": [],
+      "pass": true
+    },
+    {
+      "key": "bboxHeight",
+      "variation": 0.016736401673640166,
+      "limit": 0.12,
+      "failedFrames": [],
+      "pass": true
+    },
+    {
+      "key": "foot",
+      "variation": 0,
+      "limit": 0.04,
+      "failedFrames": [],
+      "pass": true
+    },
+    {
+      "key": "centerX",
+      "variation": 0.005037837532250067,
+      "limit": 0.06,
+      "failedFrames": [],
+      "pass": true
+    },
+    {
+      "key": "coverage",
+      "variation": 0.03285198555956679,
+      "limit": 0.25,
+      "failedFrames": [],
+      "pass": true
+    }
+  ],
+  "pass": true
+}

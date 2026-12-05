@@ -334,6 +334,12 @@ combat: setIntensity(0.75,false) / boss: setIntensity(0.75,true)、各12秒）:
   同時発音オシレータ数は **24 以下**（SE 込み、CPU 上限）。
 - 目標A5: SE ジッター — 同一 SE 50回の基本周波数の標準偏差 > 0 かつ変動幅が
   **±3% 以内**、ゲイン変動が **±15% 以内** で実際にばらつくこと。
+- 強度帯の構成（確定仕様）: calm (i<0.3) = melody 主体＋ **bass 微量（ゲイン
+  0.06、連続性のための下支え）**、percussion / sparkle は完全 OFF。combat
+  (0.3≤i<0.8) = bass 中・percussion 密度 中・sparkle 小。intense (i≥0.8) と
+  boss = bass 最大・percussion 密度 高・sparkle 中（boss は bass をさらに強調）。
+  ※ GPT レビューで「calm は melody のみか」と問われた件: 微量 bass は WS1 の
+  定数表として提出・確認された設計判断であり、本節の文言が正である。
 
 **シート**（sheet-check の閾値）:
 - フレーム間 bbox 幅・高さのばらつき ≤ 中央値の **12%**、足元（bbox 下端）の

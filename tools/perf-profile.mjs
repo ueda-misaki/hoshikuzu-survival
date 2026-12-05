@@ -12,6 +12,10 @@ const CIRCLE_MS = 10_000;
 const DRAG_CHECK = { offsetPx: 90, minMovementPx: 10, timeoutMs: 2000 };
 const DROP_MS = 33.4;
 const LONG_MS = 50;
+const WEAPONS = ['senbei', 'vacuum', 'laser', 'sugar'];
+const WEAPON_LEVEL = 3;
+const DUMMY_COUNT = 48;
+const MIN_NEARBY = 40;
 
 export function parseArgs(args) {
   let target = new URL('../index.html', import.meta.url), out, hasTarget = false;
@@ -69,6 +73,103 @@ async function tap(page, id) {
   await page.touchscreen.tap(position.x, position.y);
 }
 
+async function startMusic(page) {
+  const position = await page.evaluate(() => {
+    const canvas = document.querySelector('canvas');
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    const original = Context.prototype.createOscillator;
+    const probe = window.__profileAudio = { scheduled: 0 };
+    Context.prototype.createOscillator = function (...args) {
+      probe.context = this;
+      const oscillator = original.apply(this, args);
+      const start = oscillator.start;
+      oscillator.start = function (...startArgs) {
+        start.apply(this, startArgs);
+        // Melody uses triangle oscillators. Observe the first two successful starts.
+        if (this.type === 'triangle' && ++probe.scheduled === 2) {
+          Context.prototype.createOscillator = original;
+        }
+      };
+      return oscillator;
+    };
+    // The demo skips the title; call the same music start as the real Start button
+    // inside a trusted field tap. Clear the dummy placed by this tap during setup.
+    canvas.addEventListener('pointerup', event => {
+      if (event.isTrusted) Hoshikuzu.gameplay.sound.start(true);
+    }, { capture: true, once: true });
+    return { x: left + width / 2, y: top + height * 0.30 };
+  });
+  await page.touchscreen.tap(position.x, position.y);
+  await page.waitForFunction(() => {
+    const probe = window.__profileAudio;
+    return probe.scheduled >= 2 && probe.context?.state === 'running';
+  }, { timeout: 5000 });
+  await checkErrors(page);
+}
+
+async function checkErrors(page) {
+  const entries = await page.evaluate(() => window.__hoshikuzuDebug.entries);
+  if (entries.length) throw new Error(entries.map(({ type, message }) => `${type}: ${message}`).join('; '));
+}
+
+async function prepareWorkload(page) {
+  let step = 'start music with a field tap';
+  try {
+    await startMusic(page);
+    // Equip the starter plus three weapons. Use two level taps before firing each
+    // demo weapon to set Lv3 and enable its recurring attacks.
+    step = 'open the Weapons tab';
+    await tap(page, 'tab-weapons');
+    for (const id of WEAPONS) {
+      step = `equip ${id} Lv${WEAPON_LEVEL}`;
+      for (let level = 1; level < WEAPON_LEVEL; level++) await tap(page, `demo-lv-${id}`);
+      await tap(page, `weapon-${id}`);
+      await page.waitForFunction((id, level) =>
+        window.__hoshikuzuDebug.state.weapons.some(weapon => weapon.id === id && weapon.level === level),
+      { timeout: 5000 }, id, WEAPON_LEVEL);
+    }
+    // Clear the initial tap's slime and add 48 default slime dummies using Events.
+    // Moving dummies follow the player and survive lethal hits, sustaining the crowd.
+    step = 'open Events and clear the initial field tap';
+    await tap(page, 'tab-events');
+    await tap(page, 'clear');
+    await page.waitForFunction(() => Hoshikuzu.gameplay.world.enemies.used === 0, { timeout: 5000 });
+    step = 'enable moving slime dummies';
+    await tap(page, 'moving');
+    await page.waitForFunction(() => Hoshikuzu.gameplay.world.moving, { timeout: 5000 });
+    for (let count = 1; count <= DUMMY_COUNT; count++) {
+      step = `add slime dummy ${count}/${DUMMY_COUNT}`;
+      await tap(page, 'dummy-add');
+      await page.waitForFunction(count => Hoshikuzu.gameplay.world.enemies.used === count, { timeout: 5000 }, count);
+    }
+    step = 'verify the crowd before summoning the boss';
+    const { nearby } = await page.evaluate(workloadStatus);
+    if (nearby < MIN_NEARBY) throw new Error(`only ${nearby} nearby slime dummies`);
+    await checkErrors(page);
+    return {
+      music: 'trusted field tap, running AudioContext, two melody starts observed',
+      weapons: WEAPONS.map(id => ({ id, level: WEAPON_LEVEL })),
+      slimeDummiesAdded: DUMMY_COUNT, moving: true, minimumNearby: nearby
+    };
+  } catch (error) {
+    throw new Error(`Workload setup failed at "${step}": ${error.message}`);
+  }
+}
+
+function workloadStatus() {
+  const { enemies, view } = Hoshikuzu.gameplay.world;
+  // Include the 64 world-pixel band immediately outside the viewport.
+  const margin = 64;
+  const nearby = enemies.items.filter(enemy => enemy.active && enemy.dummy && enemy.type === 'slime' &&
+    enemy.x >= view.x - margin && enemy.x <= view.x + view.width + margin &&
+    enemy.y >= view.y - margin && enemy.y <= view.y + view.height + margin).length;
+  const { startedAt, finished } = window.__bossProfile;
+  const { fatal, phase } = window.__hoshikuzuDebug.state;
+  return { nearby, elapsed: performance.now() - startedAt, finished, fatal, phase,
+    errors: window.__hoshikuzuDebug.count, audioState: window.__profileAudio.context.state };
+}
+
 async function profile(page, target) {
   await page.setViewport(VIEWPORT);
   const cdp = await page.createCDPSession();
@@ -84,8 +185,9 @@ async function profile(page, target) {
     throw new Error('Game could not start in ?demo: ' + error.message);
   }
 
+  const workload = await prepareWorkload(page);
+  console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via Events; then summon boss`);
   try {
-    await tap(page, 'tab-events');
     await page.evaluate(() => { window.__bossProfile.armed = true; });
     await tap(page, 'demo-boss');
     await page.waitForFunction(() => window.__bossProfile.startedAt !== null, { timeout: 8000 });
@@ -119,11 +221,11 @@ async function profile(page, target) {
       const angle = 2 * Math.PI * statusElapsed(status) / CIRCLE_MS;
       await page.touchscreen.touchMove(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
       await sleep(INPUT_MS);
-      status = await page.evaluate(() => {
-        const { startedAt, finished } = window.__bossProfile;
-        const state = window.__hoshikuzuDebug.state;
-        return { elapsed: performance.now() - startedAt, finished, fatal: state.fatal, phase: state.phase };
-      });
+      status = await page.evaluate(workloadStatus);
+      if (status.errors) await checkErrors(page);
+      if (status.audioState !== 'running') throw new Error(`AudioContext became ${status.audioState} during the boss window`);
+      if (status.nearby < MIN_NEARBY) throw new Error(`Crowd fell to ${status.nearby} nearby slime dummies during the boss window (minimum ${MIN_NEARBY})`);
+      workload.minimumNearby = Math.min(workload.minimumNearby, status.nearby);
       if (status.fatal || status.phase !== 'playing') throw new Error('Gameplay stopped during the boss window');
     } while (!status.finished);
   } finally {
@@ -132,7 +234,7 @@ async function profile(page, target) {
 
   const frameTimesMs = await page.evaluate(() => window.__frameTimes);
   return {
-    target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: WINDOW_MS / 1000,
+    target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: WINDOW_MS / 1000, workload,
     ...summarize(frameTimesMs), frameTimesMs
   };
 }
@@ -151,6 +253,7 @@ async function main() {
   try {
     const report = await profile(await browser.newPage(), target);
     if (out) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
+    console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${MIN_NEARBY})`);
     console.log(`Boss warning + 45s, 390×844, CPU 4×: ${report.frames} frame intervals`);
     console.log(`p50 ${report.p50Ms.toFixed(2)} ms, p95 ${report.p95Ms.toFixed(2)} ms, p99 ${report.p99Ms.toFixed(2)} ms`);
     console.log(`>${DROP_MS} ms: ${report.dropped} (${(report.droppedRatio * 100).toFixed(2)}%), >${LONG_MS} ms: ${report.over50Ms}`);

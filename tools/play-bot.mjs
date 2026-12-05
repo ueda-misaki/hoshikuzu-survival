@@ -11,21 +11,21 @@ const POLICY = {
 
 function steer(world, move) {
   const { player, width, height } = world;
-  let nearest, nearestSquared = (player.magnet + POLICY.magnetMargin) ** 2;
-  // Search outside the magnet first; fall back to any dust elsewhere in the world.
-  let farthestLimit = Infinity, distant;
+  // Prefer the closest gem within the magnet radius plus margin, then the closest outside.
+  let inRange, inRangeSquared = (player.magnet + POLICY.magnetMargin) ** 2;
+  let outsideSquared = Infinity, outside;
   for (const gem of world.dust.items) {
     if (!gem.active) continue;
     const squared = (gem.x - player.x) ** 2 + (gem.y - player.y) ** 2;
-    if (squared < nearestSquared) {
-      nearest = gem;
-      nearestSquared = squared;
-    } else if (squared < farthestLimit) {
-      distant = gem;
-      farthestLimit = squared;
+    if (squared < inRangeSquared) {
+      inRange = gem;
+      inRangeSquared = squared;
+    } else if (squared < outsideSquared) {
+      outside = gem;
+      outsideSquared = squared;
     }
   }
-  const gem = nearest ?? distant;
+  const gem = inRange ?? outside;
   const idleAngle = world.time * 0.35;
   move.x = Math.cos(idleAngle);
   move.y = Math.sin(idleAngle);
@@ -103,7 +103,9 @@ function summarize(runs, H) {
   }));
   const deathsByCause = {};
   for (const run of runs.filter(run => run.died)) {
-    deathsByTime[Math.floor(run.deathSeconds / POLICY.deathBinSeconds)].count++;
+    // Include a death at the exact duration in the final bin.
+    const index = Math.min(Math.floor(run.deathSeconds / POLICY.deathBinSeconds), deathsByTime.length - 1);
+    deathsByTime[index].count++;
     deathsByCause[run.deathCause] = (deathsByCause[run.deathCause] ?? 0) + 1;
   }
   const progression = Array.from({ length: Math.floor(duration / POLICY.sampleSeconds) + 1 }, (_, index) => {
@@ -149,6 +151,7 @@ function main() {
   console.log(deathCauseNote);
   console.table(summary.deathsByTime);
   console.log('Deaths by cause:', summary.deathsByCause);
+  console.log('Level/HP quantiles (survivor-conditioned: runs that reached each sample time)');
   console.table(summary.progression);
   console.log('Weapon acquisition:', summary.weaponAcquisition);
 }
