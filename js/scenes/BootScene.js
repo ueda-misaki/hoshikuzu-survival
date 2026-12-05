@@ -1,8 +1,5 @@
 "use strict";
 
-Hoshikuzu.presentationFlags ??= {};
-Hoshikuzu.presentationFlags.anim ??= true;
-
 Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
   constructor() { super("BootScene"); }
 
