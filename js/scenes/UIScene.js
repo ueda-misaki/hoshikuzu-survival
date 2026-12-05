@@ -9,6 +9,12 @@ const cream = 0xfff6e6;
 const gold = 0xd9a441;
 const pink = 0xb75066;
 const dashRed = 0xf33951;
+const tintTransition = 2;
+// Sim numbers the edges clockwise from the top.
+const lineEdges = [
+  {x:W/2,y:12,dx:0,dy:1},{x:W-12,y:V/2,dx:-1,dy:0},
+  {x:W/2,y:V-12,dx:0,dy:-1},{x:12,y:V/2,dx:1,dy:0}
+];
 
 function label(scene,x,y,words,size = 24,color = "#3a2f2a",bold = false) {
   return scene.add.text(x,y,words,{
@@ -53,6 +59,25 @@ function bar(graphics,x,y,w,h,fraction,color,ghost = fraction,ghostColor = 0xe8b
   if (fraction > 0) graphics.fillStyle(color).fillRoundedRect(x+2,y+2,(w-4)*fraction,h-4,Math.min((w-4)*fraction/2,(h-4)/2));
 }
 
+function bossBar(graphics,hp,max,ghost,color) {
+  bar(graphics,68,181,584,22,hp/max,color,Math.max(hp,ghost)/max,0xfff1dc);
+}
+
+function arrow(graphics,x,y,dx,dy) {
+  graphics.fillStyle(0xa53e50).lineStyle(2,0xf7f0e1).beginPath().moveTo(x+dx*8,y+dy*8)
+    .lineTo(x-dx*6+dy*7,y-dy*6-dx*7).lineTo(x-dx*6-dy*7,y-dy*6+dx*7)
+    .closePath().fillPath().strokePath();
+}
+
+function mixColor(from,to,progress) {
+  let color = 0;
+  for (let shift = 0; shift <= 16; shift += 8) {
+    const start = (from >> shift) & 255, end = (to >> shift) & 255;
+    color |= Math.round(start+(end-start)*progress) << shift;
+  }
+  return color;
+}
+
 function makeVignette(scene) {
   const texture = scene.textures.createCanvas("vignette",360,640);
   const ctx = texture.context;
@@ -76,6 +101,7 @@ class UIScene extends Phaser.Scene {
       gameplay.hud = this;
       this.buttons = new Map();
       this.encounter = {};
+      this.phaseTint = this.add.rectangle(W/2,V/2,W,V,0,0).setScrollFactor(0).setDepth(-1);
       this.vignette = makeVignette(this);
       this.edge = this.add.graphics();
       this.dashEdge = this.add.rectangle(0,0,1,1,dashRed).setVisible(false);
@@ -97,6 +123,10 @@ class UIScene extends Phaser.Scene {
       this.hud.add([this.hp,this.level,this.clock,this.kills,this.combo,this.face]);
       this.boss = label(this,360,158,DATA.enemies.boss.name,27,"#fff6e6",true).setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
       this.bossBar = this.add.graphics();
+      this.midboss = label(this,360,158,DATA.enemies.midboss.name,27,"#fff6e6",true)
+        .setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
+      this.midbossBar = this.add.graphics();
+      this.midbossHistory = new Float64Array(Math.round(P.bossGhostDelay/DATA.simulation.step)+1);
       this.dashWarning = label(this,652,208,"突進！",32,"#fff6e6",true).setOrigin(1,0)
         .setBackgroundColor("#9b263a").setPadding(12,4).setVisible(false);
       this.crowWarnings = this.add.graphics();
@@ -104,6 +134,9 @@ class UIScene extends Phaser.Scene {
         .setOrigin(0.5).setBackgroundColor("#963f50").setPadding(17,10);
       this.rush = label(this,360,252,"米粒ラッシュ！",26,"#fff6e6",true).setOrigin(0.5)
         .setBackgroundColor("#775039").setPadding(15,8);
+      this.linesWarning = this.eventBanner("ラッシュライン 接近！");
+      this.ringWarning = this.eventBanner("包囲リング 接近！");
+      this.midbossWarning = this.eventBanner("窯番ゴーレム あらわる！");
       this.minimap = this.add.graphics();
       this.mapLabel = label(this,532,0,"マップ",20,"#fff6e6",true);
       this.mapBoss = this.add.circle(0,0,5,0xfa5464).setVisible(false);
@@ -122,6 +155,76 @@ class UIScene extends Phaser.Scene {
       this.sync(gameplay.world,0,0);
     } catch (error) {
       H.recordError("boot",error,true);
+    }
+  }
+
+  eventBanner(words) {
+    return label(this,W/2,252,words,26,"#fff6e6",true).setOrigin(0.5)
+      .setBackgroundColor("#775039").setPadding(15,8).setVisible(false);
+  }
+
+  syncEventWarnings(world,warnings,rush) {
+    const lines = world.linesWarnAt !== null, ring = world.ringWarnAt !== null;
+    const entering = world.midboss?.active && H.bossEntering(world,world.midboss);
+    let y = rush ? 302 : 252;
+    this.linesWarning.setVisible(lines).setY(y);
+    if (lines) {
+      const edge = lineEdges[world.linesSide];
+      if (edge) arrow(warnings,edge.x,edge.y,edge.dx,edge.dy);
+      y += 50;
+    }
+    this.ringWarning.setVisible(ring).setY(y);
+    if (ring) y += 50;
+    this.midbossWarning.setVisible(Boolean(entering)).setY(y);
+  }
+
+  syncPhaseTint(world) {
+    const phases = P.tintPhases;
+    let index = 0;
+    while (index < phases.length-1 && world.time >= phases[index].until) index++;
+    const target = phases[index], previous = phases[index-1];
+    let {color,alpha} = target;
+    if (previous) {
+      const t = clamp((world.time-previous.until)/tintTransition,0,1);
+      const blend = t*t*(3-2*t);
+      color = mixColor(previous.color,color,blend);
+      alpha = previous.alpha+(alpha-previous.alpha)*blend;
+    }
+    if (world.boss?.active) {
+      alpha += 0.03*(1+Math.sin(world.time*tau/DATA.animation.breathPeriod))/2;
+    }
+    this.phaseTint.setFillStyle(color,alpha);
+  }
+
+  syncMidbossBar(world) {
+    const midboss = world.midboss, stats = DATA.enemies.midboss;
+    const active = Boolean(midboss?.active);
+    const visible = active && !world.boss?.active && !H.bossEntering(world,midboss);
+    this.midboss.setVisible(visible);
+    this.midbossBar.clear().setVisible(visible);
+    if (!active) {
+      this.midbossTracked = null;
+      return;
+    }
+    const history = this.midbossHistory;
+    const tick = Math.round(world.time/DATA.simulation.step);
+    if (this.midbossWorld !== world || this.midbossTracked !== midboss ||
+        this.midbossSpawnedAt !== world.midbossSpawnedAt || tick < this.midbossTick) {
+      history.fill(stats.hp);
+      this.midbossWorld = world;
+      this.midbossTracked = midboss;
+      this.midbossSpawnedAt = world.midbossSpawnedAt;
+      this.midbossTick = tick;
+    }
+    // Use the boss bar's fixed-step delay. Hold the last sample across skipped render frames.
+    const lastHp = history[this.midbossTick%history.length];
+    for (let at = Math.max(this.midbossTick+1,tick-history.length+1); at < tick; at++) {
+      history[at%history.length] = lastHp;
+    }
+    history[tick%history.length] = midboss.hp;
+    this.midbossTick = tick;
+    if (visible) {
+      bossBar(this.midbossBar,midboss.hp,stats.hp,history[(tick+1)%history.length],pink);
     }
   }
 
@@ -277,6 +380,8 @@ class UIScene extends Phaser.Scene {
     if (this.combo.visible) this.combo.setText(`${visual.combo}コンボ`)
       .setScale(1+P.popScale*Math.sin(Math.PI*visual.comboPop/P.popLife));
     const status = H.encounterStatus(world,this.encounter);
+    this.syncPhaseTint(world);
+    this.syncMidbossBar(world);
     this.warning.setVisible(status.warning);
     this.rush.setVisible(status.rush);
     this.boss.setVisible(status.boss);
@@ -298,18 +403,16 @@ class UIScene extends Phaser.Scene {
       this.dashEdge.setAlpha(dashBright ? 0.88 : 0.23);
     }
     if (status.boss) {
-      const max = bossData.hp;
-      bar(this.bossBar,68,181,584,22,boss.hp/max,dashBright ? dashRed : pink,Math.max(boss.hp,visual.bossGhost)/max,0xfff1dc);
+      bossBar(this.bossBar,boss.hp,bossData.hp,visual.bossGhost,dashBright ? dashRed : pink);
     }
     const warnings = this.crowWarnings.clear();
     for (const warning of world.crowWarnings.items) if (warning.active) {
       const dx = Math.cos(warning.angle), dy = Math.sin(warning.angle);
       const x = dx > 0.5 ? 12 : dx < -0.5 ? W-12 : clamp(warning.x-warning.flightLeft,12,W-12);
       const y = dy > 0.5 ? 12 : dy < -0.5 ? V-12 : clamp(warning.y-warning.flightTop,12,V-12);
-      warnings.fillStyle(0xa53e50).lineStyle(2,0xf7f0e1).beginPath().moveTo(x+dx*8,y+dy*8)
-        .lineTo(x-dx*6+dy*7,y-dy*6-dx*7).lineTo(x-dx*6-dy*7,y-dy*6+dx*7)
-        .closePath().fillPath().strokePath();
+      arrow(warnings,x,y,dx,dy);
     }
+    this.syncEventWarnings(world,warnings,status.rush);
     const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
     this.vignette.setAlpha(low ? (1+Math.cos(world.time*tau/P.vignettePeriod))/2*P.vignetteAlpha : 0);
     this.edge.clear();

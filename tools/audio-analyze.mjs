@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { audioPath, bandEdges, binHz, decode, loudness, PHASES, SAMPLE_RATE, spectrum, spectrumBins }
+  from './loop-process.mjs';
 
 const PHASE_SECONDS = 12;
 const CLOCK_STEP_MS = 10;
@@ -62,6 +64,7 @@ function recorder() {
       const samples = Array.from({ length: channels }, () => new Float32Array(length));
       return { getChannelData: channel => samples[channel] };
     }
+    createBiquadFilter() { return Object.assign(node('filter'), { frequency: parameter(350) }); }
     createBufferSource() { return scheduledSource('buffer', { type: 'buffer' }); }
   }
   const context = vm.createContext({
@@ -207,7 +210,7 @@ function stats(values) {
 function measureEffect(name) {
   const { sound, advance, sources, effects } = recorder();
   const effect = effects?.[name];
-  if (!effect) throw new Error(`Unknown SE "${name}"`);
+  if (!effect?.wave) throw new Error(`No primary oscillator for SE "${name}"`);
   sound.start(false);
   const trials = [];
   for (let i = 0; i < SE_TRIALS; i++) {
@@ -216,7 +219,7 @@ function measureEffect(name) {
     advance(SE_GAP_MS);
     const voices = sources.slice(first).map(oscillator => note(oscillator, 0, Infinity)).filter(Boolean);
     if (!voices.length) throw new Error(`No routed oscillator for SE "${name}" in trial ${i + 1}`);
-    trials.push(voices.map(({ startHz, peakGain }) => ({ startHz, peakGain })));
+    trials.push(voices.slice(0, effect.repeatAt ? 2 : 1).map(({ startHz, peakGain }) => ({ startHz, peakGain })));
   }
   const voices = trials.flat();
   const deviations = {
@@ -284,8 +287,61 @@ function phaseGoals({ calm, combat, boss }, stress) {
   return { ...goals, includesSE: Boolean(stress) };
 }
 
+function measureFile(phase) {
+  const path = audioPath(`bgm-${phase}.ogg`), samples = decode(path);
+  const totals = new Float64Array(spectrumBins), hop = 512, fftSize = (spectrumBins - 1) * 2;
+  let previous = new Float64Array(spectrumBins), current = new Float64Array(spectrumBins);
+  const flux = [];
+  // Match the take evaluation: magnitude spectrum, positive flux, and peaks
+  // above the flux mean plus one standard deviation.
+  for (let offset = 0; offset + fftSize <= samples.length; offset += hop) {
+    spectrum(samples, offset, current);
+    let rise = 0;
+    for (let bin = 0; bin < spectrumBins; bin++) {
+      if (offset % (fftSize * 4) === 0) totals[bin] += current[bin];
+      rise += Math.max(0, current[bin] - previous[bin]);
+    }
+    if (offset > 0) flux.push(rise);
+    [current, previous] = [previous, current];
+  }
+  const { mean, standardDeviation } = stats(flux);
+  const onsets = flux.filter((value, i) => i > 0 && i < flux.length - 1 &&
+    value > mean + standardDeviation && value >= flux[i - 1] && value >= flux[i + 1]).length;
+  const total = totals.reduce((sum, bin) => sum + bin, 0);
+  const bands = [0, 0, 0, 0];
+  let weightedHz = 0;
+  for (let bin = 0; bin < spectrumBins; bin++) {
+    const hz = bin * binHz;
+    const band = bands.findIndex((_, i) => hz >= bandEdges[i] && hz < bandEdges[i + 1]);
+    if (band >= 0) bands[band] += totals[bin];
+    weightedHz += totals[bin] * hz;
+  }
+  return { lufs: loudness(path), bands: bands.map(value => 100 * value / total),
+    centroid: weightedHz / total, onsetsPerMinute: onsets * SAMPLE_RATE * 60 / samples.length };
+}
+
+function analyzeFiles() {
+  const reports = Object.fromEntries(PHASES.map(phase => [phase, measureFile(phase)]));
+  console.table(Object.fromEntries(Object.entries(reports).map(([phase, report]) => {
+    const [bass, mid, high, air] = report.bands.map(fixed);
+    return [phase, { LUFS: fixed(report.lufs), 'bass %': bass, 'mid %': mid, 'high %': high, 'air %': air,
+      'centroid Hz': fixed(report.centroid), 'onsets/min': fixed(report.onsetsPerMinute) }];
+  })));
+  for (const phase of PHASES) {
+    const lufs = reports[phase].lufs;
+    console.log(`${verdict(Math.abs(lufs + 16) <= 2)} ${phase} ${fixed(lufs)} LUFS (target -16 ±2)`);
+  }
+  for (const phase of ['tension', 'boss']) {
+    const change = reports[phase].bands[2] - reports.normal.bands[2];
+    console.log(`${verdict(change >= 5)} ${phase} high vs normal ${fixed(change)} pt (target ≥ +5 pt)`);
+  }
+  const change = 100 * (reports.tension.onsetsPerMinute / reports.normal.onsetsPerMinute - 1);
+  console.log(`${verdict(change >= 10)} tension onsets vs normal ${fixed(change)}% (target ≥ +10%)`);
+}
+
 function main() {
   const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === "--files") return analyzeFiles();
   const options = {};
   for (let i = 0; i < args.length;) {
     if (args[i] === '--stress') {
@@ -295,7 +351,7 @@ function main() {
     }
     const [key, value] = args.slice(i, i + 2);
     if (!['--se', '--out'].includes(key) || !value || value.startsWith('--')) {
-      throw new Error('Usage: node tools/audio-analyze.mjs [--stress] [--se name] [--out path]');
+      throw new Error('Usage: node tools/audio-analyze.mjs [--files | [--stress] [--se name] [--out path]]');
     }
     options[key] = value;
     i += 2;

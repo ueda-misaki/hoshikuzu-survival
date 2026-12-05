@@ -1,0 +1,1054 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2462e-1ea7-7ea0-8f9c-b3ef355ba9d1
+--------
+user
+.prompts/38-tuning-round2-v8.md の指示書を全部読み、その通りに実施してください。完了したら play-bot のサマリ数値を報告してください。
+codex
+指示書を通読し、実装と検証を進めます。完了後に play-bot のサマリ数値を報告します。
+exec
+/bin/bash -lc 'cat .prompts/38-tuning-round2-v8.md && git status --short && ls -a' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 29ms:
+# Codex 指示書 38 — チューニングラウンド2 (Issue #12、品質ループ第7回)
+
+あなたはこのリポジトリの実装者です。`SCHEMA.md` の v8 節は親側で更新済みです。
+本指示は **数値の転記と再計測だけ** です。
+
+変更してよいファイル: `js/data.js`、`tests/data-baseline-v7.json`（再生成）。
+それ以外は変更しない。git commit / push はしない。
+
+## 変更（data.js — SCHEMA の更新済みの値に合わせる）
+1. difficulty.hpPoints の尾: 240 → 3.15、270 → 3.60、300 → 4.05。他は不変。
+2. growth.xpStart: 5 → 4。
+
+## 再生成と検証
+1. tests/data-baseline-v7.json を再生成する（従来規則）。
+2. `node tests/regression.mjs --simulation` が全 PASS すること。
+3. `node tools/play-bot.mjs --runs 30 --out .logs/instruments-playbot-v8-tune2.json`
+   を実行し、サマリを報告すること。
+ M PLAN.md
+ M SCHEMA.md
+ M js/data.js
+ M js/scenes/DemoPanel.js
+ M js/selftest.js
+ M js/simulation.js
+ M tests/regression.mjs
+ M tools/play-bot.mjs
+?? .logs/codex-run35-playbot-telemetry.log
+?? .logs/codex-run36-sim-v8.log
+?? .logs/codex-run37-tuning1.log
+?? .logs/codex-run38-tuning2.log
+?? .logs/instruments-playbot-v8-after-a.json
+?? .logs/instruments-playbot-v8-baseline.json
+?? .logs/instruments-playbot-v8-tune1.json
+?? .logs/quality-loop-7.md
+?? .logs/suno/
+?? .prompts/33-playbot-telemetry-v8.md
+?? .prompts/34-sim-escalation-v8.md
+?? .prompts/35-render-v8.md
+?? .prompts/36-audio-v8.md
+?? .prompts/37-tuning-round1-v8.md
+?? .prompts/38-tuning-round2-v8.md
+?? assets/src/audio/
+?? tests/data-baseline-v7.json
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "rg -n 'baseline|play-bot|demo|selftest' tests/regression.mjs .prompts/37* README.md
+rg -n '3.15|3.60|4.05|xpStart|hpPoints' SCHEMA.md js/data.js
+ls tools
+command -v chromium; command -v google-chrome; ls /tmp" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+README.md:11:- 調整ページ: 公開URLに `?demo` を付けると武器テスト用ハーネスが開く。
+README.md:12:- 自己検証: `?selftest` で自動プレイのスモークテスト結果を表示。
+.prompts/37-tuning-round1-v8.md:6:変更してよいファイル: `js/data.js`、`tests/data-baseline-v7.json`（再生成）。
+.prompts/37-tuning-round1-v8.md:15:1. tests/data-baseline-v7.json を新しい data.js から再生成する
+.prompts/37-tuning-round1-v8.md:18:3. `node tools/play-bot.mjs --runs 30 --out .logs/instruments-playbot-v8-tune1.json`
+tests/regression.mjs:12:const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+tests/regression.mjs:17:assert.deepStrictEqual(balance,baseline);
+tests/regression.mjs:31:  for (const script of ['diagnostics','simulation','selftest']) {
+tests/regression.mjs:113:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+tests/regression.mjs:116:  const move = H.createAutopilot(H.selftestRandom());
+tests/regression.mjs:341:  await check('demo fires every weapon and evolution and shows control/log states',async () => {
+tests/regression.mjs:342:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:343:    for (const [id,weapon] of Object.entries(baseline.weapons)) {
+tests/regression.mjs:349:      await wait(page,(id,damage) => __hoshikuzuDebug.state.shots.some(s => s.kind === id && s.damage === damage && s.evolved),id,baseline.evolutions[id].damage);
+tests/regression.mjs:355:    await tap(page,'demo-log');
+tests/regression.mjs:356:    await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error',{message:'demo log probe'})));
+tests/regression.mjs:357:    await wait(page,() => Hoshikuzu.gameplay.hud.demoPanel.logText.text.includes('demo log probe'));
+tests/regression.mjs:363:  await check('demo encounters: boss warning/descent/bar, rush, elite, crow and pickup',async () => {
+tests/regression.mjs:364:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:366:    await tap(page,'demo-boss',true);
+tests/regression.mjs:388:    await tap(page,'demo-rush');
+tests/regression.mjs:390:    await tap(page,'demo-elite');
+tests/regression.mjs:392:    await tap(page,'demo-crow');
+tests/regression.mjs:395:    await tap(page,'demo-heal');
+tests/regression.mjs:405:  await check('v8 demo buttons reach the simulation and bomb pickup detonates',async () => {
+tests/regression.mjs:406:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:408:    await tap(page,'demo-midboss',true);
+tests/regression.mjs:410:    await tap(page,'demo-lines',true);
+tests/regression.mjs:412:    await tap(page,'demo-ring',true);
+tests/regression.mjs:414:    await tap(page,'demo-bomb',true);
+tests/regression.mjs:452:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+tests/regression.mjs:453:    const {page,errors} = await pageFor('selftest');
+tests/regression.mjs:459:    assert.equal(s.selftest.length,67);
+tests/regression.mjs:460:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+tests/regression.mjs:464:    await capture(page,'selftest-390x844');
+js/data.js:75:    hpPoints:[[0,1.00],[30,1.18],[60,1.38],[90,1.60],[120,1.85],[150,2.10],
+js/data.js:77:  growth: {xpStart:5, xpPerLevel:2, focusWeights:{3:3,4:4}, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},
+SCHEMA.md:235:### 敵HP倍率 — DATA.difficulty.hpPoints
+SCHEMA.md:238:| 倍率 | 1.00 | 1.18 | 1.38 | 1.60 | 1.85 | 2.10 | 2.40 | 2.72 | 3.15 | 3.60 | 4.05 |
+SCHEMA.md:243:- 成長: growth.xpPerLevel: 4 → **2**、growth.xpStart: 5 → **4**（チューニングラウンド2で変更）。
+audio-analyze.mjs
+perf-profile.mjs
+play-bot.mjs
+sheet-check.mjs
+analyze_sfx.py
+analyze_takes.py
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+hoshikuzu-run-a-browser.cjs
+hoshikuzu-run-a-summary.cjs
+hoshikuzu-run-a-summary.json
+hoshikuzu-tune1-simulation.log
+hoshikuzu-v8-browser.cjs
+hoshikuzu-v8-verify.cjs
+issue12.md
+pods.json
+pods_hb.json
+suno-check
+
+exec
+/bin/bash -lc "cat .prompts/37-tuning-round1-v8.md
+sed -n '1,30p;120,155p;260,310p' tests/regression.mjs
+sed -n '70,79p' js/data.js
+head -35 /tmp/hoshikuzu-v8-browser.cjs
+ls -d /tmp/.* /opt/* 2>/dev/null
+tail -45 tools/play-bot.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# Codex 指示書 37 — チューニングラウンド1 (Issue #12、品質ループ第7回)
+
+あなたはこのリポジトリの実装者です。`SCHEMA.md` の「エスカレーション曲線 (v8)」
+は親側で更新済みです。本指示は **数値の転記と再計測だけ** です。
+
+変更してよいファイル: `js/data.js`、`tests/data-baseline-v7.json`（再生成）。
+それ以外は変更しない。git commit / push はしない。
+
+## 変更（data.js — SCHEMA の更新済みの値に合わせる）
+1. difficulty.spawnPoints の尾: 210 → 0.48、240 → 0.38、270 → 0.29、300 → 0.25。
+   他の制御点と spawnMin は不変。
+2. growth.focusWeights: {3: 3, 4: 4}。
+
+## 再生成と検証
+1. tests/data-baseline-v7.json を新しい data.js から再生成する
+   （生成方法はランAで作った手順と同じ。presentation を除く従来規則）。
+2. `node tests/regression.mjs --simulation` が全 PASS すること。
+3. `node tools/play-bot.mjs --runs 30 --out .logs/instruments-playbot-v8-tune1.json`
+   を実行し、サマリ（クリア率、敵数中央値 60/240/270、DPS、レベル、
+   進化、ボス、中ボス）を報告すること。
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+const {WORLD,presentation,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+if (simulationOnly) {
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+    const {player,view} = world;
+    view.x = H.clamp(view.x+(player.x-view.width/2-view.x)*WORLD.cameraLerp,0,world.width-view.width);
+    view.y = H.clamp(view.y+(player.y-view.height/2-view.y)*WORLD.cameraLerp,0,world.height-view.height);
+    accumulator = H.advanceWorld(world,1/60,accumulator,move,world.enabled,true);
+  }
+  assert.equal(world.phase,'clear');
+  assert.equal(world.time,300);
+  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']
+});
+
+let failed = 0;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+    await page.touchscreen.touchEnd();
+    assert.ok((await state(page)).player.x < moved.player.x-45);
+    assert.equal(await page.evaluate(() => getSelection().toString()),'');
+    await page.setViewport({width:844,height:390,hasTouch:true});
+    await wait(page,() => document.querySelector('canvas').getBoundingClientRect().height >= 388);
+    await page.evaluate(() => {
+      const player = Hoshikuzu.gameplay.world.player;
+      player.x = 2580;
+      player.y = 1300;
+    });
+    await page.keyboard.down('d');
+    await wait(page,() => __hoshikuzuDebug.state.player.x === 2582 && __hoshikuzuDebug.state.camera.x >= 1879);
+    await page.keyboard.up('d');
+    assert.ok((await state(page)).camera.x <= 1880);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  });
+
+  await check('pointer capture failures, selected text removal, pause and real touch choice',async () => {
+    const {page,errors} = await pageFor('diagnostics');
+    await tap(page,'start',true);
+    await page.evaluate(() => {
+      const canvas = document.querySelector('canvas'), box = canvas.getBoundingClientRect();
+      const span = document.createElement('span');
+      span.textContent = 'test selection';
+      document.body.append(span);
+      getSelection().selectAllChildren(span);
+      const opts = {pointerId:900001,pointerType:'touch',button:0,bubbles:true,clientX:box.x+50,clientY:box.y+250};
+      canvas.dispatchEvent(new PointerEvent('pointerdown',opts));
+      canvas.dispatchEvent(new PointerEvent('pointerup',opts));
+      if (getSelection().rangeCount !== 0) throw new Error('Selection was not cleared');
+      span.remove();
+    });
+    const styles = await page.$eval('canvas',el => {
+      const s = getComputedStyle(el);
+      return [s.userSelect,s.webkitUserSelect,s.touchAction];
+    });
+    assert.deepEqual(styles,['none','none','none']);
+    await page.evaluate(() => __hoshikuzuDebug.grantXp());
+    await wait(page,() => __hoshikuzuDebug.state.phase === 'upgrade');
+    const paused = await state(page);
+    assert.equal(paused.choices.length,3);
+    await sleep(250);
+    assert.equal((await state(page)).time,paused.time);
+    await capture(page,'upgrade-390x844');
+    await tap(page,'choice-0',true);
+    await wait(page,t => __hoshikuzuDebug.state.phase === 'playing' && __hoshikuzuDebug.state.time > t,paused.time);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await page.close();
+  });
+    squashX:1.12, squashY:0.85, breath:0.03, breathPeriod:2.4},
+  player: {hp:100, speed:165, magnet:70, invulnerability:0.5},
+  difficulty: {duration:300, spawnMin:0.24,
+    spawnPoints:[[0,1.35],[30,1.26],[60,1.14],[90,1.00],[120,0.86],[150,0.74],
+      [180,0.62],[210,0.48],[240,0.38],[270,0.29],[300,0.25]],
+    hpPoints:[[0,1.00],[30,1.18],[60,1.38],[90,1.60],[120,1.85],[150,2.10],
+      [180,2.40],[210,2.72],[240,3.05],[270,3.45],[300,3.90]]},
+  growth: {xpStart:5, xpPerLevel:2, focusWeights:{3:3,4:4}, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},
+  maxLevel:5, damageMultiplier:1.25,
+  limits: {enemies:400, enemyShots:96, shots:256, dust:500},
+const assert = require('node:assert/strict');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require('/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core');
+(async () => {
+  const browser = await chromium.launch({executablePath:'/opt/hatch/bin/hatch-chromium-sandbox',args:['--no-sandbox','--disable-gpu']});
+  try {
+    const baseline = require(process.cwd() + '/tests/data-baseline-v4.json');
+    for (const mode of ['demo', 'selftest']) {
+      const page = await browser.newPage({viewport:{width:390,height:844}, hasTouch:true});
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto(pathToFileURL(process.cwd() + '/index.html').href + '?' + mode);
+      await page.waitForFunction(() => window.__hoshikuzuDebug?.state);
+      if (mode === 'demo') {
+        const tap = async id => {
+          const handle = await page.waitForFunction(id => window.__hoshikuzuDebug.button(id), id);
+          const {x,y} = await handle.jsonValue();
+          await page.touchscreen.tap(x,y);
+        };
+        for (const [id,weapon] of Object.entries(baseline.weapons)) {
+          await tap('stop');
+          await page.waitForFunction(() => __hoshikuzuDebug.state.weapons.length === 0 && __hoshikuzuDebug.state.shots.length === 0);
+          for (const evolved of [false,true]) {
+            await tap((evolved ? 'evolve-' : 'weapon-') + id);
+            const damage = evolved ? baseline.evolutions[id].damage : weapon.damage;
+            await page.waitForFunction(({id,damage,evolved}) => __hoshikuzuDebug.state.shots.some(s => s.kind === id && s.damage === damage && s.evolved === evolved), {id,damage,evolved});
+          }
+        }
+        await tap('tab-events');
+        await tap('demo-boss');
+        await page.waitForFunction(() => __hoshikuzuDebug.state.hud.warning);
+        await page.waitForFunction(() => __hoshikuzuDebug.state.hud.boss);
+        console.log('PASS ?demo: ' + Object.keys(baseline.weapons).length + ' weapons and evolutions, boss warning and HP bar');
+      } else {
+        await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'), null, {timeout:45000});
+/opt/hatch
+/opt/hatch-image
+/opt/hatch-private
+/opt/meta-chromium
+/opt/muse
+/tmp/.ICE-unix
+/tmp/.X11-unix
+/tmp/.XIM-unix
+/tmp/.agents
+/tmp/.aws
+/tmp/.codex
+/tmp/.font-unix
+/tmp/.git
+    killRateAmongReached: midbossReached.length ? midbossReached.filter(run => run.midbossKilled).length / midbossReached.length : null
+  };
+  return { deathsByTime, deathsByCause, progression, weaponAcquisition, evolution, boss, midboss };
+}
+
+function main() {
+  let count = 30, out;
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--out' && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
+    else if (args[i] === '--runs' && /^[1-9]\d*$/.test(args[i + 1] ?? '')) count = Number(args[++i]);
+    else throw new Error('Usage: node tools/play-bot.mjs [--runs 30] [--out path]');
+  }
+  if (!Number.isSafeInteger(count)) throw new Error('--runs must be a positive safe integer');
+  const context = vm.createContext({});
+  context.window = context;
+  const load = name => vm.runInContext(readFileSync(new URL('../js/' + name + '.js', import.meta.url), 'utf8'), context, { filename: name + '.js' });
+  load('data');
+  // The simulation does not need the browser error handlers in diagnostics.js.
+  context.Hoshikuzu.recordError = (source, error) => { throw new Error(source + ': ' + error); };
+  load('simulation');
+  const H = context.Hoshikuzu;
+  const start = performance.now();
+  const runs = Array.from({ length: count }, (_, index) => run(H, (H.DATA.selftest.seed + index) >>> 0));
+  const summary = summarize(runs, H);
+  const runtimeSeconds = (performance.now() - start) / 1000;
+  const deathCauseNote = '不明: sim は致死打を与えた敵を保持しない';
+  const result = { runtimeSeconds, deathCauseNote, policy: POLICY, summary, runs };
+  if (out) writeFileSync(out, JSON.stringify(result, null, 2) + '\n');
+  console.log(`${count} runs in ${runtimeSeconds.toFixed(2)}s; ${runs.filter(run => !run.died).length} cleared`);
+  console.log(deathCauseNote);
+  console.table(summary.deathsByTime);
+  console.log('Deaths by cause:', summary.deathsByCause);
+  console.log('Progression (survivor-conditioned: runs that reached each sample time)');
+  console.table(summary.progression);
+  console.log('Weapon acquisition:', summary.weaponAcquisition);
+  console.log('Evolution:', summary.evolution);
+  console.log('Boss:', summary.boss);
+  console.log('Midboss:', summary.midboss);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try { main(); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+
+exec
+/bin/bash -lc "sed -i -e 's/\\[240,3.05\\],\\[270,3.45\\],\\[300,3.90\\]/[240,3.15],[270,3.60],[300,4.05]/' -e 's/xpStart:5/xpStart:4/' js/data.js
+node --input-type=module <<'EOF'
+import {readFileSync,writeFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const context = {};
+context.window = context;
+runInNewContext(readFileSync('js/data.js','utf8'),context);
+const {WORLD,presentation,...balance} = context.Hoshikuzu.DATA;
+writeFileSync('tests/data-baseline-v7.json',JSON.stringify(balance,null,2)+'\\n');
+EOF
+node tests/regression.mjs --simulation" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc 'node tools/play-bot.mjs --runs 30 --out .logs/instruments-playbot-v8-tune2.json' in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "cat /tmp/hoshikuzu-run-a-browser.cjs
+sed -n '450,470p' tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+const assert = require('node:assert/strict');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require('/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core');
+(async () => {
+  const browser = await chromium.launch({executablePath:'/opt/meta-chromium/chrome',args:['--no-sandbox','--disable-gpu']});
+  try {
+    for (const mode of ['demo','selftest']) {
+      const page = await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+      const errors = [];
+      page.on('pageerror',e => errors.push(e.message));
+      await page.goto(pathToFileURL(process.cwd()+'/index.html').href+'?'+mode);
+      await page.waitForFunction(() => window.__hoshikuzuDebug?.state);
+      if (mode === 'demo') {
+        const tap = async id => {
+          const h = await page.waitForFunction(id => __hoshikuzuDebug.button(id),id);
+          const {x,y} = await h.jsonValue();
+          await page.touchscreen.tap(x,y);
+        };
+        await tap('tab-events');
+        for (const [id,read] of [
+          ['midboss',w => w.midboss?.spriteName === 'enemy-midboss'],
+          ['lines',w => w.linesStartedAt !== null && w.enemies.items.some(e => e.active && e.type === 'rice')],
+          ['ring',w => w.ringStartedAt !== null && w.enemies.items.filter(e => e.active && e.type === 'slime').length === 22],
+          ['bomb',w => w.bombs.items.some(b => b.active && b.spriteName === 'item-bomb')]
+        ]) {
+          await tap('demo-'+id);
+          await page.waitForFunction(source => eval(source)(Hoshikuzu.gameplay.world),String(read),{timeout:8000});
+        }
+        await page.evaluate(() => {
+          const w = Hoshikuzu.gameplay.world;
+          const b = w.bombs.items.find(b => b.active);
+          w.commands.push(() => Object.assign(w.player,{x:b.x,y:b.y}));
+        });
+        await page.waitForFunction(() => Hoshikuzu.gameplay.world.visual.bombLife > 0);
+        console.log('PASS ?demo four buttons and bomb detonation');
+      } else {
+        await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),null,{timeout:90000});
+        const s = await page.evaluate(() => __hoshikuzuDebug.state);
+        assert.equal(s.phase,'clear',s.report);
+        assert.equal(s.time,300);
+        assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+        assert.equal(s.selftest.length,67);
+        console.log('PASS ?selftest 300s, 67/67');
+      }
+      assert.deepEqual(errors,[]);
+      assert.equal(await page.locator('#error').evaluate(el => el.hidden),true);
+      await page.close();
+    }
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });
+  });
+
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,67);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/67\/67 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+if (failed) process.exitCode = 1;
+
+exec
+/bin/bash -lc 'node /tmp/hoshikuzu-run-a-browser.cjs' in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 2741ms:
+browserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --no-sandbox --disable-gpu --user-data-dir=/tmp/playwright_chromiumdev_profile-BIjtyL --remote-debugging-pipe --no-startup-window
+<launched> pid=14
+[pid=14][err] [1205/122956.085469:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+Call log:
+[2m  - <launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --no-sandbox --disable-gpu --user-data-dir=/tmp/playwright_chromiumdev_profile-BIjtyL --remote-debugging-pipe --no-startup-window[22m
+[2m  - <launched> pid=14[22m
+[2m  - [pid=14][err] [1205/122956.085469:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup[22m
+[2m  - [pid=14] <gracefully close start>[22m
+[2m  - [pid=14] <kill>[22m
+[2m  - [pid=14] <will force kill>[22m
+[2m  - [pid=14] <process did exit: exitCode=13, signal=null>[22m
+[2m  - [pid=14] starting temporary directories cleanup[22m
+[2m  - [pid=14] finished temporary directories cleanup[22m
+[2m  - [pid=14] <gracefully close end>[22m
+
+    at /tmp/hoshikuzu-run-a-browser.cjs:5:34
+    at Object.<anonymous> (/tmp/hoshikuzu-run-a-browser.cjs:50:3)
+
+ succeeded in 17572ms:
+PASS v7 balance snapshot
+PASS 64 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+exec
+/bin/bash -lc "sed 's|/opt/meta-chromium/chrome|/opt/hatch/bin/hatch-chromium-sandbox|' /tmp/hoshikuzu-run-a-browser.cjs > /tmp/hoshikuzu-tune2-browser.cjs
+node /tmp/hoshikuzu-tune2-browser.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 551ms:
+browserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /opt/hatch/bin/hatch-chromium-sandbox --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --no-sandbox --disable-gpu --user-data-dir=/tmp/playwright_chromiumdev_profile-jJPX83 --remote-debugging-pipe --no-startup-window
+<launched> pid=15
+[pid=15][err] hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+Call log:
+[2m  - <launching> /opt/hatch/bin/hatch-chromium-sandbox --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --no-sandbox --disable-gpu --user-data-dir=/tmp/playwright_chromiumdev_profile-jJPX83 --remote-debugging-pipe --no-startup-window[22m
+[2m  - <launched> pid=15[22m
+[2m  - [pid=15][err] hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)[22m
+[2m  - [pid=15] <gracefully close start>[22m
+[2m  - [pid=15] <kill>[22m
+[2m  - [pid=15] <will force kill>[22m
+[2m  - [pid=15] exception while trying to kill process: Error: kill ESRCH[22m
+[2m  - [pid=15] <process did exit: exitCode=127, signal=null>[22m
+[2m  - [pid=15] starting temporary directories cleanup[22m
+[2m  - [pid=15] finished temporary directories cleanup[22m
+[2m  - [pid=15] <gracefully close end>[22m
+
+    at /tmp/hoshikuzu-tune2-browser.cjs:5:34
+    at Object.<anonymous> (/tmp/hoshikuzu-tune2-browser.cjs:50:3)
+
+exec
+/bin/bash -lc "ls /opt/hatch/bin; find /usr /opt /home/hatch/.cache -iname '*chrome*' -type f 2>/dev/null | head -25; git diff --check -- js/data.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 1385ms:
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+gamma-connector-cli
+genui-display-render
+geocode
+getmattered
+ghl
+github
+google-travel
+gopuff-connector-cli
+grab-mcp
+granola-cli
+groundquote-connector-cli
+grubhub
+gumroad-mcp
+gusto-connector-cli
+hatch
+hatch-browser-lease-helper
+hatch-chromium-sandbox
+hatch-connector-output
+hatch-doctor
+hatch-execd
+hatch-healthd
+hatch-multicall
+hatch-rescue
+hatch-rescue-systemctl
+hatch-rescuectl
+hatch-slide-style
+hatch-vault
+hatch-ws-client
+hatch-zeitgeist
+hatch_gws_auth
+hatch_gws_cli
+hatch_igd_cli
+hatch_messenger_cli
+health-cli
+healthex
+healthkit-cli
+hootsuite-connector-cli
+hotels
+hubspot-connector-cli
+ifttt-connector-cli
+ilu-rennik-connector-cli
+image-search
+imap-email
+ingress-rev-proxy
+inkmotion
+inkspired-connector-cli
+instacart
+instagram-cli
+instagram-messages-cli
+instaport-connector-cli
+intellist-connector-cli
+jellypod-connector-cli
+justpark
+kavak
+klaviyo
+klynx-connector-cli
+krea-connector-cli
+kukini
+lemonpost-connector-cli
+linear
+local-falcon-connector-cli
+local-search
+lookfantastic
+lovable
+luau-connector-cli
+lugg
+luma-connector-cli
+manufact-connector-cli
+media-generation
+media-library
+meltflex-connector-cli
+mercury
+meta-ads-cli
+meta-catalog-search
+moneyforward-me
+movemate-connector-cli
+muse-mail
+myprotein
+native-comms-cli
+notion-cli
+onepassword
+opendoor-connector-cli
+opentable
+opusclip-connector-cli
+otter-connector-cli
+outlook-calendar
+outlook-contacts
+outlook-mail
+pandadoc-connector-cli
+pantry-persona-connector-cli
+pantryfy-connector-cli
+paperoffice-ai
+partypal-connector-cli
+paypal
+pcexpress
+peloton
+peristyle-grocery-cart-connector-cli
+pethubble-connector-cli
+philips-hue
+pickup-briefing-animation
+piki-connector-cli
+places
+plaid
+playdrop-connector-cli
+pool
+postiz-connector-cli
+postpone-connector-cli
+printify
+privsep-test-fully-isolated
+product-lists
+quickbooks
+rankify-connector-cli
+rappi-mcp
+readwise-mcp
+rememberthemilk-connector-cli
+remote-storage
+replit
+revup-connector-cli
+runway-mcp
+ryanair
+ryze-ai-connector-cli
+save-to-spotify
+secondpage-connector-cli
+security-ctf
+sentisense-connector-cli
+share
+shelvio-connector-cli
+shop-wallet-cli
+shopback-mcp
+shopify
+shopping
+shopsbuilder-connector-cli
+siftivo-connector-cli
+slack
+solmarrow-connector-cli
+spawnd
+spotify-api
+spreeflo-connector-cli
+stripe
+stripe-link
+studocu-connector-cli
+subscription-status
+super-ai-connector-cli
+superhuman
+swarm-by-foursquare-connector-cli
+sweetgreen
+tabico-connector-cli
+tailscale
+taim-connector-cli
+tella-connector-cli
+tessie-api
+testbunny-connector-cli
+the-prompting-company-connector-cli
+threads-cli
+threads-messages-cli
+ticketmaster
+todoist
+trainingdojo-connector-cli
+trustandwill-connector-cli
+tts
+turo-connector-cli
+typeform-connector-cli
+uber-courier
+ucp-cli
+vercel
+vidiq-mcp
+vritto-connector-cli
+vurbalize-connector-cli
+walmart
+warp-connector-cli
+wavelength-connector-cli
+wearables-display
+web-search
+wendy-connector-cli
+withings
+wix-connector-cli
+workouter-connector-cli
+xero-connector-cli
+zapier
+zendesk-connector-cli
+zocdoc
+zoom
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/meta-chromium/chrome
+/opt/meta-chromium/chrome_100_percent.pak
+/opt/meta-chromium/chrome_200_percent.pak
+/opt/meta-chromium/chrome_crashpad_handler
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+
+exec
+/bin/bash -lc '/opt/hatch/bin/browser-service --help; /opt/hatch/bin/hatch-browser-lease-helper --help' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+Browser open/find via MslBrowserService through Stefi.
+
+Usage: browser-service [OPTIONS] --operation <OPERATION>
+
+Options:
+      --operation <OPERATION>
+          Tool operation: "open", "find", or "lookup_citation_url"
+      --url <URL>
+          URL to fetch (for open with URL string)
+      --url-id <URL_ID>
+          Page ID from a prior browser.open or web.search result
+      --outlink-idx <OUTLINK_IDX>
+          Outlink index to follow on the referenced page (browser.open)
+      --outlink-indices <OUTLINK_INDICES>
+          Outlink indices for batch lookup (browser.lookup_citation_url). Repeat the flag to pass multiple indices: `--outlink-indices 0 --outlink-indices 2 --outlink-indices 5`. When absent or empty, returns all outlinks (capped at 30)
+      --line-start <LINE_START>
+          Line number to start viewing/searching from (0-indexed)
+      --pattern <PATTERN>
+          Text pattern to search for (case-insensitive)
+      --mode <MODE>
+          Caller-classified request mode (open only)
+      --conversation-id <CONVERSATION_ID>
+          Conversation id for the Stefi payload (default: generated UUID). Not the local page-cache scope -- that comes from JARVIS_SESSION_ID
+      --user-provided-urls <USER_PROVIDED_URLS>
+          JSON array of URLs explicitly provided by the user in conversation
+      --location-context <LOCATION_CONTEXT>
+          JSON location context from the daemon (client_ip, lat, lon, tz)
+      --request-id <REQUEST_ID>
+          Optional request id for correlation
+      --iteration-index <ITERATION_INDEX>
+          0-based iteration index within the current user turn
+      --url-endpoint <URL_ENDPOINT>
+          API endpoint URL override
+      --timeout-secs <TIMEOUT_SECS>
+          HTTP timeout in seconds [default: 30]
+      --retries <RETRIES>
+          Retries for transient request failures (network errors, 408/425, 5xx, and direct-provider 429 responses). CAGI 429 responses are terminal [default: 2]
+  -h, --help
+          Print help
+Socket-activated root relay: forwards broker lease ops to the stefi-proxy and performs the viewer bind-mount
+
+Usage: hatch-browser-lease-helper [OPTIONS] [COMMAND]
+
+Commands:
+  refresh-client-blocklist      Refresh the host's Central Blackhole client filter and exit
+  refresh-fleet-site-knowledge  Refresh the host's fleet site knowledge file and exit
+  help                          Print this message or the help of the given subcommand(s)
+
+Options:
+      --stefi-socket <STEFI_SOCKET>  Stefi-proxy UDS lease ops are forwarded to [default: /run/hatch/proxy/stefi.sock]
+      --allowed-peer-uid <UID>       uid(s) allowed to connect (SO_PEERCRED). When empty, the helper resolves `--broker-user`'s uid instead. An empty resulting allow-list rejects every peer (fail-closed)
+      --broker-user <BROKER_USER>    System user whose uid is admitted when `--allowed-peer-uid` is not given [default: hatch-browser-broker]
+  -h, --help                         Print help
+
+codex
+指定の数値を反映し、シミュレーション回帰テストは全件通過しました。play-bot の30走を計測中です。実ブラウザ確認は、この環境で Chromium の起動が拒否されたため、まだ確認できていません。
+exec
+/bin/bash -lc "git status --short; rg -n 'function summarize|median|clear' tools/play-bot.mjs | tail -32; ls -l /run/hatch" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 286ms:
+ M PLAN.md
+ M SCHEMA.md
+ M js/data.js
+ M js/scenes/DemoPanel.js
+ M js/selftest.js
+ M js/simulation.js
+ M tests/regression.mjs
+ M tools/play-bot.mjs
+?? .logs/codex-run35-playbot-telemetry.log
+?? .logs/codex-run36-sim-v8.log
+?? .logs/codex-run37-tuning1.log
+?? .logs/codex-run38-tuning2.log
+?? .logs/instruments-playbot-v8-after-a.json
+?? .logs/instruments-playbot-v8-baseline.json
+?? .logs/instruments-playbot-v8-tune1.json
+?? .logs/quality-loop-7.md
+?? .logs/suno/
+?? .prompts/33-playbot-telemetry-v8.md
+?? .prompts/34-sim-escalation-v8.md
+?? .prompts/35-render-v8.md
+?? .prompts/36-audio-v8.md
+?? .prompts/37-tuning-round1-v8.md
+?? .prompts/38-tuning-round2-v8.md
+?? assets/src/audio/
+?? tests/data-baseline-v7.json
+102:    world.soundEvents.clear();
+124:function median(values) {
+128:function summarize(runs, H) {
+147:      enemyMedian: median(samples.map(sample => sample.enemies)),
+148:      dpsMedian: median(samples.map(sample => sample.dps)),
+149:      killsMedian: median(samples.map(sample => sample.kills))
+156:    firstEvolutionMedian: median(runs.map(run => run.firstEvolutionAt)),
+164:    killSecondsMedian: median(reached.map(run => run.bossKillSeconds))
+198:  console.log(`${count} runs in ${runtimeSeconds.toFixed(2)}s; ${runs.filter(run => !run.died).length} cleared`);
+total 0
+drwxr-xr-x 2 nobody nogroup   100 Dec  5 11:39 auth
+drwxr-xr-x 2 nobody nogroup    60 Dec  5 11:39 blob-proxy
+drwxr-xr-x 2 nobody nogroup    80 Dec  5 11:39 browser-broker-liveness
+drwxr-xr-x 2 nobody nogroup    60 Dec  5 11:39 cell-anchors
+drwxr-xr-x 2 nobody nogroup    80 Dec  5 11:39 egress-tls
+drwxr-xr-x 2 nobody nogroup   100 Dec  5 11:39 noded
+drwxr-xr-x 2 nobody nogroup 11480 Dec  5 11:39 privsep
+drwxrwx--- 1 root   nogroup   380 Dec  5 12:28 resume
+dr-x--x--- 3 nobody root      220 Dec  5 11:39 runtime-cell
+drwxrwx--- 2 root   root      120 Dec  5 11:39 sandbox
+drwxr-xr-x 2 root   root       60 Dec  5 11:39 sandbox-api
+drwxr-xr-x 3 nobody nogroup   100 Dec  5 11:39 telemetry
+drwxr-xr-x 3 nobody nogroup    80 Dec  5 11:39 upload-store
+
+exec
+/bin/bash -lc "node -e \"let d=require('./.logs/instruments-playbot-v8-tune1.json'); console.log(d.runtimeSeconds); console.log(d.summary.progression[0])\"
+ps -eo pid,etime,time,args | rg 'play-bot'" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 122ms:
+164.999664882
+{
+  seconds: 0,
+  count: 30,
+  levelMedian: 1,
+  hpQ1: 100,
+  hpMedian: 100,
+  hpQ3: 100,
+  enemyMedian: 0,
+  dpsMedian: null,
+  killsMedian: 0
+}
+fatal library error, lookup self
+
+ succeeded in 159821ms:
+30 runs in 159.67s; 20 cleared
+不明: sim は致死打を与えた敵を保持しない
+┌─────────┬───────┬─────┬───────┐
+│ (index) │ start │ end │ count │
+├─────────┼───────┼─────┼───────┤
+│ 0       │ 0     │ 30  │ 0     │
+│ 1       │ 30    │ 60  │ 0     │
+│ 2       │ 60    │ 90  │ 0     │
+│ 3       │ 90    │ 120 │ 0     │
+│ 4       │ 120   │ 150 │ 0     │
+│ 5       │ 150   │ 180 │ 0     │
+│ 6       │ 180   │ 210 │ 0     │
+│ 7       │ 210   │ 240 │ 0     │
+│ 8       │ 240   │ 270 │ 0     │
+│ 9       │ 270   │ 300 │ 10    │
+└─────────┴───────┴─────┴───────┘
+Deaths by cause: { '不明': 10 }
+Progression (survivor-conditioned: runs that reached each sample time)
+┌─────────┬─────────┬───────┬─────────────┬───────┬──────────┬───────┬─────────────┬────────────────────┬─────────────┐
+│ (index) │ seconds │ count │ levelMedian │ hpQ1  │ hpMedian │ hpQ3  │ enemyMedian │ dpsMedian          │ killsMedian │
+├─────────┼─────────┼───────┼─────────────┼───────┼──────────┼───────┼─────────────┼────────────────────┼─────────────┤
+│ 0       │ 0       │ 30    │ 1           │ 100   │ 100      │ 100   │ 0           │ null               │ 0           │
+│ 1       │ 10      │ 30    │ 1           │ 100   │ 100      │ 100   │ 8           │ 0                  │ 0           │
+│ 2       │ 20      │ 30    │ 1           │ 100   │ 100      │ 100   │ 16          │ 0                  │ 0           │
+│ 3       │ 30      │ 30    │ 2           │ 100   │ 100      │ 100   │ 19          │ 9                  │ 4           │
+│ 4       │ 40      │ 30    │ 2.5         │ 100   │ 100      │ 100   │ 21          │ 15.5               │ 10          │
+│ 5       │ 50      │ 30    │ 3           │ 100   │ 100      │ 100   │ 23          │ 17.65              │ 17          │
+│ 6       │ 60      │ 30    │ 4           │ 100   │ 100      │ 100   │ 21          │ 21.35              │ 27          │
+│ 7       │ 70      │ 30    │ 5           │ 100   │ 100      │ 100   │ 24          │ 22.05              │ 33          │
+│ 8       │ 80      │ 30    │ 5.5         │ 100   │ 100      │ 100   │ 25          │ 26.05              │ 41          │
+│ 9       │ 90      │ 30    │ 6           │ 100   │ 100      │ 100   │ 28          │ 28.65              │ 49          │
+│ 10      │ 100     │ 30    │ 7           │ 100   │ 100      │ 100   │ 70          │ 33.5               │ 56          │
+│ 11      │ 110     │ 30    │ 7           │ 100   │ 100      │ 100   │ 62          │ 60.95              │ 75          │
+│ 12      │ 120     │ 30    │ 8.5         │ 100   │ 100      │ 100   │ 57.5        │ 78.4               │ 99          │
+│ 13      │ 130     │ 30    │ 10          │ 100   │ 100      │ 100   │ 74          │ 89.3               │ 111.5       │
+│ 14      │ 140     │ 30    │ 11          │ 100   │ 100      │ 100   │ 65          │ 119.95             │ 132         │
+│ 15      │ 150     │ 30    │ 12          │ 100   │ 100      │ 100   │ 57.5        │ 139.64999999999998 │ 156         │
+│ 16      │ 160     │ 30    │ 13          │ 96.25 │ 100      │ 100   │ 57.5        │ 147                │ 169         │
+│ 17      │ 170     │ 30    │ 14          │ 90.75 │ 100      │ 100   │ 55          │ 155.5              │ 187.5       │
+│ 18      │ 180     │ 30    │ 16          │ 90    │ 100      │ 100   │ 58          │ 159.1              │ 204         │
+│ 19      │ 190     │ 30    │ 17          │ 85.5  │ 100      │ 100   │ 58          │ 186.15             │ 219.5       │
+│ 20      │ 200     │ 30    │ 18          │ 84    │ 96.5     │ 100   │ 84.5        │ 208.3              │ 236         │
+│ 21      │ 210     │ 30    │ 18.5        │ 80    │ 87.5     │ 100   │ 66          │ 297.2              │ 269.5       │
+│ 22      │ 220     │ 30    │ 20          │ 74.75 │ 84.5     │ 90    │ 64          │ 249.55             │ 295.5       │
+│ 23      │ 230     │ 30    │ 21          │ 65.5  │ 80       │ 90    │ 67.5        │ 261.3              │ 315.5       │
+│ 24      │ 240     │ 30    │ 22          │ 63.75 │ 80       │ 88.75 │ 71.5        │ 266.55             │ 328         │
+│ 25      │ 250     │ 30    │ 23.5        │ 60.75 │ 80       │ 81.5  │ 77          │ 271.55             │ 353         │
+│ 26      │ 260     │ 30    │ 24          │ 55.5  │ 73       │ 80    │ 88          │ 323.79999999999984 │ 378         │
+│ 27      │ 270     │ 30    │ 25          │ 42.25 │ 68       │ 80    │ 98          │ 319.7              │ 410         │
+│ 28      │ 280     │ 24    │ 26.5        │ 51.25 │ 66.5     │ 74.75 │ 103         │ 413.15             │ 442.5       │
+│ 29      │ 290     │ 23    │ 28          │ 35    │ 60       │ 70    │ 109         │ 462.8              │ 470         │
+│ 30      │ 300     │ 20    │ 29          │ 29.25 │ 60       │ 70.75 │ 113         │ 465.95000000000005 │ 502.5       │
+└─────────┴─────────┴───────┴─────────────┴───────┴──────────┴───────┴─────────────┴────────────────────┴─────────────┘
+Weapon acquisition: { senbei: 1, vacuum: 1, marimba: 1, orb: 1, laser: 1, sugar: 1 }
+Evolution: {
+  firstEvolutionMedian: 171.35833333333332,
+  twoOrMoreRate: 1,
+  meanCount: 3.2
+}
+Boss: {
+  reachedRate: 1,
+  killRateAmongReached: 0.5666666666666667,
+  killSecondsMedian: 42.31666666666666
+}
+Midboss: { reachedRate: 1, killRateAmongReached: 0.9 }
+
+codex
+チューニングラウンド2を反映し、play-bot 30走で **20走クリア（66.7%）** でした。死亡した10走はすべて270〜300秒の区間です。計測時間は159.67秒でした。
+
+| 経過時間 | 到達数 | 敵数中央値 | DPS中央値 | レベル中央値 |
+|---:|---:|---:|---:|---:|
+| 60秒 | 30 | 21 | 21.35 | 4 |
+| 240秒 | 30 | 71.5 | 266.55 | 22 |
+| 270秒 | 30 | 98 | 319.70 | 25 |
+| 300秒 | 20 | 113 | 465.95 | 29 |
+
+- **進化** 初回は中央値171.36秒、平均3.2回。全30走で2回以上進化し、全6武器の取得率は各100%。
+- **ボス** 全30走が到達し、17走が撃破（56.7%）。撃破所要時間の中央値は42.32秒。
+- **中ボス** 全30走が到達し、27走が撃破（90.0%）。
+
+指定のHP倍率と `xpStart` を反映し、データスナップショットを再生成しました。`node tests/regression.mjs --simulation` は全項目PASSです。実ブラウザでの `?demo` と `?selftest` は、環境の制約で Chromium を起動できず未確認です。
+
+[play-bot 計測結果](/home/hatch/workspace/hoshikuzu-survival/.logs/instruments-playbot-v8-tune2.json)
+tokens used
+24,136
+チューニングラウンド2を反映し、play-bot 30走で **20走クリア（66.7%）** でした。死亡した10走はすべて270〜300秒の区間です。計測時間は159.67秒でした。
+
+| 経過時間 | 到達数 | 敵数中央値 | DPS中央値 | レベル中央値 |
+|---:|---:|---:|---:|---:|
+| 60秒 | 30 | 21 | 21.35 | 4 |
+| 240秒 | 30 | 71.5 | 266.55 | 22 |
+| 270秒 | 30 | 98 | 319.70 | 25 |
+| 300秒 | 20 | 113 | 465.95 | 29 |
+
+- **進化** 初回は中央値171.36秒、平均3.2回。全30走で2回以上進化し、全6武器の取得率は各100%。
+- **ボス** 全30走が到達し、17走が撃破（56.7%）。撃破所要時間の中央値は42.32秒。
+- **中ボス** 全30走が到達し、27走が撃破（90.0%）。
+
+指定のHP倍率と `xpStart` を反映し、データスナップショットを再生成しました。`node tests/regression.mjs --simulation` は全項目PASSです。実ブラウザでの `?demo` と `?selftest` は、環境の制約で Chromium を起動できず未確認です。
+
+[play-bot 計測結果](/home/hatch/workspace/hoshikuzu-survival/.logs/instruments-playbot-v8-tune2.json)

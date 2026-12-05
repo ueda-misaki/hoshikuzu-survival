@@ -60,23 +60,46 @@ function run(H, seed) {
   H.setPhase(world, 'playing');
   const move = { x: 0, y: 0 };
   const samples = [];
+  const evolvedWeapons = new Set();
+  let firstEvolutionAt = null, lv10Seconds = null;
+  let bossKillSeconds = null;
+  let previousDamage = world.damage;
   let nextSample = 0;
   const sample = () => {
     if (world.time < nextSample) return;
-    samples.push({ seconds: nextSample, level: world.level, hp: world.player.hp });
+    samples.push({
+      seconds: nextSample, level: world.level, hp: world.player.hp,
+      enemies: world.enemies.used,
+      dps: nextSample === 0 ? null : (world.damage - previousDamage) / POLICY.sampleSeconds,
+      kills: world.kills
+    });
+    previousDamage = world.damage;
     nextSample += POLICY.sampleSeconds;
   };
   sample();
   while (world.phase === 'playing') {
     if (world.ticks % POLICY.decisionTicks === 0) steer(world, move);
     H.simulate(world, simulation.step, move, world.enabled);
+    if (world.bossDefeated && bossKillSeconds === null) {
+      // simulate sets world.time from the fixed-step ticks before applying damage.
+      bossKillSeconds = world.time - world.bossSpawnedAt;
+    }
     while (world.phase === 'upgrade') {
       const choices = world.choices;
       const choice = choices.find(id => id.startsWith('evolve-')) ??
         choices.find(id => H.DATA.weapons[id] && !world.enabled.has(id)) ??
         choices.find(id => H.DATA.weapons[id]) ?? choices[0];
       H.chooseUpgrade(world, choice);
+      for (const [id, state] of world.enabled) {
+        if (!state.evolved) {
+          evolvedWeapons.delete(id);
+        } else if (!evolvedWeapons.has(id)) {
+          evolvedWeapons.add(id);
+          firstEvolutionAt ??= world.time;
+        }
+      }
     }
+    if (world.level >= 10) lv10Seconds ??= world.time;
     world.soundEvents.clear();
     sample();
   }
@@ -85,6 +108,9 @@ function run(H, seed) {
     seed, survivalSeconds: world.time, died, deathSeconds: died ? world.time : null,
     // simulate applies contact damage but does not retain the attacker.
     deathCause: died ? '不明' : null, samples, kills: world.kills,
+    firstEvolutionAt, lv10Seconds, evolutionCount: evolvedWeapons.size,
+    bossReached: world.bossSpawnedAt !== null, bossKilled: world.bossDefeated, bossKillSeconds,
+    midbossReached: world.midbossSpawnedAt !== null, midbossKilled: world.midbossDefeated,
     weapons: Object.fromEntries(Array.from(world.enabled, ([id, { level, evolved }]) => [id, { level, evolved }]))
   };
 }
@@ -94,6 +120,10 @@ function quantile(sorted, fraction) {
   const index = (sorted.length - 1) * fraction;
   const lower = Math.floor(index);
   return sorted[lower] + (sorted[Math.ceil(index)] - sorted[lower]) * (index - lower);
+}
+
+function median(values) {
+  return quantile(values.filter(value => value !== null).sort((a, b) => a - b), 0.5);
 }
 
 function summarize(runs, H) {
@@ -114,13 +144,37 @@ function summarize(runs, H) {
     const hp = samples.map(sample => sample.hp).sort((a, b) => a - b);
     return {
       seconds: index * POLICY.sampleSeconds, count: samples.length, levelMedian: quantile(levels, 0.5),
-      hpQ1: quantile(hp, 0.25), hpMedian: quantile(hp, 0.5), hpQ3: quantile(hp, 0.75)
+      hpQ1: quantile(hp, 0.25), hpMedian: quantile(hp, 0.5), hpQ3: quantile(hp, 0.75),
+      enemyMedian: median(samples.map(sample => sample.enemies)),
+      dpsMedian: median(samples.map(sample => sample.dps)),
+      killsMedian: median(samples.map(sample => sample.kills))
     };
   });
   const weaponAcquisition = Object.fromEntries(H.weaponIds.map(id => [
     id, runs.filter(run => Object.hasOwn(run.weapons, id)).length / runs.length
   ]));
-  return { deathsByTime, deathsByCause, progression, weaponAcquisition };
+  const evolution = {
+    firstEvolutionMedian: median(runs.map(run => run.firstEvolutionAt)),
+    twoOrMoreRate: runs.filter(run => run.evolutionCount >= 2).length / runs.length,
+    meanCount: runs.reduce((sum, run) => sum + run.evolutionCount, 0) / runs.length
+  };
+  const reached = runs.filter(run => run.bossReached);
+  const boss = {
+    reachedRate: reached.length / runs.length,
+    killRateAmongReached: reached.length ? reached.filter(run => run.bossKilled).length / reached.length : null,
+    killSecondsMedian: median(reached.map(run => run.bossKillSeconds))
+  };
+  const unlock = H.DATA.enemies.midboss.unlock;
+  const eligible = runs.filter(run => run.survivalSeconds > unlock ||
+    (run.survivalSeconds === unlock && !run.died));
+  const midbossReached = eligible.filter(run => run.midbossReached);
+  const midboss = {
+    reachedRate: eligible.length ? midbossReached.length / eligible.length : null,
+    reachedDenominator: eligible.length,
+    killRateAmongReached: midbossReached.length ? midbossReached.filter(run => run.midbossKilled).length / midbossReached.length : null
+  };
+  const lv10MedianSeconds = median(runs.map(run => run.lv10Seconds));
+  return { deathsByTime, deathsByCause, progression, lv10MedianSeconds, weaponAcquisition, evolution, boss, midboss };
 }
 
 function main() {
@@ -151,9 +205,13 @@ function main() {
   console.log(deathCauseNote);
   console.table(summary.deathsByTime);
   console.log('Deaths by cause:', summary.deathsByCause);
-  console.log('Level/HP quantiles (survivor-conditioned: runs that reached each sample time)');
+  console.log('Progression (survivor-conditioned: runs that reached each sample time)');
   console.table(summary.progression);
+  console.log('Lv10 median seconds:', summary.lv10MedianSeconds);
   console.log('Weapon acquisition:', summary.weaponAcquisition);
+  console.log('Evolution:', summary.evolution);
+  console.log('Boss:', summary.boss);
+  console.log('Midboss:', summary.midboss);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

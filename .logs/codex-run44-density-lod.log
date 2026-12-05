@@ -1,0 +1,2091 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2464d-570c-7a72-a83c-fb1b2b78d3bf
+--------
+user
+.prompts/42-density-lod-v8.md の指示書を全部読み、その通りに実装してください。完了したら変更内容と検証結果を報告してください。
+codex
+指示書を全文読み、PLAN.md と SCHEMA.md の要件を照合してから実装します。変更後は `?demo` と `?selftest` を実ブラウザで確認します。
+exec
+/bin/bash -lc 'cat .prompts/42-density-lod-v8.md; git status --short; ls -a' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# Codex 指示書 42 — 描画の密度LOD (Issue #12、品質ループ第7回)
+
+あなたはこのリポジトリの実装者です。`PLAN.md` v8「性能予算」と
+`SCHEMA.md` の v8 節が正本です。変更してよいのは `js/scenes/WorldView.js` と
+`js/data.js`（presentation に LOD 閾値を追加する場合のみ）と
+`tests/regression.mjs`（LOD の回帰項目を追加する場合のみ）。
+git commit / push はしない。**sim (simulation.js) は変更しない。**
+
+## 計測済みの事実（親側で切り分け済み）
+- perf-profile 最大密度（ダミー150+ボス、CPU 4倍）: p95 133.3ms。
+  予算は代表シナリオ p95 (83.4ms) ×1.35 = 112.6ms。
+- アニメーション ON/OFF の A/B では p95 不変。sim 単体は p95 1.9ms。
+  → ボトルネックは描画量。特に敵ごとの影（Graphics の楕円フィル再描画）と
+  敵ごとの回転・拡縮つき描画が疑わしい。
+
+## 実装: 密度LOD
+- 生存敵数が閾値（目安 100、data.js の presentation に lodThreshold として
+  定義）を超えたら、WorldView は次の間引きを有効にする:
+  1. 敵の影楕円を描かない。
+  2. 敵スプライトの回転（angle）とボブ拡縮をやめ、軸平行・等倍で描く
+     （歩行アニメ自体は維持してよい — コスト要因ではないため）。
+  3. キルバーストのパーティクルを visual.reduced と同等に抑制する。
+- 閾値以下では従来の描画に完全に戻ること（見た目の通常時は不変）。
+- ダミー・ボス・中ボスにも同じ規則を適用してよいが、ボス級の影は
+  残してもよい（数が少ないため）。判断は報告に書くこと。
+
+## 検証
+- `node tests/regression.mjs --simulation` 全 PASS。
+- LOD の発動/解除が敵数で切り替わることを確認する回帰項目を
+  追加できるなら追加し、結果を報告する。実ブラウザの perf 実測は
+  親側で行う。
+ M PLAN.md
+ M SCHEMA.md
+ M js/audio.js
+ M js/data.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M js/selftest.js
+ M js/simulation.js
+ M tests/regression.mjs
+ M tools/audio-analyze.mjs
+ M tools/perf-profile.mjs
+ M tools/play-bot.mjs
+?? .logs/audio-engine-harness-v8.mjs
+?? .logs/codex-run35-playbot-telemetry.log
+?? .logs/codex-run36-sim-v8.log
+?? .logs/codex-run37-tuning1.log
+?? .logs/codex-run38-tuning2.log
+?? .logs/codex-run39-tuning3.log
+?? .logs/codex-run40-render-v8.log
+?? .logs/codex-run41-audio-v8.log
+?? .logs/codex-run42-perf-density.log
+?? .logs/codex-run43-perf-fix.log
+?? .logs/codex-run44-density-lod.log
+?? .logs/instruments-perf-v8-density.json
+?? .logs/instruments-perf-v8-rep.json
+?? .logs/instruments-playbot-v8-after-a.json
+?? .logs/instruments-playbot-v8-baseline.json
+?? .logs/instruments-playbot-v8-tune1.json
+?? .logs/instruments-playbot-v8-tune2.json
+?? .logs/instruments-playbot-v8-tune3.json
+?? .logs/perf-ab-v8.mjs
+?? .logs/perf-sim-probe-v8.mjs
+?? .logs/quality-loop-7.md
+?? .logs/suno/
+?? .prompts/33-playbot-telemetry-v8.md
+?? .prompts/34-sim-escalation-v8.md
+?? .prompts/35-render-v8.md
+?? .prompts/36-audio-v8.md
+?? .prompts/37-tuning-round1-v8.md
+?? .prompts/38-tuning-round2-v8.md
+?? .prompts/39-tuning-round3-v8.md
+?? .prompts/40-perf-density-v8.md
+?? .prompts/41-perf-file-protocol-v8.md
+?? .prompts/42-density-lod-v8.md
+?? assets/audio/
+?? assets/enemy-midboss.webp
+?? assets/item-bomb.webp
+?? assets/src/audio/
+?? assets/src/enemy-midboss.png
+?? assets/src/item-bomb.png
+?? node_modules/
+?? tests/data-baseline-v7.json
+?? tools/loop-process.mjs
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+node_modules
+tests
+tools
+
+exec
+/bin/bash -lc "rg -n 'lod|LOD|性能予算' PLAN.md SCHEMA.md js/{data.js,scenes/WorldView.js} tests/regression.mjs; cat js/scenes/WorldView.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 22ms:
+PLAN.md:294:  レイヤーの GainNode には `.label`（'percussion'/'bass'/'melody'/'sparkle'）を付け、
+PLAN.md:337:- 強度帯の構成（確定仕様）: calm (i<0.3) = melody 主体＋ **bass 微量（ゲイン
+PLAN.md:341:  ※ GPT レビューで「calm は melody のみか」と問われた件: 微量 bass は WS1 の
+PLAN.md:414:実施、数値目標（音A1–A5／シート閾値／性能予算）の達成可否の明示、回帰・?selftest・
+PLAN.md:461:- 同時敵数上限は 300 → **400**（性能予算が許す範囲で。密度目標を先に削らない）。
+PLAN.md:477:### 性能予算（事前登録）
+PLAN.md:481:- 超過時の緩和は「敵描画の密度LOD（高密度時に影/アニメを間引く）」を先に検討し、
+PLAN.md:572:| 高密度でフレーム時間が悪化 | 最大密度シナリオで事前計測、密度LOD | LOD を既定にし、密度目標は維持する |
+js/scenes/WorldView.js:225:      if (!this.world.visual.reduced) this.particles.explode(8,item.x,item.y);
+js/scenes/WorldView.js:315:      this.particles.explode(32,x,y-18);
+"use strict";
+
+{
+const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
+const GOLD = 0xd9a441;
+const INK = 0x3a2f2a;
+const slimeSize = 44;
+const enemyArt = {
+  slime:{size:slimeSize,walk:"slime"},
+  split:{size:slimeSize*1.3,walk:"slime",tint:"rgba(75,36,20,0.42)"},
+  mini:{size:slimeSize*0.55,walk:"slime"},
+  golem:{size:84,walk:"golem"},
+  rice:{size:32},
+  crow:{size:DATA.enemies.crow.size},
+  midboss:{size:DATA.enemies.midboss.size},
+  boss:{size:DATA.enemies.boss.size}
+};
+
+function bakeSplitTint(textures,pose) {
+  if (!textures.exists(pose) || textures.exists(pose+"-split")) return;
+  const source = textures.get(pose), image = source.getSourceImage();
+  const texture = textures.createCanvas(pose+"-split",image.width,image.height);
+  const ctx = texture.context;
+  ctx.drawImage(image,0,0);
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = enemyArt.split.tint;
+  ctx.fillRect(0,0,image.width,image.height);
+  for (const name of source.getFrameNames()) {
+    const {cutX,cutY,cutWidth,cutHeight} = source.get(name);
+    texture.add(name,0,cutX,cutY,cutWidth,cutHeight);
+  }
+  texture.refresh();
+}
+
+function star(graphics,x,y,r,angle,color,alpha = 1,outline = false) {
+  graphics.fillStyle(color,alpha).beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = angle+i*Math.PI/5, size = i%2 ? r*0.56 : r;
+    graphics.lineTo(x+Math.cos(a)*size,y+Math.sin(a)*size);
+  }
+  graphics.closePath().fillPath();
+  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+}
+function wedge(graphics,x,y,r,angle,spread,color,alpha = 1,outline = false) {
+  graphics.fillStyle(color,alpha).beginPath().moveTo(x,y);
+  graphics.arc(x,y,r,angle-spread/2,angle+spread/2).closePath().fillPath();
+  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+}
+function ring(graphics,x,y,r,color,alpha,width) {
+  if (r > 0) graphics.lineStyle(width,color,alpha).strokeCircle(x,y,r);
+}
+
+function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx,frame) {
+  if (image.texture.key !== key) image.setTexture(key,frame);
+  else if (frame !== undefined && image.frame.name !== frame) image.setFrame(frame);
+  const scale = size/Math.max(image.width,image.height);
+  image.setPosition(x,y).setScale(scale*sx,scale*sy).setAlpha(alpha).setRotation(angle).setVisible(true);
+}
+
+// Sample Phaser's frames on the simulation clock so pauses and slow motion also hold the pose.
+function animationFrame(animation,time) {
+  const index = Math.floor(time*animation.frameRate)%animation.frames.length;
+  return animation.frames[index].textureFrame;
+}
+
+function pool(scene,count,depth,number = false) {
+  const group = scene.add.group({maxSize:count});
+  const children = group.getChildren();
+  for (let i = 0; i < count; i++) {
+    const object = number ? scene.add.text(0,0,"",{
+      fontFamily:"sans-serif",fontStyle:"bold",fontSize:DATA.feel.numbers.fontSize,color:"#3a2f2a",
+      stroke:"#fff",strokeThickness:3
+    }).setOrigin(0.5,1) : scene.add.image(0,0,"__WHITE");
+    group.add(object.setDepth(depth).setVisible(false).setActive(false));
+  }
+  return children;
+}
+
+function props(scene) {
+  const art = scene.make.graphics({add:false});
+  const types = ["crate","table","sack"];
+  for (const type of types) {
+    art.clear().fillStyle(0x634934,0.22).fillEllipse(51,76,92,22);
+    if (type === "sack") {
+      art.fillStyle(0xbc9f77).fillRoundedRect(23,26,56,55,16);
+      art.fillStyle(0xd7bc91).fillRoundedRect(26,25,47,48,15).fillEllipse(49,26,30,14);
+      art.lineStyle(3,0x92724d).lineBetween(34,30,64,30);
+      art.fillStyle(0xf2deae).fillEllipse(50,53,22,18);
+    } else {
+      const table = type === "table";
+      const width = table ? 94 : 64, x = (100-width)/2;
+      art.fillStyle(0x875b42).fillRoundedRect(x,34,width,44,6);
+      art.fillStyle(0xb8855c).fillRoundedRect(x,24,width,33,6);
+      art.lineStyle(3,0x986e50).lineBetween(x+4,41,x+width-4,41);
+      if (table) art.fillStyle(0xf4d898).fillCircle(41,33,6).fillCircle(58,37,5);
+      else art.lineStyle(4,0x754e35).lineBetween(x+9,55,x+width-8,74);
+    }
+    art.generateTexture(type,100,92);
+  }
+  art.destroy();
+  for (let i = 0; i < 42; i++) {
+    scene.add.image(105+i*389%2390,105+i*613%2390,types[i%3]).setDepth(-8)
+      .setScale(0.7+i%5*0.12).setRotation((i%7-3)*0.12).setAlpha(0.62);
+  }
+}
+
+class WorldView {
+  constructor(scene,world) {
+    this.scene = scene;
+    this.camera = scene.cameras.main;
+    this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
+    this.bg = scene.add.tileSprite(0,0,world.width,world.height,
+      scene.textures.exists("bg-pattern") ? "bg-pattern" : "__WHITE").setOrigin(0).setAlpha(0.18).setDepth(-10);
+    this.bg.setTileScale(320/this.bg.frame.width,320/this.bg.frame.height);
+    props(scene);
+    this.g = scene.add.graphics().setDepth(1);
+    this.midbossGlow = scene.add.graphics().setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
+    this.over = scene.add.graphics().setDepth(9);
+    this.bombFlash = scene.add.graphics().setDepth(12).setScrollFactor(0);
+    this.target = scene.add.zone(world.player.x,world.player.y,1,1);
+    this.camera.startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
+    this.player = scene.add.image(0,0,"__WHITE").setDepth(8);
+    this.playerWalk = scene.anims.get("player-walk");
+    this.enemyWalk = {
+      slime:scene.anims.get("enemy-slime-walk"),
+      golem:scene.anims.get("enemy-golem-walk")
+    };
+    bakeSplitTint(scene.textures,"enemy-slime");
+    bakeSplitTint(scene.textures,"enemy-slime-walk");
+    this.levelup = scene.add.image(0,0,"__WHITE").setDepth(10);
+    this.enemies = pool(scene,DATA.limits.enemies,4);
+    this.dissolves = pool(scene,DATA.limits.enemies,2);
+    this.bursts = pool(scene,DATA.v4.burstCapacity,5);
+    this.notes = pool(scene,P.noteCapacity,2);
+    this.shotNotes = pool(scene,DATA.limits.shots,3);
+    this.gems = pool(scene,DATA.limits.dust,6);
+    this.heals = pool(scene,DATA.limits.enemies,6);
+    this.bombs = pool(scene,DATA.items.bomb.capacity,6);
+    this.enemyShots = pool(scene,DATA.limits.enemyShots,7);
+    this.numbers = pool(scene,DATA.feel.numbers.capacity,11,true);
+    const mote = scene.make.graphics({add:false});
+    star(mote,16,16,15,0,GOLD);
+    mote.generateTexture("gold-particle",32,32);
+    mote.destroy();
+    this.particles = scene.add.particles(0,0,"gold-particle",{
+      emitting:false,maxParticles:180,maxAliveParticles:180,
+      lifespan:420,speed:{min:22,max:95},scale:{start:0.18,end:0},alpha:{start:0.8,end:0},
+      rotate:{min:0,max:360}
+    }).setDepth(7);
+    this.particles.reserve(180);
+    this.burstIds = new Uint32Array(DATA.v4.burstCapacity);
+    this.reset(world);
+  }
+
+  reset(world) {
+    this.playerMotionTime = world.time;
+    this.playerWalkTime = 0;
+    this.target.setPosition(world.player.x,world.player.y);
+    this.camera.resetFX().centerOn(world.player.x,world.player.y);
+    this.camera.preRender();
+    this.particles.killAll();
+    this.burstIds.fill(0);
+    this.lastTrailAt = 0;
+    this.boss = null;
+    this.killedBoss = false;
+    this.shake = 0;
+    this.level = world.level;
+  }
+
+  sync(pool,objects,paint) {
+    for (let i = 0; i < objects.length; i++) {
+      const item = objects[i], object = pool[i];
+      if (item.active) {
+        object.setActive(true);
+        paint.call(this,object,item,i);
+      } else if (object.active) {
+        object.setActive(false).setVisible(false);
+      }
+    }
+  }
+
+  texture(name) { return this.scene.textures.exists(name) ? name : "__MISSING"; }
+
+  enemy(image,enemy) {
+    const world = this.world, g = this.g;
+    const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
+    const stride = Math.hypot(enemy.moveX,enemy.moveY);
+    const phase = enemyBobPhase(world,enemy);
+    const bob = stride ? Math.sin(phase)*animation.bob : 0;
+    const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
+    const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+    const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+    const blinkHz = DATA.enemies.boss.blinkHz;
+    const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+    const flash = enemy.flash > 0 || ((dashWarning || burstWarning) && bright);
+    const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+    const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+    if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+    const preferred = enemyPose(world,enemy,phase);
+    const walk = this.animEnabled && stride ? this.enemyWalk[art.walk] : null;
+    const pose = walk?.key ?? (this.scene.textures.exists(preferred) ? preferred : enemy.spriteName);
+    const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+    const frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+    if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
+      .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+    display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
+      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,
+      stride ? enemy.moveX/stride*animation.tilt : 0,
+      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit),frame);
+  }
+
+  dissolve(image,item) {
+    const fade = item.life/P.dissolveLife;
+    const art = enemyArt[item.type];
+    const pose = this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type];
+    display(image,this.texture(pose+(item.elite ? "-elite" : art.tint ? "-split" : "")),item.x,item.y,
+      art.size*(item.elite ? DATA.events.elite.scale : 1),fade,0,1+(1-fade)*(P.dissolveScale-1));
+  }
+
+  burst(image,item,index) {
+    const progress = 1-item.life/DATA.v4.burstLife;
+    display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
+    if (item.serial !== this.burstIds[index]) {
+      this.burstIds[index] = item.serial;
+      if (!this.world.visual.reduced) this.particles.explode(8,item.x,item.y);
+    }
+  }
+
+  note(image,item) {
+    display(image,this.texture("fx-note"),item.x,item.y-(P.noteLife-item.life)*P.noteRise,
+      P.noteSize,item.life/P.noteLife);
+  }
+
+  gem(image,item) { display(image,this.texture("gem"),item.x,item.y,item.size); }
+  heal(image,item) { display(image,this.texture("item-onigiri"),item.x,item.y,DATA.events.heal.size); }
+
+  bomb(image,item) {
+    const time = this.world.time;
+    const alpha = item.expires-time <= 3 && Math.floor(time*8)%2 ? 0.35 : 1;
+    display(image,"item-bomb",item.x,item.y+Math.sin(time*tau)*4,DATA.items.bomb.size,alpha);
+  }
+
+  enemyShot(image,shot,index) {
+    const flicker = 1+0.12*Math.sin(this.world.time*tau*9+index);
+    display(image,"enemy-shot",shot.x,shot.y,shot.radius*4,1,0,flicker);
+  }
+
+  number(text,item) {
+    if (text.damage !== item.damage) {
+      text.damage = item.damage;
+      text.setText(`−${item.damage}`);
+    }
+    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life).setVisible(true);
+  }
+
+  shots(world) {
+    const {player,visual} = world, g = this.g;
+    for (let i = 0; i < world.shots.items.length; i++) {
+      const shot = world.shots.items[i], note = this.shotNotes[i];
+      note.setVisible(shot.active && shot.kind === "marimba");
+      if (!shot.active) continue;
+      const {x,y,angle,age,life} = shot;
+      if (shot.kind === "marimba") {
+        display(note,this.texture("fx-note"),x,y,P.noteSize);
+      } else if (shot.kind === "vacuum") {
+        ring(g,x,y,shot.range*age/life,0x697c54,1-age/life,5);
+      } else if (shot.kind === "laser") {
+        const sx = x-Math.sin(angle)*shot.offset, sy = y+Math.cos(angle)*shot.offset;
+        const ex = x+Math.cos(angle)*shot.length, ey = y+Math.sin(angle)*shot.length;
+        g.lineStyle(DATA.tuning.laserWidth*2,0xb75066,1-age/life).lineBetween(sx,sy,ex,ey);
+        g.lineStyle(3,0xfff5c8,1-age/life).lineBetween(sx,sy,ex,ey);
+      } else if (shot.kind === "sugar") {
+        const {range,spread} = shot.evolution ?? DATA.weapons.sugar;
+        wedge(g,player.x,player.y,range,player.angle,spread,0xd98a9e,0.4);
+        g.fillStyle(0xfff9ed);
+        for (let j = 1; j <= 13; j++) {
+          const a = player.angle+Math.sin(j*4.7)*spread*0.45;
+          const r = ((j*0.381+world.time*1.8)%1)*range;
+          g.fillCircle(player.x+Math.cos(a)*r,player.y+Math.sin(a)*r,2);
+        }
+      } else if (shot.kind === "senbei") {
+        const radius = 13*(shot.evolution?.sizeScale ?? 1);
+        if (!visual.reduced) {
+          for (let j = shot.ghostCount-1; j >= 0; j--) {
+            const ghost = shot.ghosts[j];
+            wedge(g,ghost.x,ghost.y,radius,ghost.angle,2*Math.PI/3,GOLD,P.senbeiGhostAlpha*(1-j/shot.ghosts.length));
+          }
+        }
+        wedge(g,x,y,radius,age*P.senbeiSpin,2*Math.PI/3,GOLD,1,true);
+      } else {
+        star(g,x,y,DATA.tuning.orbSize,age*15,0xc58ba8,1,true);
+      }
+    }
+  }
+
+  render(world) {
+    this.world = world;
+    const {visual,player} = world;
+    const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+    this.midbossGlow.clear();
+    this.bombFlash.clear();
+    this.animEnabled = Hoshikuzu.presentationFlags?.anim !== false;
+    if (world.time > this.playerMotionTime) {
+      this.playerWalkTime = world.movingPlayer
+        ? this.playerWalkTime+world.time-this.playerMotionTime : 0;
+      this.playerMotionTime = world.time;
+    }
+    this.target.setPosition(x,y);
+    this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+    const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
+    if (bossFlash) this.camera.flash(350,255,239,183,true);
+    if (world.level > this.level && !visual.reduced) {
+      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+      this.particles.explode(32,x,y-18);
+    }
+    if (world.shake > this.shake && !visual.reduced) {
+      this.camera.shake(DATA.feel.shake.life*1000,DATA.feel.shake.amplitude/DATA.WORLD.viewWidth,true);
+    }
+    this.boss = world.boss;
+    this.killedBoss = world.bossDefeated;
+    this.level = world.level;
+    this.shake = world.shake;
+    if (!visual.reduced) {
+      if (world.movingPlayer && visual.trailAt > this.lastTrailAt) this.particles.emitParticleAt(x,y+P.footOffset,1);
+      for (const trail of visual.trails.items) if (trail.active) {
+        star(g,trail.x,trail.y,P.trailSize,world.time,GOLD,trail.life/P.trailLife);
+      }
+      if (visual.laserCharge > 0) {
+        const r = P.chargeRadius*visual.laserCharge;
+        g.fillStyle(0xff8bb1,visual.laserCharge*0.22).fillCircle(x,y,r*1.25);
+        g.fillStyle(0xfff5c8,visual.laserCharge*P.chargeAlpha).fillCircle(x,y,r);
+      }
+      for (const p of visual.levelStars.items) if (p.active) {
+        star(over,p.x,p.y-(P.levelLife-p.life)*P.levelStarSpeed,P.trailSize,world.time,GOLD,p.life/P.levelLife);
+      }
+    }
+    this.lastTrailAt = visual.trailAt;
+    this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
+    this.sync(this.notes,visual.notes.items,this.note);
+    this.shots(world);
+    this.sync(this.enemies,world.enemies.items,this.enemy);
+    this.sync(this.bursts,world.bursts.items,this.burst);
+    for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
+    this.sync(this.gems,world.dust.items,this.gem);
+    this.sync(this.heals,world.heals.items,this.heal);
+    this.sync(this.bombs,world.bombs.items,this.bomb);
+    this.sync(this.enemyShots,world.enemyShots.items,this.enemyShot);
+    this.sync(this.numbers,world.numbers.items,this.number);
+    const attackAge = world.time-visual.attackAt;
+    const attacking = attackAge < P.poseInterval;
+    const attackPose = attacking && this.scene.textures.exists("player-pose2");
+    const walk = this.animEnabled && this.playerWalkTime > 0 && !attackPose ? this.playerWalk : null;
+    const pose = walk?.key ?? (attackPose ? "player-pose2" : "player");
+    const frame = walk ? animationFrame(walk,this.playerWalkTime) : undefined;
+    const attackBob = this.animEnabled && this.playerWalk && attacking
+      ? Math.sin(Math.PI*attackAge/P.poseInterval)*DATA.animation.bob : 0;
+    const {squashLife,squashX,squashY} = DATA.animation;
+    const hit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
+    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;
+    display(this.player,this.texture(pose),x,y-attackBob,56,alpha,visual.tilt,
+      1+(squashX-1)*hit,1+(squashY-1)*hit,frame);
+    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,
+      y-attackBob+Math.sin(player.angle+visual.tilt)*29,3);
+    const heal = world.healEffect/DATA.events.heal.effectLife;
+    if (heal > 0) ring(over,x,y,24+(1-heal)*28,0x527541,heal,3);
+    if (visual.bombLife > 0) {
+      const {radius,effectLife} = DATA.items.bomb;
+      const fade = clamp(visual.bombLife/effectLife,0,1);
+      const r = (1-fade)*radius;
+      ring(over,visual.bombX,visual.bombY,r,0xffad4b,fade,16);
+      ring(over,visual.bombX,visual.bombY,r,0xffffff,fade,5);
+      if (!visual.reduced) this.bombFlash.fillStyle(0xffffff,0.65*fade*fade)
+        .fillRect(0,0,DATA.WORLD.viewWidth,DATA.WORLD.viewHeight);
+    }
+    if (!visual.reduced && world.fireFlash > 0) ring(over,x,y,28,0xffffff,world.fireFlash/DATA.feel.fireFlash,3);
+    const levelup = world.levelup;
+    this.levelup.setVisible(!visual.reduced && levelup.life > 0);
+    if (this.levelup.visible) {
+      const progress = 1-levelup.life/DATA.v4.levelupLife;
+      display(this.levelup,this.texture("fx-levelup"),levelup.x,levelup.y-18-progress*26,118,
+        1-progress,0,1+progress,1+progress*1.25);
+    }
+  }
+}
+
+Hoshikuzu.WorldView = WorldView;
+}
+
+exec
+/bin/bash -lc "sed -n '477,486p' PLAN.md; rg -n 'v8|presentation' SCHEMA.md js/data.js; rg -n 'activeCount|enemyBobPhase|enemyPose|dummy' js/simulation.js; head -110 tests/regression.mjs; ls node_modules; which chromium chromium-browser google-chrome; ls ~/.cache/ms-playwright; rg -n 'selftest|demo' js/main.js tools/perf-profile.mjs; cat AGENTS.md" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+### 性能予算（事前登録）
+- perf-profile に最大密度シナリオ（ダミー150体＋ボス＋武器4種Lv3）を追加する。
+- ゲート（同一環境・同一セッション計測）: 代表シナリオ p95 ≤ 83.4ms（第6回
+  ベースライン比で非悪化）、最大密度 p95 ≤ 代表シナリオ p95 × 1.35。
+- 超過時の緩和は「敵描画の密度LOD（高密度時に影/アニメを間引く）」を先に検討し、
+  密度目標（G3）は最後まで削らない。
+
+### 追加コンテンツ（数値の正本は SCHEMA.md「中ボス/波状イベント/ボム/分裂 (v8)」）
+1. **中ボス「窯番ゴーレム」(150秒)**: HP 1000 固定、7秒ごとに 0.8秒の予告
+  （発光）→ 焦げ玉 10発の放射バースト（低速・回避可能、本作初の敵弾）。
+SCHEMA.md:221:  （演出定数は DATA.presentation 等の別名前空間に置き、既存の数値名前空間を汚さない）。
+SCHEMA.md:223:## エスカレーション曲線 (v8) — 品質ループ第7回で追加（この節が曲線の正本）
+SCHEMA.md:250:## 中ボス / 波状イベント / ボム / 分裂 (v8) — 品質ループ第7回で追加（この節が正本）
+SCHEMA.md:267:### 波状イベント (v8)
+SCHEMA.md:281:| 演出 | 画面フラッシュ＋拡大リング、シェイク 8px、スローモーション 0.4秒（presentation.slowLife とは別に items.bomb.slowLife = 0.4、倍率は既存 slowRate を共用）、専用 SE「bomb」 |
+SCHEMA.md:293:  presentation 側の対応表に置く。
+SCHEMA.md:295:### ジェム吸引モーメント (v8)
+SCHEMA.md:302:### コンボ連動エフェクト (v8) — 演出のみ
+SCHEMA.md:305:- 定数は presentation.comboFx = {capCombo: 60, fastCombo: 30, fastScale: 1.25}。
+SCHEMA.md:308:### 背景色調シフト (v8) — 演出のみ
+SCHEMA.md:309:- presentation.tintPhases: [{until:90, color:0x000000, alpha:0},
+SCHEMA.md:315:## 音 (v8) — Suno 実 BGM への差し替え（この節が正本）
+SCHEMA.md:329:## 不変条件 (v8 で追加 — テストで守る)
+SCHEMA.md:330:- (v8) 中ボスは 145〜155秒の窓で最大1体だけ出現する。中ボス HP バーは中ボス
+SCHEMA.md:332:- (v8) 敵弾はプール上限 96 を超えない。敵弾のダメージはプレイヤーの無敵時間を
+SCHEMA.md:334:- (v8) lines は 115〜125秒、ring は 195〜205秒の窓で各1回だけ発火する。
+SCHEMA.md:335:- (v8) ボムの起爆でボス/中ボス/エリートは死なない（300 ダメージまで）。
+SCHEMA.md:337:- (v8) split の撃破では mini が最大2体までしか生まれない。mini は分裂しない。
+SCHEMA.md:338:- (v8) レベルアップ後、場のジェムは全て attracted になり、やがて全て回収される
+SCHEMA.md:340:- (v8) 3択に同じ id が二重に現れない（重み付けの複製があっても）。
+SCHEMA.md:341:- (v8) スポーン間隔は制御点補間の値と一致し、下限 0.24 を下回らない。
+js/data.js:6:  presentation: {
+34:const dummyOptions = {dummy:true}, eliteOptions = {elite:true};
+101:  const elite = options?.elite ?? false, dummy = options?.dummy ?? false;
+122:  enemy.dummy = dummy;
+146:  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius),dummyOptions);
+175:function enemyBobPhase(world, enemy) {
+183:function enemyPose(world, enemy, phase = enemyBobPhase(world,enemy)) {
+223:  if (!enemy.dummy && (enemy.elite || enemy.type === "boss") && visual.slowEnabled) {
+231:    dissolve.spriteName = enemyPose(world,enemy);
+235:  if (!enemy.dummy) {
+261:    // Preview lethal-hit feedback while keeping the practice dummy in place.
+277:  if (enemy.dummy) return;
+719:    let speed = !enemy.dummy || (world.moving && distance > enemy.radius + radius) ? type.speed : 0;
+783:    if (enemy.dummy) {
+1167:    if (!enemy.active || enemy.dummy || enemy.order > lastTarget || Math.hypot(enemy.x-x,enemy.y-y) > radius) continue;
+1414:Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+const {WORLD,presentation,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+if (simulationOnly) {
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const H = context.Hoshikuzu;
+  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+  assert.equal(results.filter(result => !result.passed).length,0,JSON.stringify(results));
+  assert.ok(H.checkWorldClamp());
+  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+
+  const step = H.DATA.simulation.step;
+  const stationary = {x:0,y:0}, enabled = new Map();
+  const tick = world => H.simulate(world,step,stationary,enabled);
+  for (let t = step; t <= H.DATA.difficulty.duration; t += step) {
+    assert.ok(H.spawnIntervalAt(t) <= H.spawnIntervalAt(t-step));
+    assert.ok(H.hpScaleAt(t) >= H.hpScaleAt(t-step));
+  }
+  const waveLayout = H.createWorld(WORLD.width,WORLD.height,() => 0.25);
+  waveLayout.view = {x:300,y:400,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  assert.ok(H.startLines(waveLayout));
+  tick(waveLayout);
+  const rice = waveLayout.enemies.items.filter(enemy => enemy.active);
+  assert.equal(rice.length,8);
+  assert.equal(waveLayout.linesSide,1);
+  assert.ok(rice.every(enemy => enemy.x > waveLayout.view.x+waveLayout.view.width));
+  for (let i = 1; i < rice.length; i++) {
+    // The first fixed step can shift adjacent enemies by at most one step of motion each.
+    assert.ok(Math.abs(rice[i].y-rice[i-1].y-64) <= 2*H.DATA.enemies.rice.speed*step);
+  }
+  const corner = H.createWorld(WORLD.width,WORLD.height);
+  corner.player.x = corner.player.y = H.DATA.simulation.playerRadius;
+  assert.ok(H.startRing(corner));
+  assert.equal(corner.enemies.used,22);
+  assert.ok(corner.enemies.items.filter(enemy => enemy.active).every(enemy =>
+    enemy.x >= 0 && enemy.y >= 0 && enemy.x <= corner.width && enemy.y <= corner.height &&
+    Math.hypot(enemy.x-corner.player.x,enemy.y-corner.player.y) >= 120));
+  console.log('PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp');
+
+  const landingWorld = H.createWorld(WORLD.width,WORLD.height);
+  landingWorld.view = {y:660,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  const landingBoss = H.spawnBoss(landingWorld);
+  const down = {x:0,y:1};
+  while (!landingBoss.entryLanded && landingWorld.time < H.DATA.v4.bossEntry+step) {
+    H.simulate(landingWorld,step,down,enabled);
+    const {player,view} = landingWorld;
+    view.y += (player.y-view.height/2-view.y)*WORLD.cameraLerp;
+  }
+  assert.ok(landingBoss.entryLanded);
+  assert.ok(landingBoss.y-landingWorld.view.y-H.DATA.enemies.boss.size/2 > 203);
+  console.log('PASS boss lands below the HP bar while the camera follows downward movement');
+
+  const drillWorld = H.createWorld(720,510);
+  const drillTarget = H.addDummy(drillWorld,'golem',drillWorld.player.x+64,drillWorld.player.y);
+  H.fire(drillWorld,'senbei',5,true);
+  const drill = drillWorld.shots.items.find(shot => shot.active && shot.angle === 0);
+  assert.ok(drill?.evolution);
+  for (const shot of drillWorld.shots.items) if (shot !== drill) drillWorld.shots.release(shot);
+  for (let i = 0; i < 18; i++) tick(drillWorld);
+  assert.equal(drillTarget.damage,34);
+  for (let i = 0; i < 40 && drill.active; i++) tick(drillWorld);
+  assert.equal(drill.active,false);
+  assert.equal(drillTarget.damage,68);
+
+  const waveWorld = H.createWorld(720,510);
+  H.fire(waveWorld,'vacuum',5,true);
+  const waveTarget = H.addDummy(waveWorld,'golem',waveWorld.player.x+140,waveWorld.player.y);
+  for (let i = 0; i < 14; i++) tick(waveWorld);
+  assert.equal(waveTarget.damage,0);
+  tick(waveWorld);
+  assert.equal(waveTarget.damage,16);
+
+  const comboWorld = H.createWorld(720,510);
+  const comboTarget = H.addDummy(comboWorld,'rice',100,100);
+  H.strike(comboWorld,comboTarget,comboTarget.hp);
+  for (let i = 0; i < Math.round(2/step)-1; i++) tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  comboWorld.time = 2-step;
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,0);
+@puppeteer
+ansi-regex
+ansi-styles
+chromium-bidi
+cliui
+devtools-protocol
+emoji-regex
+escalade
+get-caller-file
+get-east-asian-width
+mitt
+modern-tar
+puppeteer-core
+string-width
+strip-ansi
+typed-query-selector
+webdriver-bidi-protocol
+wrap-ansi
+ws
+y18n
+yargs
+yargs-parser
+zod
+ls: cannot access '/home/hatch/.cache/ms-playwright': No such file or directory
+js/main.js:34:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+tools/perf-profile.mjs:31:  target.searchParams.delete('selftest');
+tools/perf-profile.mjs:32:  target.searchParams.set('demo', '');
+tools/perf-profile.mjs:96:    // The demo skips the title; call the same music start as the real Start button
+tools/perf-profile.mjs:125:    // demo weapon to set Lv3 and enable its recurring attacks.
+tools/perf-profile.mjs:130:      for (let level = 1; level < WEAPON_LEVEL; level++) await tap(page, `demo-lv-${id}`);
+tools/perf-profile.mjs:208:    throw new Error('Game could not start in ?demo: ' + error.message);
+tools/perf-profile.mjs:215:    await tap(page, 'demo-boss');
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+
+exec
+/bin/bash -lc "head -26 js/data.js; sed -n '1,45p;170,198p' js/simulation.js; rg -n 'puppeteer|demo|selftest' tests/regression.mjs; ls /tmp; cat .logs/codex-run44-density-lod.log | tail -15; git diff --stat" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 106ms:
+"use strict";
+
+window.Hoshikuzu = {};
+Hoshikuzu.DATA = {
+  WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+  presentation: {
+    poseInterval:0.18, spawnLife:0.12, spawnScale:0.6,
+    dissolveLife:0.18, dissolveScale:1.3, dashTilt:0.12,
+    trailInterval:0.06, trailCapacity:120, trailLife:0.3, trailSize:4, footOffset:22,
+    comboWindow:2, comboMilestone:10, popLife:0.24, popScale:0.22,
+    levelLife:0.6, levelStars:12, levelStarSpeed:95, levelStarRadius:25,
+    levelRingWidth:8, levelRingAlpha:0.65,
+    lowHp:0.3, vignettePeriod:1.2, vignetteAlpha:0.25, vignetteInner:0.42,
+    bossGhostDelay:0.5, slowLife:0.3, slowRate:0.3,
+    senbeiGhosts:3, senbeiGhostInterval:0.035, senbeiGhostAlpha:0.23, senbeiSpin:15,
+    laserCharge:0.15, chargeRadius:40, chargeAlpha:0.75,
+    noteLife:0.5, noteCapacity:40, noteSize:24, noteRise:38,
+    hpFollow:0.08, hpFlash:0.12, xpFollow:0.18, xpGlow:0.9,
+    countdown:30, resultLife:0.8, faceDamage:0.6, faceHappy:1.2,
+    comboFx:{capCombo:60, fastCombo:30, fastScale:1.25},
+    tintPhases:[{until:90,color:0x000000,alpha:0}, {until:150,color:0xd9a441,alpha:0.05},
+      {until:210,color:0xb7503c,alpha:0.07}, {until:301,color:0x46284e,alpha:0.12}]
+  },
+  evolutions: {
+    senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},
+    vacuum:{name:"真空ドラム・改", damage:26, range:150, secondDelay:0.25, secondScale:0.6, color:"#698448"},
+"use strict";
+
+{
+const {DATA} = Hoshikuzu;
+class Pool {
+  constructor(capacity, makeItem = () => ({})) {
+    this.items = Array.from({length:capacity}, () => Object.assign(makeItem(), {active:false}));
+    this.used = 0;
+  }
+  take() {
+    for (const item of this.items) {
+      if (item.active) continue;
+      item.active = true;
+      this.used++;
+      return item;
+    }
+    return null;
+  }
+  release(item) {
+    if (!item.active) return;
+    item.active = false;
+    this.used--;
+  }
+  clear() {
+    for (const item of this.items) this.release(item);
+  }
+}
+
+const presentation = DATA.presentation;
+const effectPools = ["dissolves","trails","notes"];
+const weaponIds = Object.keys(DATA.weapons);
+const enemySpriteNames = {slime:"enemy-slime",golem:"enemy-golem",rice:"enemy-rice",crow:"enemy-crow",boss:"enemy-boss",
+  midboss:"enemy-midboss",split:"enemy-slime",mini:"enemy-slime"};
+const dummyOptions = {dummy:true}, eliteOptions = {elite:true};
+const enemyIds = ["slime","golem","rice"];
+const tau = 2 * Math.PI;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const damageAt = (weapon, level) => Math.round(weapon.damage * DATA.damageMultiplier ** (level - 1));
+
+function interpolate(points, time) {
+  if (time <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [end,value] = points[i];
+    if (time > end) continue;
+    const [start,previous] = points[i-1];
+
+function bossEntering(world, enemy = world.boss) {
+  return isBoss(enemy?.type) && world.time < enemy.entryEnd;
+}
+
+function enemyBobPhase(world, enemy) {
+  const {minHz,maxHz} = DATA.animation;
+  const speed = DATA.enemies[enemy.type].speed;
+  const hz = minHz+(maxHz-minHz)*(speed-DATA.enemies.golem.speed)/
+    (DATA.enemies.crow.speed-DATA.enemies.golem.speed);
+  return world.time*hz*tau+enemy.index;
+}
+
+function enemyPose(world, enemy, phase = enemyBobPhase(world,enemy)) {
+  return enemy.type === "slime" && (enemy.moveX || enemy.moveY) && Math.sin(phase) < 0
+    ? "enemy-slime-pose2" : enemy.spriteName;
+}
+
+function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
+    impulse = DATA.feel.knockback, nonlethal = false) {
+  if (bossEntering(world,enemy)) return;
+  if (nonlethal) damage = Math.min(damage,Math.max(0,enemy.hp-1));
+  const dx = enemy.x-x, dy = enemy.y-y;
+  const distance = Math.hypot(dx,dy);
+  if (enemy.type === "boss") impulse *= DATA.enemies.boss.knockbackScale;
+  if (enemy.type === "crow") impulse = 0;
+  enemy.vx = distance ? dx/distance*impulse : impulse;
+  enemy.vy = distance ? dy/distance*impulse : 0;
+  enemy.damage += damage;
+2:// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+31:  for (const script of ['diagnostics','simulation','selftest']) {
+113:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+116:  const move = H.createAutopilot(H.selftestRandom());
+132:const {default:puppeteer} = await import('puppeteer-core');
+133:const browser = await puppeteer.launch({
+341:  await check('demo fires every weapon and evolution and shows control/log states',async () => {
+342:    const {page,errors} = await pageFor('demo');
+355:    await tap(page,'demo-log');
+356:    await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error',{message:'demo log probe'})));
+357:    await wait(page,() => Hoshikuzu.gameplay.hud.demoPanel.logText.text.includes('demo log probe'));
+363:  await check('demo encounters: boss warning/descent/bar, rush, elite, crow and pickup',async () => {
+364:    const {page,errors} = await pageFor('demo');
+366:    await tap(page,'demo-boss',true);
+388:    await tap(page,'demo-rush');
+390:    await tap(page,'demo-elite');
+392:    await tap(page,'demo-crow');
+395:    await tap(page,'demo-heal');
+405:  await check('v8 demo buttons reach the simulation and bomb pickup detonates',async () => {
+406:    const {page,errors} = await pageFor('demo');
+408:    await tap(page,'demo-midboss',true);
+410:    await tap(page,'demo-lines',true);
+412:    await tap(page,'demo-ring',true);
+414:    await tap(page,'demo-bomb',true);
+452:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+453:    const {page,errors} = await pageFor('selftest');
+459:    assert.equal(s.selftest.length,67);
+460:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+464:    await capture(page,'selftest-390x844');
+analyze_sfx.py
+analyze_takes.py
+audio-engine-harness.mjs
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+exec-35d46e65-c2ac-4703-8788-a5987d8d08bb.png
+exec-d1bd23dc-c78a-45bf-9aa1-56db79fffe0d.png
+hoshikuzu-audio-loop.log
+hoshikuzu-audio-verify.cjs
+hoshikuzu-chrome.log
+hoshikuzu-perf-verification
+hoshikuzu-run-a-browser.cjs
+hoshikuzu-run-a-summary.cjs
+hoshikuzu-run-a-summary.json
+hoshikuzu-synth-audio.log
+hoshikuzu-tune1-simulation.log
+hoshikuzu-tune2-browser.cjs
+hoshikuzu-tune3-browser.cjs
+hoshikuzu-v8-browser.cjs
+hoshikuzu-v8-enemy-midboss.png
+hoshikuzu-v8-item-bomb.png
+hoshikuzu-v8-key.py
+hoshikuzu-v8-render-check.cjs
+hoshikuzu-v8-verify.cjs
+http-server.log
+issue12.md
+jarvis-tool-output-b9jd3f.txt
+node-compile-cache
+perf-ab.mjs
+pods.json
+pods_hb.json
+seam_check.py
+suno-check
+v8-enemy-boss.png
+v8-enemy-golem.png
+v8-item-onigiri.png
+tools/perf-profile.mjs:130:      for (let level = 1; level < WEAPON_LEVEL; level++) await tap(page, `demo-lv-${id}`);
+tools/perf-profile.mjs:208:    throw new Error('Game could not start in ?demo: ' + error.message);
+tools/perf-profile.mjs:215:    await tap(page, 'demo-boss');
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+
+ PLAN.md                 | 158 ++++++++++++++++++++
+ SCHEMA.md               | 121 +++++++++++++++
+ js/audio.js             | 178 ++++++++++++++++++----
+ js/data.js              |  27 +++-
+ js/scenes/BootScene.js  |  26 +++-
+ js/scenes/DemoPanel.js  |  49 +++++-
+ js/scenes/GameScene.js  |   7 +-
+ js/scenes/UIScene.js    | 113 +++++++++++++-
+ js/scenes/WorldView.js  |  82 ++++++++--
+ js/selftest.js          | 192 ++++++++++++++++++++++--
+ js/simulation.js        | 390 +++++++++++++++++++++++++++++++++++++++---------
+ tests/regression.mjs    |  61 +++++++-
+ tools/audio-analyze.mjs |  62 +++++++-
+ tools/perf-profile.mjs  |  93 ++++++++----
+ tools/play-bot.mjs      |  59 +++++++-
+ 15 files changed, 1444 insertions(+), 174 deletions(-)
+
+exec
+/bin/bash -lc "sed -n '132,205p;405,470p' tests/regression.mjs; head -30 /tmp/hoshikuzu-v8-browser.cjs; rg -n '\\.used[+ -]|\\.active = false' js/simulation.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']
+});
+
+let failed = 0;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+  assert.equal(await banner(page),false,(await page.$eval('#error',el => el.textContent)));
+  return {page,external,errors};
+}
+
+async function tap(page,id,touch = false) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug.button(id),{timeout:4000},id);
+  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id),id);
+  assert.ok(position,'Missing Phaser button '+id);
+  if (touch) await page.touchscreen.tap(position.x,position.y);
+  else await page.mouse.click(position.x,position.y);
+}
+
+const wait = (page,expression,...args) => page.waitForFunction(expression,{timeout:12000},...args);
+
+async function check(name,test) {
+  try { await test(); console.log('PASS '+name); }
+  catch (error) { failed++; console.error('FAIL '+name+'\n'+error.stack); }
+}
+
+async function capture(page,name) {
+  if (!screenshots) return;
+  mkdirSync(screenshots,{recursive:true});
+  await page.screenshot({path:join(screenshots,name+'.png')});
+}
+
+try {
+  await check('startup banner appears when data.js returns 404',async () => {
+    const page = await browser.newPage();
+    try {
+      const dataUrl = new URL('js/data.js',target).href;
+      await page.setRequestInterception(true);
+      page.on('request',request => request.url() === dataUrl
+        ? request.respond({status:404,contentType:'text/plain',body:'Missing data.js'})
+        : request.continue());
+      const response = page.waitForResponse(result => result.url() === dataUrl);
+      await page.goto(target.href,{waitUntil:'load'});
+      assert.equal((await response).status(),404);
+      assert.equal(await banner(page),true);
+      assert.match(await page.$eval('#error',el => el.textContent),/js\/data\.js/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('FIT, filled margins, scroll lock, zero external requests and mobile HUD',async () => {
+    for (const [width,height] of [[390,844],[1280,800]]) {
+      const {page,external,errors} = await pageFor('',width,height);
+      await capture(page,'title-'+width+'x'+height);
+  await check('v8 demo buttons reach the simulation and bomb pickup detonates',async () => {
+    const {page,errors} = await pageFor('demo');
+    await tap(page,'tab-events',true);
+    await tap(page,'demo-midboss',true);
+    await wait(page,() => Hoshikuzu.gameplay.world.midboss?.spriteName === 'enemy-midboss');
+    await tap(page,'demo-lines',true);
+    await wait(page,() => Hoshikuzu.gameplay.world.enemies.items.some(enemy => enemy.active && enemy.type === 'rice'));
+    await tap(page,'demo-ring',true);
+    await wait(page,() => Hoshikuzu.gameplay.world.ringStartedAt !== null);
+    await tap(page,'demo-bomb',true);
+    await wait(page,() => Hoshikuzu.gameplay.world.bombs.items.some(item => item.active && item.spriteName === 'item-bomb'));
+    await page.evaluate(() => {
+      const world = Hoshikuzu.gameplay.world;
+      world.commands.push(() => {
+        const bomb = world.bombs.items.find(item => item.active);
+        Object.assign(world.player,{x:bomb.x,y:bomb.y});
+      });
+    });
+    await wait(page,() => Hoshikuzu.gameplay.world.visual.bombLife > 0);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await page.close();
+  });
+
+  await check('defeat result and retry retain the Phaser pools',async () => {
+    const {page,errors} = await pageFor('diagnostics');
+    await tap(page,'start');
+    await wait(page,() => __hoshikuzuDebug.state.time > 0.1);
+    await page.evaluate(() => {
+      const gameplay = Hoshikuzu.gameplay;
+      const world = gameplay.world;
+      window.savedView = gameplay.renderWorld;
+      world.enabled.clear();
+      world.shots.clear();
+      world.player.hp = 1;
+      Hoshikuzu.addEnemy(world,'golem',world.player.x,world.player.y);
+    });
+    await wait(page,() => __hoshikuzuDebug.state.phase === 'defeat');
+    await wait(page,() => Hoshikuzu.gameplay.hud.resultAge >= 0.8);
+    assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.hud.rank.text),'次は守る！');
+    await tap(page,'retry',true);
+    await wait(page,() => __hoshikuzuDebug.state.phase === 'playing' && __hoshikuzuDebug.state.hp === 100);
+    assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.renderWorld === window.savedView),true);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  });
+
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,67);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/67\/67 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+if (failed) process.exitCode = 1;
+const {chromium}=require('/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:'/opt/hatch/bin/hatch-chromium-sandbox',args:['--no-sandbox','--disable-gpu']});
+ try {
+ const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+ page.on('pageerror',console.error);
+ await page.goto('file:///home/hatch/workspace/hoshikuzu-survival/index.html');
+ await page.waitForFunction(()=>window.__hoshikuzuDebug?.state);
+ console.log(await page.evaluate(()=>({phase:__hoshikuzuDebug.state.phase, errors:__hoshikuzuDebug.entries})));
+ } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1});
+8:    this.used = 0;
+14:      this.used++;
+21:    item.active = false;
+22:    this.used--;
+102:  if (world.enemies.used+world.crowWarnings.used >= DATA.limits.enemies) return false;
+952:  return world.enemies.used+world.crowWarnings.used < DATA.limits.enemies-reserved;
+
+codex
+生存敵数は敵プールの既存カウンターから取得できます。100体を超えたフレームだけ描画を切り替え、100体に戻ったときに通常描画が復帰することを回帰テストに追加します。実ブラウザ確認には cloud-desktop スキルを参照します。
+exec
+/bin/bash -lc "cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md; ls -l /opt/hatch/bin/hatch-chromium-sandbox; sed -n '215,255p' js/simulation.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+    world.soundEvents.add("hit");
+    return;
+  }
+  world.soundEvents.add("kill");
+  const visual = world.visual;
+  visual.combo = world.time-visual.lastKill <= presentation.comboWindow ? visual.combo+1 : 1;
+  visual.lastKill = world.time;
+  if (visual.combo%presentation.comboMilestone === 0) visual.comboPop = presentation.popLife;
+  if (!enemy.dummy && (enemy.elite || enemy.type === "boss") && visual.slowEnabled) {
+    visual.slowRemaining = presentation.slowLife;
+  }
+  const dissolve = visual.dissolves.take();
+  if (dissolve) {
+    dissolve.x = enemy.x;
+    dissolve.y = enemy.y;
+    dissolve.type = enemy.type;
+    dissolve.spriteName = enemyPose(world,enemy);
+    dissolve.elite = enemy.elite;
+    dissolve.life = presentation.dissolveLife;
+  }
+  if (!enemy.dummy) {
+    if (world.game) world.kills++;
+    if (enemy.type === "boss") {
+      world.boss = null;
+      world.bossDefeated = true;
+      const {gems,dust,gemSpread} = DATA.enemies.boss;
+      for (let i = 0; i < gems; i++) {
+        const angle = i*tau/gems;
+        dropDust(world,enemy,dust/gems,enemy.x+Math.cos(angle)*gemSpread,enemy.y+Math.sin(angle)*gemSpread);
+      }
+    } else if (enemy.type === "midboss") {
+      world.midboss = null;
+      world.midbossDefeated = true;
+      addBomb(world,enemy.x,enemy.y);
+      dropDust(world,enemy);
+    } else {
+      if (enemy.elite || DATA.enemies[enemy.type].dust) dropDust(world,enemy);
+      if (enemy.elite) {
+        // Even the arena corners are within pickup range of the player's movement bounds.
+        const x = clamp(enemy.x,0,world.width), y = clamp(enemy.y,0,world.height);
+        addHeal(world,x,y);
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/js/data.js
+/home/hatch/workspace/hoshikuzu-survival/js/scenes/WorldView.js
+diff --git a/js/data.js b/js/data.js
+index f3c27c4c8006a64d9b1cb732b1f081d0c0c01a59..1dce7865325bf30491e417640d9452ad16802a58
+--- a/js/data.js
++++ b/js/data.js
+@@ -4,6 +4,7 @@
+ Hoshikuzu.DATA = {
+   WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+   presentation: {
++    lodThreshold:100,
+     poseInterval:0.18, spawnLife:0.12, spawnScale:0.6,
+     dissolveLife:0.18, dissolveScale:1.3, dashTilt:0.12,
+     trailInterval:0.06, trailCapacity:120, trailLife:0.3, trailSize:4, footOffset:22,
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index 236e6e98bf27fbd11b42cbea68797e55dc6685c0..6638581b3ca176359d85f360ae952eb3390bc631
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -184,29 +184,38 @@
+   enemy(image,enemy) {
+     const world = this.world, g = this.g;
+     const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
+-    const stride = Math.hypot(enemy.moveX,enemy.moveY);
+-    const phase = enemyBobPhase(world,enemy);
+-    const bob = stride ? Math.sin(phase)*animation.bob : 0;
+-    const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
++    const moving = enemy.moveX || enemy.moveY;
++    const walk = this.animEnabled && moving ? this.enemyWalk[art.walk] : null;
++    let bob = 0, angle = 0, sx = 1, sy = 1;
++    let phase;
++    if (!this.densityLod) {
++      phase = enemyBobPhase(world,enemy);
++      const stride = Math.hypot(enemy.moveX,enemy.moveY);
++      bob = stride ? Math.sin(phase)*animation.bob : 0;
++      angle = stride ? enemy.moveX/stride*animation.tilt : 0;
++      const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
++      const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
++      const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
++      sx = pop*breath*(1+(animation.squashX-1)*hit);
++      sy = pop*breath*(1+(animation.squashY-1)*hit);
++      if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
++    }
+     const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+     const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+     const blinkHz = DATA.enemies.boss.blinkHz;
+     const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+     const flash = enemy.flash > 0 || ((dashWarning || burstWarning) && bright);
+-    const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+-    const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+-    if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+-    const preferred = enemyPose(world,enemy,phase);
+-    const walk = this.animEnabled && stride ? this.enemyWalk[art.walk] : null;
+-    const pose = walk?.key ?? (this.scene.textures.exists(preferred) ? preferred : enemy.spriteName);
++    let pose = walk?.key;
++    if (!walk) {
++      const preferred = enemyPose(world,enemy,phase);
++      pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
++    }
+     const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+     const frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+     if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
+       .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+     display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
+-      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,
+-      stride ? enemy.moveX/stride*animation.tilt : 0,
+-      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit),frame);
++      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+   }
+ 
+   dissolve(image,item) {
+@@ -222,7 +231,7 @@
+     display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
+     if (item.serial !== this.burstIds[index]) {
+       this.burstIds[index] = item.serial;
+-      if (!this.world.visual.reduced) this.particles.explode(8,item.x,item.y);
++      if (!this.world.visual.reduced && !this.densityLod) this.particles.explode(8,item.x,item.y);
+     }
+   }
+ 
+@@ -295,6 +304,7 @@
+ 
+   render(world) {
+     this.world = world;
++    this.densityLod = world.enemies.used > P.lodThreshold;
+     const {visual,player} = world;
+     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+     this.midbossGlow.clear();
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs
+diff --git a/js/data.js b/js/data.js
+index f3c27c4c8006a64d9b1cb732b1f081d0c0c01a59..1dce7865325bf30491e417640d9452ad16802a58
+--- a/js/data.js
++++ b/js/data.js
+@@ -4,6 +4,7 @@
+ Hoshikuzu.DATA = {
+   WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+   presentation: {
++    lodThreshold:100,
+     poseInterval:0.18, spawnLife:0.12, spawnScale:0.6,
+     dissolveLife:0.18, dissolveScale:1.3, dashTilt:0.12,
+     trailInterval:0.06, trailCapacity:120, trailLife:0.3, trailSize:4, footOffset:22,
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index 236e6e98bf27fbd11b42cbea68797e55dc6685c0..6638581b3ca176359d85f360ae952eb3390bc631
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -184,29 +184,38 @@
+   enemy(image,enemy) {
+     const world = this.world, g = this.g;
+     const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
+-    const stride = Math.hypot(enemy.moveX,enemy.moveY);
+-    const phase = enemyBobPhase(world,enemy);
+-    const bob = stride ? Math.sin(phase)*animation.bob : 0;
+-    const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
++    const moving = enemy.moveX || enemy.moveY;
++    const walk = this.animEnabled && moving ? this.enemyWalk[art.walk] : null;
++    let bob = 0, angle = 0, sx = 1, sy = 1;
++    let phase;
++    if (!this.densityLod) {
++      phase = enemyBobPhase(world,enemy);
++      const stride = Math.hypot(enemy.moveX,enemy.moveY);
++      bob = stride ? Math.sin(phase)*animation.bob : 0;
++      angle = stride ? enemy.moveX/stride*animation.tilt : 0;
++      const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
++      const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
++      const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
++      sx = pop*breath*(1+(animation.squashX-1)*hit);
++      sy = pop*breath*(1+(animation.squashY-1)*hit);
++      if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
++    }
+     const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+     const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+     const blinkHz = DATA.enemies.boss.blinkHz;
+     const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+     const flash = enemy.flash > 0 || ((dashWarning || burstWarning) && bright);
+-    const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+-    const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+-    if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+-    const preferred = enemyPose(world,enemy,phase);
+-    const walk = this.animEnabled && stride ? this.enemyWalk[art.walk] : null;
+-    const pose = walk?.key ?? (this.scene.textures.exists(preferred) ? preferred : enemy.spriteName);
++    let pose = walk?.key;
++    if (!walk) {
++      const preferred = enemyPose(world,enemy,phase);
++      pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
++    }
+     const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+     const frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+     if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
+       .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+     display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
+-      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,
+-      stride ? enemy.moveX/stride*animation.tilt : 0,
+-      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit),frame);
++      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+   }
+ 
+   dissolve(image,item) {
+@@ -222,7 +231,7 @@
+     display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
+     if (item.serial !== this.burstIds[index]) {
+       this.burstIds[index] = item.serial;
+-      if (!this.world.visual.reduced) this.particles.explode(8,item.x,item.y);
++      if (!this.world.visual.reduced && !this.densityLod) this.particles.explode(8,item.x,item.y);
+     }
+   }
+ 
+@@ -295,6 +304,7 @@
+ 
+   render(world) {
+     this.world = world;
++    this.densityLod = world.enemies.used > P.lodThreshold;
+     const {visual,player} = world;
+     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+     this.midbossGlow.clear();
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index ba77d1ff0713b2e2a0ea55451025de6edabb79e7..25f8d90c6c546e622029e788571b8b14cf4af80b
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -426,6 +426,68 @@
+     await page.close();
+   });
+ 
++  await check('enemy density LOD switches above the threshold and restores normal rendering',async () => {
++    const {page,errors} = await pageFor('demo');
++    try {
++      const {normal,dense,restored} = await page.evaluate(() => {
++        const H = Hoshikuzu;
++        const {world,renderWorld:view} = H.gameplay;
++        world.enemies.clear();
++        world.bursts.clear();
++        world.visual.reduced = false;
++        const crow = H.addDummy(world,'crow',world.player.x+40,world.player.y);
++        crow.moveX = 1;
++        crow.hurtAt = world.time;
++        const image = view.enemies[crow.index];
++        const threshold = H.DATA.presentation.lodThreshold;
++        while (world.enemies.used < threshold) H.addDummy(world,'rice',crow.x,crow.y);
++        let shadows = 0, particles = 0;
++        const fillEllipse = view.g.fillEllipse;
++        const explode = view.particles.explode;
++        view.g.fillEllipse = function (...args) {
++          shadows++;
++          return fillEllipse.apply(this,args);
++        };
++        view.particles.explode = function (count,...args) {
++          if (count === 8) particles += count;
++          return explode.call(this,count,...args);
++        };
++        const burst = world.bursts.take();
++        Object.assign(burst,{x:crow.x,y:crow.y,size:30,life:H.DATA.v4.burstLife,serial:1});
++        const sample = () => {
++          shadows = particles = 0;
++          view.render(world);
++          return {shadows,particles,angle:image.rotation,scale:image.scaleX/image.scaleY,
++            equalSize:image.displayWidth === image.width*image.scaleY};
++        };
++        try {
++          const normal = sample();
++          const extra = H.addDummy(world,'rice',crow.x,crow.y);
++          burst.serial++;
++          const dense = sample();
++          world.enemies.release(extra);
++          const restored = sample();
++          burst.serial++;
++          restored.particles = sample().particles;
++          return {normal,dense,restored};
++        } finally {
++          view.g.fillEllipse = fillEllipse;
++          view.particles.explode = explode;
++        }
++      });
++      assert.equal(normal.shadows,1);
++      assert.equal(normal.particles,8);
++      assert.notEqual(normal.angle,0);
++      assert.notEqual(normal.scale,1);
++      assert.deepEqual(dense,{shadows:0,particles:0,angle:0,scale:1,equalSize:true});
++      assert.deepEqual(restored,normal);
++      assert.deepEqual(errors,[]);
++      assert.equal(await banner(page),false);
++    } finally {
++      await page.close();
++    }
++  });
++
+   await check('defeat result and retry retain the Phaser pools',async () => {
+     const {page,errors} = await pageFor('diagnostics');
+     await tap(page,'start');
+
+exec
+/bin/bash -lc "git diff --check; sed -n '98,128p' js/simulation.js; rg -n 'hatch-chromium|CHROME' /tmp/hoshikuzu-v8-render-check.cjs" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc 'node tests/regression.mjs' in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc 'node tests/regression.mjs --simulation' in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 535ms:
+}
+
+function addEnemy(world, type, x, y, options) {
+  const elite = options?.elite ?? false, dummy = options?.dummy ?? false;
+  if (world.enemies.used+world.crowWarnings.used >= DATA.limits.enemies) return false;
+  const enemy = world.enemies.take();
+  if (!enemy) return false;
+  const {radius,hp} = DATA.enemies[type];
+  const index = world.enemies.items.indexOf(enemy);
+  for (const shot of world.shots.items) shot.hit[index] = 0;
+  const boss = DATA.enemies.boss;
+  const stats = DATA.events.elite;
+  const maxHp = isBoss(type) ? hp :
+    hp*hpScaleAt(world.time)*(elite ? stats.hpMultiplier : 1);
+  const angle = Math.atan2(world.player.y-y,world.player.x-x);
+  enemy.type = type;
+  enemy.index = index;
+  enemy.order = ++world.enemyOrder;
+  enemy.radius = radius*(elite ? stats.scale : 1);
+  enemy.x = x;
+  enemy.y = y;
+  enemy.vx = enemy.vy = 0;
+  enemy.hp = enemy.maxHp = maxHp;
+  enemy.elite = elite;
+  enemy.dummy = dummy;
+  enemy.spriteName = enemySpriteNames[type];
+  enemy.spawnedAt = world.time;
+  enemy.moveX = enemy.moveY = 0;
+  enemy.flightLeft = enemy.flightTop = 0;
+  enemy.flightRight = world.width;
+  enemy.flightBottom = world.height;
+
+ exited 1 in 1823ms:
+PASS v7 balance snapshot
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+
+ succeeded in 14880ms:
+PASS v7 balance snapshot
+PASS 64 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+exec
+/bin/bash -lc "/opt/hatch/bin/hatch-chromium-sandbox --headless --no-sandbox --disable-gpu --user-data-dir=/tmp/hoshikuzu-lod-chrome --dump-dom about:blank; ls -l /opt/hatch/bin; ls /opt/google/chrome; ps -eo pid,args | rg 'chrom(e|ium)' | cut -c 1-220" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+hatch-chromium-sandbox: open /tmp/hoshikuzu-lod-chrome: No such file or directory (os error 2)
+total 28616432
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 adobe-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22599248 Jan  1  1980 aftership
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 agentman-skills-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 agenttask-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23791928 Jan  1  1980 agoda
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 ahrefs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 ai-manga-studio-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 airtable
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 app-00widget
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 argos
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 arketa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23348960 Jan  1  1980 asana
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 aura-historia-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 authdc
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 avatar-media-generation
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 basecamp
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 beehiiv-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25366992 Jan  1  1980 box-cli
+-rwxr-xr-x   2 nobody nogroup  46988016 Jan  1  1980 browser-broker
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 browser-service
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 builtin-artifacts
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 bulkpublish
+-rwxr-xr-x   2 nobody nogroup  24694168 Jan  1  1980 calendly
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 canva
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 capital-one-shopping-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 careem-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 carrefour
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 cars
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 certarc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 chavruti-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 circle-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 circleback-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 close-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 cloudflare
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 clutch-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 crosswalk-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 crunchbase-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 cult-beauty
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 deal-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 debenhams
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 deepl-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 deglaze-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 descript-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 despegar
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 device-data
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 dns-doctor-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 doordash-mcp
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 dreamrender-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23224272 Jan  1  1980 dropbox
+-rwxr-xr-x   2 nobody nogroup  49070336 Jan  1  1980 duffel
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 easyjet
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 edits
+-rwxr-xr-x   2 nobody nogroup  23029424 Jan  1  1980 edits-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 eight-sleep
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 elevenlabs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 engentfy-cadence-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 estimatekit-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22707624 Jan  1  1980 etsy-cli
+-rwxr-xr-x   2 nobody nogroup  23603784 Jan  1  1980 evernote
+-rwxr-xr-x   2 nobody nogroup  26798624 Jan  1  1980 expedia
+-rwxr-xr-x   2 nobody nogroup  32909040 Jan  1  1980 facebook-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 feature-request
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 fever-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 fidexa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23431224 Jan  1  1980 figma
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 filament-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 financial-datasets-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 find-a-pro-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 findtime-io-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25717496 Jan  1  1980 flightaware
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 flights
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 flow-state-endurance-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 flux
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 forthclear-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24586808 Jan  1  1980 function-health
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 gamma-connector-cli
+-rwxr-xr-x   2 nobody nogroup  27533016 Jan  1  1980 genui-display-render
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 geocode
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 getmattered
+-rwxr-xr-x   2 nobody nogroup  25595952 Jan  1  1980 ghl
+-rwxr-xr-x   2 nobody nogroup  23328024 Jan  1  1980 github
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 google-travel
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 gopuff-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 grab-mcp
+-rwxr-xr-x   2 nobody nogroup  22682336 Jan  1  1980 granola-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 groundquote-connector-cli
+-rwxr-xr-x   2 nobody nogroup  43121040 Jan  1  1980 grubhub
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 gumroad-mcp
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 gusto-connector-cli
+-rwxr-xr-x   2 nobody nogroup 780546856 Jan  1  1980 hatch
+-rwxr-xr-x   2 nobody nogroup  15689224 Jan  1  1980 hatch-browser-lease-helper
+-rwxr-xr-x   2 nobody nogroup    492648 Jan  1  1980 hatch-chromium-sandbox
+-rwxr-xr-x   2 nobody nogroup   3905960 Jan  1  1980 hatch-connector-output
+-rwxr-xr-x   2 nobody nogroup  12790096 Jan  1  1980 hatch-doctor
+-rwxr-xr-x   2 nobody nogroup  13731864 Jan  1  1980 hatch-execd
+-rwxr-xr-x   2 nobody nogroup  14807240 Jan  1  1980 hatch-healthd
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 hatch-multicall
+-rwxr-xr-x   2 nobody nogroup  16005232 Jan  1  1980 hatch-rescue
+-rwxr-xr-x   2 nobody nogroup   2518192 Jan  1  1980 hatch-rescue-systemctl
+-rwxr-xr-x   2 nobody nogroup  10785512 Jan  1  1980 hatch-rescuectl
+-rwxr-xr-x   2 nobody nogroup  19581344 Jan  1  1980 hatch-slide-style
+-rwxr-xr-x   2 nobody nogroup  13368840 Jan  1  1980 hatch-vault
+-rwxr-xr-x   2 nobody nogroup  20294136 Jan  1  1980 hatch-ws-client
+-rwxr-xr-x   2 nobody nogroup  24633896 Jan  1  1980 hatch-zeitgeist
+-rwxr-xr-x   2 nobody nogroup  19930632 Jan  1  1980 hatch_gws_auth
+-rwxr-xr-x   2 nobody nogroup  29523072 Jan  1  1980 hatch_gws_cli
+-rwxr-xr-x   2 nobody nogroup  22119472 Jan  1  1980 hatch_igd_cli
+-rwxr-xr-x   2 nobody nogroup  25753032 Jan  1  1980 hatch_messenger_cli
+-rwxr-xr-x   2 nobody nogroup  29026984 Jan  1  1980 health-cli
+-rwxr-xr-x   2 nobody nogroup  24458160 Jan  1  1980 healthex
+-rwxr-xr-x   2 nobody nogroup  25483504 Jan  1  1980 healthkit-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 hootsuite-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 hotels
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 hubspot-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 ifttt-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 ilu-rennik-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 image-search
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 imap-email
+-rwxr-xr-x   2 nobody nogroup  23524632 Jan  1  1980 ingress-rev-proxy
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 inkmotion
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 inkspired-connector-cli
+-rwxr-xr-x   2 nobody nogroup  39551152 Jan  1  1980 instacart
+-rwxr-xr-x   2 nobody nogroup  38734832 Jan  1  1980 instagram-cli
+-rwxr-xr-x   2 nobody nogroup  25492768 Jan  1  1980 instagram-messages-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 instaport-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 intellist-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 jellypod-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 justpark
+-rwxr-xr-x   2 nobody nogroup  22905392 Jan  1  1980 kavak
+-rwxr-xr-x   2 nobody nogroup  28627760 Jan  1  1980 klaviyo
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 klynx-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 krea-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 kukini
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 lemonpost-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23494448 Jan  1  1980 linear
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 local-falcon-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22019856 Jan  1  1980 local-search
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 lookfantastic
+-rwxr-xr-x   2 nobody nogroup  23474360 Jan  1  1980 lovable
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 luau-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 lugg
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 luma-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 manufact-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 media-generation
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 media-library
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 meltflex-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 mercury
+-rwxr-xr-x   2 nobody nogroup  49073336 Jan  1  1980 meta-ads-cli
+-rwxr-xr-x   2 nobody nogroup  22456544 Jan  1  1980 meta-catalog-search
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 moneyforward-me
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 movemate-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 muse-mail
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 myprotein
+-rwxr-xr-x   2 nobody nogroup  19402096 Jan  1  1980 native-comms-cli
+-rwxr-xr-x   2 nobody nogroup  24712048 Jan  1  1980 notion-cli
+-rwxr-xr-x   2 nobody nogroup  19569224 Jan  1  1980 onepassword
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 opendoor-connector-cli
+-rwxr-xr-x   2 nobody nogroup  28670040 Jan  1  1980 opentable
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 opusclip-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 otter-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24958840 Jan  1  1980 outlook-calendar
+-rwxr-xr-x   2 nobody nogroup  22945440 Jan  1  1980 outlook-contacts
+-rwxr-xr-x   2 nobody nogroup  25157880 Jan  1  1980 outlook-mail
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 pandadoc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 pantry-persona-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 pantryfy-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 paperoffice-ai
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 partypal-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23814104 Jan  1  1980 paypal
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 pcexpress
+-rwxr-xr-x   2 nobody nogroup  25635856 Jan  1  1980 peloton
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 peristyle-grocery-cart-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 pethubble-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22644328 Jan  1  1980 philips-hue
+-rwxr-xr-x   2 nobody nogroup  21692960 Jan  1  1980 pickup-briefing-animation
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 piki-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22275384 Jan  1  1980 places
+-rwxr-xr-x   2 nobody nogroup  24849240 Jan  1  1980 plaid
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 playdrop-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 pool
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 postiz-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 postpone-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24378824 Jan  1  1980 printify
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 privsep-test-fully-isolated
+-rwxr-xr-x   2 nobody nogroup  19704352 Jan  1  1980 product-lists
+-rwxr-xr-x   2 nobody nogroup  28311776 Jan  1  1980 quickbooks
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 rankify-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 rappi-mcp
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 readwise-mcp
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 rememberthemilk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24874792 Jan  1  1980 remote-storage
+-rwxr-xr-x   2 nobody nogroup  23071344 Jan  1  1980 replit
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 revup-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 runway-mcp
+-rwxr-xr-x   2 nobody nogroup  22975304 Jan  1  1980 ryanair
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 ryze-ai-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22300656 Jan  1  1980 save-to-spotify
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 secondpage-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21875368 Jan  1  1980 security-ctf
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 sentisense-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 share
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 shelvio-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21645040 Jan  1  1980 shop-wallet-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 shopback-mcp
+-rwxr-xr-x   2 nobody nogroup  23992368 Jan  1  1980 shopify
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 shopping
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 shopsbuilder-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 siftivo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23440240 Jan  1  1980 slack
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 solmarrow-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23449424 Jan  1  1980 spawnd
+-rwxr-xr-x   2 nobody nogroup  25218936 Jan  1  1980 spotify-api
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 spreeflo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23188968 Jan  1  1980 stripe
+-rwxr-xr-x   2 nobody nogroup  25525560 Jan  1  1980 stripe-link
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 studocu-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 subscription-status
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 super-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 superhuman
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 swarm-by-foursquare-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 sweetgreen
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 tabico-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21881112 Jan  1  1980 tailscale
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 taim-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 tella-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24064760 Jan  1  1980 tessie-api
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 testbunny-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 the-prompting-company-connector-cli
+-rwxr-xr-x   2 nobody nogroup  26207088 Jan  1  1980 threads-cli
+-rwxr-xr-x   2 nobody nogroup  25234256 Jan  1  1980 threads-messages-cli
+-rwxr-xr-x   2 nobody nogroup  24501000 Jan  1  1980 ticketmaster
+-rwxr-xr-x   2 nobody nogroup  23450656 Jan  1  1980 todoist
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 trainingdojo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 trustandwill-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 tts
+-rwxr-xr-x   2 nobody nogroup  25542600 Jan  1  1980 turo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 typeform-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24015248 Jan  1  1980 uber-courier
+-rwxr-xr-x   2 nobody nogroup  47025752 Jan  1  1980 ucp-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 vercel
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 vidiq-mcp
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 vritto-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 vurbalize-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 walmart
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 warp-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 wavelength-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24885224 Jan  1  1980 wearables-display
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 web-search
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 wendy-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24832552 Jan  1  1980 withings
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 wix-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 workouter-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 xero-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23134408 Jan  1  1980 zapier
+-rwxr-xr-x 898 nobody nogroup 177204744 Jan  1  1980 zendesk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25710520 Jan  1  1980 zocdoc
+-rwxr-xr-x   2 nobody nogroup  23106528 Jan  1  1980 zoom
+ls: cannot access '/opt/google/chrome': No such file or directory
+fatal library error, lookup self
+
+exec
+/bin/bash -lc 'mkdir -p /tmp/hoshikuzu-lod-chrome
+/opt/hatch/bin/hatch-chromium-sandbox --headless --no-sandbox --disable-gpu --user-data-dir=/tmp/hoshikuzu-lod-chrome --dump-dom about:blank
+find /opt /usr/lib /ms-playwright -name chrome -o -name chrome-headless-shell -o -name chromium 2>/dev/null | head -30' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 483ms:
+hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/opt/meta-chromium/chrome
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+
+exec
+/bin/bash -lc 'PUPPETEER_EXECUTABLE_PATH=/opt/meta-chromium/chrome node tests/regression.mjs' in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 1030ms:
+PASS v7 balance snapshot
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc '/opt/meta-chromium/chrome --headless --no-sandbox --disable-gpu --user-data-dir=/tmp/hoshikuzu-lod-chrome --dump-dom about:blank' in /home/hatch/workspace/hoshikuzu-survival
+ exited 13 in 0ms:
+[1205/130512.378827:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+
+exec
+/bin/bash -lc "ls -ld /usr/local/bin/cloud-agent-browser-runtime /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+find / -type f \\( -name chrome -o -name chrome-headless-shell -o -name chromium -o -name firefox \\) 2>/dev/null | head -30
+rg -n 'policy|browser|Chromium' /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/runtime/SKILL.md" in /home/hatch/workspace/hoshikuzu-survival
+codex
+シミュレーション回帰は全件通過しました。この環境では標準の Chromium 起動が権限制限で失敗しているため、ブラウザの起動手段を確認しつつ、LOD の境界テストを描画スタブでも検証します。
+ succeeded in 13882ms:
+ls: cannot access '/usr/local/bin/cloud-agent-browser-runtime': No such file or directory
+ls: cannot access '/opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json': No such file or directory
+/opt/meta-chromium/chrome
+13:- **Start a server.** Avoid ports reserved for Cloud system services, even if nothing is listening yet; desktop and browser services can start on demand. These include `22` (SSH), `8000` (browser auth), `8001` (CUA MCP gateway), `8080` (browser config), `8081` (Neko), `8082` (Neko proxy), `8083` (reserved browser service port), `8085` (browser controller), `9222` (Chromium CDP), `31460` (browser extension server), and `50002` (Neko WebRTC TCP mux, when configured). Check for other listeners before choosing a port, and never stop a system service to free one. For a new HTTP preview, prefer `3000` when the selected machine lists it as HTTP in `environment_status.portals`, it’s free, and the app can use it. Otherwise prefer another suitable configured HTTP port. Honor the user’s port and reuse an existing listener for the intended app.
+14:- **Inspect the Cloud desktop.** The Cloud desktop is the remote computer's graphical interface, separate from the user's Codex desktop app, web, or mobile client. Use this plugin’s `cloud-desktop` skill to explore a running Cloud app, investigate a visual bug interactively, use an existing browser session or native window, or hand control to the user. Honor any browser, tab, device, or test mode the user names.
+15:- **Run a suite or repeat a check.** Use the project’s test command and its configured browser mode. For new scripted checks, prefer headless automation such as Playwright for repeatable assertions, viewport sweeps, and scripted captures. Use a visible browser when the check depends on a real display. If a scripted check fails, reproduce the failing step in the app when it would help explain the failure.
+19:- **Connect to a service.** Read [Networking](references/networking.md) to check current policy and credentials, then test the intended service with its actual client. For a configured VPN or a private connectivity problem, also read [VPN](references/vpn.md).
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs
+diff --git a/js/data.js b/js/data.js
+index f3c27c4c8006a64d9b1cb732b1f081d0c0c01a59..1dce7865325bf30491e417640d9452ad16802a58
+--- a/js/data.js
++++ b/js/data.js
+@@ -4,6 +4,7 @@
+ Hoshikuzu.DATA = {
+   WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+   presentation: {
++    lodThreshold:100,
+     poseInterval:0.18, spawnLife:0.12, spawnScale:0.6,
+     dissolveLife:0.18, dissolveScale:1.3, dashTilt:0.12,
+     trailInterval:0.06, trailCapacity:120, trailLife:0.3, trailSize:4, footOffset:22,
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index 236e6e98bf27fbd11b42cbea68797e55dc6685c0..6638581b3ca176359d85f360ae952eb3390bc631
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -184,29 +184,38 @@
+   enemy(image,enemy) {
+     const world = this.world, g = this.g;
+     const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
+-    const stride = Math.hypot(enemy.moveX,enemy.moveY);
+-    const phase = enemyBobPhase(world,enemy);
+-    const bob = stride ? Math.sin(phase)*animation.bob : 0;
+-    const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
++    const moving = enemy.moveX || enemy.moveY;
++    const walk = this.animEnabled && moving ? this.enemyWalk[art.walk] : null;
++    let bob = 0, angle = 0, sx = 1, sy = 1;
++    let phase;
++    if (!this.densityLod) {
++      phase = enemyBobPhase(world,enemy);
++      const stride = Math.hypot(enemy.moveX,enemy.moveY);
++      bob = stride ? Math.sin(phase)*animation.bob : 0;
++      angle = stride ? enemy.moveX/stride*animation.tilt : 0;
++      const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
++      const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
++      const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
++      sx = pop*breath*(1+(animation.squashX-1)*hit);
++      sy = pop*breath*(1+(animation.squashY-1)*hit);
++      if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
++    }
+     const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+     const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+     const blinkHz = DATA.enemies.boss.blinkHz;
+     const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+     const flash = enemy.flash > 0 || ((dashWarning || burstWarning) && bright);
+-    const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+-    const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+-    if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+-    const preferred = enemyPose(world,enemy,phase);
+-    const walk = this.animEnabled && stride ? this.enemyWalk[art.walk] : null;
+-    const pose = walk?.key ?? (this.scene.textures.exists(preferred) ? preferred : enemy.spriteName);
++    let pose = walk?.key;
++    if (!walk) {
++      const preferred = enemyPose(world,enemy,phase);
++      pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
++    }
+     const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+     const frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+     if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
+       .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+     display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
+-      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,
+-      stride ? enemy.moveX/stride*animation.tilt : 0,
+-      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit),frame);
++      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+   }
+ 
+   dissolve(image,item) {
+@@ -222,7 +231,7 @@
+     display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
+     if (item.serial !== this.burstIds[index]) {
+       this.burstIds[index] = item.serial;
+-      if (!this.world.visual.reduced) this.particles.explode(8,item.x,item.y);
++      if (!this.world.visual.reduced && !this.densityLod) this.particles.explode(8,item.x,item.y);
+     }
+   }
+ 
+@@ -295,6 +304,7 @@
+ 
+   render(world) {
+     this.world = world;
++    this.densityLod = world.enemies.used > P.lodThreshold;
+     const {visual,player} = world;
+     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+     this.midbossGlow.clear();
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index ba77d1ff0713b2e2a0ea55451025de6edabb79e7..9ddbedcf5a707951b8ba96685579f8c2cd29f80d
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -426,6 +426,69 @@
+     await page.close();
+   });
+ 
++  await check('enemy density LOD switches above the threshold and restores normal rendering',async () => {
++    const {page,errors} = await pageFor('demo');
++    try {
++      const {normal,dense,restored,nextBurst} = await page.evaluate(() => {
++        const H = Hoshikuzu;
++        const {world,renderWorld:view} = H.gameplay;
++        world.enemies.clear();
++        world.bursts.clear();
++        world.visual.reduced = false;
++        const crow = H.addDummy(world,'crow',world.player.x+40,world.player.y);
++        crow.moveX = 1;
++        crow.hurtAt = world.time;
++        const image = view.enemies[crow.index];
++        const threshold = H.DATA.presentation.lodThreshold;
++        for (let i = 1; i < threshold; i++) H.addDummy(world,'rice',crow.x,crow.y);
++        let shadows = 0, particles = 0;
++        const fillEllipse = view.g.fillEllipse;
++        const explode = view.particles.explode;
++        view.g.fillEllipse = function (...args) {
++          shadows++;
++          return fillEllipse.apply(this,args);
++        };
++        view.particles.explode = function (count,...args) {
++          if (count === 8) particles += count;
++          return explode.call(this,count,...args);
++        };
++        const burst = world.bursts.take();
++        Object.assign(burst,{x:crow.x,y:crow.y,size:30,life:H.DATA.v4.burstLife,serial:1});
++        const sample = () => {
++          shadows = particles = 0;
++          view.render(world);
++          const baseScale = H.DATA.enemies.crow.size/Math.max(image.width,image.height);
++          return {shadows,particles,angle:image.rotation,sx:image.scaleX/baseScale,sy:image.scaleY/baseScale};
++        };
++        try {
++          const normal = sample();
++          const extra = H.addDummy(world,'rice',crow.x,crow.y);
++          burst.serial++;
++          const dense = sample();
++          world.enemies.release(extra);
++          const restored = sample();
++          burst.serial++;
++          return {normal,dense,restored,nextBurst:sample().particles};
++        } finally {
++          view.g.fillEllipse = fillEllipse;
++          view.particles.explode = explode;
++        }
++      });
++      assert.equal(normal.shadows,1);
++      assert.equal(normal.particles,8);
++      assert.notEqual(normal.angle,0);
++      assert.notEqual(normal.sx,1);
++      assert.notEqual(normal.sy,1);
++      assert.deepEqual(dense,{shadows:0,particles:0,angle:0,sx:1,sy:1});
++      assert.deepEqual(restored,{...normal,particles:0});
++      assert.equal(nextBurst,8);
++      assert.deepEqual(errors,[]);
++      assert.equal(await banner(page),false);
++    } finally {
++      await page.close();
++    }
++  });
++
+   await check('defeat result and retry retain the Phaser pools',async () => {
+     const {page,errors} = await pageFor('diagnostics');
+     await tap(page,'start');
+
+exec
+/bin/bash -lc "node --input-type=module <<'NODE'
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import assert from 'node:assert/strict';
+const read = path => readFileSync(path,'utf8');
+const regression = read('tests/regression.mjs');
+const start = regression.indexOf(\"  await check('enemy density LOD\");
+const end = regression.indexOf(\"  await check('defeat result\",start);
+const context = {assert,console};
+context.window = context;
+for (const name of ['data','simulation','scenes/WorldView']) runInNewContext(read('js/'+name+'.js'),context);
+const H = context.Hoshikuzu;
+const world = H.createWorld(2600,2600,() => 0.25);
+const sprite = () => ({
+  texture:{key:'__WHITE'},width:64,height:64,frame:{},
+  setTexture(key) { this.texture.key = key; return this; },
+  setPosition(x,y) { Object.assign(this,{x,y}); return this; },
+  setScale(scaleX,scaleY) { Object.assign(this,{scaleX,scaleY}); return this; },
+  setRotation(rotation) { this.rotation = rotation; return this; },
+  setActive(active) { this.active = active; return this; },
+  setVisible(visible) { this.visible = visible; return this; },
+  setAlpha() { return this; }
+});
+const chain = new Proxy({},{get(target,key) { return target[key] ?? (() => chain); }});
+const view = Object.assign(Object.create(H.WorldView.prototype),{
+  scene:{textures:{exists:() => true}},g:chain,over:chain,midbossGlow:chain,bombFlash:chain,
+  target:chain,bg:chain,camera:chain,level:world.level,shake:0,particles:{explode() {}},
+  enemyWalk:{},player:sprite(),levelup:sprite(),burstIds:new Uint32Array(H.DATA.v4.burstCapacity)
+});
+for (const [key,pool] of Object.entries({
+  enemies:world.enemies,bursts:world.bursts,shotNotes:world.shots,dissolves:world.visual.dissolves,
+  notes:world.visual.notes,gems:world.dust,heals:world.heals,bombs:world.bombs,
+  enemyShots:world.enemyShots,numbers:world.numbers
+})) view[key] = pool.items.map(sprite);
+H.gameplay = {world,renderWorld:view};
+const test = regression.slice(start,end);
+const evaluationStart = test.indexOf('await page.evaluate(() => {');
+const evaluationEnd = test.indexOf('\\n      });',evaluationStart);
+const body = test.slice(evaluationStart+'await page.evaluate('.length,evaluationEnd+8);
+const result = JSON.parse(JSON.stringify(runInNewContext('('+body+')()',context)));
+const {normal,dense,restored,nextBurst} = result;
+assert.equal(normal.shadows,1);
+assert.equal(normal.particles,8);
+assert.notEqual(normal.angle,0);
+assert.notEqual(normal.sx,1);
+assert.notEqual(normal.sy,1);
+assert.deepEqual(dense,{shadows:0,particles:0,angle:0,sx:1,sy:1});
+assert.deepEqual(restored,{...normal,particles:0});
+assert.equal(nextBurst,8);
+console.log('PASS LOD with Phaser stubs',result);
+NODE
+git diff --check
+node --check tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 461ms:
+PASS LOD with Phaser stubs {
+  normal: { shadows: 1, particles: 8, angle: 0.08, sx: 0.672, sy: 0.51 },
+  dense: { shadows: 0, particles: 0, angle: 0, sx: 1, sy: 1 },
+  restored: { shadows: 1, particles: 0, angle: 0.08, sx: 0.672, sy: 0.51 },
+  nextBurst: 8
+}
+
+codex
+生存敵が101体以上になると密度LODを有効にし、100体以下に戻ると通常描画に復帰するよう実装しました。
+
+高密度時は敵の影楕円を省き、スプライトを回転・ボブ・演出による拡縮なしで描画します。歩行アニメーションとキルバースト本体は維持し、追加パーティクルの発生だけを抑えます。ダミー・ボス・中ボスにも同じルールを適用し、ボス級の影に例外は設けていません。
+
+- `node tests/regression.mjs --simulation` は全件PASS。300秒の自動プレイも完走しました。
+- 追加した回帰テストと同じ検証を描画スタブで実行し、100体 → 101体 → 100体で影・回転・拡縮が復帰することと、新規キルバーストの粒子発生が再開することを確認しました。
+- Chromium が実行環境の制限で起動できず、実ブラウザでの `?demo` と `?selftest` は未確認です。性能計測は指示書どおり親側での実施です。
+tokens used
+37,761
+生存敵が101体以上になると密度LODを有効にし、100体以下に戻ると通常描画に復帰するよう実装しました。
+
+高密度時は敵の影楕円を省き、スプライトを回転・ボブ・演出による拡縮なしで描画します。歩行アニメーションとキルバースト本体は維持し、追加パーティクルの発生だけを抑えます。ダミー・ボス・中ボスにも同じルールを適用し、ボス級の影に例外は設けていません。
+
+- `node tests/regression.mjs --simulation` は全件PASS。300秒の自動プレイも完走しました。
+- 追加した回帰テストと同じ検証を描画スタブで実行し、100体 → 101体 → 100体で影・回転・拡縮が復帰することと、新規キルバーストの粒子発生が再開することを確認しました。
+- Chromium が実行環境の制限で起動できず、実ブラウザでの `?demo` と `?selftest` は未確認です。性能計測は指示書どおり親側での実施です。

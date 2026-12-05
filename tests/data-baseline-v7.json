@@ -1,0 +1,440 @@
+{
+  "evolutions": {
+    "senbei": {
+      "name": "巨大星煎餅ドリル",
+      "damage": 34,
+      "sizeScale": 1.8,
+      "returnScale": 1.35,
+      "color": "#b97823"
+    },
+    "vacuum": {
+      "name": "真空ドラム・改",
+      "damage": 26,
+      "range": 150,
+      "secondDelay": 0.25,
+      "secondScale": 0.6,
+      "color": "#698448"
+    },
+    "marimba": {
+      "name": "マリンバ・ラプソディ",
+      "damage": 19,
+      "extraCount": 2,
+      "turnRate": 3.5,
+      "color": "#8656a0"
+    },
+    "orb": {
+      "name": "星屑コンステレーション",
+      "damage": 25,
+      "count": 6,
+      "range": 84,
+      "color": "#445fa4"
+    },
+    "laser": {
+      "name": "ツイン・カリカリビーム",
+      "damage": 48,
+      "count": 2,
+      "color": "#b75066"
+    },
+    "sugar": {
+      "name": "粉糖ブリザード",
+      "damage": 11,
+      "spread": 1.5707963267948966,
+      "range": 120,
+      "slowScale": 0.7,
+      "slowLife": 1,
+      "color": "#428580"
+    }
+  },
+  "v4": {
+    "bossEntry": 1.5,
+    "entryClearance": 76,
+    "crowWarning": 0.5,
+    "burstLife": 0.3,
+    "burstCapacity": 40,
+    "levelupLife": 0.6
+  },
+  "weapons": {
+    "senbei": {
+      "name": "星煎餅ブーメラン",
+      "damage": 12,
+      "interval": 1.1,
+      "maxCount": 3
+    },
+    "vacuum": {
+      "name": "真空ドラム",
+      "damage": 10,
+      "interval": 2.6,
+      "range": 110
+    },
+    "marimba": {
+      "name": "液体金属マリンバ",
+      "damage": 7,
+      "interval": 0.45
+    },
+    "orb": {
+      "name": "星屑オーブ",
+      "damage": 9,
+      "spin": 2.4,
+      "range": 64,
+      "maxCount": 4
+    },
+    "laser": {
+      "name": "焼きたてレーザー",
+      "damage": 22,
+      "interval": 2.2,
+      "visibleFor": 0.25
+    },
+    "sugar": {
+      "name": "粉糖スプレー",
+      "damage": 4,
+      "interval": 0.2,
+      "range": 90,
+      "spread": 1.0471975511965976
+    }
+  },
+  "enemies": {
+    "slime": {
+      "name": "焦げスライム",
+      "hp": 18,
+      "speed": 55,
+      "contact": 8,
+      "dust": 1,
+      "unlock": 0,
+      "radius": 15
+    },
+    "golem": {
+      "name": "煎餅ゴーレム",
+      "hp": 140,
+      "speed": 28,
+      "contact": 16,
+      "dust": 5,
+      "unlock": 60,
+      "radius": 23
+    },
+    "rice": {
+      "name": "米粒",
+      "hp": 8,
+      "speed": 105,
+      "contact": 5,
+      "dust": 1,
+      "unlock": 120,
+      "radius": 10
+    },
+    "crow": {
+      "name": "焼き海苔カラス",
+      "hp": 12,
+      "speed": 190,
+      "contact": 7,
+      "dust": 2,
+      "unlock": 150,
+      "radius": 13,
+      "size": 52,
+      "chance": 0.2,
+      "exitMargin": 52
+    },
+    "split": {
+      "name": "二つ割りスライム",
+      "hp": 26,
+      "speed": 50,
+      "contact": 8,
+      "dust": 2,
+      "unlock": 100,
+      "chance": 0.18,
+      "radius": 19.5,
+      "miniOffset": 14,
+      "miniCount": 2
+    },
+    "mini": {
+      "name": "ミニスライム",
+      "hp": 6,
+      "speed": 78,
+      "contact": 4,
+      "dust": 0,
+      "radius": 8.25
+    },
+    "midboss": {
+      "name": "窯番ゴーレム",
+      "hp": 1000,
+      "speed": 30,
+      "contact": 18,
+      "dust": 25,
+      "unlock": 150,
+      "size": 120,
+      "radius": 46,
+      "entry": 1,
+      "burstEvery": 7,
+      "burstWarning": 0.8,
+      "burstCount": 10,
+      "shotSpeed": 130,
+      "shotRadius": 8,
+      "shotDamage": 10,
+      "shotLife": 2.8
+    },
+    "boss": {
+      "name": "大焦げゴーレム王",
+      "hp": 2400,
+      "speed": 34,
+      "contact": 20,
+      "dust": 40,
+      "unlock": 240,
+      "radius": 55,
+      "size": 150,
+      "dashEvery": 6,
+      "warning": 0.7,
+      "dashSpeed": 260,
+      "dashLife": 0.8,
+      "warningShake": 2,
+      "blinkHz": 8,
+      "summonEvery": 12,
+      "minMinions": 4,
+      "maxMinions": 6,
+      "summonRadius": 90,
+      "knockbackScale": 0.15,
+      "gems": 8,
+      "gemSpread": 34
+    }
+  },
+  "events": {
+    "rush": {
+      "start": 90,
+      "earliest": 85,
+      "latest": 95,
+      "duration": 10,
+      "interval": 0.25,
+      "dialogueTime": 2
+    },
+    "elite": {
+      "start": 180,
+      "scale": 1.8,
+      "hpMultiplier": 12,
+      "dust": 15,
+      "gemSize": 28,
+      "tint": "rgba(70,37,21,0.58)"
+    },
+    "lines": {
+      "start": 120,
+      "warning": 2,
+      "perWave": 8,
+      "spacing": 64,
+      "waves": 3,
+      "interval": 2.5
+    },
+    "ring": {
+      "start": 200,
+      "warning": 1,
+      "radius": 430,
+      "count": 22,
+      "minDistance": 120,
+      "pushRadius": 300
+    },
+    "heal": {
+      "amount": 30,
+      "life": 20,
+      "radius": 11,
+      "size": 36,
+      "effectLife": 0.6,
+      "demoMissingHp": 45,
+      "demoOffset": 78
+    }
+  },
+  "items": {
+    "bomb": {
+      "size": 40,
+      "life": 25,
+      "radius": 560,
+      "bossDamage": 300,
+      "dropOffset": 60,
+      "dropChance": 0.35,
+      "shake": 8,
+      "slowLife": 0.4,
+      "effectLife": 0.5,
+      "capacity": 8
+    }
+  },
+  "animation": {
+    "bob": 2,
+    "minHz": 6,
+    "maxHz": 9,
+    "tilt": 0.08,
+    "squashLife": 0.12,
+    "squashX": 1.12,
+    "squashY": 0.85,
+    "breath": 0.03,
+    "breathPeriod": 2.4
+  },
+  "player": {
+    "hp": 100,
+    "speed": 165,
+    "magnet": 70,
+    "invulnerability": 0.5
+  },
+  "difficulty": {
+    "duration": 300,
+    "spawnMin": 0.24,
+    "spawnPoints": [
+      [
+        0,
+        1.35
+      ],
+      [
+        30,
+        1.26
+      ],
+      [
+        60,
+        1.14
+      ],
+      [
+        90,
+        1
+      ],
+      [
+        120,
+        0.86
+      ],
+      [
+        150,
+        0.74
+      ],
+      [
+        180,
+        0.62
+      ],
+      [
+        210,
+        0.45
+      ],
+      [
+        240,
+        0.35
+      ],
+      [
+        270,
+        0.29
+      ],
+      [
+        300,
+        0.25
+      ]
+    ],
+    "hpPoints": [
+      [
+        0,
+        1
+      ],
+      [
+        30,
+        1.18
+      ],
+      [
+        60,
+        1.38
+      ],
+      [
+        90,
+        1.6
+      ],
+      [
+        120,
+        1.85
+      ],
+      [
+        150,
+        2.1
+      ],
+      [
+        180,
+        2.4
+      ],
+      [
+        210,
+        2.72
+      ],
+      [
+        240,
+        3.15
+      ],
+      [
+        270,
+        3.6
+      ],
+      [
+        300,
+        4.05
+      ]
+    ]
+  },
+  "growth": {
+    "xpStart": 4,
+    "xpPerLevel": 2,
+    "focusWeights": {
+      "3": 3,
+      "4": 4
+    },
+    "speedBonus": 0.08,
+    "hpBonus": 20,
+    "heal": 20,
+    "magnetBonus": 25,
+    "choices": 3
+  },
+  "maxLevel": 5,
+  "damageMultiplier": 1.25,
+  "limits": {
+    "enemies": 400,
+    "enemyShots": 96,
+    "shots": 256,
+    "dust": 500
+  },
+  "simulation": {
+    "step": 0.016666666666666666,
+    "maxFrame": 0.1,
+    "playerRadius": 18,
+    "dustSpeed": 280,
+    "attractedSpeed": 520,
+    "pickupRadius": 12
+  },
+  "selftest": {
+    "timeScale": 60,
+    "maxStepsPerFrame": 120,
+    "seed": 20261205
+  },
+  "feel": {
+    "killStop": 0.04,
+    "golemStop": 0.08,
+    "maxStop": 0.09,
+    "hitFlash": 0.08,
+    "knockback": 140,
+    "drumKnockback": 320,
+    "knockbackTau": 0.12,
+    "stars": {
+      "capacity": 400,
+      "min": 8,
+      "max": 14,
+      "lifeMin": 0.35,
+      "lifeMax": 0.6
+    },
+    "numbers": {
+      "capacity": 60,
+      "speed": 40,
+      "life": 0.6,
+      "fontSize": 12
+    },
+    "shake": {
+      "amplitude": 4,
+      "life": 0.15
+    },
+    "fireFlash": 0.06
+  },
+  "tuning": {
+    "senbeiSpeed": 360,
+    "turnAfter": 0.44,
+    "senbeiFan": 0.28,
+    "noteSpeed": 260,
+    "noteLife": 1.3,
+    "orbHitInterval": 0.35,
+    "orbSize": 10,
+    "drumVisibleFor": 0.32,
+    "laserWidth": 7,
+    "dragThreshold": 5
+  }
+}

@@ -1,7 +1,7 @@
 "use strict";
 
 {
-const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, growthChoices, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, growthChoices, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
 function checkEvolutions() {
   const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11};
   return weaponIds.map(id => {
@@ -43,6 +43,11 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
     world.nextSpawn = Infinity;
     return world;
   };
+  const legacyFixture = () => {
+    const world = fixture();
+    world.midbossSpawnedAt = world.linesStartedAt = world.ringStartedAt = 0;
+    return world;
+  };
   const tick = (world, x = 0) => simulate(world,1/60,{x,y:0},world.enabled);
   const assert = (condition, message) => {
     if (!condition) throw new Error(message);
@@ -58,7 +63,8 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
   };
 
   if (contentOnly) {
-    checkContent(check,fixture,tick,assert);
+    checkContent(check,legacyFixture,tick,assert);
+    checkV8(check,fixture,tick,assert);
     return results;
   }
 
@@ -88,7 +94,7 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
     assert(world.phase === "clear" && world.time === 300 && world.ticks === 18000,
       "スロー中のクリア遷移または時間上限が不一致");
   });
-  check("スローモーションは実時間とフェーズ遷移で終了", () => {
+  check("スローモーションは強化中に保持し、終了フェーズで解除", () => {
     const world = fixture();
     world.enabled.clear();
     world.visual.slowRemaining = presentation.slowLife;
@@ -97,14 +103,16 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
     world.visual.slowRemaining = presentation.slowLife;
     world.xp = xpNeeded(world.level);
     checkLevel(world);
-    assert(world.phase === "upgrade" && world.visual.slowRemaining === 0,
-      "レベルアップの一時停止にスローが持ち越されました");
+    assert(world.phase === "upgrade" && world.visual.slowRemaining === presentation.slowLife,
+      "レベルアップの一時停止でスローが消えました");
+    setPhase(world,"defeat");
+    assert(world.visual.slowRemaining === 0,"敗北時にスローが残りました");
   });
   const maxed = fixture();
   const ids = ["senbei","vacuum","marimba","orb","laser","sugar"];
   check("武器 Lv5・6種上限", () => {
     for (let i = 0; i < 35; i++) {
-      maxed.xp += 5 + i*4;
+      maxed.xp += xpNeeded(maxed.level);
       checkLevel(maxed);
       chooseUpgrade(maxed,maxed.choices[0]);
       assert(maxed.enabled.size <= 6 && [...maxed.enabled].every(([id,state]) =>
@@ -156,7 +164,7 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
     tick(world);
     const orb = world.shots.items.find(shot => shot.active && shot.kind === "orb");
     assert(orb?.damage === 9,"Lv1 オーブが生成されません");
-    world.xp = 14;
+    world.xp = xpNeeded(1)+xpNeeded(2);
     checkLevel(world);
     const snapshot = () => JSON.stringify([world.time,world.ticks,player,enemy,orb,world.shots.used]);
     const frozen = snapshot();
@@ -207,7 +215,8 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
     assert(world.phase === "defeat" && world.player.hp === 0 && world.xp === 4 &&
       world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
   });
-  checkContent(check,fixture,tick,assert);
+  checkContent(check,legacyFixture,tick,assert);
+  checkV8(check,fixture,tick,assert);
   check("進化レーザーは近い2体を狙う", () => {
     const world = fixture();
     const {x,y} = world.player;
@@ -299,9 +308,9 @@ function checkContent(check, fixture, tick, assert) {
     const beforeSummon = world.enemies.used;
     at(world,253.5);
     assert(world.enemies.used === beforeSummon+4,"子分の最小数が不一致");
-    while (world.enemies.used < 299) addEnemy(world,"slime",0,0);
+    while (world.enemies.used < DATA.limits.enemies-1) addEnemy(world,"slime",0,0);
     at(world,265.5);
-    assert(world.enemies.used === 300,"召喚がプール上限を尊重しません");
+    assert(world.enemies.used === DATA.limits.enemies,"召喚がプール上限を尊重しません");
   });
   check("米粒ラッシュは85〜95秒に1回・0.25秒間隔", () => {
     const world = fixture();
@@ -335,13 +344,13 @@ function checkContent(check, fixture, tick, assert) {
     assert(world.enemies.used === 0,"早期出現");
     at(world,180);
     const elite = world.enemies.items[0];
-    assert(elite.active && elite.elite && elite.hp === 140*(1+180/150)*12 &&
+    assert(elite.active && elite.elite && elite.hp === 140*2.4*12 &&
       elite.radius === 23*1.8,"エリートのHPまたはサイズが不一致");
     elite.x = -100;
     elite.y = world.height+100;
     strike(world,elite,elite.hp);
     tick(world);
-    assert(world.eliteSpawnedAt === 180 && world.enemies.used === 0 && world.heals.used === 1 &&
+    assert(world.eliteSpawnedAt === 180 && world.enemies.used === 0 && world.heals.used === 1 && world.bombs.used === 1 &&
       world.dust.items[0].value === 15,"再出現、または撃破報酬が不一致");
     const cornerDrop = world.heals.items.find(item => item.active);
     assert(cornerDrop?.x === 0 && cornerDrop.y === world.height,"おにぎりがアリーナの外です");
@@ -350,10 +359,12 @@ function checkContent(check, fixture, tick, assert) {
     world.player.hp = 50;
     collectHeals(world);
     assert(world.heals.used === 0 && world.player.hp === 80,"可動範囲の角から取得できません");
+    world.random = () => DATA.items.bomb.dropChance;
     const inside = addEnemy(world,"golem",world.width/2,world.height/2,{elite:true});
     strike(world,inside,inside.hp);
     const insideDrop = world.heals.items.find(item => item.active);
     assert(insideDrop?.x === inside.x && insideDrop.y === inside.y,"アリーナ内の死亡位置が変わりました");
+    assert(world.bombs.used === 1,"閾値以上の乱数で追加のボムが落ちました");
   });
   check("おにぎりは接触で+30・上限クランプ・20秒で消滅", () => {
     const world = fixture();
@@ -414,6 +425,176 @@ function checkContent(check, fixture, tick, assert) {
     at(world,300);
     assert(world.boss?.active && world.phase === "clear" &&
       bossResult(world) === "ボスは倒せなかったけど生き残った！","未撃破クリアの結果が不一致");
+  });
+}
+
+function checkV8(check, fixture, tick, assert) {
+  const {step} = DATA.simulation;
+  const {midboss,split} = DATA.enemies;
+  const {bomb} = DATA.items;
+  const active = pool => pool.items.filter(item => item.active);
+  check("v8: 出現曲線の制御点・線形補間・範囲外", () => {
+    for (const [points,read] of [[DATA.difficulty.spawnPoints,spawnIntervalAt],[DATA.difficulty.hpPoints,hpScaleAt]]) {
+      for (const [i,[time,value]] of points.entries()) {
+        assert(read(time) === value,"制御点が不一致");
+        if (!i) continue;
+        const [previous,previousValue] = points[i-1];
+        assert(Math.abs(read((time+previous)/2)-(value+previousValue)/2) < 1e-9,"中点が不一致");
+      }
+      assert(read(-1) === points[0][1] && read(DATA.difficulty.duration+1) === points.at(-1)[1],"区間外の値が不一致");
+    }
+    for (let time = 0; time <= DATA.difficulty.duration; time++) {
+      assert(spawnIntervalAt(time) >= DATA.difficulty.spawnMin,"スポーン間隔が下限未満");
+    }
+  });
+  check("v8: 加速プレイでライン・中ボス・リングは時間窓内に1回", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.player.invulnerableUntil = Infinity;
+    let accumulator = 0;
+    const advanceTo = time => {
+      while (world.time < time) {
+        accumulator = advanceWorld(world,step,accumulator,() => ({x:0,y:0}),world.enabled,true);
+      }
+    };
+    advanceTo(118);
+    assert(world.linesWarnAt === 118 && world.linesStartedAt === null,"ラインの予告時刻が不一致");
+    advanceTo(199);
+    assert(world.ringWarnAt === 199 && world.ringStartedAt === null,"リングの予告時刻が不一致");
+    advanceTo(206);
+    assert(world.linesWarnAt === null && world.ringWarnAt === null,"発火後も予告が残っています");
+    assert(world.linesStartedAt >= 115 && world.linesStartedAt <= 125 && world.lineCounts.lines === 1 &&
+      active(world.enemies).filter(enemy => enemy.type === "rice").length === 3*8+40 &&
+      !startLines(world),"ライン発火回数・波数・時刻が不一致");
+    assert(world.ringStartedAt >= 195 && world.ringStartedAt <= 205 && world.lineCounts.ring === 1 &&
+      active(world.enemies).filter(enemy => enemy.type === "slime").length === 22 &&
+      !startRing(world),"リング発火回数・個体数・時刻が不一致");
+    assert(world.midbossSpawnedAt >= 145 && world.midbossSpawnedAt <= 155 && world.lineCounts.midboss === 1 &&
+      active(world.enemies).filter(enemy => enemy.type === "midboss").length === 1 &&
+      !spawnMidboss(world),"中ボス出現数または時刻が不一致");
+  });
+  check("v8: 中ボス登場無敵・放射・撃破報酬と敵弾上限", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.player.invulnerableUntil = Infinity;
+    const enemy = spawnMidboss(world);
+    strike(world,enemy,enemy.hp);
+    tick(world);
+    assert(enemy.hp === 1000 && !world.enemyShots.used && bossEntering(world,enemy),"登場中に戦闘が発生");
+    world.ticks = Math.round(enemy.entryEnd/step)-1;
+    tick(world);
+    world.ticks = Math.round(enemy.nextBurst/step)-1;
+    tick(world);
+    assert(enemy.burstWarnUntil > world.time && !world.enemyShots.used,"放射予告が不一致");
+    world.ticks = Math.round(enemy.burstAt/step)-1;
+    tick(world);
+    const shots = active(world.enemyShots);
+    assert(shots.length === 10 && shots.every((shot,i) =>
+      Math.hypot(shot.vx-midboss.shotSpeed*Math.cos(i*tau/10),shot.vy-midboss.shotSpeed*Math.sin(i*tau/10)) < 1e-9),
+      "放射の弾数・角度・速度が不一致");
+    while (world.enemyShots.used < DATA.limits.enemyShots-1) {
+      Object.assign(world.enemyShots.take(),{x:0,y:0,vx:0,vy:0,life:Infinity});
+    }
+    enemy.burstAt = world.time;
+    tick(world);
+    assert(world.enemyShots.used === 96 && active(world.enemyShots).length === 96,"敵弾プールの上限が不一致");
+    strike(world,enemy,enemy.hp);
+    const gem = active(world.dust)[0];
+    assert(world.midbossDefeated && !world.midboss && world.bombs.used === 1 &&
+      gem?.value === 25 && gem.size === DATA.events.elite.gemSize,"中ボス撃破報酬が不一致");
+  });
+  check("v8: 敵弾は無敵時間を尊重し命中時に消滅", () => {
+    const world = fixture();
+    world.enabled.clear();
+    const {player} = world;
+    const shot = world.enemyShots.take();
+    Object.assign(shot,{x:player.x,y:player.y,vx:0,vy:0,radius:midboss.shotRadius,damage:midboss.shotDamage,life:1});
+    player.invulnerableUntil = 2*step;
+    tick(world);
+    assert(shot.active && player.hp === 100,"無敵中に命中");
+    tick(world);
+    assert(!shot.active && player.hp === 90 && world.visual.hpFlash > 0 && world.soundEvents.has("hurt"),"被弾経路が不一致");
+    Object.assign(world.enemyShots.take(),{...shot,active:true,life:1});
+    player.invulnerableUntil = world.time;
+    player.hp = 1;
+    tick(world);
+    assert(world.phase === "defeat" && !world.enemyShots.used,"敵弾による敗北遷移が不一致");
+  });
+  check("v8: ボムの通常撃破・ボス級ダメージ・ジェム吸引", () => {
+    const world = fixture();
+    world.enabled.clear();
+    const {x,y} = world.player;
+    const regular = addEnemy(world,"slime",x+100,y);
+    const dummy = addDummy(world,"slime",x+100,y);
+    const far = addEnemy(world,"golem",x+bomb.radius+10,y);
+    const boss = spawnBoss(world), enemy = spawnMidboss(world);
+    const elite = addEnemy(world,"golem",x-100,y,eliteOptions);
+    boss.entryEnd = 0;
+    boss.x = x;
+    boss.y = y+100;
+    addBomb(world,x,y);
+    tick(world);
+    assert(!regular.active && dummy.active && far.active && world.kills === 1 && world.visual.combo === 1 &&
+      world.soundEvents.has("kill"),"通常の撃破経路または対象範囲が不一致");
+    assert(boss.hp === boss.maxHp-300 && elite.hp === elite.maxHp-300 && enemy.hp === enemy.maxHp,
+      "ボス級ダメージまたは登場無敵が不一致");
+    assert(active(world.dust).length === 1 && active(world.dust)[0].attracted && active(world.dust)[0].value === 1 &&
+      world.visual.bombLife === bomb.effectLife && world.visual.slowRemaining === bomb.slowLife &&
+      world.shakeAmplitude === bomb.shake && world.soundEvents.has("bomb"),"ボムの吸引・演出が不一致");
+    boss.hp = 100;
+    enemy.entryEnd = 0;
+    enemy.x = x;
+    enemy.y = y-100;
+    world.xp = xpNeeded(world.level);
+    addBomb(world,x,y);
+    tick(world);
+    assert(boss.active && boss.hp > 0 && enemy.hp === enemy.maxHp-300,"低HPのボスが死亡、または中ボスダメージが不一致");
+    assert(world.phase === "upgrade" && world.visual.slowRemaining === bomb.slowLife,
+      "ボムと同じティックのレベルアップでスローが消えました");
+  });
+  check("v8: 分裂は最大2体、ミニの再分裂・星屑なし", () => {
+    const world = fixture(), {x,y} = world.player;
+    world.time = split.unlock;
+    const enemy = spawnEnemy(world);
+    assert(enemy.type === "split","解禁時の通常抽選で置換されません");
+    enemy.x = x+100;
+    enemy.y = y;
+    strike(world,enemy,enemy.hp);
+    const minis = active(world.enemies);
+    assert(minis.length === 2 && minis.every(item => item.type === "mini" &&
+      Math.abs(item.y-y) === split.miniOffset && item.x === x+100),"分裂個体数または位置が不一致");
+    for (const mini of minis) strike(world,mini,mini.hp);
+    assert(!world.enemies.used && world.dust.used === 1,"ミニが分裂、または星屑をドロップ");
+    const full = addEnemy(world,"split",x+100,y);
+    while (world.enemies.used < DATA.limits.enemies) addEnemy(world,"slime",x,y);
+    strike(world,full,full.hp);
+    assert(world.enemies.used === DATA.limits.enemies-1 && active(world.enemies).every(item => item.type !== "mini"),
+      "満杯のプールにミニが出現");
+  });
+  check("v8: 遠方ジェムも全吸引・重み付け3択に重複なし", () => {
+    const world = fixture(selftestRandom());
+    const {x,y} = world.player;
+    world.enabled.get("senbei").level = 4;
+    world.enabled.set("vacuum",{level:3,next:Infinity,evolved:false});
+    world.enabled.set("orb",{level:5,next:Infinity,evolved:false});
+    dropDust(world,{type:"slime",x:0,y:0});
+    dropDust(world,{type:"slime",x:x+200,y});
+    for (let i = 0; i < 30; i++) {
+      world.xp = xpNeeded(world.level);
+      checkLevel(world);
+      assert(world.choices.length === 3 && new Set(world.choices).size === 3 &&
+        world.choices[0] === "evolve-orb" && active(world.dust).every(dust => dust.attracted),
+        "候補の重複・進化枠・吸引フラグが不一致");
+      setPhase(world,"playing");
+    }
+    world.enabled.clear();
+    tick(world);
+    const gem = active(world.dust)[1];
+    assert(Math.abs(gem.x-(x+200-DATA.simulation.attractedSpeed*step)) < 1e-9,"吸引速度が不一致");
+    for (let i = 0; i < 60; i++) tick(world);
+    assert(!world.dust.used && world.xp === 2,"遠方ジェムの回収に失敗");
+    dropDust(world,{type:"slime",x:0,y:0});
+    assert(!active(world.dust)[0].attracted,"再利用したジェムが吸引状態");
   });
 }
 

@@ -1,0 +1,9050 @@
+{
+  "runtimeSeconds": 162.549729577,
+  "deathCauseNote": "不明: sim は致死打を与えた敵を保持しない",
+  "policy": {
+    "threatRadius": 140,
+    "magnetMargin": 20,
+    "gemWeight": 1,
+    "repulsionScale": 100,
+    "heavyThreatMultiplier": 3,
+    "edgeMargin": 100,
+    "edgeWeight": 2,
+    "decisionTicks": 6,
+    "sampleSeconds": 10,
+    "deathBinSeconds": 30
+  },
+  "summary": {
+    "deathsByTime": [
+      {
+        "start": 0,
+        "end": 30,
+        "count": 0
+      },
+      {
+        "start": 30,
+        "end": 60,
+        "count": 0
+      },
+      {
+        "start": 60,
+        "end": 90,
+        "count": 0
+      },
+      {
+        "start": 90,
+        "end": 120,
+        "count": 0
+      },
+      {
+        "start": 120,
+        "end": 150,
+        "count": 0
+      },
+      {
+        "start": 150,
+        "end": 180,
+        "count": 0
+      },
+      {
+        "start": 180,
+        "end": 210,
+        "count": 0
+      },
+      {
+        "start": 210,
+        "end": 240,
+        "count": 0
+      },
+      {
+        "start": 240,
+        "end": 270,
+        "count": 2
+      },
+      {
+        "start": 270,
+        "end": 300,
+        "count": 4
+      }
+    ],
+    "deathsByCause": {
+      "不明": 6
+    },
+    "progression": [
+      {
+        "seconds": 0,
+        "count": 30,
+        "levelMedian": 1,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 0,
+        "dpsMedian": null,
+        "killsMedian": 0
+      },
+      {
+        "seconds": 10,
+        "count": 30,
+        "levelMedian": 1,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 8,
+        "dpsMedian": 0,
+        "killsMedian": 0
+      },
+      {
+        "seconds": 20,
+        "count": 30,
+        "levelMedian": 1,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 16,
+        "dpsMedian": 0,
+        "killsMedian": 0
+      },
+      {
+        "seconds": 30,
+        "count": 30,
+        "levelMedian": 2,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 19,
+        "dpsMedian": 9,
+        "killsMedian": 4
+      },
+      {
+        "seconds": 40,
+        "count": 30,
+        "levelMedian": 2.5,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 21,
+        "dpsMedian": 15.5,
+        "killsMedian": 10
+      },
+      {
+        "seconds": 50,
+        "count": 30,
+        "levelMedian": 3,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 23,
+        "dpsMedian": 17.65,
+        "killsMedian": 17
+      },
+      {
+        "seconds": 60,
+        "count": 30,
+        "levelMedian": 4,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 21,
+        "dpsMedian": 21.35,
+        "killsMedian": 27
+      },
+      {
+        "seconds": 70,
+        "count": 30,
+        "levelMedian": 5,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 24,
+        "dpsMedian": 22.05,
+        "killsMedian": 33
+      },
+      {
+        "seconds": 80,
+        "count": 30,
+        "levelMedian": 5.5,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 25,
+        "dpsMedian": 26.05,
+        "killsMedian": 41
+      },
+      {
+        "seconds": 90,
+        "count": 30,
+        "levelMedian": 6,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 28,
+        "dpsMedian": 28.65,
+        "killsMedian": 49
+      },
+      {
+        "seconds": 100,
+        "count": 30,
+        "levelMedian": 7,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 70,
+        "dpsMedian": 33.5,
+        "killsMedian": 56
+      },
+      {
+        "seconds": 110,
+        "count": 30,
+        "levelMedian": 7,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 62,
+        "dpsMedian": 60.95,
+        "killsMedian": 75
+      },
+      {
+        "seconds": 120,
+        "count": 30,
+        "levelMedian": 8.5,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 57.5,
+        "dpsMedian": 78.4,
+        "killsMedian": 99
+      },
+      {
+        "seconds": 130,
+        "count": 30,
+        "levelMedian": 10,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 74,
+        "dpsMedian": 89.3,
+        "killsMedian": 111.5
+      },
+      {
+        "seconds": 140,
+        "count": 30,
+        "levelMedian": 11,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 65,
+        "dpsMedian": 119.95,
+        "killsMedian": 132
+      },
+      {
+        "seconds": 150,
+        "count": 30,
+        "levelMedian": 12,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 57.5,
+        "dpsMedian": 139.64999999999998,
+        "killsMedian": 156
+      },
+      {
+        "seconds": 160,
+        "count": 30,
+        "levelMedian": 13,
+        "hpQ1": 96.25,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 57.5,
+        "dpsMedian": 147,
+        "killsMedian": 169
+      },
+      {
+        "seconds": 170,
+        "count": 30,
+        "levelMedian": 14,
+        "hpQ1": 90.75,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 55,
+        "dpsMedian": 155.5,
+        "killsMedian": 187.5
+      },
+      {
+        "seconds": 180,
+        "count": 30,
+        "levelMedian": 16,
+        "hpQ1": 90,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 58,
+        "dpsMedian": 159.1,
+        "killsMedian": 204
+      },
+      {
+        "seconds": 190,
+        "count": 30,
+        "levelMedian": 17,
+        "hpQ1": 84,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 58.5,
+        "dpsMedian": 170.10000000000002,
+        "killsMedian": 219
+      },
+      {
+        "seconds": 200,
+        "count": 30,
+        "levelMedian": 18,
+        "hpQ1": 84,
+        "hpMedian": 100,
+        "hpQ3": 100,
+        "enemyMedian": 82,
+        "dpsMedian": 200.60000000000002,
+        "killsMedian": 237.5
+      },
+      {
+        "seconds": 210,
+        "count": 30,
+        "levelMedian": 19,
+        "hpQ1": 80,
+        "hpMedian": 94,
+        "hpQ3": 100,
+        "enemyMedian": 72,
+        "dpsMedian": 283.85,
+        "killsMedian": 269
+      },
+      {
+        "seconds": 220,
+        "count": 30,
+        "levelMedian": 20,
+        "hpQ1": 80,
+        "hpMedian": 90,
+        "hpQ3": 100,
+        "enemyMedian": 68,
+        "dpsMedian": 254.65,
+        "killsMedian": 294
+      },
+      {
+        "seconds": 230,
+        "count": 30,
+        "levelMedian": 21,
+        "hpQ1": 70.75,
+        "hpMedian": 83,
+        "hpQ3": 97.5,
+        "enemyMedian": 72,
+        "dpsMedian": 249.85,
+        "killsMedian": 314.5
+      },
+      {
+        "seconds": 240,
+        "count": 30,
+        "levelMedian": 22,
+        "hpQ1": 65.25,
+        "hpMedian": 76.5,
+        "hpQ3": 90,
+        "enemyMedian": 80.5,
+        "dpsMedian": 278.70000000000005,
+        "killsMedian": 335.5
+      },
+      {
+        "seconds": 250,
+        "count": 30,
+        "levelMedian": 23,
+        "hpQ1": 60.75,
+        "hpMedian": 70,
+        "hpQ3": 80,
+        "enemyMedian": 85.5,
+        "dpsMedian": 285.79999999999995,
+        "killsMedian": 358.5
+      },
+      {
+        "seconds": 260,
+        "count": 29,
+        "levelMedian": 24,
+        "hpQ1": 60,
+        "hpMedian": 63,
+        "hpQ3": 80,
+        "enemyMedian": 93,
+        "dpsMedian": 303,
+        "killsMedian": 381
+      },
+      {
+        "seconds": 270,
+        "count": 28,
+        "levelMedian": 25,
+        "hpQ1": 58.25,
+        "hpMedian": 63,
+        "hpQ3": 80.75,
+        "enemyMedian": 102.5,
+        "dpsMedian": 364.45,
+        "killsMedian": 407
+      },
+      {
+        "seconds": 280,
+        "count": 28,
+        "levelMedian": 26,
+        "hpQ1": 42.5,
+        "hpMedian": 60,
+        "hpQ3": 80,
+        "enemyMedian": 114.5,
+        "dpsMedian": 386.95,
+        "killsMedian": 432.5
+      },
+      {
+        "seconds": 290,
+        "count": 26,
+        "levelMedian": 27,
+        "hpQ1": 35.5,
+        "hpMedian": 48.5,
+        "hpQ3": 72.25,
+        "enemyMedian": 123,
+        "dpsMedian": 438.8,
+        "killsMedian": 468
+      },
+      {
+        "seconds": 300,
+        "count": 24,
+        "levelMedian": 28.5,
+        "hpQ1": 26,
+        "hpMedian": 47,
+        "hpQ3": 70.75,
+        "enemyMedian": 117.5,
+        "dpsMedian": 472.3,
+        "killsMedian": 506
+      }
+    ],
+    "weaponAcquisition": {
+      "senbei": 1,
+      "vacuum": 1,
+      "marimba": 1,
+      "orb": 1,
+      "laser": 1,
+      "sugar": 1
+    },
+    "evolution": {
+      "firstEvolutionMedian": 171.35833333333332,
+      "twoOrMoreRate": 1,
+      "meanCount": 3.3333333333333335
+    },
+    "boss": {
+      "reachedRate": 1,
+      "killRateAmongReached": 0.7666666666666667,
+      "killSecondsMedian": 44.56666666666666
+    },
+    "midboss": {
+      "reachedRate": 1,
+      "killRateAmongReached": 0.8666666666666667
+    }
+  },
+  "runs": [
+    {
+      "seed": 20261205,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 1.2,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 14,
+          "dps": 4.8,
+          "kills": 2
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 2.4,
+          "kills": 3
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 14.4,
+          "kills": 9
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 29,
+          "dps": 4.8,
+          "kills": 11
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 120,
+          "enemies": 29,
+          "dps": 18,
+          "kills": 19
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 120,
+          "enemies": 35,
+          "dps": 8.4,
+          "kills": 22
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 120,
+          "enemies": 33,
+          "dps": 27.6,
+          "kills": 33
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 120,
+          "enemies": 30,
+          "dps": 45.4,
+          "kills": 47
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 120,
+          "enemies": 68,
+          "dps": 47.3,
+          "kills": 58
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 120,
+          "enemies": 62,
+          "dps": 60.4,
+          "kills": 75
+        },
+        {
+          "seconds": 120,
+          "level": 8,
+          "hp": 120,
+          "enemies": 58,
+          "dps": 68.4,
+          "kills": 98
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 120,
+          "enemies": 74,
+          "dps": 84.7,
+          "kills": 110
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 120,
+          "enemies": 79,
+          "dps": 134.5,
+          "kills": 117
+        },
+        {
+          "seconds": 150,
+          "level": 11,
+          "hp": 120,
+          "enemies": 63,
+          "dps": 190.7,
+          "kills": 149
+        },
+        {
+          "seconds": 160,
+          "level": 13,
+          "hp": 120,
+          "enemies": 57,
+          "dps": 216.2,
+          "kills": 169
+        },
+        {
+          "seconds": 170,
+          "level": 15,
+          "hp": 120,
+          "enemies": 55,
+          "dps": 130,
+          "kills": 186
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 120,
+          "enemies": 59,
+          "dps": 160.9,
+          "kills": 199
+        },
+        {
+          "seconds": 190,
+          "level": 17,
+          "hp": 120,
+          "enemies": 62,
+          "dps": 167.8,
+          "kills": 210
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 110,
+          "enemies": 82,
+          "dps": 208.4,
+          "kills": 232
+        },
+        {
+          "seconds": 210,
+          "level": 19,
+          "hp": 110,
+          "enemies": 74,
+          "dps": 255.3,
+          "kills": 259
+        },
+        {
+          "seconds": 220,
+          "level": 19,
+          "hp": 110,
+          "enemies": 71,
+          "dps": 260.8,
+          "kills": 283
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 110,
+          "enemies": 80,
+          "dps": 199.4,
+          "kills": 293
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 110,
+          "enemies": 88,
+          "dps": 314.3,
+          "kills": 312
+        },
+        {
+          "seconds": 250,
+          "level": 23,
+          "hp": 110,
+          "enemies": 92,
+          "dps": 289.2,
+          "kills": 335
+        },
+        {
+          "seconds": 260,
+          "level": 24,
+          "hp": 110,
+          "enemies": 106,
+          "dps": 269.7,
+          "kills": 352
+        },
+        {
+          "seconds": 270,
+          "level": 24,
+          "hp": 83,
+          "enemies": 113,
+          "dps": 362.8,
+          "kills": 380
+        },
+        {
+          "seconds": 280,
+          "level": 25,
+          "hp": 23,
+          "enemies": 129,
+          "dps": 304.2,
+          "kills": 398
+        },
+        {
+          "seconds": 290,
+          "level": 27,
+          "hp": 3,
+          "enemies": 128,
+          "dps": 382.7,
+          "kills": 433
+        },
+        {
+          "seconds": 300,
+          "level": 27,
+          "hp": 3,
+          "enemies": 142,
+          "dps": 238.9,
+          "kills": 454
+        }
+      ],
+      "kills": 454,
+      "firstEvolutionAt": 187.93333333333334,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 45.133333333333326,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": false
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261206,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 10.8,
+          "kills": 4
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 17.6,
+          "kills": 12
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 15.6,
+          "kills": 19
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 16.5,
+          "kills": 25
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 31.5,
+          "kills": 35
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 16.2,
+          "kills": 38
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 27,
+          "dps": 39.3,
+          "kills": 50
+        },
+        {
+          "seconds": 100,
+          "level": 6,
+          "hp": 100,
+          "enemies": 69,
+          "dps": 51.2,
+          "kills": 57
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 100,
+          "enemies": 69,
+          "dps": 65.9,
+          "kills": 68
+        },
+        {
+          "seconds": 120,
+          "level": 10,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 89.9,
+          "kills": 101
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 66,
+          "dps": 128.4,
+          "kills": 118
+        },
+        {
+          "seconds": 140,
+          "level": 12,
+          "hp": 100,
+          "enemies": 52,
+          "dps": 197.7,
+          "kills": 144
+        },
+        {
+          "seconds": 150,
+          "level": 14,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 147.2,
+          "kills": 152
+        },
+        {
+          "seconds": 160,
+          "level": 15,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 143,
+          "kills": 166
+        },
+        {
+          "seconds": 170,
+          "level": 15,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 116,
+          "kills": 179
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 155.2,
+          "kills": 197
+        },
+        {
+          "seconds": 190,
+          "level": 16,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 213.3,
+          "kills": 224
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 100,
+          "enemies": 87,
+          "dps": 164.6,
+          "kills": 238
+        },
+        {
+          "seconds": 210,
+          "level": 19,
+          "hp": 100,
+          "enemies": 75,
+          "dps": 294.6,
+          "kills": 272
+        },
+        {
+          "seconds": 220,
+          "level": 20,
+          "hp": 100,
+          "enemies": 68,
+          "dps": 203.3,
+          "kills": 301
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 80,
+          "enemies": 73,
+          "dps": 311.3,
+          "kills": 319
+        },
+        {
+          "seconds": 240,
+          "level": 23,
+          "hp": 70,
+          "enemies": 84,
+          "dps": 286.1,
+          "kills": 337
+        },
+        {
+          "seconds": 250,
+          "level": 23,
+          "hp": 70,
+          "enemies": 94,
+          "dps": 225.6,
+          "kills": 356
+        },
+        {
+          "seconds": 260,
+          "level": 23,
+          "hp": 60,
+          "enemies": 100,
+          "dps": 237.9,
+          "kills": 386
+        },
+        {
+          "seconds": 270,
+          "level": 23,
+          "hp": 60,
+          "enemies": 117,
+          "dps": 227.1,
+          "kills": 407
+        },
+        {
+          "seconds": 280,
+          "level": 26,
+          "hp": 60,
+          "enemies": 127,
+          "dps": 341.2,
+          "kills": 432
+        },
+        {
+          "seconds": 290,
+          "level": 26,
+          "hp": 40,
+          "enemies": 128,
+          "dps": 401.4,
+          "kills": 468
+        },
+        {
+          "seconds": 300,
+          "level": 26,
+          "hp": 20,
+          "enemies": 143,
+          "dps": 352.2,
+          "kills": 485
+        }
+      ],
+      "kills": 485,
+      "firstEvolutionAt": 137.61666666666667,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": false,
+      "bossKillSeconds": null,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 3,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261207,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 18,
+          "dps": 12,
+          "kills": 5
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 18,
+          "dps": 18.6,
+          "kills": 13
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 20.6,
+          "kills": 21
+        },
+        {
+          "seconds": 60,
+          "level": 5,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 24.8,
+          "kills": 29
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 17.2,
+          "kills": 35
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 20.2,
+          "kills": 38
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 30,
+          "dps": 32.4,
+          "kills": 47
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 67,
+          "dps": 37.3,
+          "kills": 59
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 100,
+          "enemies": 65,
+          "dps": 60.3,
+          "kills": 72
+        },
+        {
+          "seconds": 120,
+          "level": 8,
+          "hp": 100,
+          "enemies": 63,
+          "dps": 64.4,
+          "kills": 93
+        },
+        {
+          "seconds": 130,
+          "level": 8,
+          "hp": 100,
+          "enemies": 83,
+          "dps": 77.6,
+          "kills": 101
+        },
+        {
+          "seconds": 140,
+          "level": 10,
+          "hp": 100,
+          "enemies": 57,
+          "dps": 133,
+          "kills": 141
+        },
+        {
+          "seconds": 150,
+          "level": 12,
+          "hp": 100,
+          "enemies": 56,
+          "dps": 138.6,
+          "kills": 156
+        },
+        {
+          "seconds": 160,
+          "level": 14,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 147.6,
+          "kills": 175
+        },
+        {
+          "seconds": 170,
+          "level": 14,
+          "hp": 100,
+          "enemies": 51,
+          "dps": 155.9,
+          "kills": 189
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 100,
+          "enemies": 54,
+          "dps": 116.1,
+          "kills": 206
+        },
+        {
+          "seconds": 190,
+          "level": 17,
+          "hp": 100,
+          "enemies": 56,
+          "dps": 128.3,
+          "kills": 220
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 100,
+          "enemies": 82,
+          "dps": 236.9,
+          "kills": 237
+        },
+        {
+          "seconds": 210,
+          "level": 19,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 360.7,
+          "kills": 278
+        },
+        {
+          "seconds": 220,
+          "level": 20,
+          "hp": 100,
+          "enemies": 67,
+          "dps": 224.5,
+          "kills": 296
+        },
+        {
+          "seconds": 230,
+          "level": 22,
+          "hp": 100,
+          "enemies": 71,
+          "dps": 251.4,
+          "kills": 318
+        },
+        {
+          "seconds": 240,
+          "level": 22,
+          "hp": 90,
+          "enemies": 81,
+          "dps": 197.1,
+          "kills": 335
+        },
+        {
+          "seconds": 250,
+          "level": 23,
+          "hp": 83,
+          "enemies": 82,
+          "dps": 343.2,
+          "kills": 364
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 83,
+          "enemies": 91,
+          "dps": 397.7,
+          "kills": 393
+        },
+        {
+          "seconds": 270,
+          "level": 25,
+          "hp": 83,
+          "enemies": 100,
+          "dps": 287,
+          "kills": 419
+        },
+        {
+          "seconds": 280,
+          "level": 25,
+          "hp": 83,
+          "enemies": 113,
+          "dps": 297,
+          "kills": 443
+        },
+        {
+          "seconds": 290,
+          "level": 25,
+          "hp": 83,
+          "enemies": 135,
+          "dps": 448.7,
+          "kills": 462
+        },
+        {
+          "seconds": 300,
+          "level": 29,
+          "hp": 63,
+          "enemies": 133,
+          "dps": 454.1,
+          "kills": 496
+        }
+      ],
+      "kills": 496,
+      "firstEvolutionAt": 189.08333333333334,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 57.083333333333314,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261208,
+      "survivalSeconds": 296.7833333333333,
+      "died": true,
+      "deathSeconds": 296.7833333333333,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 8.4,
+          "kills": 3
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 19.2,
+          "kills": 11
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 26,
+          "dps": 8.6,
+          "kills": 14
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 20.4,
+          "kills": 23
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100,
+          "enemies": 30,
+          "dps": 14.8,
+          "kills": 27
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 27,
+          "dps": 31.3,
+          "kills": 39
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 32,
+          "dps": 25.9,
+          "kills": 45
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 71,
+          "dps": 33.1,
+          "kills": 55
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 59.8,
+          "kills": 75
+        },
+        {
+          "seconds": 120,
+          "level": 8,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 99.2,
+          "kills": 103
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 74,
+          "dps": 93.9,
+          "kills": 110
+        },
+        {
+          "seconds": 140,
+          "level": 10,
+          "hp": 100,
+          "enemies": 54,
+          "dps": 118.7,
+          "kills": 144
+        },
+        {
+          "seconds": 150,
+          "level": 10,
+          "hp": 100,
+          "enemies": 54,
+          "dps": 90.7,
+          "kills": 158
+        },
+        {
+          "seconds": 160,
+          "level": 10,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 102.2,
+          "kills": 164
+        },
+        {
+          "seconds": 170,
+          "level": 13,
+          "hp": 100,
+          "enemies": 63,
+          "dps": 91.4,
+          "kills": 178
+        },
+        {
+          "seconds": 180,
+          "level": 13,
+          "hp": 100,
+          "enemies": 66,
+          "dps": 165.9,
+          "kills": 190
+        },
+        {
+          "seconds": 190,
+          "level": 13,
+          "hp": 100,
+          "enemies": 67,
+          "dps": 121.3,
+          "kills": 200
+        },
+        {
+          "seconds": 200,
+          "level": 16,
+          "hp": 100,
+          "enemies": 96,
+          "dps": 174,
+          "kills": 213
+        },
+        {
+          "seconds": 210,
+          "level": 16,
+          "hp": 100,
+          "enemies": 87,
+          "dps": 249.4,
+          "kills": 239
+        },
+        {
+          "seconds": 220,
+          "level": 16,
+          "hp": 100,
+          "enemies": 85,
+          "dps": 283.6,
+          "kills": 262
+        },
+        {
+          "seconds": 230,
+          "level": 16,
+          "hp": 68,
+          "enemies": 79,
+          "dps": 338.5,
+          "kills": 292
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 58,
+          "enemies": 86,
+          "dps": 326.6,
+          "kills": 318
+        },
+        {
+          "seconds": 250,
+          "level": 21,
+          "hp": 33,
+          "enemies": 78,
+          "dps": 460.5,
+          "kills": 359
+        },
+        {
+          "seconds": 260,
+          "level": 23,
+          "hp": 13,
+          "enemies": 87,
+          "dps": 242.5,
+          "kills": 384
+        },
+        {
+          "seconds": 270,
+          "level": 25,
+          "hp": 13,
+          "enemies": 101,
+          "dps": 307.6,
+          "kills": 404
+        },
+        {
+          "seconds": 280,
+          "level": 25,
+          "hp": 13,
+          "enemies": 114,
+          "dps": 304.7,
+          "kills": 431
+        },
+        {
+          "seconds": 290,
+          "level": 25,
+          "hp": 13,
+          "enemies": 123,
+          "dps": 285.4,
+          "kills": 458
+        }
+      ],
+      "kills": 480,
+      "firstEvolutionAt": 196.96666666666667,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": false,
+      "bossKillSeconds": null,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 4,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261209,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 10.8,
+          "kills": 4
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 14.4,
+          "kills": 10
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 16.6,
+          "kills": 17
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 22.6,
+          "kills": 27
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 21.6,
+          "kills": 35
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 25.2,
+          "kills": 44
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 19.3,
+          "kills": 49
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 67,
+          "dps": 29.2,
+          "kills": 59
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 51,
+          "kills": 73
+        },
+        {
+          "seconds": 120,
+          "level": 8,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 51.2,
+          "kills": 94
+        },
+        {
+          "seconds": 130,
+          "level": 9,
+          "hp": 100,
+          "enemies": 76,
+          "dps": 85.1,
+          "kills": 108
+        },
+        {
+          "seconds": 140,
+          "level": 10,
+          "hp": 100,
+          "enemies": 63,
+          "dps": 124.7,
+          "kills": 133
+        },
+        {
+          "seconds": 150,
+          "level": 12,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 163.7,
+          "kills": 152
+        },
+        {
+          "seconds": 160,
+          "level": 13,
+          "hp": 93,
+          "enemies": 56,
+          "dps": 215.5,
+          "kills": 169
+        },
+        {
+          "seconds": 170,
+          "level": 15,
+          "hp": 93,
+          "enemies": 53,
+          "dps": 179.4,
+          "kills": 185
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 83,
+          "enemies": 54,
+          "dps": 191.5,
+          "kills": 202
+        },
+        {
+          "seconds": 190,
+          "level": 18,
+          "hp": 73,
+          "enemies": 51,
+          "dps": 294.1,
+          "kills": 224
+        },
+        {
+          "seconds": 200,
+          "level": 20,
+          "hp": 73,
+          "enemies": 71,
+          "dps": 360.4,
+          "kills": 246
+        },
+        {
+          "seconds": 210,
+          "level": 21,
+          "hp": 73,
+          "enemies": 49,
+          "dps": 327.7,
+          "kills": 290
+        },
+        {
+          "seconds": 220,
+          "level": 22,
+          "hp": 73,
+          "enemies": 50,
+          "dps": 334,
+          "kills": 310
+        },
+        {
+          "seconds": 230,
+          "level": 23,
+          "hp": 73,
+          "enemies": 58,
+          "dps": 251.2,
+          "kills": 325
+        },
+        {
+          "seconds": 240,
+          "level": 24,
+          "hp": 73,
+          "enemies": 63,
+          "dps": 273.3,
+          "kills": 348
+        },
+        {
+          "seconds": 250,
+          "level": 25,
+          "hp": 73,
+          "enemies": 70,
+          "dps": 282.4,
+          "kills": 369
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 53,
+          "enemies": 83,
+          "dps": 470.2,
+          "kills": 392
+        },
+        {
+          "seconds": 270,
+          "level": 27,
+          "hp": 53,
+          "enemies": 88,
+          "dps": 395.8,
+          "kills": 419
+        },
+        {
+          "seconds": 280,
+          "level": 28,
+          "hp": 73,
+          "enemies": 90,
+          "dps": 481.6,
+          "kills": 452
+        },
+        {
+          "seconds": 290,
+          "level": 29,
+          "hp": 73,
+          "enemies": 101,
+          "dps": 463.6,
+          "kills": 476
+        },
+        {
+          "seconds": 300,
+          "level": 32,
+          "hp": 73,
+          "enemies": 83,
+          "dps": 1104.5400611111122,
+          "kills": 532
+        }
+      ],
+      "kills": 532,
+      "firstEvolutionAt": 185.41666666666666,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 19.100000000000023,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261210,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 7.2,
+          "kills": 3
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 20.4,
+          "kills": 11
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 23.1,
+          "kills": 20
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 16.8,
+          "kills": 26
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 25.2,
+          "kills": 35
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 26,
+          "kills": 43
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 30.6,
+          "kills": 49
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 65,
+          "dps": 40.5,
+          "kills": 61
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 56.2,
+          "kills": 84
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 100,
+          "enemies": 54,
+          "dps": 102.2,
+          "kills": 102
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 72,
+          "dps": 86.7,
+          "kills": 114
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 68,
+          "dps": 169.6,
+          "kills": 130
+        },
+        {
+          "seconds": 150,
+          "level": 13,
+          "hp": 100,
+          "enemies": 49,
+          "dps": 145.6,
+          "kills": 163
+        },
+        {
+          "seconds": 160,
+          "level": 14,
+          "hp": 100,
+          "enemies": 49,
+          "dps": 156.1,
+          "kills": 179
+        },
+        {
+          "seconds": 170,
+          "level": 16,
+          "hp": 100,
+          "enemies": 47,
+          "dps": 212,
+          "kills": 194
+        },
+        {
+          "seconds": 180,
+          "level": 17,
+          "hp": 100,
+          "enemies": 48,
+          "dps": 193.6,
+          "kills": 209
+        },
+        {
+          "seconds": 190,
+          "level": 17,
+          "hp": 100,
+          "enemies": 57,
+          "dps": 108,
+          "kills": 216
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 93,
+          "enemies": 84,
+          "dps": 118.6,
+          "kills": 227
+        },
+        {
+          "seconds": 210,
+          "level": 18,
+          "hp": 93,
+          "enemies": 76,
+          "dps": 222.3,
+          "kills": 255
+        },
+        {
+          "seconds": 220,
+          "level": 18,
+          "hp": 83,
+          "enemies": 67,
+          "dps": 295.4,
+          "kills": 286
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 83,
+          "enemies": 77,
+          "dps": 199.1,
+          "kills": 300
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 73,
+          "enemies": 81,
+          "dps": 333.9,
+          "kills": 327
+        },
+        {
+          "seconds": 250,
+          "level": 21,
+          "hp": 63,
+          "enemies": 95,
+          "dps": 238.4,
+          "kills": 342
+        },
+        {
+          "seconds": 260,
+          "level": 24,
+          "hp": 63,
+          "enemies": 102,
+          "dps": 318.4,
+          "kills": 366
+        },
+        {
+          "seconds": 270,
+          "level": 24,
+          "hp": 63,
+          "enemies": 120,
+          "dps": 390.9,
+          "kills": 387
+        },
+        {
+          "seconds": 280,
+          "level": 26,
+          "hp": 63,
+          "enemies": 124,
+          "dps": 407.7,
+          "kills": 420
+        },
+        {
+          "seconds": 290,
+          "level": 26,
+          "hp": 63,
+          "enemies": 137,
+          "dps": 620,
+          "kills": 446
+        },
+        {
+          "seconds": 300,
+          "level": 29,
+          "hp": 63,
+          "enemies": 130,
+          "dps": 586.7,
+          "kills": 497
+        }
+      ],
+      "kills": 497,
+      "firstEvolutionAt": 130.58333333333334,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 50.416666666666686,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 4,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 4,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261211,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 9.6,
+          "kills": 4
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 15.6,
+          "kills": 9
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 17.7,
+          "kills": 17
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 25.5,
+          "kills": 27
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 22.5,
+          "kills": 33
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 29.6,
+          "kills": 46
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 21.5,
+          "kills": 49
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 66,
+          "dps": 43.3,
+          "kills": 60
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 40.4,
+          "kills": 73
+        },
+        {
+          "seconds": 120,
+          "level": 8,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 89.2,
+          "kills": 100
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 70,
+          "dps": 96,
+          "kills": 116
+        },
+        {
+          "seconds": 140,
+          "level": 12,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 143.4,
+          "kills": 134
+        },
+        {
+          "seconds": 150,
+          "level": 13,
+          "hp": 100,
+          "enemies": 52,
+          "dps": 93.3,
+          "kills": 162
+        },
+        {
+          "seconds": 160,
+          "level": 13,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 121,
+          "kills": 170
+        },
+        {
+          "seconds": 170,
+          "level": 14,
+          "hp": 100,
+          "enemies": 56,
+          "dps": 129.1,
+          "kills": 188
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 145.3,
+          "kills": 204
+        },
+        {
+          "seconds": 190,
+          "level": 16,
+          "hp": 100,
+          "enemies": 63,
+          "dps": 159,
+          "kills": 218
+        },
+        {
+          "seconds": 200,
+          "level": 17,
+          "hp": 90,
+          "enemies": 93,
+          "dps": 178,
+          "kills": 228
+        },
+        {
+          "seconds": 210,
+          "level": 19,
+          "hp": 80,
+          "enemies": 77,
+          "dps": 277.4,
+          "kills": 270
+        },
+        {
+          "seconds": 220,
+          "level": 19,
+          "hp": 80,
+          "enemies": 71,
+          "dps": 408.9,
+          "kills": 303
+        },
+        {
+          "seconds": 230,
+          "level": 22,
+          "hp": 70,
+          "enemies": 71,
+          "dps": 406.3,
+          "kills": 329
+        },
+        {
+          "seconds": 240,
+          "level": 23,
+          "hp": 70,
+          "enemies": 75,
+          "dps": 313.4,
+          "kills": 350
+        },
+        {
+          "seconds": 250,
+          "level": 24,
+          "hp": 70,
+          "enemies": 86,
+          "dps": 364.1,
+          "kills": 368
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 70,
+          "enemies": 92,
+          "dps": 414.8,
+          "kills": 395
+        },
+        {
+          "seconds": 270,
+          "level": 26,
+          "hp": 70,
+          "enemies": 109,
+          "dps": 476.9,
+          "kills": 412
+        },
+        {
+          "seconds": 280,
+          "level": 27,
+          "hp": 50,
+          "enemies": 121,
+          "dps": 469.2,
+          "kills": 433
+        },
+        {
+          "seconds": 290,
+          "level": 28,
+          "hp": 50,
+          "enemies": 125,
+          "dps": 542.3,
+          "kills": 464
+        },
+        {
+          "seconds": 300,
+          "level": 30,
+          "hp": 50,
+          "enemies": 120,
+          "dps": 610.6,
+          "kills": 512
+        }
+      ],
+      "kills": 512,
+      "firstEvolutionAt": 178.28333333333333,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 35.69999999999999,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 4,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261212,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 9.6,
+          "kills": 4
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 13.2,
+          "kills": 9
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 27,
+          "dps": 8.4,
+          "kills": 13
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 27.8,
+          "kills": 24
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100,
+          "enemies": 32,
+          "dps": 14.8,
+          "kills": 25
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 33,
+          "dps": 31,
+          "kills": 33
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 31,
+          "dps": 37.2,
+          "kills": 46
+        },
+        {
+          "seconds": 100,
+          "level": 6,
+          "hp": 100,
+          "enemies": 76,
+          "dps": 19.2,
+          "kills": 50
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 84,
+          "enemies": 70,
+          "dps": 60.6,
+          "kills": 67
+        },
+        {
+          "seconds": 120,
+          "level": 7,
+          "hp": 84,
+          "enemies": 62,
+          "dps": 96.1,
+          "kills": 94
+        },
+        {
+          "seconds": 130,
+          "level": 11,
+          "hp": 84,
+          "enemies": 72,
+          "dps": 133.6,
+          "kills": 112
+        },
+        {
+          "seconds": 140,
+          "level": 12,
+          "hp": 84,
+          "enemies": 61,
+          "dps": 121.2,
+          "kills": 135
+        },
+        {
+          "seconds": 150,
+          "level": 13,
+          "hp": 84,
+          "enemies": 54,
+          "dps": 167.2,
+          "kills": 160
+        },
+        {
+          "seconds": 160,
+          "level": 14,
+          "hp": 84,
+          "enemies": 57,
+          "dps": 127.3,
+          "kills": 171
+        },
+        {
+          "seconds": 170,
+          "level": 14,
+          "hp": 84,
+          "enemies": 56,
+          "dps": 234.1,
+          "kills": 187
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 74,
+          "enemies": 64,
+          "dps": 194.3,
+          "kills": 199
+        },
+        {
+          "seconds": 190,
+          "level": 17,
+          "hp": 64,
+          "enemies": 64,
+          "dps": 125,
+          "kills": 213
+        },
+        {
+          "seconds": 200,
+          "level": 17,
+          "hp": 64,
+          "enemies": 98,
+          "dps": 136.3,
+          "kills": 217
+        },
+        {
+          "seconds": 210,
+          "level": 18,
+          "hp": 64,
+          "enemies": 90,
+          "dps": 162.1,
+          "kills": 240
+        },
+        {
+          "seconds": 220,
+          "level": 18,
+          "hp": 54,
+          "enemies": 90,
+          "dps": 230.9,
+          "kills": 268
+        },
+        {
+          "seconds": 230,
+          "level": 19,
+          "hp": 54,
+          "enemies": 99,
+          "dps": 192.3,
+          "kills": 280
+        },
+        {
+          "seconds": 240,
+          "level": 20,
+          "hp": 54,
+          "enemies": 108,
+          "dps": 269.2,
+          "kills": 296
+        },
+        {
+          "seconds": 250,
+          "level": 20,
+          "hp": 54,
+          "enemies": 112,
+          "dps": 277.7,
+          "kills": 321
+        },
+        {
+          "seconds": 260,
+          "level": 21,
+          "hp": 49,
+          "enemies": 121,
+          "dps": 211.4,
+          "kills": 342
+        },
+        {
+          "seconds": 270,
+          "level": 22,
+          "hp": 49,
+          "enemies": 132,
+          "dps": 377,
+          "kills": 370
+        },
+        {
+          "seconds": 280,
+          "level": 22,
+          "hp": 49,
+          "enemies": 147,
+          "dps": 266.8,
+          "kills": 389
+        },
+        {
+          "seconds": 290,
+          "level": 23,
+          "hp": 29,
+          "enemies": 164,
+          "dps": 329.4,
+          "kills": 415
+        },
+        {
+          "seconds": 300,
+          "level": 25,
+          "hp": 15,
+          "enemies": 158,
+          "dps": 428.7,
+          "kills": 455
+        }
+      ],
+      "kills": 455,
+      "firstEvolutionAt": 172.76666666666665,
+      "evolutionCount": 2,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 50.68333333333334,
+      "midbossReached": true,
+      "midbossKilled": false,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": false
+        },
+        "laser": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261213,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 7,
+          "dps": 2.4,
+          "kills": 1
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 15,
+          "dps": 0,
+          "kills": 1
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 6,
+          "kills": 3
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 12,
+          "kills": 8
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 26,
+          "dps": 13,
+          "kills": 14
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 27,
+          "dps": 16.4,
+          "kills": 21
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 26,
+          "dps": 25.5,
+          "kills": 31
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 40,
+          "kills": 38
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 39.9,
+          "kills": 49
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 74,
+          "dps": 38,
+          "kills": 52
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 90,
+          "enemies": 61,
+          "dps": 83.4,
+          "kills": 76
+        },
+        {
+          "seconds": 120,
+          "level": 7,
+          "hp": 90,
+          "enemies": 61,
+          "dps": 57.3,
+          "kills": 95
+        },
+        {
+          "seconds": 130,
+          "level": 7,
+          "hp": 90,
+          "enemies": 78,
+          "dps": 58.2,
+          "kills": 106
+        },
+        {
+          "seconds": 140,
+          "level": 10,
+          "hp": 90,
+          "enemies": 85,
+          "dps": 59.8,
+          "kills": 113
+        },
+        {
+          "seconds": 150,
+          "level": 10,
+          "hp": 74,
+          "enemies": 70,
+          "dps": 117.4,
+          "kills": 142
+        },
+        {
+          "seconds": 160,
+          "level": 11,
+          "hp": 74,
+          "enemies": 78,
+          "dps": 96.6,
+          "kills": 148
+        },
+        {
+          "seconds": 170,
+          "level": 12,
+          "hp": 69,
+          "enemies": 78,
+          "dps": 121.1,
+          "kills": 160
+        },
+        {
+          "seconds": 180,
+          "level": 12,
+          "hp": 69,
+          "enemies": 80,
+          "dps": 89.5,
+          "kills": 176
+        },
+        {
+          "seconds": 190,
+          "level": 12,
+          "hp": 59,
+          "enemies": 82,
+          "dps": 185.4,
+          "kills": 189
+        },
+        {
+          "seconds": 200,
+          "level": 12,
+          "hp": 49,
+          "enemies": 102,
+          "dps": 242.1,
+          "kills": 205
+        },
+        {
+          "seconds": 210,
+          "level": 17,
+          "hp": 39,
+          "enemies": 88,
+          "dps": 272.1,
+          "kills": 239
+        },
+        {
+          "seconds": 220,
+          "level": 17,
+          "hp": 29,
+          "enemies": 72,
+          "dps": 485.5,
+          "kills": 277
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 29,
+          "enemies": 87,
+          "dps": 193.3,
+          "kills": 288
+        },
+        {
+          "seconds": 240,
+          "level": 23,
+          "hp": 29,
+          "enemies": 84,
+          "dps": 309.6,
+          "kills": 315
+        },
+        {
+          "seconds": 250,
+          "level": 23,
+          "hp": 29,
+          "enemies": 89,
+          "dps": 488.7,
+          "kills": 340
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 29,
+          "enemies": 96,
+          "dps": 334.3,
+          "kills": 368
+        },
+        {
+          "seconds": 270,
+          "level": 25,
+          "hp": 29,
+          "enemies": 102,
+          "dps": 422.3,
+          "kills": 402
+        },
+        {
+          "seconds": 280,
+          "level": 27,
+          "hp": 29,
+          "enemies": 107,
+          "dps": 445.9,
+          "kills": 432
+        },
+        {
+          "seconds": 290,
+          "level": 28,
+          "hp": 29,
+          "enemies": 113,
+          "dps": 424.4,
+          "kills": 463
+        },
+        {
+          "seconds": 300,
+          "level": 28,
+          "hp": 29,
+          "enemies": 112,
+          "dps": 584.7,
+          "kills": 505
+        }
+      ],
+      "kills": 505,
+      "firstEvolutionAt": 162.15,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 37.2833333333333,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 4,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261214,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 15,
+          "dps": 2.4,
+          "kills": 1
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 14,
+          "kills": 7
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 17.8,
+          "kills": 15
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 16,
+          "kills": 21
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 19,
+          "kills": 28
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 18.7,
+          "kills": 33
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 28.4,
+          "kills": 42
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 29,
+          "dps": 18.7,
+          "kills": 48
+        },
+        {
+          "seconds": 100,
+          "level": 6,
+          "hp": 100,
+          "enemies": 75,
+          "dps": 35.9,
+          "kills": 51
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 95,
+          "enemies": 57,
+          "dps": 69.2,
+          "kills": 80
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 95,
+          "enemies": 57,
+          "dps": 73.9,
+          "kills": 99
+        },
+        {
+          "seconds": 130,
+          "level": 9,
+          "hp": 95,
+          "enemies": 74,
+          "dps": 133.4,
+          "kills": 112
+        },
+        {
+          "seconds": 140,
+          "level": 12,
+          "hp": 74,
+          "enemies": 72,
+          "dps": 123.4,
+          "kills": 126
+        },
+        {
+          "seconds": 150,
+          "level": 13,
+          "hp": 74,
+          "enemies": 59,
+          "dps": 140.7,
+          "kills": 157
+        },
+        {
+          "seconds": 160,
+          "level": 13,
+          "hp": 74,
+          "enemies": 54,
+          "dps": 176.8,
+          "kills": 177
+        },
+        {
+          "seconds": 170,
+          "level": 16,
+          "hp": 74,
+          "enemies": 49,
+          "dps": 243.1,
+          "kills": 199
+        },
+        {
+          "seconds": 180,
+          "level": 18,
+          "hp": 74,
+          "enemies": 42,
+          "dps": 201.4,
+          "kills": 222
+        },
+        {
+          "seconds": 190,
+          "level": 18,
+          "hp": 74,
+          "enemies": 51,
+          "dps": 131.2,
+          "kills": 228
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 74,
+          "enemies": 79,
+          "dps": 173,
+          "kills": 241
+        },
+        {
+          "seconds": 210,
+          "level": 20,
+          "hp": 64,
+          "enemies": 49,
+          "dps": 400.8,
+          "kills": 289
+        },
+        {
+          "seconds": 220,
+          "level": 21,
+          "hp": 54,
+          "enemies": 49,
+          "dps": 253.5,
+          "kills": 313
+        },
+        {
+          "seconds": 230,
+          "level": 23,
+          "hp": 54,
+          "enemies": 48,
+          "dps": 329.69279777777774,
+          "kills": 342
+        },
+        {
+          "seconds": 240,
+          "level": 24,
+          "hp": 54,
+          "enemies": 64,
+          "dps": 295,
+          "kills": 361
+        },
+        {
+          "seconds": 250,
+          "level": 24,
+          "hp": 54,
+          "enemies": 62,
+          "dps": 300.3,
+          "kills": 391
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 54,
+          "enemies": 72,
+          "dps": 303,
+          "kills": 416
+        },
+        {
+          "seconds": 270,
+          "level": 25,
+          "hp": 34,
+          "enemies": 79,
+          "dps": 443,
+          "kills": 449
+        },
+        {
+          "seconds": 280,
+          "level": 27,
+          "hp": 34,
+          "enemies": 85,
+          "dps": 410.7,
+          "kills": 479
+        },
+        {
+          "seconds": 290,
+          "level": 28,
+          "hp": 34,
+          "enemies": 94,
+          "dps": 470.4,
+          "kills": 510
+        },
+        {
+          "seconds": 300,
+          "level": 31,
+          "hp": 34,
+          "enemies": 79,
+          "dps": 1069.9679222222214,
+          "kills": 571
+        }
+      ],
+      "kills": 571,
+      "firstEvolutionAt": 166.95,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 29.149999999999977,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 3,
+          "evolved": false
+        },
+        "orb": {
+          "level": 4,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261215,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 8.4,
+          "kills": 3
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 23.7,
+          "kills": 11
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 13.4,
+          "kills": 15
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 20.2,
+          "kills": 23
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 20.8,
+          "kills": 29
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 37,
+          "kills": 41
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 35.2,
+          "kills": 52
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 67,
+          "dps": 27,
+          "kills": 59
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 61,
+          "dps": 75.9,
+          "kills": 76
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 100,
+          "enemies": 54,
+          "dps": 108.2,
+          "kills": 102
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 70,
+          "dps": 114.2,
+          "kills": 114
+        },
+        {
+          "seconds": 140,
+          "level": 12,
+          "hp": 100,
+          "enemies": 67,
+          "dps": 103.7,
+          "kills": 129
+        },
+        {
+          "seconds": 150,
+          "level": 13,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 102.1,
+          "kills": 151
+        },
+        {
+          "seconds": 160,
+          "level": 13,
+          "hp": 100,
+          "enemies": 57,
+          "dps": 162.5,
+          "kills": 169
+        },
+        {
+          "seconds": 170,
+          "level": 13,
+          "hp": 100,
+          "enemies": 57,
+          "dps": 118.4,
+          "kills": 185
+        },
+        {
+          "seconds": 180,
+          "level": 15,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 119.8,
+          "kills": 197
+        },
+        {
+          "seconds": 190,
+          "level": 16,
+          "hp": 100,
+          "enemies": 61,
+          "dps": 143.3,
+          "kills": 213
+        },
+        {
+          "seconds": 200,
+          "level": 17,
+          "hp": 100,
+          "enemies": 83,
+          "dps": 185.6,
+          "kills": 226
+        },
+        {
+          "seconds": 210,
+          "level": 18,
+          "hp": 100,
+          "enemies": 73,
+          "dps": 210.2,
+          "kills": 256
+        },
+        {
+          "seconds": 220,
+          "level": 19,
+          "hp": 100,
+          "enemies": 67,
+          "dps": 194.8,
+          "kills": 282
+        },
+        {
+          "seconds": 230,
+          "level": 20,
+          "hp": 100,
+          "enemies": 72,
+          "dps": 175,
+          "kills": 301
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 80,
+          "enemies": 80,
+          "dps": 285.2,
+          "kills": 322
+        },
+        {
+          "seconds": 250,
+          "level": 22,
+          "hp": 70,
+          "enemies": 89,
+          "dps": 260.1,
+          "kills": 345
+        },
+        {
+          "seconds": 260,
+          "level": 23,
+          "hp": 60,
+          "enemies": 99,
+          "dps": 233.9,
+          "kills": 367
+        },
+        {
+          "seconds": 270,
+          "level": 24,
+          "hp": 60,
+          "enemies": 112,
+          "dps": 320.8,
+          "kills": 395
+        },
+        {
+          "seconds": 280,
+          "level": 24,
+          "hp": 55,
+          "enemies": 121,
+          "dps": 437.8,
+          "kills": 423
+        },
+        {
+          "seconds": 290,
+          "level": 26,
+          "hp": 47,
+          "enemies": 118,
+          "dps": 711.8,
+          "kills": 472
+        },
+        {
+          "seconds": 300,
+          "level": 29,
+          "hp": 27,
+          "enemies": 114,
+          "dps": 682.4,
+          "kills": 513
+        }
+      ],
+      "kills": 513,
+      "firstEvolutionAt": 139.06666666666666,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 52.60000000000002,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261216,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 15,
+          "dps": 2.4,
+          "kills": 1
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 7.2,
+          "kills": 4
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 8.4,
+          "kills": 7
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 24.1,
+          "kills": 15
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 20.2,
+          "kills": 25
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 27,
+          "dps": 20.4,
+          "kills": 30
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 27,
+          "dps": 28.5,
+          "kills": 39
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 27,
+          "dps": 36.2,
+          "kills": 50
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 71,
+          "dps": 26.5,
+          "kills": 55
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 56.2,
+          "kills": 73
+        },
+        {
+          "seconds": 120,
+          "level": 7,
+          "hp": 100,
+          "enemies": 67,
+          "dps": 57.2,
+          "kills": 89
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 65,
+          "dps": 88.8,
+          "kills": 121
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 54,
+          "dps": 89.8,
+          "kills": 146
+        },
+        {
+          "seconds": 150,
+          "level": 11,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 107.4,
+          "kills": 156
+        },
+        {
+          "seconds": 160,
+          "level": 12,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 115.7,
+          "kills": 169
+        },
+        {
+          "seconds": 170,
+          "level": 12,
+          "hp": 100,
+          "enemies": 48,
+          "dps": 240.7,
+          "kills": 195
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 100,
+          "enemies": 49,
+          "dps": 144.2,
+          "kills": 209
+        },
+        {
+          "seconds": 190,
+          "level": 16,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 186,
+          "kills": 221
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 100,
+          "enemies": 76,
+          "dps": 192.8,
+          "kills": 238
+        },
+        {
+          "seconds": 210,
+          "level": 19,
+          "hp": 100,
+          "enemies": 66,
+          "dps": 266.2,
+          "kills": 268
+        },
+        {
+          "seconds": 220,
+          "level": 19,
+          "hp": 100,
+          "enemies": 71,
+          "dps": 157.6,
+          "kills": 287
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 90,
+          "enemies": 69,
+          "dps": 271.2,
+          "kills": 313
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 90,
+          "enemies": 84,
+          "dps": 220.8,
+          "kills": 325
+        },
+        {
+          "seconds": 250,
+          "level": 21,
+          "hp": 80,
+          "enemies": 95,
+          "dps": 241.6,
+          "kills": 342
+        },
+        {
+          "seconds": 260,
+          "level": 22,
+          "hp": 63,
+          "enemies": 106,
+          "dps": 299,
+          "kills": 369
+        },
+        {
+          "seconds": 270,
+          "level": 24,
+          "hp": 63,
+          "enemies": 111,
+          "dps": 346.1,
+          "kills": 397
+        },
+        {
+          "seconds": 280,
+          "level": 24,
+          "hp": 43,
+          "enemies": 133,
+          "dps": 232.5,
+          "kills": 415
+        },
+        {
+          "seconds": 290,
+          "level": 24,
+          "hp": 43,
+          "enemies": 138,
+          "dps": 242.7,
+          "kills": 447
+        },
+        {
+          "seconds": 300,
+          "level": 24,
+          "hp": 23,
+          "enemies": 148,
+          "dps": 308.9,
+          "kills": 471
+        }
+      ],
+      "kills": 471,
+      "firstEvolutionAt": 197.45,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 57.48333333333335,
+      "midbossReached": true,
+      "midbossKilled": false,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 3,
+          "evolved": false
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261217,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 6,
+          "kills": 2
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 14.4,
+          "kills": 8
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 17.6,
+          "kills": 16
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 21.9,
+          "kills": 24
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 24.4,
+          "kills": 32
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 16.4,
+          "kills": 38
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 32.9,
+          "kills": 49
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 70,
+          "dps": 27.7,
+          "kills": 56
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 65,
+          "dps": 59.4,
+          "kills": 72
+        },
+        {
+          "seconds": 120,
+          "level": 8,
+          "hp": 100,
+          "enemies": 60,
+          "dps": 83.3,
+          "kills": 96
+        },
+        {
+          "seconds": 130,
+          "level": 8,
+          "hp": 100,
+          "enemies": 68,
+          "dps": 74,
+          "kills": 118
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 57,
+          "dps": 114.6,
+          "kills": 141
+        },
+        {
+          "seconds": 150,
+          "level": 11,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 78.6,
+          "kills": 148
+        },
+        {
+          "seconds": 160,
+          "level": 11,
+          "hp": 100,
+          "enemies": 70,
+          "dps": 82.4,
+          "kills": 158
+        },
+        {
+          "seconds": 170,
+          "level": 12,
+          "hp": 84,
+          "enemies": 68,
+          "dps": 198,
+          "kills": 179
+        },
+        {
+          "seconds": 180,
+          "level": 15,
+          "hp": 84,
+          "enemies": 65,
+          "dps": 184.9,
+          "kills": 199
+        },
+        {
+          "seconds": 190,
+          "level": 15,
+          "hp": 84,
+          "enemies": 62,
+          "dps": 200.4,
+          "kills": 222
+        },
+        {
+          "seconds": 200,
+          "level": 15,
+          "hp": 84,
+          "enemies": 94,
+          "dps": 226.3,
+          "kills": 232
+        },
+        {
+          "seconds": 210,
+          "level": 19,
+          "hp": 84,
+          "enemies": 75,
+          "dps": 336.2,
+          "kills": 272
+        },
+        {
+          "seconds": 220,
+          "level": 19,
+          "hp": 84,
+          "enemies": 75,
+          "dps": 267.8,
+          "kills": 293
+        },
+        {
+          "seconds": 230,
+          "level": 22,
+          "hp": 84,
+          "enemies": 74,
+          "dps": 338.2,
+          "kills": 318
+        },
+        {
+          "seconds": 240,
+          "level": 22,
+          "hp": 84,
+          "enemies": 81,
+          "dps": 313.8,
+          "kills": 340
+        },
+        {
+          "seconds": 250,
+          "level": 23,
+          "hp": 74,
+          "enemies": 85,
+          "dps": 258,
+          "kills": 364
+        },
+        {
+          "seconds": 260,
+          "level": 24,
+          "hp": 64,
+          "enemies": 104,
+          "dps": 279.4,
+          "kills": 381
+        },
+        {
+          "seconds": 270,
+          "level": 26,
+          "hp": 64,
+          "enemies": 112,
+          "dps": 386.2,
+          "kills": 407
+        },
+        {
+          "seconds": 280,
+          "level": 26,
+          "hp": 64,
+          "enemies": 115,
+          "dps": 419.1,
+          "kills": 445
+        },
+        {
+          "seconds": 290,
+          "level": 28,
+          "hp": 44,
+          "enemies": 124,
+          "dps": 739.1,
+          "kills": 474
+        },
+        {
+          "seconds": 300,
+          "level": 30,
+          "hp": 44,
+          "enemies": 112,
+          "dps": 637.5,
+          "kills": 523
+        }
+      ],
+      "kills": 523,
+      "firstEvolutionAt": 174.68333333333334,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 54.85000000000002,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261218,
+      "survivalSeconds": 266.3833333333333,
+      "died": true,
+      "deathSeconds": 266.3833333333333,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 6,
+          "kills": 2
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 14.4,
+          "kills": 8
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 23.2,
+          "kills": 17
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 27.9,
+          "kills": 27
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 18.4,
+          "kills": 35
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 30,
+          "dps": 4.5,
+          "kills": 36
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100,
+          "enemies": 35,
+          "dps": 20.1,
+          "kills": 42
+        },
+        {
+          "seconds": 100,
+          "level": 6,
+          "hp": 100,
+          "enemies": 75,
+          "dps": 41,
+          "kills": 51
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 69,
+          "dps": 63.2,
+          "kills": 68
+        },
+        {
+          "seconds": 120,
+          "level": 7,
+          "hp": 100,
+          "enemies": 74,
+          "dps": 59.8,
+          "kills": 82
+        },
+        {
+          "seconds": 130,
+          "level": 9,
+          "hp": 100,
+          "enemies": 82,
+          "dps": 70.2,
+          "kills": 102
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 90,
+          "enemies": 57,
+          "dps": 190.7,
+          "kills": 141
+        },
+        {
+          "seconds": 150,
+          "level": 13,
+          "hp": 90,
+          "enemies": 54,
+          "dps": 177.1,
+          "kills": 158
+        },
+        {
+          "seconds": 160,
+          "level": 14,
+          "hp": 90,
+          "enemies": 55,
+          "dps": 161,
+          "kills": 173
+        },
+        {
+          "seconds": 170,
+          "level": 16,
+          "hp": 90,
+          "enemies": 54,
+          "dps": 143.2,
+          "kills": 190
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 90,
+          "enemies": 60,
+          "dps": 162.3,
+          "kills": 204
+        },
+        {
+          "seconds": 190,
+          "level": 17,
+          "hp": 80,
+          "enemies": 59,
+          "dps": 249.4,
+          "kills": 222
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 60,
+          "enemies": 80,
+          "dps": 266.1,
+          "kills": 245
+        },
+        {
+          "seconds": 210,
+          "level": 21,
+          "hp": 60,
+          "enemies": 54,
+          "dps": 368.1397177777802,
+          "kills": 295
+        },
+        {
+          "seconds": 220,
+          "level": 21,
+          "hp": 60,
+          "enemies": 68,
+          "dps": 134.4,
+          "kills": 303
+        },
+        {
+          "seconds": 230,
+          "level": 22,
+          "hp": 60,
+          "enemies": 69,
+          "dps": 126.5,
+          "kills": 322
+        },
+        {
+          "seconds": 240,
+          "level": 22,
+          "hp": 60,
+          "enemies": 81,
+          "dps": 217.6,
+          "kills": 337
+        },
+        {
+          "seconds": 250,
+          "level": 23,
+          "hp": 60,
+          "enemies": 88,
+          "dps": 274.3,
+          "kills": 357
+        },
+        {
+          "seconds": 260,
+          "level": 23,
+          "hp": 60,
+          "enemies": 97,
+          "dps": 466.7000000000004,
+          "kills": 380
+        }
+      ],
+      "kills": 396,
+      "firstEvolutionAt": 169.95,
+      "evolutionCount": 2,
+      "bossReached": true,
+      "bossKilled": false,
+      "bossKillSeconds": null,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 4,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261219,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 4.8,
+          "kills": 2
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 17.8,
+          "kills": 9
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 21.6,
+          "kills": 19
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 19.6,
+          "kills": 25
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 34.2,
+          "kills": 35
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 23.5,
+          "kills": 44
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 27,
+          "dps": 28.2,
+          "kills": 50
+        },
+        {
+          "seconds": 100,
+          "level": 6,
+          "hp": 100,
+          "enemies": 74,
+          "dps": 22,
+          "kills": 52
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 70.9,
+          "kills": 73
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 77.3,
+          "kills": 98
+        },
+        {
+          "seconds": 130,
+          "level": 9,
+          "hp": 100,
+          "enemies": 72,
+          "dps": 104.2,
+          "kills": 112
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 73,
+          "dps": 86.4,
+          "kills": 129
+        },
+        {
+          "seconds": 150,
+          "level": 13,
+          "hp": 100,
+          "enemies": 52,
+          "dps": 149.5,
+          "kills": 164
+        },
+        {
+          "seconds": 160,
+          "level": 14,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 157.6,
+          "kills": 176
+        },
+        {
+          "seconds": 170,
+          "level": 14,
+          "hp": 100,
+          "enemies": 54,
+          "dps": 155.1,
+          "kills": 192
+        },
+        {
+          "seconds": 180,
+          "level": 14,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 150.8,
+          "kills": 204
+        },
+        {
+          "seconds": 190,
+          "level": 17,
+          "hp": 100,
+          "enemies": 56,
+          "dps": 172.4,
+          "kills": 224
+        },
+        {
+          "seconds": 200,
+          "level": 17,
+          "hp": 100,
+          "enemies": 79,
+          "dps": 173.7,
+          "kills": 240
+        },
+        {
+          "seconds": 210,
+          "level": 19,
+          "hp": 100,
+          "enemies": 60,
+          "dps": 311.7,
+          "kills": 284
+        },
+        {
+          "seconds": 220,
+          "level": 20,
+          "hp": 90,
+          "enemies": 60,
+          "dps": 219,
+          "kills": 306
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 80,
+          "enemies": 67,
+          "dps": 247.7,
+          "kills": 321
+        },
+        {
+          "seconds": 240,
+          "level": 22,
+          "hp": 70,
+          "enemies": 76,
+          "dps": 222.5,
+          "kills": 341
+        },
+        {
+          "seconds": 250,
+          "level": 24,
+          "hp": 70,
+          "enemies": 79,
+          "dps": 352.4,
+          "kills": 364
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 70,
+          "enemies": 84,
+          "dps": 491.34893444444316,
+          "kills": 397
+        },
+        {
+          "seconds": 270,
+          "level": 26,
+          "hp": 70,
+          "enemies": 101,
+          "dps": 183,
+          "kills": 418
+        },
+        {
+          "seconds": 280,
+          "level": 26,
+          "hp": 70,
+          "enemies": 114,
+          "dps": 224.1,
+          "kills": 442
+        },
+        {
+          "seconds": 290,
+          "level": 27,
+          "hp": 30,
+          "enemies": 127,
+          "dps": 435.5,
+          "kills": 468
+        },
+        {
+          "seconds": 300,
+          "level": 27,
+          "hp": 10,
+          "enemies": 123,
+          "dps": 408.9,
+          "kills": 500
+        }
+      ],
+      "kills": 500,
+      "firstEvolutionAt": 204.48333333333332,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 58.01666666666665,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261220,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 7.2,
+          "kills": 3
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 17.7,
+          "kills": 10
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 20.2,
+          "kills": 19
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 20.4,
+          "kills": 28
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 26,
+          "dps": 18,
+          "kills": 31
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 27,
+          "dps": 24.2,
+          "kills": 39
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 30,
+          "dps": 30.5,
+          "kills": 47
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 69,
+          "dps": 33.5,
+          "kills": 57
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 65.8,
+          "kills": 79
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 100,
+          "enemies": 51,
+          "dps": 76.5,
+          "kills": 105
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 75,
+          "dps": 60.3,
+          "kills": 109
+        },
+        {
+          "seconds": 140,
+          "level": 10,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 122.9,
+          "kills": 140
+        },
+        {
+          "seconds": 150,
+          "level": 11,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 95.6,
+          "kills": 150
+        },
+        {
+          "seconds": 160,
+          "level": 12,
+          "hp": 100,
+          "enemies": 61,
+          "dps": 192.9,
+          "kills": 165
+        },
+        {
+          "seconds": 170,
+          "level": 12,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 160.7,
+          "kills": 184
+        },
+        {
+          "seconds": 180,
+          "level": 12,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 183.7,
+          "kills": 197
+        },
+        {
+          "seconds": 190,
+          "level": 18,
+          "hp": 100,
+          "enemies": 49,
+          "dps": 341.8,
+          "kills": 226
+        },
+        {
+          "seconds": 200,
+          "level": 19,
+          "hp": 100,
+          "enemies": 67,
+          "dps": 283.7,
+          "kills": 251
+        },
+        {
+          "seconds": 210,
+          "level": 20,
+          "hp": 90,
+          "enemies": 44,
+          "dps": 323.3,
+          "kills": 290
+        },
+        {
+          "seconds": 220,
+          "level": 22,
+          "hp": 90,
+          "enemies": 45,
+          "dps": 260.2,
+          "kills": 314
+        },
+        {
+          "seconds": 230,
+          "level": 23,
+          "hp": 90,
+          "enemies": 53,
+          "dps": 215.6,
+          "kills": 330
+        },
+        {
+          "seconds": 240,
+          "level": 23,
+          "hp": 90,
+          "enemies": 63,
+          "dps": 251.5,
+          "kills": 348
+        },
+        {
+          "seconds": 250,
+          "level": 24,
+          "hp": 90,
+          "enemies": 65,
+          "dps": 323.7,
+          "kills": 379
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 90,
+          "enemies": 76,
+          "dps": 388.8,
+          "kills": 404
+        },
+        {
+          "seconds": 270,
+          "level": 27,
+          "hp": 90,
+          "enemies": 87,
+          "dps": 470.8,
+          "kills": 431
+        },
+        {
+          "seconds": 280,
+          "level": 28,
+          "hp": 90,
+          "enemies": 86,
+          "dps": 469.4,
+          "kills": 466
+        },
+        {
+          "seconds": 290,
+          "level": 29,
+          "hp": 90,
+          "enemies": 88,
+          "dps": 377.3,
+          "kills": 501
+        },
+        {
+          "seconds": 300,
+          "level": 30,
+          "hp": 90,
+          "enemies": 101,
+          "dps": 426.1,
+          "kills": 526
+        }
+      ],
+      "kills": 526,
+      "firstEvolutionAt": 181.78333333333333,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 23.566666666666663,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261221,
+      "survivalSeconds": 296.45,
+      "died": true,
+      "deathSeconds": 296.45,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 9.6,
+          "kills": 4
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 15.6,
+          "kills": 10
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 20.9,
+          "kills": 18
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 25.7,
+          "kills": 27
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 24.7,
+          "kills": 36
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 26,
+          "dps": 21.1,
+          "kills": 40
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 29,
+          "dps": 30.6,
+          "kills": 48
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 68,
+          "dps": 39.6,
+          "kills": 58
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 63.7,
+          "kills": 78
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 64.2,
+          "kills": 101
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 74,
+          "dps": 85.8,
+          "kills": 110
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 117.6,
+          "kills": 145
+        },
+        {
+          "seconds": 150,
+          "level": 11,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 107.9,
+          "kills": 161
+        },
+        {
+          "seconds": 160,
+          "level": 14,
+          "hp": 100,
+          "enemies": 54,
+          "dps": 187.6,
+          "kills": 176
+        },
+        {
+          "seconds": 170,
+          "level": 15,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 196.1,
+          "kills": 193
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 169.5,
+          "kills": 206
+        },
+        {
+          "seconds": 190,
+          "level": 17,
+          "hp": 100,
+          "enemies": 52,
+          "dps": 227.2,
+          "kills": 226
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 100,
+          "enemies": 76,
+          "dps": 120.8,
+          "kills": 242
+        },
+        {
+          "seconds": 210,
+          "level": 19,
+          "hp": 100,
+          "enemies": 67,
+          "dps": 280.9,
+          "kills": 273
+        },
+        {
+          "seconds": 220,
+          "level": 20,
+          "hp": 100,
+          "enemies": 68,
+          "dps": 204.4,
+          "kills": 295
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 100,
+          "enemies": 77,
+          "dps": 163.5,
+          "kills": 310
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 90,
+          "enemies": 85,
+          "dps": 165.1,
+          "kills": 326
+        },
+        {
+          "seconds": 250,
+          "level": 22,
+          "hp": 80,
+          "enemies": 94,
+          "dps": 323,
+          "kills": 340
+        },
+        {
+          "seconds": 260,
+          "level": 22,
+          "hp": 80,
+          "enemies": 103,
+          "dps": 194.2,
+          "kills": 363
+        },
+        {
+          "seconds": 270,
+          "level": 24,
+          "hp": 80,
+          "enemies": 124,
+          "dps": 231.8,
+          "kills": 382
+        },
+        {
+          "seconds": 280,
+          "level": 24,
+          "hp": 80,
+          "enemies": 130,
+          "dps": 351,
+          "kills": 416
+        },
+        {
+          "seconds": 290,
+          "level": 26,
+          "hp": 40,
+          "enemies": 118,
+          "dps": 941.5,
+          "kills": 474
+        }
+      ],
+      "kills": 499,
+      "firstEvolutionAt": 164.78333333333333,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": false,
+      "bossKillSeconds": null,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "laser": {
+          "level": 4,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261222,
+      "survivalSeconds": 251.7,
+      "died": true,
+      "deathSeconds": 251.7,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 18,
+          "dps": 13,
+          "kills": 5
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 17,
+          "dps": 19.4,
+          "kills": 14
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 17.8,
+          "kills": 21
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 15.8,
+          "kills": 27
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 20.4,
+          "kills": 34
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 20.7,
+          "kills": 42
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 25.2,
+          "kills": 49
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 70,
+          "dps": 25.9,
+          "kills": 56
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 95,
+          "enemies": 65,
+          "dps": 60,
+          "kills": 72
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 95,
+          "enemies": 56,
+          "dps": 98.3,
+          "kills": 102
+        },
+        {
+          "seconds": 130,
+          "level": 9,
+          "hp": 95,
+          "enemies": 78,
+          "dps": 52.7,
+          "kills": 108
+        },
+        {
+          "seconds": 140,
+          "level": 10,
+          "hp": 79,
+          "enemies": 77,
+          "dps": 98.6,
+          "kills": 123
+        },
+        {
+          "seconds": 150,
+          "level": 10,
+          "hp": 79,
+          "enemies": 64,
+          "dps": 112.5,
+          "kills": 150
+        },
+        {
+          "seconds": 160,
+          "level": 10,
+          "hp": 71,
+          "enemies": 67,
+          "dps": 123.5,
+          "kills": 163
+        },
+        {
+          "seconds": 170,
+          "level": 12,
+          "hp": 71,
+          "enemies": 58,
+          "dps": 242.5,
+          "kills": 188
+        },
+        {
+          "seconds": 180,
+          "level": 14,
+          "hp": 71,
+          "enemies": 50,
+          "dps": 260.9,
+          "kills": 212
+        },
+        {
+          "seconds": 190,
+          "level": 18,
+          "hp": 71,
+          "enemies": 47,
+          "dps": 154,
+          "kills": 229
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 71,
+          "enemies": 75,
+          "dps": 131.2,
+          "kills": 242
+        },
+        {
+          "seconds": 210,
+          "level": 18,
+          "hp": 71,
+          "enemies": 70,
+          "dps": 184.6,
+          "kills": 267
+        },
+        {
+          "seconds": 220,
+          "level": 20,
+          "hp": 45,
+          "enemies": 69,
+          "dps": 154.8,
+          "kills": 293
+        },
+        {
+          "seconds": 230,
+          "level": 20,
+          "hp": 35,
+          "enemies": 73,
+          "dps": 121,
+          "kills": 312
+        },
+        {
+          "seconds": 240,
+          "level": 20,
+          "hp": 15,
+          "enemies": 81,
+          "dps": 189.2,
+          "kills": 330
+        },
+        {
+          "seconds": 250,
+          "level": 20,
+          "hp": 5,
+          "enemies": 94,
+          "dps": 114.7,
+          "kills": 348
+        }
+      ],
+      "kills": 353,
+      "firstEvolutionAt": 184.56666666666666,
+      "evolutionCount": 2,
+      "bossReached": true,
+      "bossKilled": false,
+      "bossKillSeconds": null,
+      "midbossReached": true,
+      "midbossKilled": false,
+      "weapons": {
+        "senbei": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 4,
+          "evolved": false
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261223,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 8.4,
+          "kills": 3
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 11.5,
+          "kills": 8
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 20.9,
+          "kills": 16
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 26.3,
+          "kills": 27
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 13.4,
+          "kills": 32
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 31.5,
+          "kills": 42
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 32,
+          "dps": 15.1,
+          "kills": 45
+        },
+        {
+          "seconds": 100,
+          "level": 6,
+          "hp": 100,
+          "enemies": 71,
+          "dps": 24,
+          "kills": 55
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 59.6,
+          "kills": 78
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 64,
+          "kills": 103
+        },
+        {
+          "seconds": 130,
+          "level": 9,
+          "hp": 100,
+          "enemies": 76,
+          "dps": 57.1,
+          "kills": 110
+        },
+        {
+          "seconds": 140,
+          "level": 9,
+          "hp": 100,
+          "enemies": 82,
+          "dps": 58,
+          "kills": 116
+        },
+        {
+          "seconds": 150,
+          "level": 11,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 120.3,
+          "kills": 150
+        },
+        {
+          "seconds": 160,
+          "level": 11,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 155.9,
+          "kills": 168
+        },
+        {
+          "seconds": 170,
+          "level": 11,
+          "hp": 100,
+          "enemies": 63,
+          "dps": 133.2,
+          "kills": 182
+        },
+        {
+          "seconds": 180,
+          "level": 14,
+          "hp": 100,
+          "enemies": 61,
+          "dps": 153.5,
+          "kills": 202
+        },
+        {
+          "seconds": 190,
+          "level": 14,
+          "hp": 100,
+          "enemies": 63,
+          "dps": 132.6,
+          "kills": 214
+        },
+        {
+          "seconds": 200,
+          "level": 17,
+          "hp": 100,
+          "enemies": 82,
+          "dps": 269.9,
+          "kills": 237
+        },
+        {
+          "seconds": 210,
+          "level": 17,
+          "hp": 100,
+          "enemies": 73,
+          "dps": 208.1,
+          "kills": 262
+        },
+        {
+          "seconds": 220,
+          "level": 19,
+          "hp": 100,
+          "enemies": 66,
+          "dps": 253.4,
+          "kills": 292
+        },
+        {
+          "seconds": 230,
+          "level": 20,
+          "hp": 90,
+          "enemies": 72,
+          "dps": 287,
+          "kills": 311
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 80,
+          "enemies": 78,
+          "dps": 272.1,
+          "kills": 336
+        },
+        {
+          "seconds": 250,
+          "level": 22,
+          "hp": 70,
+          "enemies": 78,
+          "dps": 356.1,
+          "kills": 368
+        },
+        {
+          "seconds": 260,
+          "level": 24,
+          "hp": 60,
+          "enemies": 88,
+          "dps": 238,
+          "kills": 396
+        },
+        {
+          "seconds": 270,
+          "level": 25,
+          "hp": 60,
+          "enemies": 99,
+          "dps": 291,
+          "kills": 420
+        },
+        {
+          "seconds": 280,
+          "level": 25,
+          "hp": 40,
+          "enemies": 110,
+          "dps": 377.6,
+          "kills": 445
+        },
+        {
+          "seconds": 290,
+          "level": 27,
+          "hp": 40,
+          "enemies": 114,
+          "dps": 330.8,
+          "kills": 477
+        },
+        {
+          "seconds": 300,
+          "level": 27,
+          "hp": 40,
+          "enemies": 118,
+          "dps": 444.2,
+          "kills": 507
+        }
+      ],
+      "kills": 507,
+      "firstEvolutionAt": 197.26666666666665,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 44.56666666666666,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261224,
+      "survivalSeconds": 286.18333333333334,
+      "died": true,
+      "deathSeconds": 286.18333333333334,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 7,
+          "dps": 2.4,
+          "kills": 1
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 15,
+          "dps": 0,
+          "kills": 1
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 14,
+          "kills": 7
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 17,
+          "dps": 15.6,
+          "kills": 14
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 18,
+          "dps": 20.4,
+          "kills": 22
+        },
+        {
+          "seconds": 60,
+          "level": 5,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 18.2,
+          "kills": 29
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 23,
+          "kills": 36
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 26.4,
+          "kills": 41
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 34,
+          "dps": 24.4,
+          "kills": 43
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 72,
+          "dps": 32.6,
+          "kills": 54
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 100,
+          "enemies": 68,
+          "dps": 60.6,
+          "kills": 69
+        },
+        {
+          "seconds": 120,
+          "level": 10,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 146.9,
+          "kills": 94
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 77,
+          "dps": 66.7,
+          "kills": 107
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 76,
+          "dps": 103.7,
+          "kills": 126
+        },
+        {
+          "seconds": 150,
+          "level": 12,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 107.6,
+          "kills": 152
+        },
+        {
+          "seconds": 160,
+          "level": 13,
+          "hp": 100,
+          "enemies": 63,
+          "dps": 121.9,
+          "kills": 167
+        },
+        {
+          "seconds": 170,
+          "level": 15,
+          "hp": 93,
+          "enemies": 58,
+          "dps": 179.4,
+          "kills": 185
+        },
+        {
+          "seconds": 180,
+          "level": 15,
+          "hp": 93,
+          "enemies": 64,
+          "dps": 108.8,
+          "kills": 194
+        },
+        {
+          "seconds": 190,
+          "level": 15,
+          "hp": 93,
+          "enemies": 58,
+          "dps": 219.4,
+          "kills": 213
+        },
+        {
+          "seconds": 200,
+          "level": 15,
+          "hp": 93,
+          "enemies": 85,
+          "dps": 131.8,
+          "kills": 229
+        },
+        {
+          "seconds": 210,
+          "level": 18,
+          "hp": 93,
+          "enemies": 77,
+          "dps": 267.7,
+          "kills": 257
+        },
+        {
+          "seconds": 220,
+          "level": 19,
+          "hp": 83,
+          "enemies": 78,
+          "dps": 144,
+          "kills": 278
+        },
+        {
+          "seconds": 230,
+          "level": 20,
+          "hp": 83,
+          "enemies": 90,
+          "dps": 217.2,
+          "kills": 291
+        },
+        {
+          "seconds": 240,
+          "level": 20,
+          "hp": 83,
+          "enemies": 107,
+          "dps": 107.7,
+          "kills": 299
+        },
+        {
+          "seconds": 250,
+          "level": 20,
+          "hp": 73,
+          "enemies": 115,
+          "dps": 213.8,
+          "kills": 321
+        },
+        {
+          "seconds": 260,
+          "level": 22,
+          "hp": 63,
+          "enemies": 130,
+          "dps": 248.8,
+          "kills": 344
+        },
+        {
+          "seconds": 270,
+          "level": 22,
+          "hp": 63,
+          "enemies": 145,
+          "dps": 227,
+          "kills": 361
+        },
+        {
+          "seconds": 280,
+          "level": 22,
+          "hp": 53,
+          "enemies": 149,
+          "dps": 281.3,
+          "kills": 397
+        }
+      ],
+      "kills": 411,
+      "firstEvolutionAt": 155.15,
+      "evolutionCount": 2,
+      "bossReached": true,
+      "bossKilled": false,
+      "bossKillSeconds": null,
+      "midbossReached": true,
+      "midbossKilled": false,
+      "weapons": {
+        "senbei": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 4,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261225,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 7,
+          "dps": 2.4,
+          "kills": 1
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 14,
+          "dps": 2.4,
+          "kills": 2
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 18,
+          "dps": 7.2,
+          "kills": 5
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 7.2,
+          "kills": 8
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 25.4,
+          "kills": 17
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 28.6,
+          "kills": 29
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 17.1,
+          "kills": 32
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 32.5,
+          "kills": 43
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 26,
+          "dps": 26.2,
+          "kills": 51
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 66,
+          "dps": 33.8,
+          "kills": 60
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 100,
+          "enemies": 61,
+          "dps": 39.2,
+          "kills": 76
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 80.3,
+          "kills": 103
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 72,
+          "dps": 93.5,
+          "kills": 114
+        },
+        {
+          "seconds": 140,
+          "level": 10,
+          "hp": 100,
+          "enemies": 69,
+          "dps": 70.2,
+          "kills": 129
+        },
+        {
+          "seconds": 150,
+          "level": 12,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 168.8,
+          "kills": 165
+        },
+        {
+          "seconds": 160,
+          "level": 13,
+          "hp": 100,
+          "enemies": 50,
+          "dps": 177.7,
+          "kills": 186
+        },
+        {
+          "seconds": 170,
+          "level": 15,
+          "hp": 100,
+          "enemies": 47,
+          "dps": 149.9,
+          "kills": 202
+        },
+        {
+          "seconds": 180,
+          "level": 15,
+          "hp": 100,
+          "enemies": 56,
+          "dps": 58.2,
+          "kills": 207
+        },
+        {
+          "seconds": 190,
+          "level": 16,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 84.9,
+          "kills": 213
+        },
+        {
+          "seconds": 200,
+          "level": 16,
+          "hp": 100,
+          "enemies": 88,
+          "dps": 115.7,
+          "kills": 227
+        },
+        {
+          "seconds": 210,
+          "level": 17,
+          "hp": 90,
+          "enemies": 79,
+          "dps": 311.2,
+          "kills": 255
+        },
+        {
+          "seconds": 220,
+          "level": 18,
+          "hp": 80,
+          "enemies": 77,
+          "dps": 255.8,
+          "kills": 282
+        },
+        {
+          "seconds": 230,
+          "level": 19,
+          "hp": 80,
+          "enemies": 78,
+          "dps": 293.4,
+          "kills": 301
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 70,
+          "enemies": 83,
+          "dps": 341.3,
+          "kills": 325
+        },
+        {
+          "seconds": 250,
+          "level": 21,
+          "hp": 60,
+          "enemies": 91,
+          "dps": 389.4,
+          "kills": 346
+        },
+        {
+          "seconds": 260,
+          "level": 24,
+          "hp": 60,
+          "enemies": 93,
+          "dps": 433.4,
+          "kills": 376
+        },
+        {
+          "seconds": 270,
+          "level": 24,
+          "hp": 60,
+          "enemies": 104,
+          "dps": 336.4,
+          "kills": 401
+        },
+        {
+          "seconds": 280,
+          "level": 24,
+          "hp": 60,
+          "enemies": 118,
+          "dps": 399.7,
+          "kills": 426
+        },
+        {
+          "seconds": 290,
+          "level": 26,
+          "hp": 60,
+          "enemies": 128,
+          "dps": 429.3,
+          "kills": 451
+        },
+        {
+          "seconds": 300,
+          "level": 27,
+          "hp": 40,
+          "enemies": 117,
+          "dps": 696.6,
+          "kills": 503
+        }
+      ],
+      "kills": 503,
+      "firstEvolutionAt": 150.3,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 51.26666666666665,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261226,
+      "survivalSeconds": 284.93333333333334,
+      "died": true,
+      "deathSeconds": 284.93333333333334,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 7,
+          "dps": 2.4,
+          "kills": 1
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 15,
+          "dps": 0,
+          "kills": 1
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 8.4,
+          "kills": 4
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 15.4,
+          "kills": 11
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 10.8,
+          "kills": 15
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 22.2,
+          "kills": 24
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 28.9,
+          "kills": 35
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 26.1,
+          "kills": 43
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 25.3,
+          "kills": 49
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 70,
+          "dps": 16.9,
+          "kills": 56
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 73,
+          "dps": 28.6,
+          "kills": 64
+        },
+        {
+          "seconds": 120,
+          "level": 7,
+          "hp": 100,
+          "enemies": 73,
+          "dps": 76.2,
+          "kills": 83
+        },
+        {
+          "seconds": 130,
+          "level": 9,
+          "hp": 100,
+          "enemies": 73,
+          "dps": 117.7,
+          "kills": 111
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 73,
+          "dps": 97.6,
+          "kills": 123
+        },
+        {
+          "seconds": 150,
+          "level": 12,
+          "hp": 84,
+          "enemies": 69,
+          "dps": 122.2,
+          "kills": 143
+        },
+        {
+          "seconds": 160,
+          "level": 12,
+          "hp": 84,
+          "enemies": 62,
+          "dps": 122,
+          "kills": 164
+        },
+        {
+          "seconds": 170,
+          "level": 13,
+          "hp": 84,
+          "enemies": 65,
+          "dps": 106.9,
+          "kills": 175
+        },
+        {
+          "seconds": 180,
+          "level": 14,
+          "hp": 84,
+          "enemies": 64,
+          "dps": 158.5,
+          "kills": 191
+        },
+        {
+          "seconds": 190,
+          "level": 14,
+          "hp": 84,
+          "enemies": 76,
+          "dps": 132.4,
+          "kills": 198
+        },
+        {
+          "seconds": 200,
+          "level": 14,
+          "hp": 84,
+          "enemies": 93,
+          "dps": 277.1,
+          "kills": 221
+        },
+        {
+          "seconds": 210,
+          "level": 18,
+          "hp": 84,
+          "enemies": 72,
+          "dps": 359.8,
+          "kills": 262
+        },
+        {
+          "seconds": 220,
+          "level": 20,
+          "hp": 67,
+          "enemies": 70,
+          "dps": 391.1,
+          "kills": 286
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 57,
+          "enemies": 68,
+          "dps": 368.7,
+          "kills": 313
+        },
+        {
+          "seconds": 240,
+          "level": 23,
+          "hp": 42,
+          "enemies": 80,
+          "dps": 256.3,
+          "kills": 329
+        },
+        {
+          "seconds": 250,
+          "level": 23,
+          "hp": 32,
+          "enemies": 87,
+          "dps": 275.6,
+          "kills": 351
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 32,
+          "enemies": 96,
+          "dps": 336.6,
+          "kills": 381
+        },
+        {
+          "seconds": 270,
+          "level": 28,
+          "hp": 32,
+          "enemies": 81,
+          "dps": 921.3027833333348,
+          "kills": 433
+        },
+        {
+          "seconds": 280,
+          "level": 28,
+          "hp": 12,
+          "enemies": 99,
+          "dps": 309.4,
+          "kills": 455
+        }
+      ],
+      "kills": 470,
+      "firstEvolutionAt": 205.35,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": false,
+      "bossKillSeconds": null,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 2,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261227,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 7,
+          "dps": 2.4,
+          "kills": 1
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 15,
+          "dps": 0,
+          "kills": 1
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 9.6,
+          "kills": 4
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 13.2,
+          "kills": 10
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 24.6,
+          "kills": 20
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 15.8,
+          "kills": 27
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 22.5,
+          "kills": 33
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 30.6,
+          "kills": 44
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 26,
+          "dps": 20.6,
+          "kills": 51
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 71,
+          "dps": 18,
+          "kills": 55
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 95,
+          "enemies": 57,
+          "dps": 74.8,
+          "kills": 80
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 95,
+          "enemies": 53,
+          "dps": 76,
+          "kills": 103
+        },
+        {
+          "seconds": 130,
+          "level": 9,
+          "hp": 95,
+          "enemies": 74,
+          "dps": 92.2,
+          "kills": 112
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 95,
+          "enemies": 56,
+          "dps": 124.9,
+          "kills": 142
+        },
+        {
+          "seconds": 150,
+          "level": 12,
+          "hp": 95,
+          "enemies": 60,
+          "dps": 144.3,
+          "kills": 156
+        },
+        {
+          "seconds": 160,
+          "level": 12,
+          "hp": 95,
+          "enemies": 62,
+          "dps": 146.4,
+          "kills": 174
+        },
+        {
+          "seconds": 170,
+          "level": 12,
+          "hp": 95,
+          "enemies": 61,
+          "dps": 170.6,
+          "kills": 190
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 95,
+          "enemies": 60,
+          "dps": 141.2,
+          "kills": 207
+        },
+        {
+          "seconds": 190,
+          "level": 16,
+          "hp": 95,
+          "enemies": 66,
+          "dps": 199.8,
+          "kills": 217
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 95,
+          "enemies": 87,
+          "dps": 223.7,
+          "kills": 241
+        },
+        {
+          "seconds": 210,
+          "level": 18,
+          "hp": 95,
+          "enemies": 80,
+          "dps": 182,
+          "kills": 266
+        },
+        {
+          "seconds": 220,
+          "level": 18,
+          "hp": 95,
+          "enemies": 75,
+          "dps": 299.3,
+          "kills": 297
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 85,
+          "enemies": 76,
+          "dps": 208.6,
+          "kills": 316
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 65,
+          "enemies": 80,
+          "dps": 407.4,
+          "kills": 340
+        },
+        {
+          "seconds": 250,
+          "level": 25,
+          "hp": 65,
+          "enemies": 71,
+          "dps": 700.9228777777782,
+          "kills": 379
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 65,
+          "enemies": 81,
+          "dps": 334.8,
+          "kills": 405
+        },
+        {
+          "seconds": 270,
+          "level": 26,
+          "hp": 65,
+          "enemies": 95,
+          "dps": 490.6,
+          "kills": 429
+        },
+        {
+          "seconds": 280,
+          "level": 28,
+          "hp": 65,
+          "enemies": 91,
+          "dps": 495.8,
+          "kills": 468
+        },
+        {
+          "seconds": 290,
+          "level": 29,
+          "hp": 65,
+          "enemies": 97,
+          "dps": 394.1,
+          "kills": 505
+        },
+        {
+          "seconds": 300,
+          "level": 30,
+          "hp": 65,
+          "enemies": 99,
+          "dps": 447.7,
+          "kills": 539
+        }
+      ],
+      "kills": 539,
+      "firstEvolutionAt": 199.48333333333332,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 31.616666666666674,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261228,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 14,
+          "dps": 4.8,
+          "kills": 2
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 3.6,
+          "kills": 3
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 9.6,
+          "kills": 7
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 29,
+          "dps": 8.4,
+          "kills": 11
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 30.7,
+          "kills": 23
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 27.6,
+          "kills": 33
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 23.9,
+          "kills": 41
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 29.4,
+          "kills": 49
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 70,
+          "dps": 33.5,
+          "kills": 56
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 100,
+          "enemies": 61,
+          "dps": 68.9,
+          "kills": 76
+        },
+        {
+          "seconds": 120,
+          "level": 8,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 85.6,
+          "kills": 98
+        },
+        {
+          "seconds": 130,
+          "level": 8,
+          "hp": 100,
+          "enemies": 68,
+          "dps": 124.6,
+          "kills": 116
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 51,
+          "dps": 172.7,
+          "kills": 147
+        },
+        {
+          "seconds": 150,
+          "level": 11,
+          "hp": 100,
+          "enemies": 50,
+          "dps": 184.2,
+          "kills": 162
+        },
+        {
+          "seconds": 160,
+          "level": 11,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 152.5,
+          "kills": 173
+        },
+        {
+          "seconds": 170,
+          "level": 15,
+          "hp": 100,
+          "enemies": 52,
+          "dps": 238,
+          "kills": 189
+        },
+        {
+          "seconds": 180,
+          "level": 18,
+          "hp": 100,
+          "enemies": 47,
+          "dps": 258.4,
+          "kills": 211
+        },
+        {
+          "seconds": 190,
+          "level": 19,
+          "hp": 100,
+          "enemies": 40,
+          "dps": 213,
+          "kills": 235
+        },
+        {
+          "seconds": 200,
+          "level": 20,
+          "hp": 100,
+          "enemies": 61,
+          "dps": 270.3,
+          "kills": 257
+        },
+        {
+          "seconds": 210,
+          "level": 21,
+          "hp": 100,
+          "enemies": 50,
+          "dps": 294.2,
+          "kills": 294
+        },
+        {
+          "seconds": 220,
+          "level": 22,
+          "hp": 100,
+          "enemies": 50,
+          "dps": 286.8,
+          "kills": 320
+        },
+        {
+          "seconds": 230,
+          "level": 24,
+          "hp": 100,
+          "enemies": 61,
+          "dps": 236.9,
+          "kills": 333
+        },
+        {
+          "seconds": 240,
+          "level": 24,
+          "hp": 100,
+          "enemies": 70,
+          "dps": 251.6,
+          "kills": 352
+        },
+        {
+          "seconds": 250,
+          "level": 25,
+          "hp": 100,
+          "enemies": 74,
+          "dps": 330.9,
+          "kills": 384
+        },
+        {
+          "seconds": 260,
+          "level": 26,
+          "hp": 100,
+          "enemies": 82,
+          "dps": 362.3,
+          "kills": 411
+        },
+        {
+          "seconds": 270,
+          "level": 26,
+          "hp": 100,
+          "enemies": 90,
+          "dps": 491.5,
+          "kills": 441
+        },
+        {
+          "seconds": 280,
+          "level": 28,
+          "hp": 100,
+          "enemies": 95,
+          "dps": 529.1,
+          "kills": 469
+        },
+        {
+          "seconds": 290,
+          "level": 29,
+          "hp": 100,
+          "enemies": 97,
+          "dps": 442.4,
+          "kills": 503
+        },
+        {
+          "seconds": 300,
+          "level": 30,
+          "hp": 100,
+          "enemies": 105,
+          "dps": 491.4,
+          "kills": 531
+        }
+      ],
+      "kills": 531,
+      "firstEvolutionAt": 166.71666666666667,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 35.76666666666665,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": false
+        },
+        "orb": {
+          "level": 4,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261229,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 17,
+          "dps": 14.2,
+          "kills": 6
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 14,
+          "kills": 12
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 20.4,
+          "kills": 21
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 17.7,
+          "kills": 28
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 19.3,
+          "kills": 33
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 34.1,
+          "kills": 42
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 32.1,
+          "kills": 53
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 68,
+          "dps": 26.5,
+          "kills": 58
+        },
+        {
+          "seconds": 110,
+          "level": 8,
+          "hp": 100,
+          "enemies": 60,
+          "dps": 60.5,
+          "kills": 77
+        },
+        {
+          "seconds": 120,
+          "level": 8,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 79.5,
+          "kills": 101
+        },
+        {
+          "seconds": 130,
+          "level": 8,
+          "hp": 100,
+          "enemies": 77,
+          "dps": 80.4,
+          "kills": 107
+        },
+        {
+          "seconds": 140,
+          "level": 8,
+          "hp": 100,
+          "enemies": 71,
+          "dps": 162.1,
+          "kills": 129
+        },
+        {
+          "seconds": 150,
+          "level": 14,
+          "hp": 100,
+          "enemies": 46,
+          "dps": 236.3,
+          "kills": 172
+        },
+        {
+          "seconds": 160,
+          "level": 15,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 94.5,
+          "kills": 181
+        },
+        {
+          "seconds": 170,
+          "level": 15,
+          "hp": 100,
+          "enemies": 50,
+          "dps": 116.5,
+          "kills": 194
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 159.7,
+          "kills": 206
+        },
+        {
+          "seconds": 190,
+          "level": 17,
+          "hp": 100,
+          "enemies": 56,
+          "dps": 166.8,
+          "kills": 219
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 100,
+          "enemies": 84,
+          "dps": 156.8,
+          "kills": 231
+        },
+        {
+          "seconds": 210,
+          "level": 18,
+          "hp": 100,
+          "enemies": 78,
+          "dps": 279.8,
+          "kills": 258
+        },
+        {
+          "seconds": 220,
+          "level": 19,
+          "hp": 100,
+          "enemies": 73,
+          "dps": 193,
+          "kills": 286
+        },
+        {
+          "seconds": 230,
+          "level": 20,
+          "hp": 83,
+          "enemies": 77,
+          "dps": 281.4,
+          "kills": 306
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 66,
+          "enemies": 83,
+          "dps": 309,
+          "kills": 325
+        },
+        {
+          "seconds": 250,
+          "level": 23,
+          "hp": 66,
+          "enemies": 90,
+          "dps": 350.8,
+          "kills": 348
+        },
+        {
+          "seconds": 260,
+          "level": 23,
+          "hp": 61,
+          "enemies": 95,
+          "dps": 241.7,
+          "kills": 376
+        },
+        {
+          "seconds": 270,
+          "level": 23,
+          "hp": 51,
+          "enemies": 103,
+          "dps": 258.6,
+          "kills": 403
+        },
+        {
+          "seconds": 280,
+          "level": 23,
+          "hp": 41,
+          "enemies": 119,
+          "dps": 344.6,
+          "kills": 422
+        },
+        {
+          "seconds": 290,
+          "level": 23,
+          "hp": 14,
+          "enemies": 134,
+          "dps": 282.6,
+          "kills": 435
+        },
+        {
+          "seconds": 300,
+          "level": 26,
+          "hp": 14,
+          "enemies": 146,
+          "dps": 259.3,
+          "kills": 457
+        }
+      ],
+      "kills": 457,
+      "firstEvolutionAt": 147.53333333333333,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 48.166666666666686,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 4,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261230,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 17,
+          "dps": 15.1,
+          "kills": 6
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 9.1,
+          "kills": 10
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 13.9,
+          "kills": 15
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 29,
+          "kills": 27
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 23.9,
+          "kills": 36
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 30,
+          "dps": 2.4,
+          "kills": 36
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 34,
+          "dps": 28,
+          "kills": 43
+        },
+        {
+          "seconds": 100,
+          "level": 6,
+          "hp": 100,
+          "enemies": 74,
+          "dps": 41.1,
+          "kills": 52
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 76,
+          "kills": 73
+        },
+        {
+          "seconds": 120,
+          "level": 8,
+          "hp": 100,
+          "enemies": 66,
+          "dps": 55.3,
+          "kills": 90
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 76,
+          "dps": 89.8,
+          "kills": 108
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 78,
+          "dps": 128.7,
+          "kills": 118
+        },
+        {
+          "seconds": 150,
+          "level": 11,
+          "hp": 100,
+          "enemies": 57,
+          "dps": 174.4,
+          "kills": 153
+        },
+        {
+          "seconds": 160,
+          "level": 14,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 173,
+          "kills": 164
+        },
+        {
+          "seconds": 170,
+          "level": 15,
+          "hp": 100,
+          "enemies": 61,
+          "dps": 250.1,
+          "kills": 176
+        },
+        {
+          "seconds": 180,
+          "level": 17,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 227.8,
+          "kills": 198
+        },
+        {
+          "seconds": 190,
+          "level": 18,
+          "hp": 100,
+          "enemies": 52,
+          "dps": 317.9,
+          "kills": 219
+        },
+        {
+          "seconds": 200,
+          "level": 20,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 258,
+          "kills": 250
+        },
+        {
+          "seconds": 210,
+          "level": 21,
+          "hp": 100,
+          "enemies": 46,
+          "dps": 286.8,
+          "kills": 286
+        },
+        {
+          "seconds": 220,
+          "level": 22,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 286.4,
+          "kills": 300
+        },
+        {
+          "seconds": 230,
+          "level": 23,
+          "hp": 100,
+          "enemies": 56,
+          "dps": 284.2,
+          "kills": 325
+        },
+        {
+          "seconds": 240,
+          "level": 24,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 211.4,
+          "kills": 346
+        },
+        {
+          "seconds": 250,
+          "level": 25,
+          "hp": 100,
+          "enemies": 66,
+          "dps": 262.4,
+          "kills": 366
+        },
+        {
+          "seconds": 260,
+          "level": 26,
+          "hp": 100,
+          "enemies": 78,
+          "dps": 317.5,
+          "kills": 392
+        },
+        {
+          "seconds": 270,
+          "level": 26,
+          "hp": 100,
+          "enemies": 84,
+          "dps": 364.7,
+          "kills": 425
+        },
+        {
+          "seconds": 280,
+          "level": 27,
+          "hp": 100,
+          "enemies": 99,
+          "dps": 434,
+          "kills": 454
+        },
+        {
+          "seconds": 290,
+          "level": 29,
+          "hp": 100,
+          "enemies": 89,
+          "dps": 463.1,
+          "kills": 500
+        },
+        {
+          "seconds": 300,
+          "level": 29,
+          "hp": 100,
+          "enemies": 91,
+          "dps": 422.7,
+          "kills": 533
+        }
+      ],
+      "kills": 533,
+      "firstEvolutionAt": 150.35,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 41.616666666666674,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 4,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261231,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 18,
+          "dps": 12,
+          "kills": 5
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 18,
+          "dps": 18.4,
+          "kills": 13
+        },
+        {
+          "seconds": 50,
+          "level": 4,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 15.8,
+          "kills": 19
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 22.8,
+          "kills": 29
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 22,
+          "dps": 19.2,
+          "kills": 35
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 22.5,
+          "kills": 42
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 31,
+          "dps": 18.3,
+          "kills": 46
+        },
+        {
+          "seconds": 100,
+          "level": 6,
+          "hp": 100,
+          "enemies": 74,
+          "dps": 44,
+          "kills": 52
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 67.5,
+          "kills": 73
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 84.7,
+          "kills": 98
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 68,
+          "dps": 93.1,
+          "kills": 116
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 64,
+          "dps": 113.8,
+          "kills": 132
+        },
+        {
+          "seconds": 150,
+          "level": 13,
+          "hp": 100,
+          "enemies": 48,
+          "dps": 171.2,
+          "kills": 164
+        },
+        {
+          "seconds": 160,
+          "level": 14,
+          "hp": 100,
+          "enemies": 45,
+          "dps": 131.3,
+          "kills": 183
+        },
+        {
+          "seconds": 170,
+          "level": 15,
+          "hp": 100,
+          "enemies": 45,
+          "dps": 146.3,
+          "kills": 197
+        },
+        {
+          "seconds": 180,
+          "level": 16,
+          "hp": 100,
+          "enemies": 52,
+          "dps": 96.7,
+          "kills": 211
+        },
+        {
+          "seconds": 190,
+          "level": 17,
+          "hp": 100,
+          "enemies": 52,
+          "dps": 95.2,
+          "kills": 227
+        },
+        {
+          "seconds": 200,
+          "level": 17,
+          "hp": 90,
+          "enemies": 79,
+          "dps": 191.5,
+          "kills": 245
+        },
+        {
+          "seconds": 210,
+          "level": 18,
+          "hp": 80,
+          "enemies": 58,
+          "dps": 347.2,
+          "kills": 288
+        },
+        {
+          "seconds": 220,
+          "level": 21,
+          "hp": 80,
+          "enemies": 60,
+          "dps": 318.4,
+          "kills": 309
+        },
+        {
+          "seconds": 230,
+          "level": 22,
+          "hp": 80,
+          "enemies": 62,
+          "dps": 377.2,
+          "kills": 333
+        },
+        {
+          "seconds": 240,
+          "level": 23,
+          "hp": 80,
+          "enemies": 63,
+          "dps": 425.5987611111119,
+          "kills": 359
+        },
+        {
+          "seconds": 250,
+          "level": 24,
+          "hp": 80,
+          "enemies": 68,
+          "dps": 273.2,
+          "kills": 383
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 80,
+          "enemies": 76,
+          "dps": 332.60000000000036,
+          "kills": 411
+        },
+        {
+          "seconds": 270,
+          "level": 25,
+          "hp": 60,
+          "enemies": 87,
+          "dps": 510,
+          "kills": 439
+        },
+        {
+          "seconds": 280,
+          "level": 27,
+          "hp": 60,
+          "enemies": 96,
+          "dps": 392.7,
+          "kills": 469
+        },
+        {
+          "seconds": 290,
+          "level": 28,
+          "hp": 60,
+          "enemies": 96,
+          "dps": 513.8,
+          "kills": 499
+        },
+        {
+          "seconds": 300,
+          "level": 30,
+          "hp": 60,
+          "enemies": 92,
+          "dps": 490.5,
+          "kills": 546
+        }
+      ],
+      "kills": 546,
+      "firstEvolutionAt": 200.86666666666667,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 29.21666666666664,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    },
+    {
+      "seed": 20261232,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 10.8,
+          "kills": 4
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 11.5,
+          "kills": 8
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 22.3,
+          "kills": 17
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 23.8,
+          "kills": 28
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 28.1,
+          "kills": 37
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 24.7,
+          "kills": 43
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 28,
+          "dps": 29.1,
+          "kills": 49
+        },
+        {
+          "seconds": 100,
+          "level": 7,
+          "hp": 100,
+          "enemies": 69,
+          "dps": 35.9,
+          "kills": 57
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 62.2,
+          "kills": 78
+        },
+        {
+          "seconds": 120,
+          "level": 9,
+          "hp": 100,
+          "enemies": 54,
+          "dps": 105.7,
+          "kills": 102
+        },
+        {
+          "seconds": 130,
+          "level": 10,
+          "hp": 100,
+          "enemies": 69,
+          "dps": 98.1,
+          "kills": 115
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 66,
+          "dps": 91,
+          "kills": 132
+        },
+        {
+          "seconds": 150,
+          "level": 13,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 124.9,
+          "kills": 159
+        },
+        {
+          "seconds": 160,
+          "level": 13,
+          "hp": 100,
+          "enemies": 60,
+          "dps": 140.7,
+          "kills": 168
+        },
+        {
+          "seconds": 170,
+          "level": 13,
+          "hp": 100,
+          "enemies": 55,
+          "dps": 103,
+          "kills": 186
+        },
+        {
+          "seconds": 180,
+          "level": 13,
+          "hp": 100,
+          "enemies": 58,
+          "dps": 157.3,
+          "kills": 204
+        },
+        {
+          "seconds": 190,
+          "level": 15,
+          "hp": 100,
+          "enemies": 61,
+          "dps": 164.8,
+          "kills": 217
+        },
+        {
+          "seconds": 200,
+          "level": 18,
+          "hp": 100,
+          "enemies": 77,
+          "dps": 264.8,
+          "kills": 239
+        },
+        {
+          "seconds": 210,
+          "level": 20,
+          "hp": 100,
+          "enemies": 53,
+          "dps": 335.6,
+          "kills": 286
+        },
+        {
+          "seconds": 220,
+          "level": 20,
+          "hp": 100,
+          "enemies": 50,
+          "dps": 297,
+          "kills": 315
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 100,
+          "enemies": 56,
+          "dps": 248.5,
+          "kills": 333
+        },
+        {
+          "seconds": 240,
+          "level": 22,
+          "hp": 90,
+          "enemies": 68,
+          "dps": 284.1,
+          "kills": 347
+        },
+        {
+          "seconds": 250,
+          "level": 24,
+          "hp": 110,
+          "enemies": 64,
+          "dps": 436.4828511111111,
+          "kills": 382
+        },
+        {
+          "seconds": 260,
+          "level": 24,
+          "hp": 110,
+          "enemies": 84,
+          "dps": 217.1,
+          "kills": 398
+        },
+        {
+          "seconds": 270,
+          "level": 25,
+          "hp": 110,
+          "enemies": 89,
+          "dps": 398,
+          "kills": 430
+        },
+        {
+          "seconds": 280,
+          "level": 25,
+          "hp": 110,
+          "enemies": 104,
+          "dps": 433.7,
+          "kills": 455
+        },
+        {
+          "seconds": 290,
+          "level": 28,
+          "hp": 110,
+          "enemies": 104,
+          "dps": 444.4,
+          "kills": 487
+        },
+        {
+          "seconds": 300,
+          "level": 28,
+          "hp": 110,
+          "enemies": 112,
+          "dps": 531.9,
+          "kills": 513
+        }
+      ],
+      "kills": 513,
+      "firstEvolutionAt": 131.21666666666667,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 42.133333333333326,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 3,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 5,
+          "evolved": true
+        },
+        "vacuum": {
+          "level": 4,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261233,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100,
+          "enemies": 19,
+          "dps": 10.8,
+          "kills": 4
+        },
+        {
+          "seconds": 40,
+          "level": 3,
+          "hp": 100,
+          "enemies": 18,
+          "dps": 21.6,
+          "kills": 13
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 6,
+          "kills": 16
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 20.8,
+          "kills": 24
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 30.1,
+          "kills": 36
+        },
+        {
+          "seconds": 80,
+          "level": 5,
+          "hp": 100,
+          "enemies": 27,
+          "dps": 20.8,
+          "kills": 39
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 36,
+          "dps": 20,
+          "kills": 41
+        },
+        {
+          "seconds": 100,
+          "level": 6,
+          "hp": 100,
+          "enemies": 73,
+          "dps": 32.6,
+          "kills": 53
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 62,
+          "dps": 61.3,
+          "kills": 75
+        },
+        {
+          "seconds": 120,
+          "level": 7,
+          "hp": 100,
+          "enemies": 57,
+          "dps": 68.1,
+          "kills": 99
+        },
+        {
+          "seconds": 130,
+          "level": 9,
+          "hp": 100,
+          "enemies": 82,
+          "dps": 42.2,
+          "kills": 102
+        },
+        {
+          "seconds": 140,
+          "level": 9,
+          "hp": 100,
+          "enemies": 83,
+          "dps": 74,
+          "kills": 113
+        },
+        {
+          "seconds": 150,
+          "level": 10,
+          "hp": 100,
+          "enemies": 73,
+          "dps": 103.2,
+          "kills": 139
+        },
+        {
+          "seconds": 160,
+          "level": 10,
+          "hp": 100,
+          "enemies": 76,
+          "dps": 99.8,
+          "kills": 152
+        },
+        {
+          "seconds": 170,
+          "level": 12,
+          "hp": 100,
+          "enemies": 81,
+          "dps": 200.5,
+          "kills": 161
+        },
+        {
+          "seconds": 180,
+          "level": 12,
+          "hp": 100,
+          "enemies": 75,
+          "dps": 213.5,
+          "kills": 180
+        },
+        {
+          "seconds": 190,
+          "level": 12,
+          "hp": 100,
+          "enemies": 74,
+          "dps": 210.8,
+          "kills": 199
+        },
+        {
+          "seconds": 200,
+          "level": 17,
+          "hp": 100,
+          "enemies": 84,
+          "dps": 391.1,
+          "kills": 230
+        },
+        {
+          "seconds": 210,
+          "level": 19,
+          "hp": 100,
+          "enemies": 72,
+          "dps": 382.3,
+          "kills": 264
+        },
+        {
+          "seconds": 220,
+          "level": 20,
+          "hp": 100,
+          "enemies": 74,
+          "dps": 138.2,
+          "kills": 281
+        },
+        {
+          "seconds": 230,
+          "level": 21,
+          "hp": 100,
+          "enemies": 75,
+          "dps": 313.5,
+          "kills": 305
+        },
+        {
+          "seconds": 240,
+          "level": 21,
+          "hp": 90,
+          "enemies": 76,
+          "dps": 315.4,
+          "kills": 330
+        },
+        {
+          "seconds": 250,
+          "level": 24,
+          "hp": 90,
+          "enemies": 76,
+          "dps": 236.2,
+          "kills": 358
+        },
+        {
+          "seconds": 260,
+          "level": 25,
+          "hp": 90,
+          "enemies": 91,
+          "dps": 241.8,
+          "kills": 381
+        },
+        {
+          "seconds": 270,
+          "level": 26,
+          "hp": 90,
+          "enemies": 108,
+          "dps": 163.9,
+          "kills": 400
+        },
+        {
+          "seconds": 280,
+          "level": 26,
+          "hp": 90,
+          "enemies": 124,
+          "dps": 381.2,
+          "kills": 422
+        },
+        {
+          "seconds": 290,
+          "level": 26,
+          "hp": 70,
+          "enemies": 133,
+          "dps": 421.5,
+          "kills": 456
+        },
+        {
+          "seconds": 300,
+          "level": 28,
+          "hp": 70,
+          "enemies": 138,
+          "dps": 319.9,
+          "kills": 480
+        }
+      ],
+      "kills": 480,
+      "firstEvolutionAt": 169.95,
+      "evolutionCount": 4,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 52.166666666666686,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261234,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100,
+          "enemies": 0,
+          "dps": null,
+          "kills": 0
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100,
+          "enemies": 8,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100,
+          "enemies": 16,
+          "dps": 0,
+          "kills": 0
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 8.4,
+          "kills": 3
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100,
+          "enemies": 21,
+          "dps": 17.2,
+          "kills": 10
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100,
+          "enemies": 25,
+          "dps": 12.9,
+          "kills": 15
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100,
+          "enemies": 20,
+          "dps": 38.4,
+          "kills": 28
+        },
+        {
+          "seconds": 70,
+          "level": 5,
+          "hp": 100,
+          "enemies": 24,
+          "dps": 28.8,
+          "kills": 33
+        },
+        {
+          "seconds": 80,
+          "level": 6,
+          "hp": 100,
+          "enemies": 23,
+          "dps": 29,
+          "kills": 43
+        },
+        {
+          "seconds": 90,
+          "level": 6,
+          "hp": 100,
+          "enemies": 33,
+          "dps": 31.2,
+          "kills": 44
+        },
+        {
+          "seconds": 100,
+          "level": 6,
+          "hp": 100,
+          "enemies": 76,
+          "dps": 37.8,
+          "kills": 50
+        },
+        {
+          "seconds": 110,
+          "level": 7,
+          "hp": 100,
+          "enemies": 57,
+          "dps": 61.7,
+          "kills": 80
+        },
+        {
+          "seconds": 120,
+          "level": 10,
+          "hp": 100,
+          "enemies": 52,
+          "dps": 102.2,
+          "kills": 104
+        },
+        {
+          "seconds": 130,
+          "level": 11,
+          "hp": 100,
+          "enemies": 72,
+          "dps": 112.1,
+          "kills": 112
+        },
+        {
+          "seconds": 140,
+          "level": 11,
+          "hp": 100,
+          "enemies": 59,
+          "dps": 151.3,
+          "kills": 139
+        },
+        {
+          "seconds": 150,
+          "level": 14,
+          "hp": 100,
+          "enemies": 46,
+          "dps": 163.7,
+          "kills": 168
+        },
+        {
+          "seconds": 160,
+          "level": 15,
+          "hp": 100,
+          "enemies": 45,
+          "dps": 227.3,
+          "kills": 187
+        },
+        {
+          "seconds": 170,
+          "level": 16,
+          "hp": 90,
+          "enemies": 47,
+          "dps": 110.6,
+          "kills": 200
+        },
+        {
+          "seconds": 180,
+          "level": 17,
+          "hp": 90,
+          "enemies": 48,
+          "dps": 129.7,
+          "kills": 218
+        },
+        {
+          "seconds": 190,
+          "level": 18,
+          "hp": 80,
+          "enemies": 45,
+          "dps": 274.6,
+          "kills": 240
+        },
+        {
+          "seconds": 200,
+          "level": 19,
+          "hp": 80,
+          "enemies": 70,
+          "dps": 209.7,
+          "kills": 253
+        },
+        {
+          "seconds": 210,
+          "level": 21,
+          "hp": 80,
+          "enemies": 64,
+          "dps": 254.1,
+          "kills": 277
+        },
+        {
+          "seconds": 220,
+          "level": 22,
+          "hp": 80,
+          "enemies": 62,
+          "dps": 201.8,
+          "kills": 304
+        },
+        {
+          "seconds": 230,
+          "level": 22,
+          "hp": 80,
+          "enemies": 61,
+          "dps": 213.9,
+          "kills": 329
+        },
+        {
+          "seconds": 240,
+          "level": 23,
+          "hp": 80,
+          "enemies": 69,
+          "dps": 219.6,
+          "kills": 345
+        },
+        {
+          "seconds": 250,
+          "level": 23,
+          "hp": 80,
+          "enemies": 81,
+          "dps": 241.8,
+          "kills": 361
+        },
+        {
+          "seconds": 260,
+          "level": 23,
+          "hp": 80,
+          "enemies": 99,
+          "dps": 281,
+          "kills": 376
+        },
+        {
+          "seconds": 270,
+          "level": 23,
+          "hp": 80,
+          "enemies": 108,
+          "dps": 364.2,
+          "kills": 397
+        },
+        {
+          "seconds": 280,
+          "level": 25,
+          "hp": 80,
+          "enemies": 122,
+          "dps": 296.1,
+          "kills": 413
+        },
+        {
+          "seconds": 290,
+          "level": 25,
+          "hp": 80,
+          "enemies": 123,
+          "dps": 442.1,
+          "kills": 449
+        },
+        {
+          "seconds": 300,
+          "level": 27,
+          "hp": 80,
+          "enemies": 118,
+          "dps": 718.3,
+          "kills": 488
+        }
+      ],
+      "kills": 488,
+      "firstEvolutionAt": 118.85,
+      "evolutionCount": 3,
+      "bossReached": true,
+      "bossKilled": true,
+      "bossKillSeconds": 36.366666666666674,
+      "midbossReached": true,
+      "midbossKilled": true,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        },
+        "laser": {
+          "level": 4,
+          "evolved": false
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 5,
+          "evolved": true
+        }
+      }
+    }
+  ]
+}

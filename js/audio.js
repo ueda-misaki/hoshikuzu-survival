@@ -2,13 +2,21 @@
 
 {
 const SOUND_EFFECTS = {
-  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25},
-  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25},
-  kill:{wave:"sine",from:392,to:784,life:0.13,volume:0.14,gap:0.075},
+  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25,
+    noise:{from:2400,to:3600,life:0.09},sub:{from:130,to:165,life:0.14}},
+  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25,
+    noise:{from:1050,to:380,life:0.13},sub:{from:100,to:45,life:0.16}},
+  kill:{wave:"sine",from:392,to:784,life:0.13,volume:0.14,gap:0.075,
+    noise:{from:1900,to:1100,life:0.06},sub:{from:155,to:75,life:0.10}},
   pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
-  hit:{wave:"square",from:240,to:155,life:0.06,volume:0.035,gap:0.065}
+  hit:{wave:"square",from:240,to:155,life:0.06,volume:0.035,gap:0.065},
+  bomb:{volume:0.15,gap:0.7,sample:true,
+    noise:{from:600,to:65,life:0.7},sub:{from:120,to:30,life:0.7}},
+  warn:{wave:"square",from:880,to:880,life:0.07,volume:0.035,gap:0.25,repeatAt:0.12},
+  split:{wave:"sine",from:300,to:500,life:0.06,volume:0.09,gap:0.075}
 };
-const soundEffectNames = Object.keys(SOUND_EFFECTS);
+const soundEffectNames = ["bomb","warn",
+  ...Object.keys(SOUND_EFFECTS).filter(name => name !== "bomb" && name !== "warn")];
 const MUSIC = {
   bpm:112, volume:0.11,
   notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
@@ -19,6 +27,9 @@ const MAX_SOURCES = 24, MAX_EFFECT_VOICES = 5;
 const RESERVED_MELODY_VOICES = 1;
 const SE_PITCH_JITTER = 0.03, SE_VOLUME_JITTER = 0.15;
 const MIX_FADE = 0.075;
+const PHASE_FADE = 2.5;
+const TENSION_SECONDS = 150, TENSION_INTENSITY = 0.55;
+const PHASES = ["normal","tension","boss"];
 // Masks repeat every eight eighth notes. Bass starts on each four-step root.
 const MIX = {
   calm:   {melody:1,bass:0.06,percussion:0,sparkle:0,   kick:0,         hat:0,         chime:0},
@@ -26,6 +37,7 @@ const MIX = {
   intense:{melody:1,bass:0.54,percussion:1,sparkle:0.58,kick:0b00010001,hat:0b10101010,chime:0b01010100},
   boss:   {melody:1,bass:0.93,percussion:1,sparkle:0.58,kick:0b00010001,hat:0b10101010,chime:0b01010100}
 };
+const PHASE_MIX = {normal:MIX.calm,tension:MIX.intense,boss:MIX.boss};
 const LAYERS = ["percussion","bass","melody","sparkle"];
 const COMBAT_INTENSITY = 0.3, INTENSE_INTENSITY = 0.8;
 const HAT_LIFE = 0.045;
@@ -34,25 +46,32 @@ const jitter = range => 1 + (Math.random()*2-1)*range;
 function setupSound(recordError) {
   let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
   let audio, master, music, resumePending = false, unavailable = false;
-  let mix = MIX.calm, hatBuffer;
+  let mix = MIX.calm, automaticMix = MIX.calm, hatBuffer, noiseBuffer;
+  let musicRequested = false, fileLoad, fileBuffers, bombLoad, bombBuffer;
+  let automaticPhase = "normal", forcedPhase = null;
+  const fileTracks = new Map();
+  const phaseState = () => forcedPhase ?? automaticPhase;
   const enabled = Object.fromEntries(LAYERS.map(name => [name,true]));
   const layers = {};
   const voices = new Set(), notes = new Set(), lastEffect = new Map();
 
-  function roomForVoice(melody) {
-    return voices.size+notes.size < MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
+  function roomForVoice(melody,count = 1) {
+    return voices.size+notes.size+fileTracks.size+count <= MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
   }
 
-  function playSource(source, bus, active, time, life, volume, attack = 0.008) {
+  function playSource(source, bus, active, time, life, volume, attack = 0.008, filter) {
     const gain = audio.createGain();
     gain.gain.setValueAtTime(0.001,time);
     gain.gain.exponentialRampToValueAtTime(volume,time+attack);
     gain.gain.exponentialRampToValueAtTime(0.001,time+life);
-    source.connect(gain).connect(bus);
+    source.connect(filter ?? gain);
+    if (filter) filter.connect(gain);
+    gain.connect(bus);
     active.add(source);
     source.onended = () => {
       active.delete(source);
       source.disconnect();
+      filter?.disconnect();
       gain.disconnect();
     };
     source.start(time);
@@ -107,6 +126,13 @@ function setupSound(recordError) {
     }
   }
 
+  function updateSynthMix() {
+    const next = forcedPhase === null ? automaticMix : PHASE_MIX[forcedPhase];
+    if (mix === next) return;
+    mix = next;
+    updateMix();
+  }
+
   function scheduleMusic() {
     if (muted || audio.state !== "running") return;
     const now = audio.currentTime;
@@ -131,12 +157,69 @@ function setupSound(recordError) {
     }
   }
 
+  async function loadBuffer(name) {
+    const response = await fetch("./assets/audio/"+name+".ogg");
+    if (!response.ok) throw new Error(name+": HTTP "+response.status);
+    return audio.decodeAudioData(await response.arrayBuffer());
+  }
+
+  function stopFileTrack(phase, track) {
+    track.source.stop();
+    track.source.disconnect();
+    track.gain.disconnect();
+    fileTracks.delete(phase);
+  }
+
+  function updateFileMusic() {
+    if (!musicRequested || muted || !fileBuffers || audio.state !== "running") return;
+    const now = audio.currentTime, phase = phaseState();
+    for (const [name, track] of fileTracks) {
+      if (track.target === 0 && now >= track.end) stopFileTrack(name,track);
+    }
+    if (!fileTracks.has(phase) && roomForVoice(true)) {
+      const source = audio.createBufferSource(), gain = audio.createGain();
+      source.buffer = fileBuffers[phase];
+      source.loop = true;
+      gain.gain.value = 0;
+      source.connect(gain).connect(music);
+      source.start();
+      fileTracks.set(phase,{source,gain,from:0,target:0,start:now,end:now});
+    }
+    if (!fileTracks.has(phase) || fileTracks.get(phase).target === 1) return;
+    for (const [name, track] of fileTracks) {
+      const target = Number(name === phase);
+      const progress = Math.min(1,(now-track.start)/PHASE_FADE);
+      const from = track.from+(track.target-track.from)*progress;
+      track.gain.gain.cancelScheduledValues(now);
+      track.gain.gain.setValueAtTime(from,now);
+      track.gain.gain.linearRampToValueAtTime(target,now+PHASE_FADE);
+      Object.assign(track,{from,target,start:now,end:now+PHASE_FADE});
+    }
+  }
+
+  function schedulePlayback() {
+    if (!musicRequested) return;
+    if (fileBuffers) updateFileMusic();
+    else scheduleMusic();
+  }
+
+  function stopSynthMusic() {
+    for (const note of notes) note.stop();
+    notes.clear();
+    nextNote = 0;
+  }
+
+  function stopPlayback() {
+    stopSynthMusic();
+    for (const [phase, track] of fileTracks) stopFileTrack(phase,track);
+  }
+
   function stopMusic() {
+    musicRequested = false;
     clearInterval(musicTimer);
     musicTimer = undefined;
-    for (const note of notes) note.stop();
+    stopPlayback();
     musicIndex = 0;
-    nextNote = 0;
   }
 
   function toggle() {
@@ -144,12 +227,50 @@ function setupSound(recordError) {
     if (master) master.gain.value = muted ? 0 : 1;
     if (muted) {
       for (const voice of voices) voice.stop();
-      for (const note of notes) note.stop();
-      nextNote = 0;
-    } else if (audio && musicTimer !== undefined) {
-      scheduleMusic();
+      stopPlayback();
+    } else {
+      schedulePlayback();
     }
     return muted;
+  }
+
+  function effectRoom(count = 1) {
+    return voices.size+count <= MAX_EFFECT_VOICES && roomForVoice(false,count);
+  }
+
+  function playNoise(layer,time,pitch,volume) {
+    if (!noiseBuffer) {
+      noiseBuffer = audio.createBuffer(1,Math.ceil(audio.sampleRate*SOUND_EFFECTS.bomb.noise.life),audio.sampleRate);
+      const samples = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random()*2-1;
+    }
+    const source = audio.createBufferSource(), filter = audio.createBiquadFilter();
+    source.buffer = noiseBuffer;
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(layer.from*pitch,time);
+    filter.frequency.exponentialRampToValueAtTime(layer.to*pitch,time+layer.life);
+    playSource(source,master,voices,time,layer.life,volume,0.008,filter);
+  }
+
+  function playEffect(effect,time) {
+    const pitch = jitter(SE_PITCH_JITTER), volume = effect.volume*jitter(SE_VOLUME_JITTER);
+    if (effect.wave) {
+      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
+    }
+    if (effect.repeatAt && effectRoom()) {
+      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time+effect.repeatAt,effect.life,volume);
+    }
+    if (effect.noise && effectRoom()) playNoise(effect.noise,time,pitch,volume);
+    if (effect.sub && effectRoom()) {
+      const {from,to,life} = effect.sub;
+      tone(master,voices,"sine",from*pitch,to*pitch,time,life,volume);
+    }
+    if (effect.sample && bombBuffer && effectRoom()) {
+      const source = audio.createBufferSource();
+      source.buffer = bombBuffer;
+      source.playbackRate.value = pitch;
+      playSource(source,master,voices,time,bombBuffer.duration/pitch,volume);
+    }
   }
 
   return {
@@ -178,6 +299,10 @@ function setupSound(recordError) {
             layers[name] = {node,from:target,target,start:audio.currentTime};
           }
         }
+        if (!bombLoad && typeof fetch === "function" && audio.decodeAudioData) {
+          bombLoad = loadBuffer("sfx-bomb").then(buffer => { bombBuffer = buffer; },
+            error => recordError("audio.sample",error));
+        }
         if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
           resumePending = true;
           void audio.resume().then(
@@ -186,13 +311,20 @@ function setupSound(recordError) {
           );
         }
         if (withMusic && musicTimer === undefined) {
-          scheduleMusic();
+          musicRequested = true;
+          if (!fileLoad && typeof fetch === "function" && audio.decodeAudioData) {
+            fileLoad = Promise.all(PHASES.map(async phase => [phase,await loadBuffer("bgm-"+phase)]))
+              .then(entries => {
+                stopSynthMusic();
+                fileBuffers = Object.fromEntries(entries);
+              }, error => recordError("audio.music",error));
+          }
+          schedulePlayback();
           musicTimer = setInterval(() => {
             try {
-              scheduleMusic();
+              schedulePlayback();
             } catch (error) {
-              clearInterval(musicTimer);
-              musicTimer = undefined;
+              stopMusic();
               recordError("audio.schedule",error);
             }
           },50);
@@ -202,14 +334,22 @@ function setupSound(recordError) {
         recordError("audio.start",error);
       }
     },
-    setIntensity(i, bossActive) {
+    setIntensity(i, bossActive, timeSeconds = 0) {
       const intensity = Math.max(0,Math.min(1,i));
-      const next = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
+      automaticMix = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
         : intensity >= COMBAT_INTENSITY ? MIX.combat : MIX.calm;
-      if (mix === next) return;
-      mix = next;
-      updateMix();
+      automaticPhase = bossActive ? "boss"
+        : timeSeconds >= TENSION_SECONDS || intensity >= TENSION_INTENSITY ? "tension" : "normal";
+      if (!fileBuffers) updateSynthMix();
+      updateFileMusic();
     },
+    setPhase(name) {
+      if (name !== null && !PHASES.includes(name)) return;
+      forcedPhase = name;
+      if (!fileBuffers) updateSynthMix();
+      updateFileMusic();
+    },
+    phaseState,
     setLayer(name,on) {
       if (!Object.prototype.hasOwnProperty.call(enabled,name)) return;
       enabled[name] = Boolean(on);
@@ -222,12 +362,12 @@ function setupSound(recordError) {
       if (!muted && audio?.state === "running") {
         const now = audio.currentTime;
         for (const name of soundEffectNames) {
-          if (voices.size >= MAX_EFFECT_VOICES || !roomForVoice(false)) break;
+          if (!effectRoom()) break;
           const effect = SOUND_EFFECTS[name];
           if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
-          const pitch = jitter(SE_PITCH_JITTER);
-          if (tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,
-            now,effect.life,effect.volume*jitter(SE_VOLUME_JITTER))) lastEffect.set(name,now);
+          if (effect.repeatAt && !effectRoom(2)) continue;
+          playEffect(effect,now);
+          lastEffect.set(name,now);
         }
       }
       events.clear();

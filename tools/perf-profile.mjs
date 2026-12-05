@@ -5,7 +5,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const VIEWPORT = { width: 390, height: 844, hasTouch: true };
 const CPU_RATE = 4;
-const WINDOW_MS = 45_000;
 const INPUT_MS = 100;
 const CIRCLE_MS = 10_000;
 // Use the regression test's center-to-left drag and compare player coordinates while held.
@@ -14,23 +13,24 @@ const DROP_MS = 33.4;
 const LONG_MS = 50;
 const WEAPONS = ['senbei', 'vacuum', 'laser', 'sugar'];
 const WEAPON_LEVEL = 3;
-const DUMMY_COUNT = 48;
-const MIN_NEARBY = 40;
+const REPRESENTATIVE = { dummyCount: 48, minNearby: 40, windowMs: 45_000 };
+const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };
 
 export function parseArgs(args) {
-  let target = new URL('../index.html', import.meta.url), out, hasTarget = false;
+  let target = new URL('../index.html', import.meta.url), out, density = false, hasTarget = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--out' && !out && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
+    else if (arg === '--density' && !density) density = true;
     else if (!hasTarget && !arg.startsWith('--')) {
       target = /^[a-z]+:/i.test(arg) ? new URL(arg) : pathToFileURL(resolve(arg));
       hasTarget = true;
-    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--out path]');
+    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--out path]');
   }
   if (!['file:', 'http:', 'https:'].includes(target.protocol)) throw new Error('Expected a file or HTTP(S) URL');
   target.searchParams.delete('selftest');
   target.searchParams.set('demo', '');
-  return { target, out };
+  return { target, out, density };
 }
 
 export function summarize(frameTimes) {
@@ -78,21 +78,34 @@ async function startMusic(page) {
     const canvas = document.querySelector('canvas');
     const { left, top, width, height } = canvas.getBoundingClientRect();
     const Context = window.AudioContext ?? window.webkitAudioContext;
-    const original = Context.prototype.createOscillator;
-    const probe = window.__profileAudio = { scheduled: 0 };
-    Context.prototype.createOscillator = function (...args) {
-      probe.context = this;
-      const oscillator = original.apply(this, args);
-      const start = oscillator.start;
-      oscillator.start = function (...startArgs) {
-        start.apply(this, startArgs);
-        // Melody uses triangle oscillators. Observe the first two successful starts.
-        if (this.type === 'triangle' && ++probe.scheduled === 2) {
-          Context.prototype.createOscillator = original;
-        }
-      };
-      return oscillator;
+    const prototype = Context.prototype;
+    const probe = window.__profileAudio = {
+      melodyStarts: 0, loopStarts: 0,
+      expectsFiles: typeof fetch === 'function' && typeof prototype.decodeAudioData === 'function'
     };
+    const restores = [];
+    function observe(factory, started) {
+      const original = prototype[factory];
+      if (typeof original !== 'function') return;
+      prototype[factory] = function (...args) {
+        probe.context = this;
+        const source = original.apply(this, args);
+        const start = source.start;
+        source.start = function (...startArgs) {
+          start.apply(this, startArgs);
+          started(this);
+        };
+        return source;
+      };
+      restores.push(() => { prototype[factory] = original; });
+    }
+    observe('createOscillator', source => {
+      if (source.type === 'triangle') probe.melodyStarts++;
+    });
+    observe('createBufferSource', source => {
+      if (source.loop) probe.loopStarts++;
+    });
+    probe.restore = () => restores.forEach(restore => restore());
     // The demo skips the title; call the same music start as the real Start button
     // inside a trusted field tap. Clear the dummy placed by this tap during setup.
     canvas.addEventListener('pointerup', event => {
@@ -100,23 +113,35 @@ async function startMusic(page) {
     }, { capture: true, once: true });
     return { x: left + width / 2, y: top + height * 0.30 };
   });
-  await page.touchscreen.tap(position.x, position.y);
-  await page.waitForFunction(() => {
-    const probe = window.__profileAudio;
-    return probe.scheduled >= 2 && probe.context?.state === 'running';
-  }, { timeout: 5000 });
-  await checkErrors(page);
+  try {
+    await page.touchscreen.tap(position.x, position.y);
+    const result = await page.waitForFunction(() => {
+      const probe = window.__profileAudio;
+      if (probe.context?.state !== 'running') return false;
+      if (probe.loopStarts) return 'file';
+      const fileFailed = window.__hoshikuzuDebug.entries.some(({ type }) => type === 'audio.music');
+      return (!probe.expectsFiles || fileFailed) && probe.melodyStarts >= 2 && 'synth';
+    }, { timeout: 10_000 });
+    return await result.jsonValue();
+  } finally {
+    await page.evaluate(() => window.__profileAudio.restore());
+  }
 }
 
-async function checkErrors(page) {
+async function checkErrors(page, allowAudioFallback) {
   const entries = await page.evaluate(() => window.__hoshikuzuDebug.entries);
-  if (entries.length) throw new Error(entries.map(({ type, message }) => `${type}: ${message}`).join('; '));
+  const errors = allowAudioFallback ? entries.filter(({ type, message }) =>
+    !((type === 'audio.music' || type === 'audio.sample') && message.includes('Failed to fetch'))
+  ) : entries;
+  if (errors.length) throw new Error(errors.map(({ type, message }) => `${type}: ${message}`).join('; '));
+  return entries.length - errors.length;
 }
 
-async function prepareWorkload(page) {
+async function prepareWorkload(page, { dummyCount, minNearby }, density, allowAudioFallback) {
   let step = 'start music with a field tap';
   try {
-    await startMusic(page);
+    const musicEngine = await startMusic(page);
+    await checkErrors(page, allowAudioFallback);
     // Equip the starter plus three weapons. Use two level taps before firing each
     // demo weapon to set Lv3 and enable its recurring attacks.
     step = 'open the Weapons tab';
@@ -129,7 +154,7 @@ async function prepareWorkload(page) {
         window.__hoshikuzuDebug.state.weapons.some(weapon => weapon.id === id && weapon.level === level),
       { timeout: 5000 }, id, WEAPON_LEVEL);
     }
-    // Clear the initial tap's slime and add 48 default slime dummies using Events.
+    // Clear the initial field tap before placing the workload.
     // Moving dummies follow the player and survive lethal hits, sustaining the crowd.
     step = 'open Events and clear the initial field tap';
     await tap(page, 'tab-events');
@@ -138,19 +163,38 @@ async function prepareWorkload(page) {
     step = 'enable moving slime dummies';
     await tap(page, 'moving');
     await page.waitForFunction(() => Hoshikuzu.gameplay.world.moving, { timeout: 5000 });
-    for (let count = 1; count <= DUMMY_COUNT; count++) {
-      step = `add slime dummy ${count}/${DUMMY_COUNT}`;
-      await tap(page, 'dummy-add');
-      await page.waitForFunction(count => Hoshikuzu.gameplay.world.enemies.used === count, { timeout: 5000 }, count);
+    if (density) {
+      step = 'place the maximum-density crowd';
+      // The profiler batches placement here because 150 individual UI taps are too slow.
+      await page.evaluate(count => {
+        const { world } = Hoshikuzu.gameplay;
+        const { player } = world;
+        for (let i = 0; i < count; i++) {
+          // Space points across a disk around the player using the golden angle.
+          const angle = i * Math.PI * (3 - Math.sqrt(5));
+          const radius = 120 * Math.sqrt((i + 0.5) / count);
+          if (!Hoshikuzu.addDummy(world, 'slime', player.x + radius * Math.cos(angle), player.y + radius * Math.sin(angle))) {
+            throw new Error(`Only ${i} slime dummies added`);
+          }
+        }
+      }, dummyCount);
+    } else {
+      for (let count = 1; count <= dummyCount; count++) {
+        step = `add slime dummy ${count}/${dummyCount}`;
+        await tap(page, 'dummy-add');
+        await page.waitForFunction(count => Hoshikuzu.gameplay.world.enemies.used === count, { timeout: 5000 }, count);
+      }
     }
     step = 'verify the crowd before summoning the boss';
     const { nearby } = await page.evaluate(workloadStatus);
-    if (nearby < MIN_NEARBY) throw new Error(`only ${nearby} nearby slime dummies`);
-    await checkErrors(page);
+    if (nearby < minNearby) throw new Error(`only ${nearby} nearby slime dummies`);
+    await checkErrors(page, allowAudioFallback);
     return {
-      music: 'trusted field tap, running AudioContext, two melody starts observed',
+      musicEngine,
+      music: musicEngine === 'file' ? 'trusted field tap, running AudioContext, looping buffer start observed'
+        : 'trusted field tap, running AudioContext, two triangle melody starts observed',
       weapons: WEAPONS.map(id => ({ id, level: WEAPON_LEVEL })),
-      slimeDummiesAdded: DUMMY_COUNT, moving: true, minimumNearby: nearby
+      slimeDummiesAdded: dummyCount, moving: true, minimumNearby: nearby
     };
   } catch (error) {
     throw new Error(`Workload setup failed at "${step}": ${error.message}`);
@@ -170,11 +214,13 @@ function workloadStatus() {
     errors: window.__hoshikuzuDebug.count, audioState: window.__profileAudio.context.state };
 }
 
-async function profile(page, target) {
+async function profile(page, target, settings, density) {
+  const { windowMs, minNearby } = settings;
+  const allowAudioFallback = target.protocol === 'file:';
   await page.setViewport(VIEWPORT);
   const cdp = await page.createCDPSession();
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_RATE });
-  await page.evaluateOnNewDocument(installFrameProbe, WINDOW_MS);
+  await page.evaluateOnNewDocument(installFrameProbe, windowMs);
   try {
     await page.goto(target.href, { waitUntil: 'load', timeout: 20_000 });
     await page.waitForFunction(() => {
@@ -185,8 +231,8 @@ async function profile(page, target) {
     throw new Error('Game could not start in ?demo: ' + error.message);
   }
 
-  const workload = await prepareWorkload(page);
-  console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via Events; then summon boss`);
+  const workload = await prepareWorkload(page, settings, density, allowAudioFallback);
+  console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via ${density ? 'Hoshikuzu.addDummy' : 'Events'}; then summon boss`);
   try {
     await page.evaluate(() => { window.__bossProfile.armed = true; });
     await tap(page, 'demo-boss');
@@ -214,7 +260,7 @@ async function profile(page, target) {
     } catch (error) {
       throw new Error('Touch drag movement could not be verified: ' + error.message);
     }
-    const deadline = performance.now() + WINDOW_MS + 10_000;
+    const deadline = performance.now() + windowMs + 10_000;
     let status;
     do {
       if (performance.now() > deadline) throw new Error('Boss profiling window did not finish');
@@ -222,9 +268,9 @@ async function profile(page, target) {
       await page.touchscreen.touchMove(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
       await sleep(INPUT_MS);
       status = await page.evaluate(workloadStatus);
-      if (status.errors) await checkErrors(page);
+      if (status.errors) await checkErrors(page, allowAudioFallback);
       if (status.audioState !== 'running') throw new Error(`AudioContext became ${status.audioState} during the boss window`);
-      if (status.nearby < MIN_NEARBY) throw new Error(`Crowd fell to ${status.nearby} nearby slime dummies during the boss window (minimum ${MIN_NEARBY})`);
+      if (status.nearby < minNearby) throw new Error(`Crowd fell to ${status.nearby} nearby slime dummies during the boss window (minimum ${minNearby})`);
       workload.minimumNearby = Math.min(workload.minimumNearby, status.nearby);
       if (status.fatal || status.phase !== 'playing') throw new Error('Gameplay stopped during the boss window');
     } while (!status.finished);
@@ -232,9 +278,18 @@ async function profile(page, target) {
     if (started) await page.touchscreen.touchEnd();
   }
 
+  const audioFallbackCount = await checkErrors(page, allowAudioFallback);
+  if (audioFallbackCount) {
+    workload.audioFallback = {
+      reason: 'Audio file loading was replaced by fallback playback under file://',
+      count: audioFallbackCount
+    };
+    console.log(`${workload.audioFallback.reason} (${audioFallbackCount} debug entries)`);
+  }
   const frameTimesMs = await page.evaluate(() => window.__frameTimes);
   return {
-    target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: WINDOW_MS / 1000, workload,
+    ...(density ? { scenario: 'maxdensity' } : {}),
+    target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: windowMs / 1000, workload,
     ...summarize(frameTimesMs), frameTimesMs
   };
 }
@@ -244,17 +299,18 @@ function statusElapsed(status) {
 }
 
 async function main() {
-  const { target, out } = parseArgs(process.argv.slice(2));
+  const { target, out, density } = parseArgs(process.argv.slice(2));
+  const settings = density ? MAX_DENSITY : REPRESENTATIVE;
   const { default: puppeteer } = await import('puppeteer-core');
   const browser = await puppeteer.launch({
     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
     headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
   });
   try {
-    const report = await profile(await browser.newPage(), target);
+    const report = await profile(await browser.newPage(), target, settings, density);
     if (out) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
-    console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${MIN_NEARBY})`);
-    console.log(`Boss warning + 45s, 390×844, CPU 4×: ${report.frames} frame intervals`);
+    console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${settings.minNearby})`);
+    console.log(`Boss warning + ${report.windowSeconds}s, 390×844, CPU 4×: ${report.frames} frame intervals`);
     console.log(`p50 ${report.p50Ms.toFixed(2)} ms, p95 ${report.p95Ms.toFixed(2)} ms, p99 ${report.p99Ms.toFixed(2)} ms`);
     console.log(`>${DROP_MS} ms: ${report.dropped} (${(report.droppedRatio * 100).toFixed(2)}%), >${LONG_MS} ms: ${report.over50Ms}`);
   } finally {

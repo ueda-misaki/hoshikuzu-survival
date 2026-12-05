@@ -1,0 +1,3666 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2463c-4b3d-74a2-a88d-3e6cbaea92e2
+--------
+user
+.prompts/36-audio-v8.md の指示書を全部読み、その通りに実装してください。完了したら、変更したファイル、loop-process の検証値（3トラック＋SFX）、audio-analyze --files の目標判定結果を報告してください。
+codex
+指示書を全文確認し、実装から音声の数値検証、実ブラウザ確認まで進めます。
+exec
+/bin/bash -lc 'cat .prompts/36-audio-v8.md; git status --short; ls -a' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 165ms:
+# Codex 指示書 36 — Suno BGM 統合＋SE 強化 (Issue #12、品質ループ第7回・ランC)
+
+あなたはこのリポジトリの実装者です。`PLAN.md` の v8 節と `SCHEMA.md` の
+「音 (v8)」節が正本です。BGM の選定は親側で計測により完了しています
+（.logs/suno/EVALUATION.md を読むこと）。
+
+変更してよいファイル: `tools/loop-process.mjs`（新規）、
+`tools/audio-analyze.mjs`、`js/audio.js`、`js/scenes/GameScene.js`、
+`js/scenes/DemoPanel.js`（音楽フェーズ試聴ボタンの追加のみ）、
+`assets/audio/`（生成物）。例外として **`js/simulation.js` の1点だけ**:
+分裂スライムの撃破分岐で `world.soundEvents.add("split")` を追加する
+（それ以外の sim 変更は禁止）。
+**変更禁止**: js/data.js、js/selftest.js、WorldView/UIScene/BootScene、
+index.html、js/main.js、PLAN.md、SCHEMA.md。git commit / push はしない。
+
+## 1. tools/loop-process.mjs — ループ加工ツール（新規）
+入力は assets/src/audio/ の Suno 原曲 MP3。ffmpeg は /usr/bin/ffmpeg を使う。
+- BGM 3点（bgm-normal-source / bgm-tension-source / bgm-boss-source）:
+  1. ffmpeg で f32le モノラル 22050Hz にデコードし、0.5秒窓の帯域ベクトル＋
+     RMS 包絡を作る。
+  2. ループ区間を探索する: 開始 ∈ [5, 60] 秒・長さ ∈ [40, 80] 秒（刻み 0.25秒）
+     で、区間の頭 4秒と尾 4秒の帯域ベクトル列の相関が最大になる組を選ぶ。
+  3. ffmpeg で区間を切り出し、尾 3秒と頭 3秒をクロスフェードして継ぎ目を
+     作り（ループ再生で頭に戻る前提の加工）、loudnorm で -16 LUFS に
+     正規化し、libvorbis q5 で assets/audio/bgm-{normal,tension,boss}.ogg に出す。
+  4. 検証値を印字する: 選んだ開始/長さ、継ぎ目相関（目標 ≥ 0.5）、
+     クリック比（継ぎ目 ±50ms の最大サンプル差分 ÷ 全体の中央値、目標 < 3）、
+     出力 LUFS（目標 -16±1）、出力バイト数。
+  目標未達なら探索範囲（開始/長さ）を広げて再試行し、それでも未達なら
+  未達のまま印字して報告する（黙って通さない）。
+- SFX 1点（sfx-bomb-source.mp3 → assets/audio/sfx-bomb.ogg）:
+  ピーク位置を検出し、[ピーク-0.35秒, ピーク+1.6秒] を切り出して
+  頭 10ms フェードイン・尾 0.4秒フェードアウト、-14 LUFS 正規化、Vorbis q5。
+
+## 2. js/audio.js — ファイル BGM エンジン＋SE 強化
+- **ファイル BGM**: start() の流れの中で assets/audio/bgm-*.ogg を
+  fetch（相対パス）＋ decodeAudioData し、3つのバッファを保持する。
+  再生は AudioBufferSourceNode の loop=true、フェーズごとに専用 GainNode、
+  切替は 1.2秒クロスフェード。BGM 全体の音量は既存の music バスと
+  MUSIC.volume の意味論を維持する。
+- **フェーズ判定**: setIntensity(i, bossActive, timeSeconds) に第3引数を追加
+  （旧シグネチャの呼び出しでも壊れない）。フェーズは boss（bossActive）>
+  tension（timeSeconds ≥ 150 または i ≥ 0.7）> normal。
+  setPhase(name|null) で強制指定（?demo 試聴用。null で自動に戻る）、
+  phaseState() で現在フェーズを返す。
+- **フォールバック**: fetch/decode のいずれかが失敗したら既存の合成 BGM
+  エンジンを従来通り使う（レイヤー適応も従来通り）。失敗は recordError で
+  記録のみ（バナーは出さない）。合成コードは削除しない。
+- **SE の重ね強化**: SOUND_EFFECTS の各エントリが任意で noise 層
+  （バンドパス付きノイズバースト）と sub 層（低域サイン）を持てる形にし、
+  kill / hurt / level に SCHEMA「音 (v8)」の方針で層を足す。同時発音の
+  上限会計（MAX_SOURCES / MAX_EFFECT_VOICES）は層のソースも数える。
+- **新規 SE**: bomb（ノイズ 0.7秒の低域スイープ＋サブ 120→30Hz の落下。
+  加えて assets/audio/sfx-bomb.ogg のサンプル層を、デコードできていれば
+  併せて鳴らす）、warn（880Hz 矩形 0.07秒 ×2、間隔 0.12秒）、
+  split（サイン 300→500Hz、0.06秒）。いずれも既存のジッターと上限の対象。
+- ミュート/停止の意味論（toggle / stopMusic）はファイル BGM でも維持する
+  （ミュートで全て止まり、復帰で現在のフェーズが再開する）。
+
+## 3. js/scenes/GameScene.js
+- setIntensity の呼び出しに world.time を第3引数として渡す。
+- 中ボスの予告開始エッジ（enemy.burstWarnUntil が未来にセットされた瞬間）を
+  検出し、そのフレームだけ world.soundEvents に "warn" を追加する
+  （ボスの突進予告では鳴らさない — 中ボス専用とする。既存の予告表示は壊さない）。
+
+## 4. js/scenes/DemoPanel.js — 音楽フェーズ試聴
+- 既存の「音楽を再生」ボタンの流儀で、フェーズ試聴ボタン
+  「音楽:通常」「音楽:後半」「音楽:ボス」「音楽:自動」を追加する。
+  sound.setPhase() のみを使い、音楽が未開始なら開始も行う
+  （ユーザージェスチャ内なので自動再生規制に触れない）。
+
+## 5. tools/audio-analyze.mjs — ファイル計測の追加
+- `--files` モードを追加: assets/audio/bgm-*.ogg を ffmpeg で解析し、
+  トラックごとに統合 LUFS（loudnorm の測定値）、帯域比率、重心、
+  オンセット密度（/分）を出す。
+- PLAN v8 の音の事前登録目標（各トラック LUFS -16±2、後半とボスの
+  高帯域比率が通常 +5pt 以上、後半のオンセット密度が通常 +10% 以上）の
+  PASS/FAIL を自動判定して印字する。従来の合成計測モードは壊さない。
+
+## 検証（あなたの側で実施し報告すること）
+- `node tools/loop-process.mjs` の全出力（3トラック＋SFX の検証値）。
+- `node tools/audio-analyze.mjs --files` の出力と目標判定。
+- audio.js の変更が既存の ?demo レイヤートグル/ミュート契約を壊して
+  いないことの確認（あなたの環境で可能な範囲。ブラウザ必須の確認は
+  申し送りとして明記する）。
+
+## 禁止
+- SCHEMA に無い音量/フェーズ閾数の発明（閾値は SCHEMA「音 (v8)」と本指示書が正）。
+- 合成エンジンの削除。外部リクエストの追加（音声は同一オリジン相対パスのみ）。
+ M PLAN.md
+ M SCHEMA.md
+ M js/data.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M js/selftest.js
+ M js/simulation.js
+ M tests/regression.mjs
+ M tools/play-bot.mjs
+?? .logs/codex-run35-playbot-telemetry.log
+?? .logs/codex-run36-sim-v8.log
+?? .logs/codex-run37-tuning1.log
+?? .logs/codex-run38-tuning2.log
+?? .logs/codex-run39-tuning3.log
+?? .logs/codex-run40-render-v8.log
+?? .logs/codex-run41-audio-v8.log
+?? .logs/instruments-playbot-v8-after-a.json
+?? .logs/instruments-playbot-v8-baseline.json
+?? .logs/instruments-playbot-v8-tune1.json
+?? .logs/instruments-playbot-v8-tune2.json
+?? .logs/instruments-playbot-v8-tune3.json
+?? .logs/quality-loop-7.md
+?? .logs/suno/
+?? .prompts/33-playbot-telemetry-v8.md
+?? .prompts/34-sim-escalation-v8.md
+?? .prompts/35-render-v8.md
+?? .prompts/36-audio-v8.md
+?? .prompts/37-tuning-round1-v8.md
+?? .prompts/38-tuning-round2-v8.md
+?? .prompts/39-tuning-round3-v8.md
+?? assets/enemy-midboss.webp
+?? assets/item-bomb.webp
+?? assets/src/audio/
+?? assets/src/enemy-midboss.png
+?? assets/src/item-bomb.png
+?? tests/data-baseline-v7.json
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "cat .logs/suno/EVALUATION.md tools/audio-analyze.mjs js/audio.js
+rg -n '音 \\(v8\\)|LUFS|オンセット|クロスフェード' PLAN.md SCHEMA.md
+rg -n 'Intensity|soundEvents|burstWarn|step|midboss' js/scenes/GameScene.js js/simulation.js
+cat js/scenes/DemoPanel.js
+ls -lh assets/src/audio; ls tools; which chromium; ls /usr/bin/ffmpeg" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# Suno 生成物の評価 (2026-12-05、品質ループ第7回)
+
+生成: audio-create 3回 (通常/後半/ボス、各2テイク)、sounds-create 3回 (爆発/レベルアップ/警告、各2テイク)。
+ダウンロード: BGM 6テイク全部 + SFX 各第1テイクのみ = ダウンロードクレジット 9 使用。
+選定は計測ベース (LUFS/帯域/重心/オンセット密度/ループ自己相関)。聴感の最終判定は小浜の実機。
+
+## BGM テイク計測
+| テイク | LUFS | bass% | high% | 重心Hz | 推定BPM | オンセット/分 | ループ相関 |
+|---|---|---|---|---|---|---|---|
+| normal-A | -15.90 | 15.2 | 36.3 | 2936 | 152 | 278 | 0.19 @53.5s |
+| normal-B ★ | -15.58 | 15.2 | 35.5 | 2801 | 152 | 287 | 0.29 @62.0s |
+| tension-A ★ | -16.17 | 14.6 | 43.3 | 3026 | (113=半拍検出) | 324 | 0.28 @32.5s |
+| tension-B | -16.15 | 15.3 | 43.2 | 3138 | (113) | 317 | 0.23 @77.5s |
+| boss-A | -16.41 | 12.9 | 44.9 | 2823 | 124 | 298 | 0.14 @54.5s |
+| boss-B ★ | -16.28 | 14.4 | 43.0 | 3128 | 173 | 287 | 0.21 @65.5s |
+
+選定理由: 通常=B (ループ相関と周期性が最良、重心が低く長時間でも疲れにくい)。
+後半=A (オンセット密度と高帯域が最大で最も緊迫)。ボス=B (推定テンポ最速、
+高帯域と重心が高く最も攻撃的。A は air 帯域が薄い)。
+
+## SFX テイク計測 (第1テイクのみ)
+| テイク | 長さ | ピーク位置 | 尾/頭 RMS比 | 判定 |
+|---|---|---|---|---|
+| bomb ★ | 4.29s | 0.70s | 0.07 (きれいに減衰、音楽の床なし) | 採用: バースト部分を切り出しボム SE のサンプル層に |
+| levelup | 3.21s | 1.85s | 0.22 | 不採用: ジングル構造でワンショットとして清潔でない。合成 SE の重ねで代替 |
+| warn | 3.57s | 1.30s | 0.84 (持続し減衰しない) | 不採用: アラーム持続型でワンショットに不向き。合成 SE で代替 |
+import { readFileSync, writeFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const PHASE_SECONDS = 12;
+const CLOCK_STEP_MS = 10;
+const SE_GAP_MS = 1000;
+const SE_TRIALS = 50;
+const STRESS_HZ = 6;
+const STRESS_EFFECTS = ['kill', 'hit', 'pickup', 'hit', 'kill', 'hurt'];
+// PLAN.md v7「事前登録する数値目標」A1–A5.
+const LIMITS = { highDb: 6, bassDb: 4, centroidPercent: 25, rmsDb: 3,
+  voices: 24, pitchPercent: 3, gainPercent: 15 };
+const APPROXIMATION = 'Fundamental only: time-averaged frequency; energy = peak gain² × duration. ' +
+  'Peak gain uses the product of individual gain-node peaks; harmonics, envelope integration and interference are omitted. Buffer sources count as voices only.';
+const source = readFileSync(new URL('../js/audio.js', import.meta.url), 'utf8');
+
+function parameter(value) {
+  const events = [];
+  const record = type => (value, time) => events.push({ type, value, time });
+  return {
+    value, events, setValueAtTime: record('set'), exponentialRampToValueAtTime: record('exponential'),
+    linearRampToValueAtTime: record('linear'),
+    cancelScheduledValues(time) {
+      for (let i = events.length - 1; i >= 0; i--) if (events[i].time >= time) events.splice(i, 1);
+    }
+  };
+}
+
+function recorder() {
+  let now = 0, timerId = 0;
+  const timers = new Map(), sources = [], pending = new Set();
+  const node = kind => ({
+    kind, connections: new Set(), connectionHistory: new Set(),
+    connect(target) {
+      this.connections.add(target);
+      this.connectionHistory.add(target);
+      return target;
+    },
+    disconnect() { this.connections.clear(); }
+  });
+  function scheduledSource(kind, properties) {
+    const source = Object.assign(node(kind), {
+      ...properties, starts: [], stops: [],
+      start(time = now / 1000) { this.starts.push(time); pending.add(this); },
+      stop(time = now / 1000) { this.stops.push(time); }
+    });
+    sources.push(source);
+    return source;
+  }
+  const destination = node('destination');
+  class AudioContext {
+    state = 'running';
+    destination = destination;
+    get currentTime() { return now / 1000; }
+    resume() { return Promise.resolve(); }
+    createGain() { return Object.assign(node('gain'), { gain: parameter(1) }); }
+    sampleRate = 48_000;
+    createOscillator() {
+      return scheduledSource('oscillator', { type: 'sine', frequency: parameter(440) });
+    }
+    createBuffer(channels, length) {
+      const samples = Array.from({ length: channels }, () => new Float32Array(length));
+      return { getChannelData: channel => samples[channel] };
+    }
+    createBufferSource() { return scheduledSource('buffer', { type: 'buffer' }); }
+  }
+  const context = vm.createContext({
+    Hoshikuzu: {}, window: { AudioContext },
+    setInterval(callback, interval) {
+      const id = ++timerId;
+      timers.set(id, { callback, interval, next: now + interval });
+      return id;
+    },
+    clearInterval(id) { timers.delete(id); }
+  });
+  // Read the production SE definitions inside their script scope without changing the game API.
+  const instrumented = source.replace(/\}\s*$/, 'Hoshikuzu.effectDefinitions = SOUND_EFFECTS;\n}');
+  vm.runInContext(instrumented, context, { filename: 'js/audio.js' });
+  const sound = context.Hoshikuzu.setupSound((where, error) => { throw new Error(where + ': ' + error); });
+  function advance(milliseconds) {
+    const target = now + milliseconds;
+    while (now < target) {
+      now = Math.min(target, now + CLOCK_STEP_MS);
+      for (const source of pending) {
+        if ((source.stops.at(-1) ?? Infinity) > now / 1000) continue;
+        pending.delete(source);
+        source.onended?.();
+      }
+      for (const [id, timer] of timers) {
+        while (timers.has(id) && timer.next <= now) {
+          timer.next += timer.interval;
+          timer.callback();
+        }
+      }
+    }
+  }
+  return { sound, sources, advance, effects: context.Hoshikuzu.effectDefinitions };
+}
+
+function curve({ value, events }) {
+  const points = events.slice().sort((a, b) => a.time - b.time);
+  function valueAt(time, leftLimit = false) {
+    let previous = { value, time: 0 };
+    for (const point of points) {
+      if (point.time < time || (!leftLimit && point.time === time)) {
+        previous = point;
+        continue;
+      }
+      if (point.type === 'set' || point.time <= previous.time) return previous.value;
+      const fraction = (time - previous.time) / (point.time - previous.time);
+      if (point.type === 'linear') return previous.value + (point.value - previous.value) * fraction;
+      return previous.value * (point.value / previous.value) ** fraction;
+    }
+    return previous.value;
+  }
+  const cuts = (start, end) => [start, ...new Set(points.map(p => p.time).filter(t => t > start && t < end)), end];
+  return {
+    peak(start, end) {
+      return Math.max(...cuts(start, end).flatMap(time =>
+        time === end ? [valueAt(time, true)] : [valueAt(time), ...(time === start ? [] : [valueAt(time, true)])]));
+    },
+    mean(start, end) {
+      const times = cuts(start, end);
+      let integral = 0;
+      for (let i = 1; i < times.length; i++) {
+        const left = valueAt(times[i - 1]), right = valueAt(times[i], true);
+        const next = points.find(point => point.time >= times[i]);
+        const average = next?.type === 'exponential' && left !== right
+          ? (right - left) / Math.log(right / left) : (left + right) / 2;
+        integral += average * (times[i] - times[i - 1]);
+      }
+      return integral / (end - start);
+    },
+    valueAt
+  };
+}
+
+function gainPaths(node, visited = new Set()) {
+  if (node.kind === 'destination') return [[]];
+  if (visited.has(node)) return [];
+  const nextVisited = new Set([...visited, node]);
+  return [...node.connectionHistory].flatMap(target =>
+    gainPaths(target, nextVisited).map(path => node.kind === 'gain' ? [node, ...path] : path));
+}
+
+function note(source, from, until) {
+  const scheduledStart = source.starts[0];
+  const start = Math.max(from, scheduledStart ?? Infinity);
+  const end = Math.min(until, source.stops.at(-1) ?? Infinity);
+  if (end <= start) return null;
+  const paths = gainPaths(source);
+  if (!paths.length) return null;
+  const labels = new Set();
+  let peakGain = 0;
+  for (const path of paths) {
+    const named = path.slice(1).map(node => node.label).filter(Boolean);
+    if (named.length) named.forEach(label => labels.add(label));
+    else labels.add(path.length > 2 ? 'music' : 'master');
+    peakGain += path.reduce((gain, node) => gain * curve(node.gain).peak(start, end), 1);
+  }
+  const frequency = source.frequency && curve(source.frequency);
+  return {
+    start, end, wave: source.type, startHz: frequency?.valueAt(scheduledStart),
+    meanHz: frequency?.mean(start, end), peakGain, buses: [...labels]
+  };
+}
+
+function summarize(notes, seconds) {
+  const energy = { bass: 0, mid: 0, high: 0, sparkle: 0 };
+  const voicesByBus = {};
+  const edges = [];
+  let total = 0, weightedHz = 0;
+  for (const { start, end, meanHz, peakGain, buses } of notes) {
+    for (const bus of buses) voicesByBus[bus] = (voicesByBus[bus] ?? 0) + 1;
+    edges.push([start, 1], [end, -1]);
+    if (meanHz === undefined) continue;
+    const value = peakGain ** 2 * (end - start);
+    const band = meanHz < 250 ? 'bass' : meanHz < 2000 ? 'mid' : meanHz <= 8000 ? 'high' : 'sparkle';
+    energy[band] += value;
+    total += value;
+    weightedHz += value * meanHz;
+  }
+  edges.sort(([a, deltaA], [b, deltaB]) => a - b || deltaA - deltaB);
+  let active = 0, maxPolyphony = 0;
+  for (const [, delta] of edges) {
+    active += delta;
+    maxPolyphony = Math.max(maxPolyphony, active);
+  }
+  return {
+    seconds, bands: Object.fromEntries(Object.entries(energy).map(([band, value]) => {
+      const ratio = total ? value / total : 0;
+      return [band, { ratio, dB: ratio ? 10 * Math.log10(ratio) : null }];
+    })),
+    centroidHz: total ? weightedHz / total : null,
+    rms: Math.sqrt(total / seconds), maxPolyphony, voicesByBus, notes
+  };
+}
+
+function stats(values) {
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return {
+    mean, standardDeviation: Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length),
+    min: Math.min(...values), max: Math.max(...values)
+  };
+}
+
+function measureEffect(name) {
+  const { sound, advance, sources, effects } = recorder();
+  const effect = effects?.[name];
+  if (!effect) throw new Error(`Unknown SE "${name}"`);
+  sound.start(false);
+  const trials = [];
+  for (let i = 0; i < SE_TRIALS; i++) {
+    const first = sources.length;
+    sound.play(new Set([name]));
+    advance(SE_GAP_MS);
+    const voices = sources.slice(first).map(oscillator => note(oscillator, 0, Infinity)).filter(Boolean);
+    if (!voices.length) throw new Error(`No routed oscillator for SE "${name}" in trial ${i + 1}`);
+    trials.push(voices.map(({ startHz, peakGain }) => ({ startHz, peakGain })));
+  }
+  const voices = trials.flat();
+  const deviations = {
+    startHz: stats(voices.map(voice => 100 * (voice.startHz / effect.from - 1))),
+    peakGain: stats(voices.map(voice => 100 * (voice.peakGain / effect.volume - 1)))
+  };
+  const within = ({ min, max, standardDeviation }, limit) =>
+    min >= -limit && max <= limit && standardDeviation > 0;
+  return {
+    name, trials, startHz: stats(voices.map(voice => voice.startHz)),
+    peakGain: stats(voices.map(voice => voice.peakGain)),
+    baseline: { startHz: effect.from, peakGain: effect.volume }, deviations,
+    pass: within(deviations.startHz, LIMITS.pitchPercent) && within(deviations.peakGain, LIMITS.gainPercent)
+  };
+}
+
+function measurePhase(settings, stress = false) {
+  // Each phase gets a fresh clock and scheduler so it starts without prior voices.
+  const { sound, advance, sources } = recorder();
+  sound.start(true);
+  if (settings.length) sound.setIntensity(...settings);
+  if (stress) {
+    const interval = 1000 / STRESS_HZ;
+    for (let i = 0; i < PHASE_SECONDS * STRESS_HZ; i++) {
+      sound.play(new Set([STRESS_EFFECTS[i % STRESS_EFFECTS.length]]));
+      advance(interval);
+    }
+  } else {
+    advance(PHASE_SECONDS * 1000);
+  }
+  const report = summarize(sources.map(source => note(source, 0, PHASE_SECONDS)).filter(Boolean), PHASE_SECONDS);
+  sound.stopMusic?.();
+  return report;
+}
+
+const verdict = pass => pass ? 'PASS' : 'FAIL';
+const fixed = value => value.toFixed(2);
+
+function phaseGoals({ calm, combat, boss }, stress) {
+  const high = phase => phase.bands.high.ratio + phase.bands.sparkle.ratio;
+  const ratioDb = (after, before) => 10 * Math.log10(after / before);
+  const highDb = high(calm) > 0 ? ratioDb(high(combat), high(calm)) : null;
+  const percussion = [calm, combat].map(phase => phase.voicesByBus.percussion ?? 0);
+  const a1 = percussion[0] === 0 && percussion[1] > 0 &&
+    (highDb === null ? high(combat) > 0 : highDb >= LIMITS.highDb);
+  const bassDb = ratioDb(boss.bands.bass.ratio, combat.bands.bass.ratio);
+  const centroidPercent = 100 * (combat.centroidHz / calm.centroidHz - 1);
+  const phases = [calm, combat, boss];
+  const rms = phases.map(phase => phase.rms);
+  const rmsDb = 20 * Math.log10(Math.max(...rms) / Math.min(...rms));
+  const voices = Math.max(...phases.map(phase => phase.maxPolyphony), stress?.maxPolyphony ?? 0);
+  const goals = {
+    A1: a1, A2: bassDb >= LIMITS.bassDb, A3: centroidPercent >= LIMITS.centroidPercent,
+    A4: rmsDb <= LIMITS.rmsDb && voices <= LIMITS.voices
+  };
+  const highChange = highDb === null
+    ? `0 → ${fixed(100 * high(combat))}%${high(combat) > 0 ? ' (OFF→ON)' : ''}, finite dB difference undefined`
+    : `${fixed(highDb)} dB`;
+  console.log(`A1 ${verdict(goals.A1)} high+sparkle ${highChange} (target ≥ +${LIMITS.highDb} dB), percussion voices ${percussion.join(' → ')}`);
+  console.log(`A2 ${verdict(goals.A2)} bass ratio boss/combat ${fixed(bassDb)} dB (target ≥ +${LIMITS.bassDb} dB)`);
+  console.log(`A3 ${verdict(goals.A3)} centroid ${fixed(centroidPercent)}% (target ≥ +${LIMITS.centroidPercent}%)`);
+  const coverage = stress ? 'music + SE' : 'music only, run --stress for SE';
+  const a4Verdict = goals.A4 && !stress ? 'PASS (music only)' : verdict(goals.A4);
+  console.log(`A4 ${a4Verdict} max phase RMS difference ${fixed(rmsDb)} dB (limit ±${LIMITS.rmsDb} dB), peak ${voices} voices (limit ${LIMITS.voices}, ${coverage})`);
+  return { ...goals, includesSE: Boolean(stress) };
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const options = {};
+  for (let i = 0; i < args.length;) {
+    if (args[i] === '--stress') {
+      options.stress = true;
+      i++;
+      continue;
+    }
+    const [key, value] = args.slice(i, i + 2);
+    if (!['--se', '--out'].includes(key) || !value || value.startsWith('--')) {
+      throw new Error('Usage: node tools/audio-analyze.mjs [--stress] [--se name] [--out path]');
+    }
+    options[key] = value;
+    i += 2;
+  }
+  const result = { approximation: APPROXIMATION, phases: {} };
+  const phaseSettings = typeof recorder().sound.setIntensity === 'function'
+    ? { calm: [0.15, false], combat: [0.75, false], boss: [0.75, true] } : { legacy: [] };
+  console.log(APPROXIMATION);
+  for (const [phase, settings] of Object.entries(phaseSettings)) {
+    const report = measurePhase(settings);
+    result.phases[phase] = report;
+    console.log(phase, `centroid=${report.centroidHz?.toFixed(2) ?? 'n/a'} Hz RMS=${report.rms.toFixed(5)} polyphony=${report.maxPolyphony}`);
+    console.table(Object.fromEntries(Object.entries(report.bands).map(([band, { ratio, dB }]) =>
+      [band, { percent: (ratio * 100).toFixed(3), dB: dB?.toFixed(2) ?? '-Infinity' }])));
+    console.log('Voices by bus:', report.voicesByBus);
+  }
+  if (options.stress) {
+    if (!phaseSettings.combat) throw new Error('--stress requires the combat music phase');
+    const report = measurePhase(phaseSettings.combat, true);
+    const effectVoices = report.voicesByBus.master ?? 0;
+    if (!effectVoices) throw new Error('--stress scheduled no SE voices');
+    const melody = report.voicesByBus.melody ?? 0;
+    const baselineMelody = result.phases.combat.voicesByBus.melody ?? 0;
+    const overLimit = report.maxPolyphony > LIMITS.voices;
+    const melodyPreserved = melody > 0 && melody === baselineMelody;
+    result.stress = { ...report, overLimit, melodyPreserved, baselineMelody, eventsPerSecond: STRESS_HZ };
+    console.log(`Stress ${STRESS_HZ} SE/s (${STRESS_EFFECTS.join(', ')}), SE voices=${effectVoices}`);
+    console.log(`Stress polyphony ${verdict(!overLimit)} peak=${report.maxPolyphony}, exceeded ${LIMITS.voices}=${overLimit ? 'yes' : 'no'}`);
+    console.log(`Stress melody ${verdict(melodyPreserved)} ${melody}/${baselineMelody} voices (stress/normal)`);
+  }
+  if (phaseSettings.combat) result.goals = phaseGoals(result.phases, result.stress);
+  else console.log('A1–A4 unavailable for legacy audio without phase controls');
+  if (options['--se']) {
+    result.se = measureEffect(options['--se']);
+    console.log(`SE ${result.se.name}, ${SE_TRIALS} trials`);
+    console.table({ startHz: result.se.startHz, peakGain: result.se.peakGain });
+    const { baseline, deviations, pass } = result.se;
+    const detail = ({ min, max, standardDeviation }) =>
+      `${fixed(min)}% to ${fixed(max)}%, SD ${fixed(standardDeviation)}%`;
+    console.log(`A5 ${verdict(pass)} normalized pitch deviation (${baseline.startHz} Hz) ${detail(deviations.startHz)} (limit ±${LIMITS.pitchPercent}%)`);
+    console.log(`   normalized gain deviation (gain ${baseline.peakGain}) ${detail(deviations.peakGain)} (limit ±${LIMITS.gainPercent}%)`);
+  }
+  if (options['--out']) writeFileSync(options['--out'], JSON.stringify(result, null, 2) + '\n');
+}
+
+try { main(); }
+catch (error) { console.error(error.message); process.exitCode = 1; }
+"use strict";
+
+{
+const SOUND_EFFECTS = {
+  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25},
+  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25},
+  kill:{wave:"sine",from:392,to:784,life:0.13,volume:0.14,gap:0.075},
+  pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+  hit:{wave:"square",from:240,to:155,life:0.06,volume:0.035,gap:0.065}
+};
+const soundEffectNames = Object.keys(SOUND_EFFECTS);
+const MUSIC = {
+  bpm:112, volume:0.11,
+  notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+    53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+};
+const MAX_SOURCES = 24, MAX_EFFECT_VOICES = 5;
+// Leave a slot for the melody when admitting any other sound.
+const RESERVED_MELODY_VOICES = 1;
+const SE_PITCH_JITTER = 0.03, SE_VOLUME_JITTER = 0.15;
+const MIX_FADE = 0.075;
+// Masks repeat every eight eighth notes. Bass starts on each four-step root.
+const MIX = {
+  calm:   {melody:1,bass:0.06,percussion:0,sparkle:0,   kick:0,         hat:0,         chime:0},
+  combat: {melody:1,bass:0.12,percussion:0.7,sparkle:0.56,kick:0b00000001,hat:0b00100010,chime:0b01010100},
+  intense:{melody:1,bass:0.54,percussion:1,sparkle:0.58,kick:0b00010001,hat:0b10101010,chime:0b01010100},
+  boss:   {melody:1,bass:0.93,percussion:1,sparkle:0.58,kick:0b00010001,hat:0b10101010,chime:0b01010100}
+};
+const LAYERS = ["percussion","bass","melody","sparkle"];
+const COMBAT_INTENSITY = 0.3, INTENSE_INTENSITY = 0.8;
+const HAT_LIFE = 0.045;
+const jitter = range => 1 + (Math.random()*2-1)*range;
+
+function setupSound(recordError) {
+  let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+  let audio, master, music, resumePending = false, unavailable = false;
+  let mix = MIX.calm, hatBuffer;
+  const enabled = Object.fromEntries(LAYERS.map(name => [name,true]));
+  const layers = {};
+  const voices = new Set(), notes = new Set(), lastEffect = new Map();
+
+  function roomForVoice(melody) {
+    return voices.size+notes.size < MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
+  }
+
+  function playSource(source, bus, active, time, life, volume, attack = 0.008) {
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(0.001,time);
+    gain.gain.exponentialRampToValueAtTime(volume,time+attack);
+    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+    source.connect(gain).connect(bus);
+    active.add(source);
+    source.onended = () => {
+      active.delete(source);
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start(time);
+    source.stop(time+life);
+  }
+
+  function tone(bus, active, wave, from, to, time, life, volume) {
+    if (!roomForVoice(bus === layers.melody?.node)) return false;
+    const oscillator = audio.createOscillator();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(from,time);
+    oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+    playSource(oscillator,bus,active,time,life,volume);
+    return true;
+  }
+
+  function hat(time) {
+    // The oscillator-only analyzer does not implement buffer sources.
+    if (!audio.createBufferSource || !roomForVoice(false)) return;
+    if (!hatBuffer) {
+      hatBuffer = audio.createBuffer(1,Math.ceil(audio.sampleRate*HAT_LIFE),audio.sampleRate);
+      const samples = hatBuffer.getChannelData(0);
+      let previous = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const noise = Math.random()*2-1;
+        samples[i] = (noise-previous)*0.5;
+        previous = noise;
+      }
+    }
+    const source = audio.createBufferSource();
+    source.buffer = hatBuffer;
+    playSource(source,layers.percussion.node,notes,time,HAT_LIFE,0.15,0.002);
+  }
+
+  function layerTarget(name) {
+    return enabled[name] ? mix[name] : 0;
+  }
+
+  function updateMix() {
+    if (!music) return;
+    const now = audio.currentTime;
+    for (const name of LAYERS) {
+      const layer = layers[name], target = layerTarget(name);
+      if (layer.target === target) continue;
+      const progress = Math.min(1,(now-layer.start)/MIX_FADE);
+      const current = layer.from+(layer.target-layer.from)*progress;
+      const gain = layer.node.gain;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(current,now);
+      gain.linearRampToValueAtTime(target,now+MIX_FADE);
+      Object.assign(layer,{from:current,target,start:now});
+    }
+  }
+
+  function scheduleMusic() {
+    if (muted || audio.state !== "running") return;
+    const now = audio.currentTime;
+    nextNote = Math.max(nextNote,now);
+    const interval = 30/MUSIC.bpm;
+    while (nextNote < now+0.12) {
+      const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+      const beat = 1 << (musicIndex%8);
+      if (layerTarget("melody"))
+        tone(layers.melody.node,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
+      if (layerTarget("bass") && musicIndex%4 === 0)
+        tone(layers.bass.node,notes,"sine",frequency/4,frequency/4,nextNote,interval*3.6,0.55);
+      if (layerTarget("percussion")) {
+        if (mix.kick & beat)
+          tone(layers.percussion.node,notes,"sine",120,40,nextNote,0.16,0.19);
+        if (mix.hat & beat) hat(nextNote);
+      }
+      if (layerTarget("sparkle") && (mix.chime & beat))
+        tone(layers.sparkle.node,notes,"sine",frequency*8,frequency*8,nextNote,0.12,0.55);
+      musicIndex = (musicIndex+1)%MUSIC.notes.length;
+      nextNote += interval;
+    }
+  }
+
+  function stopMusic() {
+    clearInterval(musicTimer);
+    musicTimer = undefined;
+    for (const note of notes) note.stop();
+    musicIndex = 0;
+    nextNote = 0;
+  }
+
+  function toggle() {
+    muted = !muted;
+    if (master) master.gain.value = muted ? 0 : 1;
+    if (muted) {
+      for (const voice of voices) voice.stop();
+      for (const note of notes) note.stop();
+      nextNote = 0;
+    } else if (audio && musicTimer !== undefined) {
+      scheduleMusic();
+    }
+    return muted;
+  }
+
+  return {
+    start(withMusic) {
+      if (unavailable) return;
+      try {
+        if (!audio) {
+          const Context = window.AudioContext || window.webkitAudioContext;
+          if (!Context) {
+            unavailable = true;
+            recordError("audio.start","Web Audio を利用できません。");
+            return;
+          }
+          audio = new Context();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
+          for (const name of LAYERS) {
+            const node = audio.createGain(), target = layerTarget(name);
+            node.label = name;
+            node.gain.value = target;
+            node.connect(music);
+            layers[name] = {node,from:target,target,start:audio.currentTime};
+          }
+        }
+        if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+          resumePending = true;
+          void audio.resume().then(
+            () => { resumePending = false; },
+            error => { resumePending = false; recordError("audio.resume",error); }
+          );
+        }
+        if (withMusic && musicTimer === undefined) {
+          scheduleMusic();
+          musicTimer = setInterval(() => {
+            try {
+              scheduleMusic();
+            } catch (error) {
+              clearInterval(musicTimer);
+              musicTimer = undefined;
+              recordError("audio.schedule",error);
+            }
+          },50);
+        }
+      } catch (error) {
+        resumePending = false;
+        recordError("audio.start",error);
+      }
+    },
+    setIntensity(i, bossActive) {
+      const intensity = Math.max(0,Math.min(1,i));
+      const next = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
+        : intensity >= COMBAT_INTENSITY ? MIX.combat : MIX.calm;
+      if (mix === next) return;
+      mix = next;
+      updateMix();
+    },
+    setLayer(name,on) {
+      if (!Object.prototype.hasOwnProperty.call(enabled,name)) return;
+      enabled[name] = Boolean(on);
+      updateMix();
+    },
+    layerState() { return {...enabled}; },
+    stopMusic,
+    toggle,
+    play(events) {
+      if (!muted && audio?.state === "running") {
+        const now = audio.currentTime;
+        for (const name of soundEffectNames) {
+          if (voices.size >= MAX_EFFECT_VOICES || !roomForVoice(false)) break;
+          const effect = SOUND_EFFECTS[name];
+          if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+          const pitch = jitter(SE_PITCH_JITTER);
+          if (tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,
+            now,effect.life,effect.volume*jitter(SE_VOLUME_JITTER))) lastEffect.set(name,now);
+        }
+      }
+      events.clear();
+    }
+  };
+}
+
+Hoshikuzu.setupSound = setupSound;
+}
+PLAN.md:505:### 音 (v8) — 合成 BGM から Suno 実 BGM へ
+PLAN.md:509:  （LUFS/帯域/重心/オンセット密度/ループ自己相関）で選定した。
+PLAN.md:511:  （オンセット密度 324/分・高帯域 43.3% で最も緊迫）、ボス = take B
+PLAN.md:515:  継ぎ目クロスフェード＋ラウドネス正規化（-16 LUFS）＋ Vorbis 化する。
+PLAN.md:516:  検証指標: 継ぎ目相関 ≥ 0.5、クリック比 < 3、出力 LUFS -16±1。
+PLAN.md:518:  クロスフェード 1.2秒、フェーズ = ボス > 後半（150秒〜 or 強度 0.7+）> 通常）。
+PLAN.md:525:- 音の事前登録目標（audio-analyze 拡張版で計測）: 各トラック統合 LUFS
+PLAN.md:526:  -16±2、後半とボスの高帯域比率が通常より +5pt 以上、後半のオンセット
+PLAN.md:573:| Suno テイクがループに不向き | 相関探索＋クロスフェード、検証指標を事前登録 | 区間を短く（32秒〜）再探索。それでもダメなトラックは再生成1回まで |
+SCHEMA.md:315:## 音 (v8) — Suno 実 BGM への差し替え（この節が正本）
+SCHEMA.md:317:  bgm-tension.ogg / bgm-boss.ogg（Vorbis、ループ加工済み、-16 LUFS 正規化）。
+SCHEMA.md:320:  normal。切替は 1.2秒クロスフェード。契約は setIntensity(i, bossActive, time)。
+js/scenes/GameScene.js:23:      this.nextIntensityUpdate = -Infinity;
+js/scenes/GameScene.js:69:    this.nextIntensityUpdate = -Infinity;
+js/scenes/GameScene.js:70:    this.updateSoundIntensity(this.time.now);
+js/scenes/GameScene.js:169:  updateSoundIntensity(time) {
+js/scenes/GameScene.js:170:    if (!this.sound || time < this.nextIntensityUpdate) return;
+js/scenes/GameScene.js:171:    this.nextIntensityUpdate = time+INTENSITY_INTERVAL_MS;
+js/scenes/GameScene.js:182:      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active));
+js/scenes/GameScene.js:184:      H.recordError("audio.setIntensity",error);
+js/scenes/GameScene.js:203:        this.updateSoundIntensity(time);
+js/scenes/GameScene.js:206:        try { this.sound.play(world.soundEvents); } catch (error) {
+js/scenes/GameScene.js:207:          world.soundEvents.clear();
+js/scenes/GameScene.js:210:      } else world.soundEvents.clear();
+js/simulation.js:33:  midboss:"enemy-midboss",split:"enemy-slime",mini:"enemy-slime"};
+js/simulation.js:60:const isBoss = type => type === "boss" || type === "midboss";
+js/simulation.js:70:      bossHistory:new Float64Array(Math.round(presentation.bossGhostDelay/DATA.simulation.step)+1),
+js/simulation.js:76:    midboss:null, midbossSpawnedAt:null, midbossDefeated:false,
+js/simulation.js:96:    shake:0, shakeAmplitude:DATA.feel.shake.amplitude, fireFlash:0, soundEvents:new Set()
+js/simulation.js:137:  enemy.burstWarnUntil = 0;
+js/simulation.js:215:    world.soundEvents.add("hit");
+js/simulation.js:218:  world.soundEvents.add("kill");
+js/simulation.js:245:    } else if (enemy.type === "midboss") {
+js/simulation.js:246:      world.midboss = null;
+js/simulation.js:247:      world.midbossDefeated = true;
+js/simulation.js:290:  world.soundEvents.add("split");
+js/simulation.js:327:// Consume pause time before taking another fixed step, including within a frame
+js/simulation.js:328:// with several steps queued. Rendering continues with the last simulation state.
+js/simulation.js:336:// Consume real-time input up to the next fixed step so a kill can slow the
+js/simulation.js:339:  const {step,maxFrame} = DATA.simulation;
+js/simulation.js:342:  if (accelerated) remaining = Math.min(remaining,DATA.selftest.maxStepsPerFrame*step/frameRate);
+js/simulation.js:357:    const used = Math.min(slice,Math.max(0,step-accumulator)/rate);
+js/simulation.js:361:    if (accumulator+1e-9 < step) continue;
+js/simulation.js:363:    simulate(world,step,move(world),enabled);
+js/simulation.js:662:    world.time = Math.min(++world.ticks * DATA.simulation.step,DATA.difficulty.duration);
+js/simulation.js:671:    if (world.time >= DATA.enemies.midboss.unlock && world.midbossSpawnedAt === null) spawnMidboss(world);
+js/simulation.js:741:      if (enemy.type === "midboss") {
+js/simulation.js:832:  world.soundEvents.add("hurt");
+js/simulation.js:845:    enemy.burstWarnUntil = enemy.burstAt = enemy.nextBurst+stats.burstWarning;
+js/simulation.js:847:    world.soundEvents.add("warn");
+js/simulation.js:851:  enemy.burstWarnUntil = 0;
+js/simulation.js:886:  midboss:["窯番ゴーレムです、先輩！ 焦げ玉に気をつけてっ！"],
+js/simulation.js:951:      Number(world.midbossSpawnedAt === null) : 0;
+js/simulation.js:1033:  if (world.midbossSpawnedAt !== null || world.player.hp <= 0) return false;
+js/simulation.js:1034:  const stats = DATA.enemies.midboss, view = world.view;
+js/simulation.js:1037:  const enemy = addEnemy(world,"midboss",x,top-stats.size);
+js/simulation.js:1043:  world.midboss = enemy;
+js/simulation.js:1044:  world.midbossSpawnedAt = world.time;
+js/simulation.js:1045:  speak(world,"midboss");
+js/simulation.js:1093:      world.soundEvents.add("warn");
+js/simulation.js:1100:      world.soundEvents.add("warn");
+js/simulation.js:1176:  world.soundEvents.add("bomb");
+js/simulation.js:1214:      world.soundEvents.add("pickup");
+js/simulation.js:1227:    world.soundEvents.add("pickup");
+js/simulation.js:1233:  dust.size = enemy.elite || enemy.type === "midboss" ? DATA.events.elite.gemSize : 16;
+js/simulation.js:1248:      world.soundEvents.add("pickup");
+js/simulation.js:1314:  world.soundEvents.add("level");
+"use strict";
+
+{
+const H = Hoshikuzu, {DATA, weaponIds, label, button} = H;
+
+class DemoPanel {
+  constructor(scene) {
+    this.scene = scene;
+    this.gameplay = scene.gameplay;
+    this.enemyIndex = 0;
+    this.enemyIds = ["slime","golem","rice","crow","boss"];
+    this.expanded = true;
+    this.logOpen = false;
+    this.selected = "weapons";
+    this.lastLogCount = -1;
+    this.root = scene.add.container(0,0).setDepth(24);
+    this.tabs = scene.add.container(0,0);
+    this.content = scene.add.container(0,0);
+    this.log = scene.add.container(0,0).setVisible(false);
+    this.root.add([this.tabs,this.content,this.log]);
+    this.root.add(label(scene,30,155,"星煎餅工房の武器調整室",21,"#6e5037",true));
+    this.stats = label(scene,37,1208,"",19,"#fff6e6").setBackgroundColor("#4d372a").setPadding(7);
+    this.root.add(this.stats);
+    button(scene,this.tabs,"demo-toggle",95,1166,140,56,"操作を隠す",() => {
+      this.expanded = !this.expanded;
+      this.content.setVisible(this.expanded);
+      for (const [id,info] of scene.buttons) {
+        if (id.startsWith("tab-")) this.show(info,this.expanded);
+      }
+      scene.buttons.get("demo-toggle").name.setText(this.expanded ? "操作を隠す" : "操作を表示");
+    },{size:18});
+    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","エフェクト"]]) {
+      button(scene,this.tabs,`tab-${id}`,235+i*130,1166,122,56,title,() => this.open(id),{size:19});
+    }
+    button(scene,this.tabs,"demo-log",622,1166,132,56,"デバッグログ",() => {
+      this.logOpen = !this.logOpen;
+      this.log.setVisible(this.logOpen);
+      this.open(this.selected);
+      if (this.scene.report) this.scene.report.setVisible(false);
+    },{size:17});
+    this.log.add(scene.add.rectangle(360,728,680,822,0x403028,0.98).setStrokeStyle(2,0xd9a441));
+    this.logText = label(scene,32,330,"",17,"#fff6e6").setLineSpacing(6);
+    this.log.add(this.logText);
+    if (scene.gameplay.selftest) button(scene,this.tabs,"demo-test",106,320,156,49,"自己検証",() => {
+      scene.report.setVisible(!scene.report.visible);
+    },{size:19});
+    this.open("weapons");
+  }
+
+  get world() { return this.gameplay.world; }
+
+  show(info,visible) {
+    info.enabled = visible;
+    info.group.setVisible(visible);
+    if (visible) info.background.setInteractive({useHandCursor:true});
+    else info.background.disableInteractive();
+  }
+
+  addAt(x,y) {
+    const type = this.enemyIds[this.enemyIndex];
+    this.world.commands.push(() => H.addDummy(this.world,type,x,y));
+  }
+
+  open(tab) {
+    const scene = this.scene, group = this.content;
+    this.selected = tab;
+    group.removeAll(true);
+    for (const [id,info] of scene.buttons) if (!info.group.scene) scene.buttons.delete(id);
+    this.content.setVisible(this.expanded && !this.logOpen);
+    if (this.logOpen) return;
+    group.add(scene.add.rectangle(360,910,685,490,0xfff6e6,0.98).setStrokeStyle(2,0x987452));
+    this.feedback = label(scene,32,1064,"",20).setWordWrapWidth(655);
+    group.add(this.feedback);
+    const add = (id,x,y,w,words,action,options = {}) =>
+      button(scene,group,id,x,y,w,49,words,action,{size:19,...options});
+    if (tab === "weapons") {
+      this.levels ??= new Map(weaponIds.map(id => [id,1]));
+      weaponIds.forEach((id,i) => {
+        const y = 712+i*55, weapon = DATA.weapons[id], evolution = DATA.evolutions[id];
+        group.add(label(scene,34,y,weapon.name,21,"#3a2f2a",true).setOrigin(0,0.5));
+        const level = add(`demo-lv-${id}`,347,y,108,`Lv ${this.levels.get(id)}`,() => {
+          const next = this.levels.get(id)%DATA.maxLevel+1;
+          this.levels.set(id,next);
+          level.name.setText(`Lv ${next}`);
+        });
+        add(`weapon-${id}`,456,y,95,"発動",() => this.fire(id,this.levels.get(id),false));
+        add(`evolve-${id}`,594,y,161,"進化を発動",() => this.fire(id,DATA.maxLevel,true),
+          {color:Number.parseInt(evolution.color.slice(1),16),textColor:"#fff6e6"});
+      });
+      add("stop",567,1116,220,"全武器を停止",() => {
+        const world = this.world;
+        world.commands.push(() => { world.enabled.clear(); world.shots.clear(); world.secondWaves.clear(); });
+        this.feedback.setText("全武器を停止しました、先輩！");
+      });
+      this.feedback.setText("先輩、武器と Lv を選んで試してみましょう！");
+    } else if (tab === "events") {
+      const events = [
+        ["boss","ボス召喚",world => {
+          if (!world.boss) { world.bossSpawnedAt = null; world.bossDefeated = false; }
+          return H.spawnBoss(world);
+        }],
+        ["rush","米粒ラッシュ発火",world => {
+          if (world.time >= world.rushEnd) world.rushStartedAt = null;
+          return H.startRush(world);
+        }],
+        ["elite","エリート出現",world => {
+          if (!world.enemies.items.some(enemy => enemy.active && enemy.elite)) world.eliteSpawnedAt = null;
+          return H.spawnElite(world);
+        }],
+        ["crow","カラス出現",world => H.spawnEnemy(world,"crow")],
+        ["heal","おにぎり出現",world => {
+          const {player} = world, {demoMissingHp,demoOffset} = DATA.events.heal;
+          const direction = player.x < world.width/2 ? 1 : -1;
+          const item = H.addHeal(world,player.x+direction*demoOffset,player.y);
+          if (item) player.hp = player.maxHp-demoMissingHp;
+          return item;
+        }],
+        ["midboss","中ボス召喚",world => {
+          if (!world.midboss) { world.midbossSpawnedAt = null; world.midbossDefeated = false; }
+          return H.spawnMidboss(world);
+        }],
+        ["lines","ラッシュライン",world => {
+          if (!world.linesWavesLeft) { world.linesStartedAt = null; world.linesSide = null; }
+          return H.startLines(world);
+        }],
+        ["ring","包囲リング",world => {
+          world.ringStartedAt = null;
+          return H.startRing(world);
+        }],
+        ["bomb","ボム設置",world => {
+          const {player} = world;
+          const direction = player.x < world.width/2 ? 1 : -1;
+          return H.addBomb(world,player.x+direction*DATA.items.bomb.dropOffset,player.y);
+        }]
+      ];
+      events.forEach(([id,words,action],i) => add(`demo-${id}`,180+i%2*340,702+Math.floor(i/2)*55,288,words,() => {
+        const world = this.world;
+        world.commands.push(() => {
+          const message = action(world) ? words+"！" : "出現中、または上限です。";
+          if (this.selected === "events" && !this.logOpen) this.feedback.setText(message);
+        });
+      }));
+      const enemy = add("enemy-type",178,980,275,DATA.enemies[this.enemyIds[this.enemyIndex]].name,() => {
+        this.enemyIndex = (this.enemyIndex+1)%this.enemyIds.length;
+        enemy.name.setText(DATA.enemies[this.enemyIds[this.enemyIndex]].name);
+      });
+      add("dummy-add",392,980,118,"追加",() => {
+        const {player} = this.world;
+        this.addAt(player.x+64,player.y);
+      });
+      const moving = add("moving",530,980,134,this.world.moving ? "移動中" : "静止中",() => {
+        this.world.moving = !this.world.moving;
+        moving.name.setText(this.world.moving ? "移動中" : "静止中");
+      });
+      add("clear",177,1035,275,"全削除",() => {
+        const world = this.world;
+        world.commands.push(() => {
+          world.enemies.clear();
+          world.crowWarnings.clear();
+          world.boss = world.midboss = null;
+          world.enemyShots.clear();
+          world.bombs.clear();
+          world.linesWavesLeft = 0;
+          world.rushEnd = 0;
+        });
+      });
+      this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");
+    } else {
+      const toggles = [
+        ["damage-numbers","ダメージ数字","showNumbers"],
+        ["hit-stop","ヒットストップ","hitStopEnabled"],
+        ["show-combo","コンボ表示","showCombo"],
+        ["slow-motion","スローモーション","slowEnabled"],
+        ["effects","エフェクト","reduced"]
+      ];
+      toggles.forEach(([id,words,key],i) => {
+        const world = this.world;
+        const state = key in world.visual ? world.visual : world;
+        const caption = () => `${words} ${key === "reduced" ? (state[key] ? "控えめ" : "通常") : (state[key] ? "ON" : "OFF")}`;
+        const control = add(id,180+i%2*340,721+Math.floor(i/2)*63,288,caption(),() => {
+          const on = state[key] = !state[key];
+          if (!on && key === "slowEnabled") world.visual.slowRemaining = 0;
+          if (on && key === "reduced") {
+            world.visual.trails.clear();
+            this.gameplay.renderWorld.particles.killAll();
+            for (const shot of world.shots.items) shot.ghostCount = 0;
+          }
+          if (!on && key === "showNumbers") world.numbers.clear();
+          if (!on && key === "hitStopEnabled") world.hitStop = 0;
+          control.name.setText(caption());
+        });
+      });
+      const animation = add("demo-anim",520,847,288,`アニメーション ${H.presentationFlags.anim ? "ON" : "OFF"}`,() => {
+        const on = H.presentationFlags.anim = !H.presentationFlags.anim;
+        animation.name.setText(`アニメーション ${on ? "ON" : "OFF"}`);
+      });
+      const sound = this.gameplay.sound;
+      const layers = sound?.layerState?.();
+      for (const [i,name] of ["percussion","bass","melody","sparkle"].entries()) {
+        const available = typeof layers?.[name] === "boolean" && typeof sound?.setLayer === "function";
+        const caption = on => `${name} ${on ? "ON" : "OFF"}`;
+        const control = add(`demo-layer-${name}`,180+i%2*340,910+Math.floor(i/2)*63,288,
+          available ? caption(layers[name]) : `${name} —`,() => {
+            const on = !sound.layerState()[name];
+            sound.setLayer(name,on);
+            control.name.setText(caption(sound.layerState()[name]));
+          });
+        if (!available) {
+          control.enabled = false;
+          control.background.disableInteractive();
+          control.group.setAlpha(0.5);
+        }
+      }
+      const musicCaption = () => this.musicPlaying ? "音楽を停止" : "音楽を再生";
+      const music = add("demo-music",180,1036,288,musicCaption(),() => {
+        if (this.musicPlaying) sound.stopMusic();
+        else sound.start(true);
+        this.musicPlaying = !this.musicPlaying;
+        music.name.setText(musicCaption());
+      });
+      if (!sound) {
+        music.enabled = false;
+        music.background.disableInteractive();
+        music.group.setAlpha(0.5);
+      }
+    }
+  }
+
+  fire(id,level,evolved) {
+    const world = this.world, weapon = DATA.weapons[id], evolution = DATA.evolutions[id];
+    world.commands.push(() => {
+      if (world.enabled.has(id) && world.enabled.get(id).evolved !== evolved) {
+        for (const shot of world.shots.items) {
+          if (shot.active && shot.kind === id) world.shots.release(shot);
+        }
+        if (id === "vacuum") world.secondWaves.clear();
+      }
+      H.fire(world,id,level,evolved);
+      world.enabled.set(id,{level,evolved,next:world.time+(weapon.interval ?? Infinity)});
+    });
+    this.gameplay.sound?.start(false);
+    this.feedback.setText(evolved ? `${evolution.name} 発動！ ダメージ ${evolution.damage}` :
+      `${weapon.name} Lv ${level} 発動！ ダメージ ${H.damageAt(weapon,level)}`);
+  }
+
+  sync(world,time) {
+    if (this.logOpen && this.lastLogCount !== H.errors.count) {
+      this.lastLogCount = H.errors.count;
+      const entries = H.errors.entries.slice().reverse().map(entry =>
+        `${entry.time.slice(11,19)} [${entry.type}] ${entry.message.replace(/\s+/g," ").slice(0,58)}`);
+      this.logText.setText([`デバッグログ  ${H.errors.count} 件`,...entries]);
+    }
+    if (time < (this.statsAt ?? 0)) return;
+    this.statsAt = time+250;
+    this.stats.setText(`FPS ${Math.round(this.scene.game.loop.actualFps)}  敵数 ${world.enemies.used}  敵プール ${world.enemies.used}/${DATA.limits.enemies}  弾プール ${world.shots.used}/${DATA.limits.shots}\n星屑プール ${world.dust.used}/${DATA.limits.dust}  命中 ${world.hits}  累積ダメージ ${world.damage}`);
+  }
+}
+
+H.DemoPanel = DemoPanel;
+}
+total 8.0M
+-rw-rw---- 1 root nogroup 2.6M Dec  5 12:10 bgm-boss-source.mp3
+-rw-rw---- 1 root nogroup 2.8M Dec  5 12:10 bgm-normal-source.mp3
+-rw-rw---- 1 root nogroup 2.6M Dec  5 12:10 bgm-tension-source.mp3
+-rw-rw---- 1 root nogroup 114K Dec  5 12:10 sfx-bomb-source.mp3
+audio-analyze.mjs
+perf-profile.mjs
+play-bot.mjs
+sheet-check.mjs
+/usr/bin/ffmpeg
+
+exec
+/bin/bash -lc "sed -n '315,346p' SCHEMA.md; sed -n '505,530p' PLAN.md; cat js/audio.js; sed -n '165,225p' js/scenes/GameScene.js; sed -n '1080,1108p' js/simulation.js; ls -la .logs/suno; du -ah assets lib | sort -hr | head -20; ls /tmp; ls -a .agents" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+## 音 (v8) — Suno 実 BGM への差し替え（この節が正本）
+- BGM はファイル再生を正とする: assets/audio/bgm-normal.ogg /
+  bgm-tension.ogg / bgm-boss.ogg（Vorbis、ループ加工済み、-16 LUFS 正規化）。
+  原曲は assets/src/audio/ に Suno 生成 MP3 を保存する（Pro プランの利用権）。
+- フェーズ判定: boss（ボス生存中）> tension（150秒〜 または強度 0.7 以上）>
+  normal。切替は 1.2秒クロスフェード。契約は setIntensity(i, bossActive, time)。
+- ファイルの読み込み/デコードに失敗した場合は既存の合成エンジンに
+  フォールバックする（エラーは記録のみ、バナーは出さない）。
+- SE の重ね強化: SOUND_EFFECTS に noise 層と sub 層を持てる形にし、
+  kill/hurt/level に適用する。新規 SE: bomb（ノイズ 0.7秒 低域スイープ＋
+  サブ 120→30Hz）、warn（880Hz 矩形 0.07秒 ×2）、split（サイン 300→500Hz
+  0.06秒）。Suno 生成ワンショットが計測で清潔な場合のみ、bomb のサンプル層を
+  併用する（判断と計測値を .logs に残す）。
+
+## 不変条件 (v8 で追加 — テストで守る)
+- (v8) 中ボスは 145〜155秒の窓で最大1体だけ出現する。中ボス HP バーは中ボス
+  生存中のみ表示される。中ボスの撃破でボムが1個出現する。
+- (v8) 敵弾はプール上限 96 を超えない。敵弾のダメージはプレイヤーの無敵時間を
+  尊重する。中ボスの登場フェーズ（1.0秒）中は中ボス無敵でバーストも撃たない。
+- (v8) lines は 115〜125秒、ring は 195〜205秒の窓で各1回だけ発火する。
+- (v8) ボムの起爆でボス/中ボス/エリートは死なない（300 ダメージまで）。
+  ボムで通常敵を倒した分は撃破数と星屑に通常通り計上される。
+- (v8) split の撃破では mini が最大2体までしか生まれない。mini は分裂しない。
+- (v8) レベルアップ後、場のジェムは全て attracted になり、やがて全て回収される
+  （プール再利用で消える場合を除く）。
+- (v8) 3択に同じ id が二重に現れない（重み付けの複製があっても）。
+- (v8) スポーン間隔は制御点補間の値と一致し、下限 0.24 を下回らない。
+  敵HP倍率は制御点補間の値と一致する（ボス/中ボスを除く）。
+### 音 (v8) — 合成 BGM から Suno 実 BGM へ
+- 判断: 適応合成は第6回で計測目標を達成したが、小浜の判定は2回連続で
+  「しょぼい」。合成の天井と判断し、**Suno 生成の実 BGM に差し替える**。
+- 生成（小批・評価して選ぶ原則）: 3トラック × 2テイクを生成し、計測
+  （LUFS/帯域/重心/オンセット密度/ループ自己相関）で選定した。
+  選定結果: 通常 = take B（ループ相関と周期性が最良）、後半 = take A
+  （オンセット密度 324/分・高帯域 43.3% で最も緊迫）、ボス = take B
+  （推定 173 BPM・高帯域 43.0%・重心 3128Hz で最も攻撃的）。
+  ※ 選定は計測ベースであり、聴感の最終判定は小浜の実機プレイに属する。
+- ループ加工: tools/loop-process.mjs（新規）で相関最大の区間を探索し、
+  継ぎ目クロスフェード＋ラウドネス正規化（-16 LUFS）＋ Vorbis 化する。
+  検証指標: 継ぎ目相関 ≥ 0.5、クリック比 < 3、出力 LUFS -16±1。
+- 統合: audio.js にファイル BGM エンジンを追加（fetch+decode、2ゲインの
+  クロスフェード 1.2秒、フェーズ = ボス > 後半（150秒〜 or 強度 0.7+）> 通常）。
+  読み込み失敗時は既存の合成エンジンへフォールバックし、エラーは記録のみ
+  （バナーは出さない）。ミュート/停止の意味論は従来通り維持する。
+- SE: 既存合成 SE にノイズ層とサブ層を重ねて厚くする。新規 SE（ボム/
+  警告/分裂）を追加。Suno sounds-create のワンショット（爆発/レベルアップ/
+  警告の3種×2テイク）も生成し、計測で清潔（短い・音楽の床がない）なら
+  ボム SE のサンプル層として併用する。
+- 音の事前登録目標（audio-analyze 拡張版で計測）: 各トラック統合 LUFS
+  -16±2、後半とボスの高帯域比率が通常より +5pt 以上、後半のオンセット
+  密度が通常より +10% 以上。
+- ページ重量: 上限は **8MB** に再登録する（音楽ファイル分）。設計目標は
+  約 5MB（ループ各 40〜80秒・Vorbis q5 想定）。
+
+"use strict";
+
+{
+const SOUND_EFFECTS = {
+  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25},
+  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25},
+  kill:{wave:"sine",from:392,to:784,life:0.13,volume:0.14,gap:0.075},
+  pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+  hit:{wave:"square",from:240,to:155,life:0.06,volume:0.035,gap:0.065}
+};
+const soundEffectNames = Object.keys(SOUND_EFFECTS);
+const MUSIC = {
+  bpm:112, volume:0.11,
+  notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+    53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+};
+const MAX_SOURCES = 24, MAX_EFFECT_VOICES = 5;
+// Leave a slot for the melody when admitting any other sound.
+const RESERVED_MELODY_VOICES = 1;
+const SE_PITCH_JITTER = 0.03, SE_VOLUME_JITTER = 0.15;
+const MIX_FADE = 0.075;
+// Masks repeat every eight eighth notes. Bass starts on each four-step root.
+const MIX = {
+  calm:   {melody:1,bass:0.06,percussion:0,sparkle:0,   kick:0,         hat:0,         chime:0},
+  combat: {melody:1,bass:0.12,percussion:0.7,sparkle:0.56,kick:0b00000001,hat:0b00100010,chime:0b01010100},
+  intense:{melody:1,bass:0.54,percussion:1,sparkle:0.58,kick:0b00010001,hat:0b10101010,chime:0b01010100},
+  boss:   {melody:1,bass:0.93,percussion:1,sparkle:0.58,kick:0b00010001,hat:0b10101010,chime:0b01010100}
+};
+const LAYERS = ["percussion","bass","melody","sparkle"];
+const COMBAT_INTENSITY = 0.3, INTENSE_INTENSITY = 0.8;
+const HAT_LIFE = 0.045;
+const jitter = range => 1 + (Math.random()*2-1)*range;
+
+function setupSound(recordError) {
+  let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+  let audio, master, music, resumePending = false, unavailable = false;
+  let mix = MIX.calm, hatBuffer;
+  const enabled = Object.fromEntries(LAYERS.map(name => [name,true]));
+  const layers = {};
+  const voices = new Set(), notes = new Set(), lastEffect = new Map();
+
+  function roomForVoice(melody) {
+    return voices.size+notes.size < MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
+  }
+
+  function playSource(source, bus, active, time, life, volume, attack = 0.008) {
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(0.001,time);
+    gain.gain.exponentialRampToValueAtTime(volume,time+attack);
+    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+    source.connect(gain).connect(bus);
+    active.add(source);
+    source.onended = () => {
+      active.delete(source);
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start(time);
+    source.stop(time+life);
+  }
+
+  function tone(bus, active, wave, from, to, time, life, volume) {
+    if (!roomForVoice(bus === layers.melody?.node)) return false;
+    const oscillator = audio.createOscillator();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(from,time);
+    oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+    playSource(oscillator,bus,active,time,life,volume);
+    return true;
+  }
+
+  function hat(time) {
+    // The oscillator-only analyzer does not implement buffer sources.
+    if (!audio.createBufferSource || !roomForVoice(false)) return;
+    if (!hatBuffer) {
+      hatBuffer = audio.createBuffer(1,Math.ceil(audio.sampleRate*HAT_LIFE),audio.sampleRate);
+      const samples = hatBuffer.getChannelData(0);
+      let previous = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const noise = Math.random()*2-1;
+        samples[i] = (noise-previous)*0.5;
+        previous = noise;
+      }
+    }
+    const source = audio.createBufferSource();
+    source.buffer = hatBuffer;
+    playSource(source,layers.percussion.node,notes,time,HAT_LIFE,0.15,0.002);
+  }
+
+  function layerTarget(name) {
+    return enabled[name] ? mix[name] : 0;
+  }
+
+  function updateMix() {
+    if (!music) return;
+    const now = audio.currentTime;
+    for (const name of LAYERS) {
+      const layer = layers[name], target = layerTarget(name);
+      if (layer.target === target) continue;
+      const progress = Math.min(1,(now-layer.start)/MIX_FADE);
+      const current = layer.from+(layer.target-layer.from)*progress;
+      const gain = layer.node.gain;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(current,now);
+      gain.linearRampToValueAtTime(target,now+MIX_FADE);
+      Object.assign(layer,{from:current,target,start:now});
+    }
+  }
+
+  function scheduleMusic() {
+    if (muted || audio.state !== "running") return;
+    const now = audio.currentTime;
+    nextNote = Math.max(nextNote,now);
+    const interval = 30/MUSIC.bpm;
+    while (nextNote < now+0.12) {
+      const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+      const beat = 1 << (musicIndex%8);
+      if (layerTarget("melody"))
+        tone(layers.melody.node,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
+      if (layerTarget("bass") && musicIndex%4 === 0)
+        tone(layers.bass.node,notes,"sine",frequency/4,frequency/4,nextNote,interval*3.6,0.55);
+      if (layerTarget("percussion")) {
+        if (mix.kick & beat)
+          tone(layers.percussion.node,notes,"sine",120,40,nextNote,0.16,0.19);
+        if (mix.hat & beat) hat(nextNote);
+      }
+      if (layerTarget("sparkle") && (mix.chime & beat))
+        tone(layers.sparkle.node,notes,"sine",frequency*8,frequency*8,nextNote,0.12,0.55);
+      musicIndex = (musicIndex+1)%MUSIC.notes.length;
+      nextNote += interval;
+    }
+  }
+
+  function stopMusic() {
+    clearInterval(musicTimer);
+    musicTimer = undefined;
+    for (const note of notes) note.stop();
+    musicIndex = 0;
+    nextNote = 0;
+  }
+
+  function toggle() {
+    muted = !muted;
+    if (master) master.gain.value = muted ? 0 : 1;
+    if (muted) {
+      for (const voice of voices) voice.stop();
+      for (const note of notes) note.stop();
+      nextNote = 0;
+    } else if (audio && musicTimer !== undefined) {
+      scheduleMusic();
+    }
+    return muted;
+  }
+
+  return {
+    start(withMusic) {
+      if (unavailable) return;
+      try {
+        if (!audio) {
+          const Context = window.AudioContext || window.webkitAudioContext;
+          if (!Context) {
+            unavailable = true;
+            recordError("audio.start","Web Audio を利用できません。");
+            return;
+          }
+          audio = new Context();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
+          for (const name of LAYERS) {
+            const node = audio.createGain(), target = layerTarget(name);
+            node.label = name;
+            node.gain.value = target;
+            node.connect(music);
+            layers[name] = {node,from:target,target,start:audio.currentTime};
+          }
+        }
+        if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+          resumePending = true;
+          void audio.resume().then(
+            () => { resumePending = false; },
+            error => { resumePending = false; recordError("audio.resume",error); }
+          );
+        }
+        if (withMusic && musicTimer === undefined) {
+          scheduleMusic();
+          musicTimer = setInterval(() => {
+            try {
+              scheduleMusic();
+            } catch (error) {
+              clearInterval(musicTimer);
+              musicTimer = undefined;
+              recordError("audio.schedule",error);
+            }
+          },50);
+        }
+      } catch (error) {
+        resumePending = false;
+        recordError("audio.start",error);
+      }
+    },
+    setIntensity(i, bossActive) {
+      const intensity = Math.max(0,Math.min(1,i));
+      const next = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
+        : intensity >= COMBAT_INTENSITY ? MIX.combat : MIX.calm;
+      if (mix === next) return;
+      mix = next;
+      updateMix();
+    },
+    setLayer(name,on) {
+      if (!Object.prototype.hasOwnProperty.call(enabled,name)) return;
+      enabled[name] = Boolean(on);
+      updateMix();
+    },
+    layerState() { return {...enabled}; },
+    stopMusic,
+    toggle,
+    play(events) {
+      if (!muted && audio?.state === "running") {
+        const now = audio.currentTime;
+        for (const name of soundEffectNames) {
+          if (voices.size >= MAX_EFFECT_VOICES || !roomForVoice(false)) break;
+          const effect = SOUND_EFFECTS[name];
+          if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+          const pitch = jitter(SE_PITCH_JITTER);
+          if (tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,
+            now,effect.life,effect.volume*jitter(SE_VOLUME_JITTER))) lastEffect.set(name,now);
+        }
+      }
+      events.clear();
+    }
+  };
+}
+
+Hoshikuzu.setupSound = setupSound;
+}
+    H.chooseUpgrade(this.world,id);
+    this.accumulator = 0;
+  }
+
+  updateSoundIntensity(time) {
+    if (!this.sound || time < this.nextIntensityUpdate) return;
+    this.nextIntensityUpdate = time+INTENSITY_INTERVAL_MS;
+    try {
+      const {player,enemies,boss} = this.world;
+      let nearby = 0;
+      for (const enemy of enemies.items) {
+        if (!enemy.active || enemy.hp <= 0) continue;
+        const dx = enemy.x-player.x, dy = enemy.y-player.y;
+        if (dx*dx+dy*dy > INTENSITY_RADIUS_SQUARED) continue;
+        nearby++;
+        if (nearby === INTENSITY_ENEMY_CAP) break;
+      }
+      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active));
+    } catch (error) {
+      H.recordError("audio.setIntensity",error);
+    }
+  }
+
+  update(time,delta) {
+    if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+    try {
+      if (H.failNextFrame) {
+        H.failNextFrame = false;
+        throw new Error("診断用メインループエラー");
+      }
+      const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+      this.previousTime = time;
+      const world = this.world;
+      this.syncView();
+      H.updateVisualFrame(world,elapsed);
+      if (world.phase === "playing") {
+        this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+          this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+        this.updateSoundIntensity(time);
+      }
+      if (this.sound) {
+        try { this.sound.play(world.soundEvents); } catch (error) {
+          world.soundEvents.clear();
+          H.recordError("audio.play",error);
+        }
+      } else world.soundEvents.clear();
+      this.renderWorld.render(world);
+      this.hud.sync(world,time,elapsed);
+    } catch (error) {
+      this.sound?.stopMusic();
+      H.recordError("frame",error,true);
+    }
+  }
+}
+
+H.GameScene = GameScene;
+}
+
+function updateRush(world) {
+  if (world.time < world.rushNext || world.time >= world.rushEnd) return;
+  spawnEnemy(world,"rice");
+  world.rushNext += DATA.events.rush.interval;
+}
+
+function scheduleWaves(world) {
+  const {lines,ring} = DATA.events;
+  if (world.linesStartedAt === null && world.time >= lines.start-lines.warning) {
+    if (world.linesWarnAt === null) {
+      world.linesWarnAt = world.time;
+      world.linesSide = Math.floor(world.random()*4);
+      world.soundEvents.add("warn");
+    }
+    if (world.time >= lines.start) startLines(world);
+  }
+  if (world.ringStartedAt === null && world.time >= ring.start-ring.warning) {
+    if (world.ringWarnAt === null) {
+      world.ringWarnAt = world.time;
+      world.soundEvents.add("warn");
+    }
+    if (world.time >= ring.start) startRing(world);
+  }
+}
+
+function startLines(world) {
+  if (world.linesStartedAt !== null) return false;
+  world.linesSide ??= Math.floor(world.random()*4);
+total 144
+drwxrws--- 1 root nogroup 1956 Dec  5 12:10 .
+drwxrws--- 1 root nogroup 4520 Dec  5 12:44 ..
+-rw-rw---- 1 root nogroup 1932 Dec  5 12:10 EVALUATION.md
+-rw-rw---- 1 root nogroup  494 Dec  5 12:01 create-boss.json
+-rw-rw---- 1 root nogroup  494 Dec  5 12:01 create-normal.json
+-rw-rw---- 1 root nogroup  494 Dec  5 12:01 create-tension.json
+-rw-rw---- 1 root nogroup   76 Dec  5 12:03 dl-35d6a25e-ba5e-45ea-a8e5-48552327bd24.json
+-rw-rw---- 1 root nogroup   76 Dec  5 12:03 dl-4fc7ae23-8ff3-4ce1-a72d-b0bd69eb9fa7.json
+-rw-rw---- 1 root nogroup   76 Dec  5 12:03 dl-774aefaa-c205-45fa-96d5-a97fee4cb3ae.json
+-rw-rw---- 1 root nogroup   76 Dec  5 12:03 dl-bba5ff8a-bd8e-4e71-9fd8-b1d0228da373.json
+-rw-rw---- 1 root nogroup   76 Dec  5 12:03 dl-ed16d75c-5fff-43f7-99f8-b39f229a7e69.json
+-rw-rw---- 1 root nogroup   76 Dec  5 12:03 dl-f8a04ba5-9c25-4e49-bda8-cd083dd40364.json
+-rw-rw---- 1 root nogroup  725 Dec  5 12:03 dl-result-35d6a25e-ba5e-45ea-a8e5-48552327bd24.json
+-rw-rw---- 1 root nogroup  736 Dec  5 12:03 dl-result-4fc7ae23-8ff3-4ce1-a72d-b0bd69eb9fa7.json
+-rw-rw---- 1 root nogroup  768 Dec  5 12:03 dl-result-774aefaa-c205-45fa-96d5-a97fee4cb3ae.json
+-rw-rw---- 1 root nogroup  766 Dec  5 12:03 dl-result-bba5ff8a-bd8e-4e71-9fd8-b1d0228da373.json
+-rw-rw---- 1 root nogroup  721 Dec  5 12:03 dl-result-ed16d75c-5fff-43f7-99f8-b39f229a7e69.json
+-rw-rw---- 1 root nogroup  734 Dec  5 12:03 dl-result-f8a04ba5-9c25-4e49-bda8-cd083dd40364.json
+-rw-rw---- 1 root nogroup   76 Dec  5 12:09 dl-sfx-bomb.json
+-rw-rw---- 1 root nogroup   76 Dec  5 12:09 dl-sfx-levelup.json
+-rw-rw---- 1 root nogroup  545 Dec  5 12:09 dl-sfx-result-bomb.json
+-rw-rw---- 1 root nogroup  562 Dec  5 12:09 dl-sfx-result-levelup.json
+-rw-rw---- 1 root nogroup  500 Dec  5 12:09 dl-sfx-result-warn.json
+-rw-rw---- 1 root nogroup   76 Dec  5 12:09 dl-sfx-warn.json
+-rw-rw---- 1 root nogroup  436 Dec  5 12:01 gen-boss.json
+-rw-rw---- 1 root nogroup  434 Dec  5 12:01 gen-normal.json
+-rw-rw---- 1 root nogroup  418 Dec  5 12:01 gen-tension.json
+drwxrws--- 1 root nogroup   54 Dec  5 12:09 sfx
+-rw-rw---- 1 root nogroup  254 Dec  5 12:07 sfx-bomb.json
+-rw-rw---- 1 root nogroup  273 Dec  5 12:07 sfx-levelup.json
+-rw-rw---- 1 root nogroup  494 Dec  5 12:07 sfx-result-bomb.json
+-rw-rw---- 1 root nogroup  494 Dec  5 12:07 sfx-result-levelup.json
+-rw-rw---- 1 root nogroup  494 Dec  5 12:07 sfx-result-warn.json
+-rw-rw---- 1 root nogroup  222 Dec  5 12:07 sfx-warn.json
+drwxrws--- 1 root nogroup  140 Dec  5 12:04 takes
+-rw-rw---- 1 root nogroup  270 Dec  5 12:02 wait-all.json
+-rw-rw---- 1 root nogroup 6092 Dec  5 12:02 wait-result.json
+-rw-rw---- 1 root nogroup 2782 Dec  5 12:09 wait-sfx-result.json
+-rw-rw---- 1 root nogroup  146 Dec  5 12:09 wait-sfx.json
+40M	assets/src
+40M	assets
+8.0M	assets/src/audio
+2.8M	assets/src/audio/bgm-normal-source.mp3
+2.6M	assets/src/audio/bgm-tension-source.mp3
+2.6M	assets/src/audio/bgm-boss-source.mp3
+1.9M	assets/src/title.png
+1.7M	assets/src/enemy-midboss.png
+1.6M	assets/src/enemy-golem-walk.png
+1.6M	assets/src/enemy-boss.png
+1.5M	assets/src/player-walk.png
+1.5M	assets/src/enemy-golem.png
+1.4M	assets/src/player.png
+1.4M	assets/src/player-pose2.png
+1.4M	assets/src/face-normal.png
+1.4M	assets/src/face-happy.png
+1.4M	assets/src/face-damage.png
+1.4M	assets/src/enemy-slime-walk.png
+1.4M	assets/src/enemy-rice.png
+1.4M	assets/src/enemy-crow.png
+analyze_sfx.py
+analyze_takes.py
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+exec-35d46e65-c2ac-4703-8788-a5987d8d08bb.png
+exec-d1bd23dc-c78a-45bf-9aa1-56db79fffe0d.png
+hoshikuzu-run-a-browser.cjs
+hoshikuzu-run-a-summary.cjs
+hoshikuzu-run-a-summary.json
+hoshikuzu-tune1-simulation.log
+hoshikuzu-tune2-browser.cjs
+hoshikuzu-tune3-browser.cjs
+hoshikuzu-v8-browser.cjs
+hoshikuzu-v8-enemy-midboss.png
+hoshikuzu-v8-item-bomb.png
+hoshikuzu-v8-key.py
+hoshikuzu-v8-render-check.cjs
+hoshikuzu-v8-verify.cjs
+issue12.md
+jarvis-tool-output-b9jd3f.txt
+pods.json
+pods_hb.json
+suno-check
+v8-enemy-boss.png
+v8-enemy-golem.png
+v8-item-onigiri.png
+.
+..
+
+exec
+/bin/bash -lc "cat /tmp/analyze_takes.py; head -45 /tmp/hoshikuzu-v8-render-check.cjs; rg -n 'recordError|sound.start|sound.toggle' js; ls -l .logs/codex-run41-audio-v8.log; git diff -- js/simulation.js | rg 'warn|split'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 71ms:
+import subprocess, sys, json
+import numpy as np
+
+SR = 22050
+def load(path):
+    raw = subprocess.run(['ffmpeg','-v','error','-i',path,'-ac','1','-ar',str(SR),'-f','f32le','-'],
+                         capture_output=True).stdout
+    return np.frombuffer(raw, dtype=np.float32)
+
+def bands(x):
+    # STFT magnitude mean per band
+    win = 2048
+    frames = []
+    for i in range(0, len(x)-win, win*4):
+        seg = x[i:i+win] * np.hanning(win)
+        mag = np.abs(np.fft.rfft(seg))
+        frames.append(mag)
+    M = np.mean(np.array(frames), axis=0)
+    freqs = np.fft.rfftfreq(win, 1/SR)
+    total = M.sum() + 1e-12
+    def ratio(lo, hi):
+        m = (freqs >= lo) & (freqs < hi)
+        return float(M[m].sum()/total)
+    centroid = float((M*freqs).sum()/total)
+    return {'bass%': round(100*ratio(20,250),1), 'mid%': round(100*ratio(250,2000),1),
+            'high%': round(100*ratio(2000,8000),1), 'air%': round(100*ratio(8000,11025),1),
+            'centroidHz': round(centroid)}
+
+def tempo_and_onsets(x):
+    # onset envelope: spectral flux on 1024-hop frames
+    win, hop = 2048, 512
+    prev = None; flux = []
+    for i in range(0, len(x)-win, hop):
+        seg = x[i:i+win] * np.hanning(win)
+        mag = np.abs(np.fft.rfft(seg))
+        if prev is not None:
+            flux.append(np.sum(np.maximum(0, mag-prev)))
+        prev = mag
+    flux = np.array(flux); flux -= flux.mean()
+    fps = SR/hop
+    # autocorrelation in BPM 100..210 lag range
+    best = (0, -1)
+    for bpm in range(100, 211):
+        lag = int(fps*60/bpm)
+        if lag >= len(flux)//2: continue
+        c = np.corrcoef(flux[:-lag], flux[lag:])[0,1]
+        if c > best[1]: best = (bpm, float(c))
+    # onset density: peaks above 1 std
+    thr = flux.std()
+    peaks = np.sum((flux[1:-1] > thr) & (flux[1:-1] >= flux[:-2]) & (flux[1:-1] >= flux[2:]))
+    dur_min = len(x)/SR/60
+    return {'bpmEst': best[0], 'bpmCorr': round(best[1],2), 'onsetsPerMin': round(float(peaks/dur_min))}
+
+def loop_match(x):
+    # envelope self-similarity: does a 40s window repeat 40s later?
+    hop = SR//10
+    env = np.array([np.sqrt(np.mean(x[i:i+hop]**2)) for i in range(0, len(x)-hop, hop)])
+    best = (0, -1)
+    W = 400  # 40s window at 10fps
+    for lag in range(200, len(env)-W, 5):  # lag >= 20s
+        a, b = env[:W], env[lag:lag+W]
+        if len(b) < W: break
+        c = np.corrcoef(a, b)[0,1]
+        if c > best[1]: best = (lag/10, float(c))
+    return {'loopLagSec': best[0], 'loopCorr': round(best[1],2)}
+
+for path in sys.argv[1:]:
+    x = load(path)
+    out = {'file': path.split('/')[-1], 'durSec': round(len(x)/SR,1)}
+    out.update(bands(x)); out.update(tempo_and_onsets(x)); out.update(loop_match(x))
+    print(json.dumps(out))
+const assert = require('node:assert/strict');
+const {readFileSync,existsSync} = require('node:fs');
+const {runInThisContext} = require('node:vm');
+global.window = global;
+const events = new EventTarget();
+global.addEventListener = events.addEventListener.bind(events);
+class Texture {
+  constructor(key,source={width:96,height:96}) {
+    Object.assign(this,{key,source,width:source.width,height:source.height,frames:{}});
+    this.context = {drawImage(){},fillRect(){},createRadialGradient(){return {addColorStop(){}}}};
+  }
+  getSourceImage(){return this.source}
+  add(name,source,cutX,cutY,cutWidth,cutHeight){this.frames[name]={name,cutX,cutY,cutWidth,cutHeight}}
+  get(name){return this.frames[name]}
+  getFrameNames(){return Object.keys(this.frames)}
+  refresh(){}
+}
+const chain = ['setOrigin','setTileScale','setDepth','setBlendMode','setScrollFactor','setActive','setVisible','setPosition','setScale','setAlpha','setRotation','setDisplaySize','setFrame','setY','setText','setBackgroundColor','setPadding','setStroke','setStrokeStyle','setWordWrapWidth','setInteractive','setColor','on','setZoom','setBounds','setBackgroundColor','startFollow','resetFX','centerOn','preRender','killAll','reserve','emitParticleAt','explode','fadeIn','flash','shake'];
+const graphicsOps = ['fillStyle','lineStyle','fillEllipse','fillRect','fillCircle','fillRoundedRect','strokeRoundedRect','strokeEllipse','strokeCircle','strokeRect','beginPath','moveTo','lineTo','arc','closePath','fillPath','strokePath','lineBetween'];
+function object(scene,key='__WHITE') {
+  const obj={scene,texture:{key},frame:{width:96,name:0},width:96,height:96,visible:true,commands:[]};
+  for (const method of chain) obj[method]=function(...args){this[method.slice(3).replace(/^./,c=>c.toLowerCase())]=args[0];return this};
+  for (const command of graphicsOps) obj[command]=function(...args){this.commands.push([command,...args]);return this};
+  obj.clear=function(){this.commands.length=0;return this};
+  obj.add=obj.removeAll=function(){return this};
+  obj.setFrame=function(name){this.frame={name};return this};
+  obj.setTexture=function(name,frame){assert.ok(scene.textures.exists(name),name);this.texture=scene.textures.get(name);return this.setFrame(frame)};
+  obj.generateTexture=function(name,w,h){scene.textures.addImage(name,{width:w,height:h})};
+  obj.setFillStyle=function(color,alpha){Object.assign(this,{fillColor:color,fillAlpha:alpha});return this};
+  obj.destroy=function(){};
+  return obj;
+}
+class Scene {
+  constructor(){
+    const cache=new Map(), animations=new Map();
+    const add=(key,source)=>{const t=new Texture(key,source);cache.set(key,t);return t};
+    this.textures={
+      exists:key=>cache.has(key), get:key=>cache.get(key), addImage:add,
+      createCanvas:(key,width,height)=>add(key,{width,height}),
+      addSpriteSheet:(key,source,{frameWidth,frameHeight})=>{
+        const t=add(key,source);
+        for(let i=0;i<source.width/frameWidth;i++)t.add(i,0,i*frameWidth,0,frameWidth,frameHeight);
+        return t;
+      }
+    };
+js/diagnostics.js:5:  function recordError(type, reason, fatal = false) {
+js/diagnostics.js:27:  Hoshikuzu.recordError = recordError;
+js/diagnostics.js:37:    recordError(script ? "boot" : "error",event.message || event.target?.getAttribute?.("src") || "読み込みエラー",script && !Hoshikuzu.gameplay);
+js/diagnostics.js:39:  window.addEventListener("unhandledrejection",event => recordError("unhandledrejection",event.reason));
+js/audio.js:34:function setupSound(recordError) {
+js/audio.js:163:            recordError("audio.start","Web Audio を利用できません。");
+js/audio.js:185:            error => { resumePending = false; recordError("audio.resume",error); }
+js/audio.js:196:              recordError("audio.schedule",error);
+js/audio.js:202:        recordError("audio.start",error);
+js/main.js:60:      try { super.boot(); } catch (error) { H.recordError("boot",error,true); }
+js/main.js:67:        H.recordError(H.gameplay ? "frame" : "boot",error,true);
+js/main.js:80:  if (!H.errors.fatal) H.recordError("boot",error,true);
+js/scenes/UIScene.js:49:    try { action(); } catch (error) { H.recordError("input",error); }
+js/scenes/UIScene.js:157:      H.recordError("boot",error,true);
+js/scenes/TitleScene.js:36:      H.recordError("boot",error,true);
+js/scenes/GameScene.js:22:      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+js/scenes/GameScene.js:37:      H.recordError("boot",error,true);
+js/scenes/GameScene.js:184:      H.recordError("audio.setIntensity",error);
+js/scenes/GameScene.js:208:          H.recordError("audio.play",error);
+js/scenes/GameScene.js:215:      H.recordError("frame",error,true);
+js/scenes/BootScene.js:27:          Hoshikuzu.recordError("image",error);
+js/scenes/BootScene.js:32:        Hoshikuzu.recordError("image",image.getAttribute("src"));
+js/scenes/BootScene.js:42:    }).catch(error => Hoshikuzu.recordError("boot",error,true));
+js/scenes/DemoPanel.js:217:        else sound.start(true);
+-rw-rw---- 1 root nogroup 74942 Dec  5 12:45 .logs/codex-run41-audio-v8.log
++  midboss:"enemy-midboss",split:"enemy-slime",mini:"enemy-slime"};
++  if (enemy.type === "split") splitEnemy(world,enemy);
++function splitEnemy(world, enemy) {
++  const {miniOffset,miniCount} = DATA.enemies.split;
++  world.soundEvents.add("split");
+   for (const warning of world.crowWarnings.items) {
+-        enemy.dashStart = enemy.nextDash+type.warning;
++          enemy.dashStart = enemy.nextDash+type.warning;
++    world.soundEvents.add("warn");
++      const split = DATA.enemies.split;
++      if (type === "slime" && world.time >= split.unlock && world.random() < split.chance) type = "split";
++  if (world.linesStartedAt === null && world.time >= lines.start-lines.warning) {
++      world.soundEvents.add("warn");
++  if (world.ringStartedAt === null && world.time >= ring.start-ring.warning) {
++      world.soundEvents.add("warn");
+
+exec
+/bin/bash -lc "cat > tools/loop-process.mjs <<'EOF'
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, statSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const SAMPLE_RATE = 22050;
+export const PHASES = ['normal', 'tension', 'boss'];
+export const audioPath = name => fileURLToPath(new URL('../assets/audio/' + name, import.meta.url));
+const sourcePath = name => fileURLToPath(new URL('../assets/src/audio/' + name + '-source.mp3', import.meta.url));
+
+function ffmpeg(args, input) {
+  const result = spawnSync('/usr/bin/ffmpeg', ['-nostdin', '-hide_banner', ...args],
+    { input, maxBuffer: 128 * 1024 * 1024 });
+  if (result.error) throw result.error;
+  if (result.status "'!== 0) throw new Error(result.stderr.toString());
+  return result;
+}
+
+export function decode(path) {
+  const { stdout } = ffmpeg(['"'-v', 'error', '-i', path, '-ac', '1', '-ar', SAMPLE_RATE, '-f', 'f32le', '-']);
+  return new Float32Array(stdout.buffer, stdout.byteOffset, stdout.length / 4);
+}
+
+export function loudness(path, target = -16) {
+  const filter = "'`loudnorm=I=${target}:print_format=json`;
+  const { stderr } = ffmpeg(['"'-i', path, '-af', filter, '-f', 'null', '-']);
+  return Number(JSON.parse(stderr.toString().match(/\\{["'^{}]+'"\\}/s)[0]).input_i);
+}
+
+const FFT_SIZE = 2048;
+const window = Float64Array.from({ length: FFT_SIZE },
+  (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (FFT_SIZE - 1)));
+const reversed = new Uint16Array(FFT_SIZE);
+for (let i = 1; i < FFT_SIZE; i++) reversed[i] = (reversed[i >> 1] >> 1) | ((i & 1) * FFT_SIZE / 2);
+const cos = Float64Array.from({ length: FFT_SIZE / 2 }, (_, i) => Math.cos(-2 * Math.PI * i / FFT_SIZE));
+const sin = Float64Array.from({ length: FFT_SIZE / 2 }, (_, i) => Math.sin(-2 * Math.PI * i / FFT_SIZE));
+const real = new Float64Array(FFT_SIZE), imag = new Float64Array(FFT_SIZE);
+export const binHz = SAMPLE_RATE / FFT_SIZE;
+
+export function spectrum(samples, offset, magnitude) {
+  imag.fill(0);
+  for (let i = 0; i < FFT_SIZE; i++) real[reversed[i]] = (samples[offset + i] ?? 0) * window[i];
+  for (let size = 2; size <= FFT_SIZE; size *= 2) {
+    const half = size / 2;
+    for (let start = 0; start < FFT_SIZE; start += size) {
+      for (let i = 0; i < half; i++) {
+        const a = start + i, b = a + half, k = i * FFT_SIZE / size;
+        const r = real[b] * cos[k] - imag[b] * sin[k];
+        const j = real[b] * sin[k] + imag[b] * cos[k];
+        real[b] = real[a] - r;
+        imag[b] = imag[a] - j;
+        real[a] += r;
+        imag[a] += j;
+      }
+    }
+  }
+  for (let i = 0; i < magnitude.length; i++) magnitude[i] = Math.hypot(real[i], imag[i]);
+}
+
+export const spectrumBins = FFT_SIZE / 2 + 1;
+export const bandEdges = [20, 250, 2000, 8000, SAMPLE_RATE / 2];
+
+function windows(samples) {
+  const magnitude = new Float64Array(spectrumBins), frames = [];
+  for (let quarter = 0; (quarter + 2) * SAMPLE_RATE / 4 <= samples.length; quarter++) {
+    const start = Math.round(quarter * SAMPLE_RATE / 4);
+    const end = Math.round((quarter + 2) * SAMPLE_RATE / 4);
+    const bands = new Float64Array(bandEdges.length - 1);
+    let energy = 0;
+    for (let i = start; i < end; i++) energy += samples[i] ** 2;
+    for (let offset = start; offset + FFT_SIZE <= end; offset += FFT_SIZE) {
+      spectrum(samples, offset, magnitude);
+      for (let band = 0; band < bands.length; band++) {
+        for (let bin = Math.ceil(bandEdges[band] / binHz); bin < Math.ceil(bandEdges[band + 1] / binHz); bin++) {
+          bands[band] += magnitude[bin];
+        }
+      }
+    }
+    const total = bands.reduce((sum, band) => sum + band, 0);
+    frames.push([...bands.map(band => total ? band / total : 0), Math.sqrt(energy / (end - start))]);
+  }
+  return frames;
+}
+
+function correlation(frames, head, tail) {
+  // Center each feature separately so a similar average spectrum alone cannot pass.
+  let covariance = 0, varianceA = 0, varianceB = 0;
+  for (let feature = 0; feature < frames[head].length; feature++) {
+    let a = 0, b = 0, ab = 0, aa = 0, bb = 0;
+    const count = 15; // Fifteen overlapping half-second windows span four seconds.
+    for (let i = 0; i < count; i++) {
+      const x = frames[head + i][feature], y = frames[tail + i][feature];
+      a += x; b += y; ab += x * y; aa += x * x; bb += y * y;
+    }
+    covariance += ab - a * b / count;
+    varianceA += aa - a * a / count;
+    varianceB += bb - b * b / count;
+  }
+  const scale = Math.sqrt(varianceA * varianceB);
+  return scale > 0 ? covariance / scale : 0;
+}
+
+function selectLoop(frames, duration, [minStart, maxStart, minLength, maxLength]) {
+  let best = { correlation: -Infinity };
+  for (let start = minStart * 4; start <= maxStart * 4; start++) {
+    for (let length = minLength * 4; length <= maxLength * 4 && start + length <= duration * 4; length++) {
+      const score = correlation(frames, start, start + length - 16);
+      if (score > best.correlation) best = { start: start / 4, length: length / 4, correlation: score };
+    }
+  }
+  if ("'!Number.isFinite(best.correlation)) throw new Error('"'No loop interval fits the input duration');
+  return best;
+}
+
+function clickRatio(samples) {
+  const differences = new Float32Array(samples.length);
+  differences[0] = Math.abs(samples[0] - samples.at(-1));
+  let maximum = differences[0];
+  const radius = Math.round(0.05 * SAMPLE_RATE);
+  for (let i = 1; i < samples.length; i++) {
+    const difference = differences[i] = Math.abs(samples[i] - samples[i - 1]);
+    if (i <= radius || i >= samples.length - radius) maximum = Math.max(maximum, difference);
+  }
+  differences.sort();
+  return maximum / differences[Math.floor(differences.length / 2)];
+}
+
+function encode(input, output, graph, target) {
+  // loudnorm's linear second pass applies constant gain across the loop boundary.
+  const filter = "'`loudnorm=I=${target}`;
+  const measured = ffmpeg(['"'-i', input, '-filter_complex', graph + filter + ':print_format=json',
+    '-f', 'null', '-']).stderr.toString();
+  const stats = JSON.parse(measured.match(/\\{["'^{}]+'"\\}/s)[0]);
+  const values = [
+    ['measured_I', 'input_i'], ['measured_LRA', 'input_lra'], ['measured_TP', 'input_tp'],
+    ['measured_thresh', 'input_thresh'], ['offset', 'target_offset']
+  ].map(([option, key]) => "'`${option}=${stats[key]}`);
+  ffmpeg(['"'-v', 'error', '-y', '-i', input, '-filter_complex',
+    graph + [filter, ...values, 'linear=true'].join(':'), '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '5', output]);
+}
+
+function processTrack(phase) {
+  const name = 'bgm-' + phase, input = sourcePath(name), output = audioPath(name + '.ogg');
+  const samples = decode(input), duration = samples.length / SAMPLE_RATE, frames = windows(samples);
+  for (const [attempt, bounds] of [[1, [5, 60, 40, 80]], [2, [0, duration - 32, 32, duration]]]) {
+    const { start, length, correlation: score } = selectLoop(frames, duration, bounds);
+    const end = start + length;
+    // Begin immediately after the head of the crossfade. Its final sample then
+    // leads into the first sample when the player wraps.
+    const graph = '[0:a]asplit=3[body][tail][head];' +
+      "'`[body]atrim=start=${start + 3}:end=${end - 3},asetpts=PTS-STARTPTS[b];` +
+      `[tail]atrim=start=${end - 3}:end=${end},asetpts=PTS-STARTPTS[t];` +
+      `[head]atrim=start=${start}:end=${start + 3},asetpts=PTS-STARTPTS[h];` +
+      '"'[t][h]acrossfade=d=3[seam];[b][seam]concat=n=2:v=0:a=1,';
+    encode(input, output, graph, -16);
+    const click = clickRatio(decode(output)), lufs = loudness(output);
+    const pass = score >= 0.5 && click < 3 && Math.abs(lufs + 16) <= 1;
+    console.log("'`${name} attempt=${attempt} start=${start.toFixed(2)}s length=${length.toFixed(2)}s ` +
+      `correlation=${score.toFixed(4)} click=${click.toFixed(3)} LUFS=${lufs.toFixed(2)} ` +
+      `bytes=${statSync(output).size} ${pass ? '"'PASS' : 'FAIL'}"'`);
+    if (pass) break;
+  }
+}
+
+function processBomb() {
+  const input = sourcePath('"'sfx-bomb'), output = audioPath('sfx-bomb.ogg'), samples = decode(input);
+  let peak = 0;
+  for (let i = 1; i < samples.length; i++) if (Math.abs(samples[i]) > Math.abs(samples[peak])) peak = i;
+  const time = peak / SAMPLE_RATE;
+  const start = Math.max(0, time - 0.35), end = Math.min(samples.length / SAMPLE_RATE, time + 1.6);
+  encode(input, output, "'`atrim=start=${start}:end=${end},asetpts=PTS-STARTPTS,` +
+    `afade=t=in:d=0.01,afade=t=out:st=${end - start - 0.4}:d=0.4,`, -14);
+  console.log(`sfx-bomb peak=${time.toFixed(4)}s start=${start.toFixed(4)}s end=${end.toFixed(4)}s ` +
+    `LUFS=${loudness(output, -14).toFixed(2)} bytes=${statSync(output).size}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  mkdirSync(audioPath('"''), { recursive: true });
+  for (const phase of PHASES) processTrack(phase);
+  processBomb();
+}
+EOF
+node tools/loop-process.mjs > /tmp/hoshikuzu-audio-loop.log" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 941ms:
+node:internal/child_process:1191
+    result.error = new ErrnoException(result.error, 'spawnSync ' + options.file);
+                   ^
+
+Error: spawnSync /usr/bin/ffmpeg EPERM
+    at Object.spawnSync (node:internal/child_process:1191:20)
+    at spawnSync (node:child_process:929:24)
+    at ffmpeg (file:///home/hatch/workspace/hoshikuzu-survival/tools/loop-process.mjs:11:18)
+    at decode (file:///home/hatch/workspace/hoshikuzu-survival/tools/loop-process.mjs:19:22)
+    at processTrack (file:///home/hatch/workspace/hoshikuzu-survival/tools/loop-process.mjs:143:19)
+    at file:///home/hatch/workspace/hoshikuzu-survival/tools/loop-process.mjs:178:31
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  errno: -1,
+  code: 'EPERM',
+  syscall: 'spawnSync /usr/bin/ffmpeg',
+  path: '/usr/bin/ffmpeg',
+  spawnargs: [
+    '-nostdin',
+    '-hide_banner',
+    '-v',
+    'error',
+    '-i',
+    '/home/hatch/workspace/hoshikuzu-survival/assets/src/audio/bgm-normal-source.mp3',
+    '-ac',
+    '1',
+    '-ar',
+    22050,
+    '-f',
+    'f32le',
+    '-'
+  ]
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "cat js/diagnostics.js; sed -n '1,100p' js/scenes/GameScene.js; ls -d /opt/*; cat /tmp/hoshikuzu-audio-loop.log; ls -lh assets/audio" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+"use strict";
+
+{
+  const errors = Hoshikuzu.errors = {entries:[], count:0, nonFatal:0, fatal:false};
+  function recordError(type, reason, fatal = false) {
+    let message;
+    try {
+      message = String(type === "unhandledrejection" && reason instanceof Error ? reason.message : reason);
+    } catch { message = "(文字列化できないエラー)"; }
+    errors.count++;
+    if (!fatal) errors.nonFatal++;
+    errors.entries.push({time:new Date().toISOString(),type,message});
+    if (errors.entries.length > 20) errors.entries.shift();
+    if (fatal) {
+      errors.fatal = true;
+      const banner = document.getElementById("error");
+      banner.textContent = `エラーが発生しました。 ${message}`;
+      banner.hidden = false;
+      const report = Hoshikuzu.gameplay?.hud?.report;
+      if (report) {
+        const summary = report.text.split("致命的エラーなし")[0];
+        report.setText(summary+`致命的エラーあり：${message}`).setVisible(true);
+      }
+    }
+  }
+
+  Hoshikuzu.recordError = recordError;
+  Hoshikuzu.encounterStatus = (world,status = {}) => {
+    status.warning = Hoshikuzu.bossEntering(world);
+    status.boss = Boolean(world.boss?.active && !status.warning);
+    status.rush = world.time < world.rushEnd;
+    return status;
+  };
+
+  window.addEventListener("error",event => {
+    const script = event.target instanceof HTMLScriptElement;
+    recordError(script ? "boot" : "error",event.message || event.target?.getAttribute?.("src") || "読み込みエラー",script && !Hoshikuzu.gameplay);
+  },true);
+  window.addEventListener("unhandledrejection",event => recordError("unhandledrejection",event.reason));
+}
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, clamp} = H;
+const size = DATA.WORLD;
+const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
+const INTENSITY_ENEMY_CAP = 18;
+const directions = {
+  a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+  w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+};
+
+class GameScene extends Phaser.Scene {
+  constructor() { super("GameScene"); }
+
+  create() {
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.nextIntensityUpdate = -Infinity;
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+      this.camera = this.renderWorld.camera;
+      this.syncView();
+      this.setupControls();
+      H.gameplay = this;
+      this.scene.launch("UIScene",{gameplay:this});
+      if (this.selftest) {
+        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+        if (!this.demo) this.begin();
+      }
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  newWorld() {
+    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+    const world = this.demo ? H.createWorld(size.width,size.height,random)
+      : H.createGame(size.width,size.height,random,this.lineCounts);
+    world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
+    if (this.demo) {
+      world.enabled = new Map();
+      world.phase = "playing";
+      world.level = 1;
+      world.kills = 0;
+    }
+    return world;
+  }
+
+  syncView() {
+    const view = this.world.view;
+    view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
+    view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
+  }
+
+  begin() {
+    if (this.world.phase === "playing") return;
+    if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+    this.resetDrag();
+    this.world = this.newWorld();
+    H.setPhase(this.world,"playing");
+    H.speak(this.world,"playing");
+    this.accumulator = 0;
+    this.nextIntensityUpdate = -Infinity;
+    this.updateSoundIntensity(this.time.now);
+    this.renderWorld.reset(this.world);
+    this.syncView();
+    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+    this.sound?.start(true);
+  }
+
+  setupControls() {
+    const canvas = this.game.canvas;
+    const held = new Set(), move = {x:0,y:0};
+    let pointer = null;
+    this.resetDrag = () => {
+      const id = pointer?.id;
+      pointer = null;
+      move.x = 0;
+      move.y = 0;
+      if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    };
+    const abort = new AbortController();
+    const listen = (target,type,handler) => target.addEventListener(type,handler,{signal:abort.signal});
+    this.events.once("shutdown",() => {
+      abort.abort();
+      this.sound?.stopMusic();
+    });
+    canvas.setAttribute("aria-label","星煎餅工房のフィールド");
+    listen(window,"keydown",event => {
+      const key = event.key.toLowerCase();
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      if (this.world.phase === "title" && !event.repeat &&
+          (key.length === 1 || key === "enter" || Object.prototype.hasOwnProperty.call(directions,key))) {
+        this.begin();
+/opt/hatch
+/opt/hatch-image
+/opt/hatch-private
+/opt/meta-chromium
+/opt/muse
+total 0
+
+codex
+選定済みの原曲でループ加工を始めました。作業ツリーには分裂音イベントがすでに入っているため、その変更を保持します。実ブラウザの確認には cloud-desktop スキルを使います。
+exec
+/bin/bash -lc 'cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md; cat /tmp/hoshikuzu-audio-loop.log; ls -lh assets/audio' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+total 0
+
+exec
+/bin/bash -lc "python - <<'PY'
+p='tools/loop-process.mjs'
+s=open(p).read().replace(\"import { mkdirSync, statSync } from 'node:fs';\",\"import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';\\nimport { tmpdir } from 'node:os';\\nimport { join } from 'node:path';\")
+a=s.index('function ffmpeg('); b=s.index('\\nexport function decode',a)
+s=s[:a]+'''function ffmpeg(args) {
+  const directory = mkdtempSync(join(tmpdir(), 'hoshikuzu-ffmpeg-'));
+  const stdout = join(directory, 'stdout'), stderr = join(directory, 'stderr');
+  const out = openSync(stdout, 'w'), err = openSync(stderr, 'w');
+  try {
+    const result = spawnSync('/usr/bin/ffmpeg', ['-nostdin', '-hide_banner', ...args],
+      { stdio: ['ignore', out, err] });
+    if (result.error) throw result.error;
+    const diagnostics = readFileSync(stderr, 'utf8');
+    if (result.status "'!== 0) throw new Error(diagnostics);
+    return { stdout: readFileSync(stdout), stderr: diagnostics };
+  } finally {
+    closeSync(out);
+    closeSync(err);
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+'"'''+s[b:]
+open(p,'w').write(s)
+PY
+node tools/loop-process.mjs > /tmp/hoshikuzu-audio-loop.log" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 852ms:
+/bin/bash: line 1: python: command not found
+node:internal/child_process:1191
+    result.error = new ErrnoException(result.error, 'spawnSync ' + options.file);
+                   ^
+
+Error: spawnSync /usr/bin/ffmpeg EPERM
+    at Object.spawnSync (node:internal/child_process:1191:20)
+    at spawnSync (node:child_process:929:24)
+    at ffmpeg (file:///home/hatch/workspace/hoshikuzu-survival/tools/loop-process.mjs:11:18)
+    at decode (file:///home/hatch/workspace/hoshikuzu-survival/tools/loop-process.mjs:19:22)
+    at processTrack (file:///home/hatch/workspace/hoshikuzu-survival/tools/loop-process.mjs:143:19)
+    at file:///home/hatch/workspace/hoshikuzu-survival/tools/loop-process.mjs:178:31
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  errno: -1,
+  code: 'EPERM',
+  syscall: 'spawnSync /usr/bin/ffmpeg',
+  path: '/usr/bin/ffmpeg',
+  spawnargs: [
+    '-nostdin',
+    '-hide_banner',
+    '-v',
+    'error',
+    '-i',
+    '/home/hatch/workspace/hoshikuzu-survival/assets/src/audio/bgm-normal-source.mp3',
+    '-ac',
+    '1',
+    '-ar',
+    22050,
+    '-f',
+    'f32le',
+    '-'
+  ]
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+p='tools/loop-process.mjs'
+s=open(p).read().replace(\"import { mkdirSync, statSync } from 'node:fs';\",\"import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';\\nimport { tmpdir } from 'node:os';\\nimport { join } from 'node:path';\")
+a=s.index('function ffmpeg('); b=s.index('\\nexport function decode',a)
+s=s[:a]+'''function ffmpeg(args) {
+  const directory = mkdtempSync(join(tmpdir(), 'hoshikuzu-ffmpeg-'));
+  const stdout = join(directory, 'stdout'), stderr = join(directory, 'stderr');
+  const out = openSync(stdout, 'w'), err = openSync(stderr, 'w');
+  try {
+    const result = spawnSync('/usr/bin/ffmpeg', ['-nostdin', '-hide_banner', ...args],
+      { stdio: ['ignore', out, err] });
+    if (result.error) throw result.error;
+    const diagnostics = readFileSync(stderr, 'utf8');
+    if (result.status "'!== 0) throw new Error(diagnostics);
+    return { stdout: readFileSync(stdout), stderr: diagnostics };
+  } finally {
+    closeSync(out);
+    closeSync(err);
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+'"'''+s[b:]
+open(p,'w').write(s)
+PY
+node tools/loop-process.mjs > /tmp/hoshikuzu-audio-loop.log" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 42840ms:
+exec
+/bin/bash -lc "python3 - <<'PY'
+p='js/audio.js'
+s=open(p).read()
+s=s.replace('gap:0.25},','gap:0.25,\\n    noise:{from:2400,to:3600,life:0.09},sub:{from:130,to:165,life:0.14}},',1)
+s=s.replace('life:0.17,volume:0.08,gap:0.25},','life:0.17,volume:0.08,gap:0.25,\\n    noise:{from:1050,to:380,life:0.13},sub:{from:100,to:45,life:0.16}},')
+s=s.replace('gap:0.075},','gap:0.075,\\n    noise:{from:1900,to:1100,life:0.06},sub:{from:155,to:75,life:0.10}},')
+s=s.replace('gap:0.065}', '''gap:0.065},
+  bomb:{volume:0.15,gap:0.7,sample:true,
+    noise:{from:600,to:65,life:0.7},sub:{from:120,to:30,life:0.7}},
+  warn:{wave:\"square\",from:880,to:880,life:0.07,volume:0.035,gap:0.25,repeatAt:0.12},
+  split:{wave:\"sine\",from:300,to:500,life:0.06,volume:0.09,gap:0.075}''')
+s=s.replace('const MIX_FADE = 0.075;', '''const MIX_FADE = 0.075;
+const PHASE_FADE = 1.2;
+const PHASES = [\"normal\",\"tension\",\"boss\"];''')
+s=s.replace('let mix = MIX.calm, hatBuffer;', '''let mix = MIX.calm, hatBuffer, noiseBuffer;
+  let musicRequested = false, fileLoad, fileBuffers, bombLoad, bombBuffer;
+  let automaticPhase = \"normal\", forcedPhase = null;
+  const fileTracks = new Map();
+  const phaseState = () => forcedPhase ?? automaticPhase;''')
+s=s.replace('voices.size+notes.size <', 'voices.size+notes.size+fileTracks.size <')
+s=s.replace('attack = 0.008) {','attack = 0.008, filter) {',1)
+s=s.replace('source.connect(gain).connect(bus);','source.connect(filter ?? gain);\\n    if (filter) filter.connect(gain);\\n    gain.connect(bus);',1)
+s=s.replace('source.disconnect();\\n      gain.disconnect();','source.disconnect();\\n      filter?.disconnect();\\n      gain.disconnect();',1)
+a=s.index('  function stopMusic()')
+b=s.index('  return {\\n    start',a)
+s=s[:a]+'''  async function loadBuffer(name) {
+    const response = await fetch(\"./assets/audio/\"+name+\".ogg\");
+    if ("'!response.ok) throw new Error(name+": HTTP "+response.status);
+    return audio.decodeAudioData(await response.arrayBuffer());
+  }
+
+  function stopFileTrack(phase, track) {
+    track.source.stop();
+    track.source.disconnect();
+    track.gain.disconnect();
+    fileTracks.delete(phase);
+  }
+
+  function updateFileMusic() {
+    if (!musicRequested || muted || !fileBuffers || audio.state !== "running") return;
+    const now = audio.currentTime, phase = phaseState();
+    for (const [name, track] of fileTracks) {
+      if (track.target === 0 && now >= track.end) stopFileTrack(name,track);
+    }
+    if (!fileTracks.has(phase) && roomForVoice(true)) {
+      const source = audio.createBufferSource(), gain = audio.createGain();
+      source.buffer = fileBuffers[phase];
+      source.loop = true;
+      gain.gain.value = 0;
+      source.connect(gain).connect(music);
+      source.start();
+      fileTracks.set(phase,{source,gain,from:0,target:0,start:now,end:now});
+    }
+    for (const [name, track] of fileTracks) {
+      const target = Number(name === phase);
+      if (track.target === target) continue;
+      const progress = Math.min(1,(now-track.start)/PHASE_FADE);
+      const from = track.from+(track.target-track.from)*progress;
+      track.gain.gain.cancelScheduledValues(now);
+      track.gain.gain.setValueAtTime(from,now);
+      track.gain.gain.linearRampToValueAtTime(target,now+PHASE_FADE);
+      Object.assign(track,{from,target,start:now,end:now+PHASE_FADE});
+    }
+  }
+
+  function schedulePlayback() {
+    if (!musicRequested) return;
+    if (fileBuffers) updateFileMusic();
+    else if (!fileLoad || fileLoad === "failed") scheduleMusic();
+  }
+
+  function stopPlayback() {
+    for (const note of notes) note.stop();
+    for (const [phase, track] of fileTracks) stopFileTrack(phase,track);
+    nextNote = 0;
+  }
+
+  function stopMusic() {
+    musicRequested = false;
+    clearInterval(musicTimer);
+    musicTimer = undefined;
+    stopPlayback();
+    musicIndex = 0;
+  }
+
+  function toggle() {
+    muted = !muted;
+    if (master) master.gain.value = muted ? 0 : 1;
+    if (muted) {
+      for (const voice of voices) voice.stop();
+      stopPlayback();
+    } else {
+      schedulePlayback();
+    }
+    return muted;
+  }
+
+  function effectRoom() {
+    return voices.size < MAX_EFFECT_VOICES && roomForVoice(false);
+  }
+
+  function playNoise(layer,time,pitch,volume) {
+    if (!noiseBuffer) {
+      noiseBuffer = audio.createBuffer(1,Math.ceil(audio.sampleRate*SOUND_EFFECTS.bomb.noise.life),audio.sampleRate);
+      const samples = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random()*2-1;
+    }
+    const source = audio.createBufferSource(), filter = audio.createBiquadFilter();
+    source.buffer = noiseBuffer;
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(layer.from*pitch,time);
+    filter.frequency.exponentialRampToValueAtTime(layer.to*pitch,time+layer.life);
+    playSource(source,master,voices,time,layer.life,volume,0.008,filter);
+  }
+
+  function playEffect(effect,time) {
+    const pitch = jitter(SE_PITCH_JITTER), volume = effect.volume*jitter(SE_VOLUME_JITTER);
+    if (effect.wave) {
+      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
+    }
+    if (effect.repeatAt && effectRoom()) {
+      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time+effect.repeatAt,effect.life,volume);
+    }
+    if (effect.noise && effectRoom()) playNoise(effect.noise,time,pitch,volume);
+    if (effect.sub && effectRoom()) {
+      const {from,to,life} = effect.sub;
+      tone(master,voices,"sine",from*pitch,to*pitch,time,life,volume);
+    }
+    if (effect.sample && bombBuffer && effectRoom()) {
+      const source = audio.createBufferSource();
+      source.buffer = bombBuffer;
+      source.playbackRate.value = pitch;
+      playSource(source,master,voices,time,bombBuffer.duration/pitch,volume);
+    }
+  }
+
+'"'''+s[b:]
+s=s.replace('if ((audio.state', '''if ("'!bombLoad && typeof fetch === "function" && audio.decodeAudioData) {
+          bombLoad = loadBuffer("sfx-bomb").then(buffer => { bombBuffer = buffer; },
+            error => recordError("audio.sample",error));
+        }
+        if ((audio.state'"''')
+s=s.replace('if (withMusic && musicTimer === undefined) {\\n          scheduleMusic();','''if (withMusic && musicTimer === undefined) {
+          musicRequested = true;
+          if ("'!fileLoad && typeof fetch === "function" && audio.decodeAudioData) {
+            fileLoad = Promise.all(PHASES.map(async phase => [phase,await loadBuffer("bgm-"+phase)]))
+              .then(entries => { fileBuffers = Object.fromEntries(entries); },
+                error => { fileLoad = "failed"; recordError("audio.music",error); });
+          }
+          schedulePlayback();'"''')
+s=s.replace('              scheduleMusic();','              schedulePlayback();')
+s=s.replace('              clearInterval(musicTimer);\\n              musicTimer = undefined;', '              stopMusic();')
+s=s.replace('setIntensity(i, bossActive) {','setIntensity(i, bossActive, timeSeconds = 0) {')
+s=s.replace('      if (mix === next) return;\\n      mix = next;\\n      updateMix();','''      automaticPhase = bossActive ? \"boss\" : timeSeconds >= 150 || intensity >= 0.7 ? \"tension\" : \"normal\";
+      if (mix "'!== next) {
+        mix = next;
+        updateMix();
+      }
+      updateFileMusic();
+    },
+    setPhase(name) {
+      if (name !== null && !PHASES.includes(name)) return;
+      forcedPhase = name;
+      updateFileMusic();'"''')
+s=s.replace('    setLayer(name,on) {','    phaseState,\\n    setLayer(name,on) {')
+s=s.replace('if (voices.size >= MAX_EFFECT_VOICES || "'!roomForVoice(false)) break;'"','if ("'!effectRoom()) break;'"')
+s=s.replace('          const pitch = jitter(SE_PITCH_JITTER);\\n          if (tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,\\n            now,effect.life,effect.volume*jitter(SE_VOLUME_JITTER))) lastEffect.set(name,now);','          playEffect(effect,now);\\n          lastEffect.set(name,now);')
+open(p,'w').write(s)
+PY
+cat /tmp/hoshikuzu-audio-loop.log
+ls -lh assets/audio
+find /opt/meta-chromium -maxdepth 3 -iname '*chrome*'
+rg -n 'audio|demo' js/scenes/UIScene.js | head -25" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 33ms:
+bgm-normal attempt=1 start=5.50s length=61.50s correlation=0.9158 click=10.630 LUFS=-16.06 bytes=1208645 FAIL
+bgm-normal attempt=2 start=60.00s length=39.75s correlation=0.9462 click=3.036 LUFS=-16.05 bytes=793351 FAIL
+bgm-tension attempt=1 start=14.75s length=69.25s correlation=0.9308 click=8.550 LUFS=-16.10 bytes=1206840 FAIL
+bgm-tension attempt=2 start=14.75s length=69.25s correlation=0.9308 click=8.550 LUFS=-16.10 bytes=1206840 FAIL
+bgm-boss attempt=1 start=5.00s length=59.00s correlation=0.7888 click=6.637 LUFS=-16.10 bytes=971304 FAIL
+bgm-boss attempt=2 start=3.75s length=59.00s correlation=0.8163 click=7.072 LUFS=-16.10 bytes=970077 FAIL
+sfx-bomb peak=0.5697s start=0.2197s end=2.1697s LUFS=-15.03 bytes=42547
+total 2.9M
+-rw-rw---- 1 root nogroup 948K Dec  5 12:47 bgm-boss.ogg
+-rw-rw---- 1 root nogroup 775K Dec  5 12:47 bgm-normal.ogg
+-rw-rw---- 1 root nogroup 1.2M Dec  5 12:47 bgm-tension.ogg
+-rw-rw---- 1 root nogroup  42K Dec  5 12:47 sfx-bomb.ogg
+/opt/meta-chromium/chrome
+/opt/meta-chromium/chrome_100_percent.pak
+/opt/meta-chromium/chrome_200_percent.pak
+/opt/meta-chromium/chrome_crashpad_handler
+120:        if (!muted && gameplay.world.phase === "playing") gameplay.sound?.start(!gameplay.demo);
+149:      if (gameplay.demo) this.demoPanel = new H.DemoPanel(this);
+153:        this.report.setVisible(!gameplay.demo);
+232:    if (this.demoPanel?.expanded && y >= 674) return true;
+233:    if (this.demoPanel?.logOpen && y >= 300) return true;
+319:    const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded ? 469 : 1000, size = 148;
+353:    const urgent = !this.gameplay.demo && remaining <= P.countdown;
+357:    this.clock.setText(this.gameplay.demo ? `${Math.floor(world.time)}秒`
+426:    this.comment.setVisible(Boolean(this.comment.text) && !this.gameplay.demo && world.phase === "playing");
+429:    this.demoPanel?.sync(world,time);
+446:    if (!this.gameplay.demo) {
+458:    if (!this.gameplay.demo) live.unshift({name:"カメラ追従",passed:Boolean(this.followed)});
+460:    const done = world.phase === "clear" || world.phase === "defeat" || this.gameplay.demo;
+462:    const mode = this.gameplay.demo ? "デモ自己検証" : `自動プレイ ${done ? "完走" : "実行中"}`;
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+p='js/scenes/GameScene.js'
+s=open(p).read().replace('Boolean(boss?.active));','Boolean(boss?.active),this.world.time);')
+s=s.replace('        this.accumulator = H.advanceWorld','        const previousWarning = world.midboss?.burstWarnUntil;\\n        this.accumulator = H.advanceWorld')
+s=s.replace('        this.updateSoundIntensity(time);','''        const warning = world.midboss?.burstWarnUntil;
+        // The audio cue is reserved for the midboss; visual warnings are independent.
+        world.soundEvents.delete(\"warn\");
+        if (warning > world.time && warning "'!== previousWarning) world.soundEvents.add("warn");
+        this.updateSoundIntensity(time);'"''')
+open(p,'w').write(s)
+p='js/scenes/DemoPanel.js'
+s=open(p).read()
+a=s.index('      if ("'!sound) {'"\\n        music.enabled')
+s=s[:a]+'''      for (const [i,phase,caption] of [
+        [0,\"normal\",\"音楽:通常\"],[1,\"tension\",\"音楽:後半\"],[2,\"boss\",\"音楽:ボス\"],[3,null,\"音楽:自動\"]
+      ]) {
+        const phaseButton = add("'`demo-music-${phase ?? "auto"}`,105+i*170,1116,154,caption,() => {
+          sound.setPhase(phase);
+          if (!this.musicPlaying) {
+            sound.start(true);
+            this.musicPlaying = true;
+            music.name.setText(musicCaption());
+          }
+        });
+        if (!sound) {
+          phaseButton.enabled = false;
+          phaseButton.background.disableInteractive();
+          phaseButton.group.setAlpha(0.5);
+        }
+      }
+'"'''+s[a:]
+open(p,'w').write(s)
+p='tools/audio-analyze.mjs'
+s=open(p).read().replace(\"import vm from 'node:vm';\",'''import vm from 'node:vm';
+import { audioPath, bandEdges, binHz, decode, loudness, PHASES, SAMPLE_RATE, spectrum, spectrumBins }
+  from './loop-process.mjs';''')
+s=s.replace(\"    createBufferSource() {\",\"    createBiquadFilter() { return Object.assign(node('filter'), { frequency: parameter(350) }); }\\n    createBufferSource() {\")
+s=s.replace('    trials.push(voices.map','    trials.push(voices.filter(voice => voice.wave === effect.wave).map')
+a=s.index('function main()')
+s=s[:a]+'''function measureFile(phase) {
+  const path = audioPath("'`bgm-${phase}.ogg`), samples = decode(path);
+  const totals = new Float64Array(spectrumBins), hop = 512, fftSize = (spectrumBins - 1) * 2;
+  let previous = new Float64Array(spectrumBins), current = new Float64Array(spectrumBins);
+  const flux = [];
+  // Match the take evaluation: magnitude spectrum, positive flux, and peaks
+  // above the flux mean plus one standard deviation.
+  for (let offset = 0; offset + fftSize <= samples.length; offset += hop) {
+    spectrum(samples, offset, current);
+    let rise = 0;
+    for (let bin = 0; bin < spectrumBins; bin++) {
+      if (offset % (fftSize * 4) === 0) totals[bin] += current[bin];
+      rise += Math.max(0, current[bin] - previous[bin]);
+    }
+    if (offset > 0) flux.push(rise);
+    [current, previous] = [previous, current];
+  }
+  const { mean, standardDeviation } = stats(flux);
+  const onsets = flux.filter((value, i) => i > 0 && i < flux.length - 1 &&
+    value > mean + standardDeviation && value >= flux[i - 1] && value >= flux[i + 1]).length;
+  const total = totals.reduce((sum, bin) => sum + bin, 0);
+  const bands = [0, 0, 0, 0];
+  let weightedHz = 0;
+  for (let bin = 0; bin < spectrumBins; bin++) {
+    const hz = bin * binHz;
+    const band = bands.findIndex((_, i) => hz >= bandEdges[i] && hz < bandEdges[i + 1]);
+    if (band >= 0) bands[band] += totals[bin];
+    weightedHz += totals[bin] * hz;
+  }
+  return { lufs: loudness(path), bands: bands.map(value => 100 * value / total),
+    centroid: weightedHz / total, onsetsPerMinute: onsets * SAMPLE_RATE * 60 / samples.length };
+}
+
+function analyzeFiles() {
+  const reports = Object.fromEntries(PHASES.map(phase => [phase, measureFile(phase)]));
+  console.table(Object.fromEntries(Object.entries(reports).map(([phase, report]) => {
+    const [bass, mid, high, air] = report.bands.map(fixed);
+    return [phase, { LUFS: fixed(report.lufs), '"'bass %': bass, 'mid %': mid, 'high %': high, 'air %': air,
+      'centroid Hz': fixed(report.centroid), 'onsets/min': fixed(report.onsetsPerMinute) }];
+  })));
+  for (const phase of PHASES) {
+    const lufs = reports[phase].lufs;
+    console.log("'`${verdict(Math.abs(lufs + 16) <= 2)} ${phase} ${fixed(lufs)} LUFS (target -16 ±2)`);
+  }
+  for (const phase of ['"'tension', 'boss']) {
+    const change = reports[phase].bands[2] - reports.normal.bands[2];
+    console.log("'`${verdict(change >= 5)} ${phase} high vs normal ${fixed(change)} pt (target ≥ +5 pt)`);
+  }
+  const change = 100 * (reports.tension.onsetsPerMinute / reports.normal.onsetsPerMinute - 1);
+  console.log(`${verdict(change >= 10)} tension onsets vs normal ${fixed(change)}% (target ≥ +10%)`);
+}
+
+'"'''+s[a:]
+s=s.replace('  const options = {};','  if (args.length === 1 && args[0] === \"--files\") return analyzeFiles();\\n  const options = {};')
+s=s.replace(' [--stress] [--se name] [--out path]', ' [--files | [--stress] [--se name] [--out path]]')
+open(p,'w').write(s)
+PY
+node tools/audio-analyze.mjs --files
+node tools/audio-analyze.mjs --stress --se kill > /tmp/hoshikuzu-synth-audio.log
+tail -19 /tmp/hoshikuzu-synth-audio.log
+node tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "ls -l /opt/meta-chromium/chrome; command -v node; find /opt /usr/local/lib /tmp -iname 'playwright*' -o -iname 'puppeteer*' 2>/dev/null | head -25; ls -l assets/audio; /usr/bin/ffmpeg -hide_banner -i assets/audio/sfx-bomb.ogg -af loudnorm=I=-14:print_format=json -f null - 2>&1 | tail -14; cat /tmp/analyze_sfx.py; rg -n 'screen|width:|height:' js/data.js | head" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 288ms:
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 /opt/meta-chromium/chrome
+/usr/bin/node
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/client/playwright.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/remote/playwrightConnection.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/remote/playwrightServer.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/dispatchers/playwrightDispatcher.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/playwright.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/vite/recorder/playwright-logo.svg
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/vite/traceViewer/playwright-logo.svg
+/opt/hatch/skills/spaces/ts-runtime/dist/playwright-audit.js
+/opt/hatch/skills/spaces/ts-runtime/worker/src/playwright-audit.test.ts
+/opt/hatch/skills/spaces/ts-runtime/worker/src/playwright-audit.ts
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/client/playwright.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/remote/playwrightConnection.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/remote/playwrightServer.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/dispatchers/playwrightDispatcher.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/playwright.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/vite/recorder/playwright-logo.svg
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/vite/traceViewer/playwright-logo.svg
+/opt/muse/assets/spaces/ts-runtime/dist/playwright-audit.js
+/opt/muse/assets/spaces/ts-runtime/worker/src/playwright-audit.test.ts
+/opt/muse/assets/spaces/ts-runtime/worker/src/playwright-audit.ts
+total 2948
+-rw-rw---- 1 root nogroup  970077 Dec  5 12:47 bgm-boss.ogg
+-rw-rw---- 1 root nogroup  793351 Dec  5 12:47 bgm-normal.ogg
+-rw-rw---- 1 root nogroup 1206840 Dec  5 12:47 bgm-tension.ogg
+-rw-rw---- 1 root nogroup   42547 Dec  5 12:47 sfx-bomb.ogg
+{
+	"input_i" : "-15.03",
+	"input_tp" : "-1.94",
+	"input_lra" : "0.00",
+	"input_thresh" : "-25.03",
+	"output_i" : "-15.09",
+	"output_tp" : "-2.00",
+	"output_lra" : "0.00",
+	"output_thresh" : "-25.09",
+	"normalization_type" : "linear",
+	"target_offset" : "1.09"
+}
+[out#0/null @ 0x626e180bb840] video:0KiB audio:1462KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame=    1 fps=0.0 q=-0.0 Lsize=N/A time=00:00:00.00 bitrate=N/A speed=0.000178x elapsed=0:00:00.06    
+import subprocess, sys, json
+import numpy as np
+SR = 22050
+def load(path):
+    raw = subprocess.run(['ffmpeg','-v','error','-i',path,'-ac','1','-ar',str(SR),'-f','f32le','-'], capture_output=True).stdout
+    return np.frombuffer(raw, dtype=np.float32)
+for path in sys.argv[1:]:
+    x = load(path)
+    dur = len(x)/SR
+    # 50ms RMS envelope
+    hop = SR//20
+    env = np.array([np.sqrt(np.mean(x[i:i+hop]**2)) for i in range(0, len(x)-hop, hop)])
+    peak_i = int(np.argmax(env)); peak_t = peak_i/20
+    # energy in first 0.5s vs last 1s (music bed check: sustained tail energy)
+    head = float(np.sqrt(np.mean(x[:SR//2]**2)))
+    tail = float(np.sqrt(np.mean(x[-SR:]**2))) if dur > 1.5 else 0.0
+    # spectral centroid of the loudest 0.3s
+    seg = x[peak_i*hop:peak_i*hop+SR*3//10]
+    if len(seg) < 1024: seg = x[:SR//2]
+    mag = np.abs(np.fft.rfft(seg*np.hanning(len(seg))))
+    freqs = np.fft.rfftfreq(len(seg), 1/SR)
+    cent = float((mag*freqs).sum()/(mag.sum()+1e-12))
+    # low band share in loudest segment (sub content for bomb)
+    low = float(mag[freqs<150].sum()/(mag.sum()+1e-12))
+    print(json.dumps({'file': path.split('/')[-1], 'durSec': round(dur,2), 'peakAtSec': round(peak_t,2),
+                      'headRMS': round(head,3), 'tailRMS': round(tail,3), 'tailToHead': round(tail/(head+1e-9),2),
+                      'centroidHz': round(cent), 'lowBandShare': round(low,2)}))
+5:  WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+
+ exited 1 in 8578ms:
+┌─────────┬──────────┬─────────┬─────────┬─────────┬─────────┬─────────────┬────────────┐
+│ (index) │ LUFS     │ bass %  │ mid %   │ high %  │ air %   │ centroid Hz │ onsets/min │
+├─────────┼──────────┼─────────┼─────────┼─────────┼─────────┼─────────────┼────────────┤
+│ normal  │ '-16.05' │ '16.23' │ '38.85' │ '35.84' │ '8.94'  │ '2763.49'   │ '287.35'   │
+│ tension │ '-16.10' │ '14.85' │ '32.34' │ '43.14' │ '9.55'  │ '3084.57'   │ '336.00'   │
+│ boss    │ '-16.10' │ '13.77' │ '32.40' │ '43.58' │ '10.13' │ '3122.06'   │ '291.43'   │
+└─────────┴──────────┴─────────┴─────────┴─────────┴─────────┴─────────────┴────────────┘
+PASS normal -16.05 LUFS (target -16 ±2)
+PASS tension -16.10 LUFS (target -16 ±2)
+PASS boss -16.10 LUFS (target -16 ±2)
+PASS tension high vs normal 7.30 pt (target ≥ +5 pt)
+PASS boss high vs normal 7.73 pt (target ≥ +5 pt)
+PASS tension onsets vs normal 16.93% (target ≥ +10%)
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, percussion: 33, sparkle: 17 }
+Stress 6 SE/s (kill, hit, pickup, hit, kill, hurt), SE voices=144
+Stress polyphony PASS peak=7, exceeded 24=no
+Stress melody PASS 45/45 voices (stress/normal)
+A1 PASS high+sparkle 0 → 5.60% (OFF→ON), finite dB difference undefined (target ≥ +6 dB), percussion voices 0 → 16
+A2 PASS bass ratio boss/combat 4.07 dB (target ≥ +4 dB)
+A3 PASS centroid 41.09% (target ≥ +25%)
+A4 PASS max phase RMS difference 2.93 dB (limit ±3 dB), peak 7 voices (limit 24, music + SE)
+SE kill, 50 trials
+┌──────────┬─────────────────────┬──────────────────────┬─────────────────────┬─────────────────────┐
+│ (index)  │ mean                │ standardDeviation    │ min                 │ max                 │
+├──────────┼─────────────────────┼──────────────────────┼─────────────────────┼─────────────────────┤
+│ startHz  │ 273.88317955218054  │ 118.77083372443221   │ 150.66323984384684  │ 403.573076105103    │
+│ peakGain │ 0.13941448597001085 │ 0.011133248412391588 │ 0.12037187325757902 │ 0.16016707388180573 │
+└──────────┴─────────────────────┴──────────────────────┴─────────────────────┴─────────────────────┘
+A5 FAIL normalized pitch deviation (392 Hz) -61.57% to 2.95%, SD 30.30% (limit ±3%)
+   normalized gain deviation (gain 0.14) -14.02% to 14.41%, SD 7.95% (limit ±15%)
+PASS v7 balance snapshot
+node:internal/modules/package_json_reader:331
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+        ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'puppeteer-core' imported from /home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs
+    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)
+    at packageResolve (node:internal/modules/esm/resolve:784:25)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+    at #resolve (node:internal/modules/esm/loader:687:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+    at node:internal/modules/esm/loader:636:32 {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc '/opt/meta-chromium/chrome --headless --no-sandbox --disable-dev-shm-usage --user-data-dir=/tmp/hoshikuzu-audio-chrome --remote-debugging-port=9337 about:blank >/tmp/hoshikuzu-chrome.log 2>&1' in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "sed -n '1,125p' tests/regression.mjs; sed -n '110,127p' js/scenes/UIScene.js; sed -n '1,75p' js/main.js; du -cb assets/*.webp lib/* js/*.js js/scenes/*.js index.html assets/audio/*.ogg | tail -1; git diff --stat" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc 'python3 -m http.server 8765 --bind 127.0.0.1' in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 123ms:
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/usr/lib/python3.12/http/server.py", line 1314, in <module>
+    test(
+  File "/usr/lib/python3.12/http/server.py", line 1261, in test
+    with ServerClass(addr, HandlerClass) as httpd:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/socketserver.py", line 453, in __init__
+    self.socket = socket.socket(self.address_family,
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/socket.py", line 233, in __init__
+    _socket.socket.__init__(self, family, type, proto, fileno)
+PermissionError: [Errno 1] Operation not permitted
+
+ exited 13 in 255ms:
+ succeeded in 552ms:
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+const {WORLD,presentation,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+if (simulationOnly) {
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const H = context.Hoshikuzu;
+  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+  assert.equal(results.filter(result => !result.passed).length,0,JSON.stringify(results));
+  assert.ok(H.checkWorldClamp());
+  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+
+  const step = H.DATA.simulation.step;
+  const stationary = {x:0,y:0}, enabled = new Map();
+  const tick = world => H.simulate(world,step,stationary,enabled);
+  for (let t = step; t <= H.DATA.difficulty.duration; t += step) {
+    assert.ok(H.spawnIntervalAt(t) <= H.spawnIntervalAt(t-step));
+    assert.ok(H.hpScaleAt(t) >= H.hpScaleAt(t-step));
+  }
+  const waveLayout = H.createWorld(WORLD.width,WORLD.height,() => 0.25);
+  waveLayout.view = {x:300,y:400,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  assert.ok(H.startLines(waveLayout));
+  tick(waveLayout);
+  const rice = waveLayout.enemies.items.filter(enemy => enemy.active);
+  assert.equal(rice.length,8);
+  assert.equal(waveLayout.linesSide,1);
+  assert.ok(rice.every(enemy => enemy.x > waveLayout.view.x+waveLayout.view.width));
+  for (let i = 1; i < rice.length; i++) {
+    // The first fixed step can shift adjacent enemies by at most one step of motion each.
+    assert.ok(Math.abs(rice[i].y-rice[i-1].y-64) <= 2*H.DATA.enemies.rice.speed*step);
+  }
+  const corner = H.createWorld(WORLD.width,WORLD.height);
+  corner.player.x = corner.player.y = H.DATA.simulation.playerRadius;
+  assert.ok(H.startRing(corner));
+  assert.equal(corner.enemies.used,22);
+  assert.ok(corner.enemies.items.filter(enemy => enemy.active).every(enemy =>
+    enemy.x >= 0 && enemy.y >= 0 && enemy.x <= corner.width && enemy.y <= corner.height &&
+    Math.hypot(enemy.x-corner.player.x,enemy.y-corner.player.y) >= 120));
+  console.log('PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp');
+
+  const landingWorld = H.createWorld(WORLD.width,WORLD.height);
+  landingWorld.view = {y:660,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  const landingBoss = H.spawnBoss(landingWorld);
+  const down = {x:0,y:1};
+  while (!landingBoss.entryLanded && landingWorld.time < H.DATA.v4.bossEntry+step) {
+    H.simulate(landingWorld,step,down,enabled);
+    const {player,view} = landingWorld;
+    view.y += (player.y-view.height/2-view.y)*WORLD.cameraLerp;
+  }
+  assert.ok(landingBoss.entryLanded);
+  assert.ok(landingBoss.y-landingWorld.view.y-H.DATA.enemies.boss.size/2 > 203);
+  console.log('PASS boss lands below the HP bar while the camera follows downward movement');
+
+  const drillWorld = H.createWorld(720,510);
+  const drillTarget = H.addDummy(drillWorld,'golem',drillWorld.player.x+64,drillWorld.player.y);
+  H.fire(drillWorld,'senbei',5,true);
+  const drill = drillWorld.shots.items.find(shot => shot.active && shot.angle === 0);
+  assert.ok(drill?.evolution);
+  for (const shot of drillWorld.shots.items) if (shot !== drill) drillWorld.shots.release(shot);
+  for (let i = 0; i < 18; i++) tick(drillWorld);
+  assert.equal(drillTarget.damage,34);
+  for (let i = 0; i < 40 && drill.active; i++) tick(drillWorld);
+  assert.equal(drill.active,false);
+  assert.equal(drillTarget.damage,68);
+
+  const waveWorld = H.createWorld(720,510);
+  H.fire(waveWorld,'vacuum',5,true);
+  const waveTarget = H.addDummy(waveWorld,'golem',waveWorld.player.x+140,waveWorld.player.y);
+  for (let i = 0; i < 14; i++) tick(waveWorld);
+  assert.equal(waveTarget.damage,0);
+  tick(waveWorld);
+  assert.equal(waveTarget.damage,16);
+
+  const comboWorld = H.createWorld(720,510);
+  const comboTarget = H.addDummy(comboWorld,'rice',100,100);
+  H.strike(comboWorld,comboTarget,comboTarget.hp);
+  for (let i = 0; i < Math.round(2/step)-1; i++) tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  comboWorld.time = 2-step;
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,0);
+  console.log('PASS drill return hit, delayed vacuum wave, and combo expiry');
+
+  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+  world.view = {x:(WORLD.width-WORLD.viewWidth)/2,y:(WORLD.height-WORLD.viewHeight)/2,
+    width:WORLD.viewWidth,height:WORLD.viewHeight};
+  const move = H.createAutopilot(H.selftestRandom());
+  let accumulator = 0;
+  H.setPhase(world,'playing');
+  for (let i = 0; i < 1200 && world.phase === 'playing'; i++) {
+    const {player,view} = world;
+    view.x = H.clamp(view.x+(player.x-view.width/2-view.x)*WORLD.cameraLerp,0,world.width-view.width);
+    view.y = H.clamp(view.y+(player.y-view.height/2-view.y)*WORLD.cameraLerp,0,world.height-view.height);
+    accumulator = H.advanceWorld(world,1/60,accumulator,move,world.enabled,true);
+  }
+  assert.equal(world.phase,'clear');
+      this.bars = this.add.graphics();
+      this.hud.add(this.bars);
+      this.hp = label(this,107,33,"",26,"#3a2f2a",true);
+      this.level = label(this,107,98,"",21);
+      this.clock = label(this,473,32,"",32,"#3a2f2a",true).setOrigin(0.5,0);
+      this.kills = label(this,678,101,"",24).setOrigin(1,0);
+      this.combo = label(this,680,295,"",37,"#a53e50",true).setOrigin(1,0).setStroke("#fff6e6",4);
+      this.face = this.add.image(66,79,"face-normal").setDisplaySize(65,65);
+      const mute = button(this,this.hud,"mute",630,62,126,56,"ミュート",() => {
+        const muted = gameplay.sound?.toggle();
+        if (!muted && gameplay.world.phase === "playing") gameplay.sound?.start(!gameplay.demo);
+        mute.name.setText(muted ? "ミュート解除" : "ミュート");
+      },{size:17});
+      this.hud.add([this.hp,this.level,this.clock,this.kills,this.combo,this.face]);
+      this.boss = label(this,360,158,DATA.enemies.boss.name,27,"#fff6e6",true).setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
+      this.bossBar = this.add.graphics();
+      this.midboss = label(this,360,158,DATA.enemies.midboss.name,27,"#fff6e6",true)
+        .setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
+"use strict";
+
+{
+const H = Hoshikuzu;
+H.query = new URLSearchParams(location.search);
+H.presentationFlags ??= {anim:true};
+const {WORLD} = H.DATA;
+document.documentElement.style.setProperty("--game-aspect",WORLD.viewWidth/WORLD.viewHeight);
+document.documentElement.style.setProperty("--tile-fraction",320/WORLD.viewWidth);
+const diagnostics = H.query.has("diagnostics");
+
+window.__hoshikuzuDebug = Object.freeze({
+  get state() {
+    const game = H.gameplay, world = game?.world, hud = game?.hud;
+    if (!hud || !world) return null;
+    return {
+      phase:world.phase,time:world.time,hp:world.player.hp,maxHp:world.player.maxHp,kills:world.kills,
+      level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
+      camera:{x:game.camera.scrollX,y:game.camera.scrollY,width:game.camera.width,height:game.camera.height},
+      world:{width:world.width,height:world.height},
+      scroll:{x:scrollX,y:scrollY,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},
+      hud:{
+        hp:Boolean(hud.hp?.visible),xp:Boolean(hud.bars?.visible),time:Boolean(hud.clock?.visible),
+        level:Boolean(hud.level?.visible),kills:Boolean(hud.kills?.visible),combo:Boolean(hud.combo?.visible),
+        face:Boolean(hud.face?.visible),mute:Boolean(hud.buttons.get("mute")?.group.visible),
+        minimap:Boolean(hud.minimap?.visible && hud.mapDraws),mapDots:hud.mapDots,mapDraws:hud.mapDraws,
+        boss:hud.boss?.visible,warning:hud.warning?.visible,rush:hud.rush?.visible
+      },
+      boss:world.boss?.active ? {hp:world.boss.hp,y:world.boss.y,ghost:world.visual.bossGhost} : null,
+      events:{rush:world.rushStartedAt,elite:world.eliteSpawnedAt,boss:world.bossSpawnedAt},
+      heals:world.heals.used,choices:[...(world.choices ?? [])],
+      weapons:Array.from(world.enabled,([id,state]) => ({id,level:state.level,evolved:state.evolved})),
+      shots:world.shots.items.filter(s => s.active).map(s => ({kind:s.kind,damage:s.damage,evolved:Boolean(s.evolution)})),
+      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+      fatal:H.errors.fatal
+    };
+  },
+  get count() { return H.errors.count; },
+  get entries() { return H.errors.entries.map(entry => ({...entry})); },
+  get data() { return JSON.parse(JSON.stringify(H.DATA)); },
+  button(id) {
+    const info = H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
+    if (!info?.enabled || !info.group.visible || !info.group.parentContainer?.visible) return null;
+    const canvas = H.gameplay.game.canvas.getBoundingClientRect();
+    return {x:canvas.left+info.x/WORLD.viewWidth*canvas.width,y:canvas.top+info.y/WORLD.viewHeight*canvas.height};
+  },
+  failFrame() { if (diagnostics) H.failNextFrame = true; },
+  grantXp() {
+    if (!diagnostics) return;
+    const world = H.gameplay.world;
+    if (world.phase === "playing" && world.game) world.xp += H.xpNeeded(world.level);
+  }
+});
+
+try {
+  if (H.errors.fatal) throw new Error("ゲームを読み込めませんでした。");
+  // Canvas rendering permits file:// image textures without cross-origin WebGL uploads.
+  class Game extends Phaser.Game {
+    boot() {
+      try { super.boot(); } catch (error) { H.recordError("boot",error,true); }
+    }
+
+    step(time,delta) {
+      if (H.errors.fatal) return;
+      try { super.step(time,delta); } catch (error) {
+        H.gameplay?.sound?.stopMusic();
+        H.recordError(H.gameplay ? "frame" : "boot",error,true);
+      }
+    }
+  }
+
+  H.game = new Game({
+    type:Phaser.CANVAS,parent:"game",width:WORLD.viewWidth,height:WORLD.viewHeight,
+    transparent:true,audio:{noAudio:true},
+    scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+4971547	total
+ PLAN.md                 | 158 ++++++++++++++++++++
+ SCHEMA.md               | 121 +++++++++++++++
+ js/audio.js             | 175 ++++++++++++++++++----
+ js/data.js              |  27 +++-
+ js/scenes/BootScene.js  |  26 +++-
+ js/scenes/DemoPanel.js  |  49 +++++-
+ js/scenes/GameScene.js  |   7 +-
+ js/scenes/UIScene.js    | 113 +++++++++++++-
+ js/scenes/WorldView.js  |  82 ++++++++--
+ js/selftest.js          | 192 ++++++++++++++++++++++--
+ js/simulation.js        | 390 +++++++++++++++++++++++++++++++++++++++---------
+ tests/regression.mjs    |  61 +++++++-
+ tools/audio-analyze.mjs |  60 +++++++-
+ tools/play-bot.mjs      |  59 +++++++-
+ 14 files changed, 1378 insertions(+), 142 deletions(-)
+
+exec
+/bin/bash -lc "cat /tmp/hoshikuzu-chrome.log; ls -l /usr/local/bin/cloud-agent-browser-runtime; ls /opt/hatch; sed -n '1,50p' AGENTS.md; file /usr/bin/ffmpeg" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+[1205/124834.872431:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+ls: cannot access '/usr/local/bin/cloud-agent-browser-runtime': No such file or directory
+assets
+bin
+connectors
+prompts
+runtime-cell
+skills
+workflow-skills
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+/usr/bin/ffmpeg: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=454c469d556f17c3de2b019ae525f121fce54a79, for GNU/Linux 3.2.0, stripped
+
+exec
+/bin/bash -lc "ls /opt/hatch/bin; ls -la /opt/meta-chromium | head -35; ls /usr/bin | rg 'browser|chrom|firefox'; rg -l 'Hatch WebGL domain policy|webgl-domain-policy' /opt/hatch/skills /opt/hatch/bin /opt/muse/assets/spaces/ts-runtime --glob '"'!**/node_modules/**'"' 2>/dev/null | head -20; node tests/regression.mjs --simulation" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 13645ms:
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+gamma-connector-cli
+genui-display-render
+geocode
+getmattered
+ghl
+github
+google-travel
+gopuff-connector-cli
+grab-mcp
+granola-cli
+groundquote-connector-cli
+grubhub
+gumroad-mcp
+gusto-connector-cli
+hatch
+hatch-browser-lease-helper
+hatch-chromium-sandbox
+hatch-connector-output
+hatch-doctor
+hatch-execd
+hatch-healthd
+hatch-multicall
+hatch-rescue
+hatch-rescue-systemctl
+hatch-rescuectl
+hatch-slide-style
+hatch-vault
+hatch-ws-client
+hatch-zeitgeist
+hatch_gws_auth
+hatch_gws_cli
+hatch_igd_cli
+hatch_messenger_cli
+health-cli
+healthex
+healthkit-cli
+hootsuite-connector-cli
+hotels
+hubspot-connector-cli
+ifttt-connector-cli
+ilu-rennik-connector-cli
+image-search
+imap-email
+ingress-rev-proxy
+inkmotion
+inkspired-connector-cli
+instacart
+instagram-cli
+instagram-messages-cli
+instaport-connector-cli
+intellist-connector-cli
+jellypod-connector-cli
+justpark
+kavak
+klaviyo
+klynx-connector-cli
+krea-connector-cli
+kukini
+lemonpost-connector-cli
+linear
+local-falcon-connector-cli
+local-search
+lookfantastic
+lovable
+luau-connector-cli
+lugg
+luma-connector-cli
+manufact-connector-cli
+media-generation
+media-library
+meltflex-connector-cli
+mercury
+meta-ads-cli
+meta-catalog-search
+moneyforward-me
+movemate-connector-cli
+muse-mail
+myprotein
+native-comms-cli
+notion-cli
+onepassword
+opendoor-connector-cli
+opentable
+opusclip-connector-cli
+otter-connector-cli
+outlook-calendar
+outlook-contacts
+outlook-mail
+pandadoc-connector-cli
+pantry-persona-connector-cli
+pantryfy-connector-cli
+paperoffice-ai
+partypal-connector-cli
+paypal
+pcexpress
+peloton
+peristyle-grocery-cart-connector-cli
+pethubble-connector-cli
+philips-hue
+pickup-briefing-animation
+piki-connector-cli
+places
+plaid
+playdrop-connector-cli
+pool
+postiz-connector-cli
+postpone-connector-cli
+printify
+privsep-test-fully-isolated
+product-lists
+quickbooks
+rankify-connector-cli
+rappi-mcp
+readwise-mcp
+rememberthemilk-connector-cli
+remote-storage
+replit
+revup-connector-cli
+runway-mcp
+ryanair
+ryze-ai-connector-cli
+save-to-spotify
+secondpage-connector-cli
+security-ctf
+sentisense-connector-cli
+share
+shelvio-connector-cli
+shop-wallet-cli
+shopback-mcp
+shopify
+shopping
+shopsbuilder-connector-cli
+siftivo-connector-cli
+slack
+solmarrow-connector-cli
+spawnd
+spotify-api
+spreeflo-connector-cli
+stripe
+stripe-link
+studocu-connector-cli
+subscription-status
+super-ai-connector-cli
+superhuman
+swarm-by-foursquare-connector-cli
+sweetgreen
+tabico-connector-cli
+tailscale
+taim-connector-cli
+tella-connector-cli
+tessie-api
+testbunny-connector-cli
+the-prompting-company-connector-cli
+threads-cli
+threads-messages-cli
+ticketmaster
+todoist
+trainingdojo-connector-cli
+trustandwill-connector-cli
+tts
+turo-connector-cli
+typeform-connector-cli
+uber-courier
+ucp-cli
+vercel
+vidiq-mcp
+vritto-connector-cli
+vurbalize-connector-cli
+walmart
+warp-connector-cli
+wavelength-connector-cli
+wearables-display
+web-search
+wendy-connector-cli
+withings
+wix-connector-cli
+workouter-connector-cli
+xero-connector-cli
+zapier
+zendesk-connector-cli
+zocdoc
+zoom
+total 349372
+drwxr-xr-x 1 nobody nogroup       520 Jan  1  1970 .
+drwxr-xr-x 1 root   root           66 Dec  5 11:39 ..
+-rw-r--r-- 1 nobody nogroup     66019 Jan  1  1970 MANIFEST.json
+-rw-r--r-- 1 nobody nogroup       650 Jan  1  1970 README.md
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 chrome
+-rw-r--r-- 1 nobody nogroup    580553 Jan  1  1970 chrome_100_percent.pak
+-rw-r--r-- 1 nobody nogroup    946039 Jan  1  1970 chrome_200_percent.pak
+-rwxr-xr-x 1 nobody nogroup   2023248 Jan  1  1970 chrome_crashpad_handler
+-rw-r--r-- 1 nobody nogroup  10824576 Jan  1  1970 icudtl.dat
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libEGL.so
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libGLESv2.so
+lrwxrwxrwx 1 nobody nogroup        12 Jan  1  1970 libGLESv2_test.so -> libGLESv2.so
+-rwxr-xr-x 1 nobody nogroup   4069672 Jan  1  1970 libvk_swiftshader.so
+-rwxr-xr-x 1 nobody nogroup    691632 Jan  1  1970 libvulkan.so.1
+drwxr-xr-x 1 nobody nogroup     13568 Jan  1  1970 locales
+-rw-r--r-- 1 nobody nogroup  27741339 Jan  1  1970 resources.pak
+-rw-r--r-- 1 nobody nogroup    355928 Jan  1  1970 snapshot_blob.bin
+-rw-r--r-- 1 nobody nogroup    709560 Jan  1  1970 v8_context_snapshot.bin
+-rw-r--r-- 1 nobody nogroup       107 Jan  1  1970 vk_swiftshader_icd.json
+sensible-browser
+PASS v7 balance snapshot
+PASS 64 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+exec
+/bin/bash -lc "cat /opt/meta-chromium/README.md; /opt/hatch/bin/browser-service --help 2>&1 | head -35; /opt/hatch/bin/browser-broker --help 2>&1 | head -35
+python3 - <<'PY'
+p='tools/loop-process.mjs';s=open(p).read().replace('function encode(input, output, graph, target) {','function encode(input, output, graph, target, truePeak = -2) {').replace('const filter = "'`loudnorm=I=${target}`;'"','const filter = "'`loudnorm=I=${target}:TP=${truePeak}`;'"').replace(':d=0.4,"'`, -14);'"',':d=0.4,"'`, -14, -1);'"');open(p,'w').write(s)
+p='tools/audio-analyze.mjs';s=open(p).read().replace(\"  if ("'!effect) throw new Error(`Unknown SE '"\\\""'${name}'"\\\""'`);","  if (!effect?.wave) throw new Error(`No primary oscillator for SE '"\\\""'${name}'"\\\""'`);").replace('"'trials.push(voices.filter(voice => voice.wave === effect.wave).map','trials.push(voices.slice(0, effect.repeatAt ? 2 : 1).map');open(p,'w').write(s)
+p='js/audio.js';s=open(p).read().replace('    for (const [name, track] of fileTracks) {\\n      const target = Number(name === phase);\\n      if (track.target === target) continue;', '    if ("'!fileTracks.has(phase) || fileTracks.get(phase).target === 1) return;'"\\n    for (const [name, track] of fileTracks) {\\n      const target = Number(name === phase);')
+s=s.replace('  function effectRoom() {\\n    return voices.size < MAX_EFFECT_VOICES && roomForVoice(false);','  function effectRoom(count = 1) {\\n    return voices.size+count <= MAX_EFFECT_VOICES && roomForVoice(false,count);').replace('  function roomForVoice(melody) {\\n    return voices.size+notes.size+fileTracks.size < MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);','  function roomForVoice(melody,count = 1) {\\n    return voices.size+notes.size+fileTracks.size+count <= MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);').replace('          playEffect(effect,now);','          if (effect.repeatAt && "'!effectRoom(2)) continue;'"\\n          playEffect(effect,now);')
+open(p,'w').write(s)
+PY
+node tools/loop-process.mjs > /tmp/hoshikuzu-audio-loop.log" in /home/hatch/workspace/hoshikuzu-survival
+codex
+初回計測では、3曲とも継ぎ目相関とラウドネスが目標内でした。クリック比は探索範囲を広げても未達でした。この環境ではローカル HTTP サーバーの起動が拒否されたため、実ブラウザの代わりに再生制御と警告の発火条件をテストします。
+exec
+/bin/bash -lc "cat > /tmp/hoshikuzu-audio-verify.cjs <<'EOF'
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const source = fs.readFileSync('js/audio.js', 'utf8');
+const flush = () => new Promise(setImmediate);
+function harness(fail) {
+  const scheduled = new Set(), sounds = [], loads = [], errors = [];
+  let clock = 0;
+  class Parameter {
+    events = [];
+    setValueAtTime(value, time) { this.events.push(['set', value, time]); }
+    exponentialRampToValueAtTime(value, time) { this.events.push(['exponential', value, time]); }
+    linearRampToValueAtTime(value, time) { this.events.push(['linear', value, time]); }
+    cancelScheduledValues() {}
+  }
+  class Node {
+    connect(node) { this.next = node; return node; }
+    disconnect() {}
+  }
+  class Source extends Node {
+    frequency = new Parameter();
+    playbackRate = new Parameter();
+    start(time = clock) { this.started = time; sounds.push(this); }
+    stop(time = clock) { this.stopped = time; }
+  }
+  class AudioContext {
+    state = 'suspended';
+    destination = new Node();
+    sampleRate = 22050;
+    get currentTime() { return clock; }
+    resume() { this.state = 'running'; return Promise.resolve(); }
+    createGain() { return Object.assign(new Node(), {gain: new Parameter()}); }
+    createBufferSource() { return new Source(); }
+    createOscillator() { return new Source(); }
+    createBiquadFilter() { return Object.assign(new Node(), {frequency: new Parameter()}); }
+    createBuffer(c, length) { return {getChannelData: () => new Float32Array(length)}; }
+    async decodeAudioData(path) { return {path, duration: 1.95}; }
+  }
+  const Hoshikuzu = {};
+  vm.runInNewContext(source, {
+    Hoshikuzu, window: {AudioContext},
+    fetch: async path => {
+      loads.push(path);
+      return {ok: "'!fail || !path.includes('"'tension'), status: 404, arrayBuffer: async () => path};
+    },
+    setInterval(callback) { scheduled.add(callback); return callback; },
+    clearInterval(callback) { scheduled.delete(callback); }
+  });
+  const sound = Hoshikuzu.setupSound((...error) => errors.push(error));
+  function advance(t) {
+    clock = t;
+    for (const node of sounds) if (node.stopped <= clock && "'!node.ended) {
+      node.ended = true;
+      node.onended?.();
+    }
+    for (const callback of scheduled) callback();
+  }
+  return {sound, sounds, advance, loads, errors};
+}
+(async () => {
+  const {sound, sounds, advance, loads, errors} = harness(false);
+  assert.equal(sound.phaseState(), '"'normal');
+  sound.start(true);
+  await flush();
+  advance(0.05);
+  assert.equal(loads.length, 4);
+  assert.ok(loads.every(path => path.startsWith('./assets/audio/')));
+  const normal = sounds.at(-1);
+  assert.ok(normal.loop && normal.buffer.path.includes('normal'));
+  advance(2);
+  sound.setIntensity(0, false, 150);
+  assert.equal(sound.phaseState(), 'tension');
+  assert.deepEqual(normal.next.gain.events.at(-1), ['linear', 0, 3.2]);
+  assert.equal(sounds.at(-1).next.gain.events.at(-1)[2], 3.2);
+  sound.setPhase('normal');
+  sound.setIntensity(0.8, true);
+  assert.equal(sound.phaseState(), 'normal');
+  sound.setPhase(null);
+  assert.equal(sound.phaseState(), 'boss');
+  const boss = sounds.at(-1);
+  assert.ok(boss.loop && boss.buffer.path.includes('boss'));
+  advance(4);
+  assert.equal(normal.stopped, 4);
+  sound.setLayer('melody', false);
+  assert.equal(sound.layerState().melody, false);
+  assert.equal(sound.toggle(), true);
+  assert.equal(boss.stopped, 4);
+  sound.setIntensity(0.7, false);
+  assert.equal(sound.toggle(), false);
+  assert.ok(sounds.at(-1).buffer.path.includes('tension'));
+  sound.stopMusic();
+  const count = sounds.length;
+  advance(5);
+  assert.equal(sounds.length, count);
+  sound.play(new Set(['bomb']));
+  const bomb = sounds.slice(count);
+  assert.equal(bomb.length, 3);
+  assert.ok(bomb.some(node => node.next.type === 'bandpass'));
+  assert.ok(bomb.some(node => node.buffer?.path?.includes('sfx-bomb')));
+  let first = sounds.length;
+  sound.play(new Set(['warn']));
+  assert.equal(sounds.length - first, 2);
+  assert.equal(sounds.at(-1).started, 5.12);
+  sound.play(new Set(['split']));
+  assert.equal(sounds.length - first, 2);
+  advance(8);
+  first = sounds.length;
+  sound.play(new Set(['split']));
+  assert.equal(sounds.length - first, 1);
+  assert.equal(errors.length, 0);
+
+  const fallback = harness(true);
+  fallback.sound.start(true);
+  await flush();
+  fallback.advance(0.05);
+  assert.ok(fallback.sounds.some(node => node.type === 'triangle' && "'!node.loop));
+  assert.equal(fallback.errors[0][0], '"'audio.music');
+  fallback.sound.setLayer('melody', false);
+  const fallbackCount = fallback.sounds.length;
+  fallback.advance(0.5);
+  assert.ok(fallback.sounds.slice(fallbackCount).every(node => node.type "'!== '"'triangle'));
+
+  const Hoshikuzu = {
+    DATA: {WORLD: {}}, errors: {}, updateVisualFrame() {},
+    advanceWorld(world) {
+      world.midboss.burstWarnUntil = world.nextWarning ?? world.midboss.burstWarnUntil;
+      world.soundEvents.add('warn');
+      return 0;
+    }
+  };
+  vm.runInNewContext(fs.readFileSync('js/scenes/GameScene.js', 'utf8'), {
+    Hoshikuzu, Phaser: {Scene: class {}}
+  });
+  const scene = new Hoshikuzu.GameScene();
+  const frames = [], intensities = [];
+  Object.assign(scene, {
+    syncView() {}, renderWorld: {render() {}}, hud: {sync() {}},
+    world: {phase: 'playing', time: 150, player: {}, enemies: {items: []},
+      soundEvents: new Set(), midboss: {burstWarnUntil: 0}},
+    sound: {play(events) { frames.push([...events]); events.clear(); },
+      setIntensity(...args) { intensities.push(args); }}
+  });
+  scene.update(100, 16);
+  scene.world.nextWarning = 151;
+  scene.update(120, 16);
+  scene.update(140, 16);
+  assert.deepEqual(frames, [[], ['warn'], []]);
+  assert.deepEqual(intensities[0], [0, false, 150]);
+  console.log('PASS file phases, crossfade, mute/resume, stop, layer state, fallback mixer, SE caps, midboss warning edge');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+EOF
+node /tmp/hoshikuzu-audio-verify.cjs
+node tools/audio-analyze.mjs --stress --se kill | tail -19
+git diff --check" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 961ms:
+PASS file phases, crossfade, mute/resume, stop, layer state, fallback mixer, SE caps, midboss warning edge
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { melody: 45, bass: 12, percussion: 33, sparkle: 17 }
+Stress 6 SE/s (kill, hit, pickup, hit, kill, hurt), SE voices=144
+Stress polyphony PASS peak=7, exceeded 24=no
+Stress melody PASS 45/45 voices (stress/normal)
+A1 PASS high+sparkle 0 → 5.60% (OFF→ON), finite dB difference undefined (target ≥ +6 dB), percussion voices 0 → 16
+A2 PASS bass ratio boss/combat 4.07 dB (target ≥ +4 dB)
+A3 PASS centroid 41.09% (target ≥ +25%)
+A4 PASS max phase RMS difference 2.93 dB (limit ±3 dB), peak 7 voices (limit 24, music + SE)
+SE kill, 50 trials
+┌──────────┬────────────────────┬──────────────────────┬─────────────────────┬─────────────────────┐
+│ (index)  │ mean               │ standardDeviation    │ min                 │ max                 │
+├──────────┼────────────────────┼──────────────────────┼─────────────────────┼─────────────────────┤
+│ startHz  │ 392.0222238235699  │ 6.125192779672407    │ 380.88696520631777  │ 402.74314957173897  │
+│ peakGain │ 0.1405634014907765 │ 0.013231178549430832 │ 0.12012327710962147 │ 0.16098941426946753 │
+└──────────┴────────────────────┴──────────────────────┴─────────────────────┴─────────────────────┘
+A5 PASS normalized pitch deviation (392 Hz) -2.83% to 2.74%, SD 1.56% (limit ±3%)
+   normalized gain deviation (gain 0.14) -14.20% to 14.99%, SD 9.45% (limit ±15%)
+
+ succeeded in 43068ms:
+# Feather VM Chromium amd64 payload (Git LFS)
+
+The amd64 half of the official HATCH_CVM Chromium pair (`is_hatch_cvm`), recorded
+in `config/feather-vm/release.json`: the `Nightly Hatch CVM Linux Chromium`
+build of the same `scratch-hatch/main` revision as the production pair, with
+Fortress and personas compiled out. `MANIFEST.json` is the producer's original
+inventory. The `libGLESv2_test.so -> libGLESv2.so` loader alias is HBI's.
+
+Only the Feather VM image installs it, at `/opt/meta-chromium`; see
+[docs/feather-vm.md](../../docs/feather-vm.md#browser-payload-slot). Replace
+both architectures together and update the receipt in the same diff.
+Browser open/find via MslBrowserService through Stefi.
+
+Usage: browser-service [OPTIONS] --operation <OPERATION>
+
+Options:
+      --operation <OPERATION>
+          Tool operation: "open", "find", or "lookup_citation_url"
+      --url <URL>
+          URL to fetch (for open with URL string)
+      --url-id <URL_ID>
+          Page ID from a prior browser.open or web.search result
+      --outlink-idx <OUTLINK_IDX>
+          Outlink index to follow on the referenced page (browser.open)
+      --outlink-indices <OUTLINK_INDICES>
+          Outlink indices for batch lookup (browser.lookup_citation_url). Repeat the flag to pass multiple indices: `--outlink-indices 0 --outlink-indices 2 --outlink-indices 5`. When absent or empty, returns all outlinks (capped at 30)
+      --line-start <LINE_START>
+          Line number to start viewing/searching from (0-indexed)
+      --pattern <PATTERN>
+          Text pattern to search for (case-insensitive)
+      --mode <MODE>
+          Caller-classified request mode (open only)
+      --conversation-id <CONVERSATION_ID>
+          Conversation id for the Stefi payload (default: generated UUID). Not the local page-cache scope -- that comes from JARVIS_SESSION_ID
+      --user-provided-urls <USER_PROVIDED_URLS>
+          JSON array of URLs explicitly provided by the user in conversation
+      --location-context <LOCATION_CONTEXT>
+          JSON location context from the daemon (client_ip, lat, lon, tz)
+      --request-id <REQUEST_ID>
+          Optional request id for correlation
+      --iteration-index <ITERATION_INDEX>
+          0-based iteration index within the current user turn
+      --url-endpoint <URL_ENDPOINT>
+          API endpoint URL override
+      --timeout-secs <TIMEOUT_SECS>
+          HTTP timeout in seconds [default: 30]
+Long-running broker daemon that routes browser sessions to leased VMVM browsers
+
+Usage: browser-broker [OPTIONS] --browser-vm-image <BROWSER_VM_IMAGE>
+
+Options:
+      --socket <SOCKET>
+          UDS path to listen on. Default `/run/hatch/browser-broker/browser-broker.sock`, owned by `hatch-browser-broker`. The broker uses mode `0666` for reachability and authorizes peers with SO_PEERCRED after accept. Lives in a per-service subdir of the shared `/run/hatch/` tree, but that subdir is DELIBERATELY not bind-mounted into the runtime cell: the cell has NO path to the broker. The sole client is the host daemon, admitted by exact cgroup identity plus `--allowed-peer-uid`; the in-cell→broker bind remains absent to close the HiTL-consent bypass [default: /run/hatch/browser-broker/browser-broker.sock]
+      --instance <INSTANCE>
+          Fixed runtime owned by this process; never selected by an RPC caller [default: user]
+      --audit-log <AUDIT_LOG>
+          Optional audit-log file. Omitted in production: the broker writes its JSON audit trail to stdout, captured by the journal (`journalctl -u com.hatch.browser-broker`). A path selects a file sink instead (tests / ad-hoc local runs)
+      --allowed-peer-uid <UID>
+          One or more daemon uids allowed to connect after the PeerAcl cgroup check (SO_PEERCRED). Empty list rejects every connection fail-closed
+      --lease-helper-socket <LEASE_HELPER_SOCKET>
+          UDS of the privileged lease helper the on-demand lease router relays lease ops through (forwards to the stefi-proxy; performs the viewer bind-mount). The broker uid cannot reach the stefi-proxy directly [default: /run/hatch/browser-lease-helper/helper.sock]
+      --browser-vm-image <BROWSER_VM_IMAGE>
+          Immutable leased browser VM image ref
+      --retain-vmvm-for-debug
+          Development only: retain an already-active failed VMVM route and its broker-private Docker API socket until the 15-minute lease TTL or broker shutdown. Idle retained leases are not renewed; renewed demand extends the lease before reuse when its remaining runway is unsafe and restarts an exited retained browser container without recreating it. Has no effect on local-cell routes or VMVM admission
+  -h, --help
+          Print help
+
+exec
+/bin/bash -lc "cat /tmp/hoshikuzu-audio-loop.log
+node tools/audio-analyze.mjs --files
+rg -n 'splitEnemy|world.soundEvents.add\\(\"split\"\\)' js/simulation.js
+git status --short -- js/audio.js js/scenes/GameScene.js js/scenes/DemoPanel.js tools/audio-analyze.mjs tools/loop-process.mjs assets/audio" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 7809ms:
+bgm-normal attempt=1 start=5.50s length=61.50s correlation=0.9158 click=10.630 LUFS=-16.06 bytes=1208645 FAIL
+bgm-normal attempt=2 start=60.00s length=39.75s correlation=0.9462 click=3.036 LUFS=-16.05 bytes=793351 FAIL
+bgm-tension attempt=1 start=14.75s length=69.25s correlation=0.9308 click=8.550 LUFS=-16.10 bytes=1206840 FAIL
+bgm-tension attempt=2 start=14.75s length=69.25s correlation=0.9308 click=8.550 LUFS=-16.10 bytes=1206840 FAIL
+bgm-boss attempt=1 start=5.00s length=59.00s correlation=0.7888 click=6.637 LUFS=-16.10 bytes=971304 FAIL
+bgm-boss attempt=2 start=3.75s length=59.00s correlation=0.8163 click=7.072 LUFS=-16.10 bytes=970077 FAIL
+sfx-bomb peak=0.5697s start=0.2197s end=2.1697s LUFS=-14.05 bytes=42582
+┌─────────┬──────────┬─────────┬─────────┬─────────┬─────────┬─────────────┬────────────┐
+│ (index) │ LUFS     │ bass %  │ mid %   │ high %  │ air %   │ centroid Hz │ onsets/min │
+├─────────┼──────────┼─────────┼─────────┼─────────┼─────────┼─────────────┼────────────┤
+│ normal  │ '-16.05' │ '16.23' │ '38.85' │ '35.84' │ '8.94'  │ '2763.49'   │ '287.35'   │
+│ tension │ '-16.10' │ '14.85' │ '32.34' │ '43.14' │ '9.55'  │ '3084.57'   │ '336.00'   │
+│ boss    │ '-16.10' │ '13.77' │ '32.40' │ '43.58' │ '10.13' │ '3122.06'   │ '291.43'   │
+└─────────┴──────────┴─────────┴─────────┴─────────┴─────────┴─────────────┴────────────┘
+PASS normal -16.05 LUFS (target -16 ±2)
+PASS tension -16.10 LUFS (target -16 ±2)
+PASS boss -16.10 LUFS (target -16 ±2)
+PASS tension high vs normal 7.30 pt (target ≥ +5 pt)
+PASS boss high vs normal 7.73 pt (target ≥ +5 pt)
+PASS tension onsets vs normal 16.93% (target ≥ +10%)
+278:  if (enemy.type === "split") splitEnemy(world,enemy);
+282:function splitEnemy(world, enemy) {
+290:  world.soundEvents.add("split");
+ M js/audio.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M tools/audio-analyze.mjs
+?? assets/audio/
+?? tools/loop-process.mjs
+
+codex
+Suno BGM 3曲と強化SEを実装しました。`audio-analyze --files` の事前登録目標は **6項目すべてPASS** です。ループ加工では、3曲とも継ぎ目相関とLUFSが目標内でしたが、クリック比は探索範囲を広げた後も未達でした。
+
+### 変更ファイル
+
+- [tools/loop-process.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/loop-process.mjs)、[tools/audio-analyze.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/audio-analyze.mjs) — ループ加工、SFX加工、ファイル計測と目標判定
+- [js/audio.js](/home/hatch/workspace/hoshikuzu-survival/js/audio.js) — ファイルBGM、1.2秒クロスフェード、合成BGMへのフォールバック、SE強化
+- [js/scenes/GameScene.js](/home/hatch/workspace/hoshikuzu-survival/js/scenes/GameScene.js)、[js/scenes/DemoPanel.js](/home/hatch/workspace/hoshikuzu-survival/js/scenes/DemoPanel.js) — 経過時間によるフェーズ判定、中ボス専用の警告音、試聴ボタン4個
+- [assets/audio/](/home/hatch/workspace/hoshikuzu-survival/assets/audio) — `bgm-normal.ogg`、`bgm-tension.ogg`、`bgm-boss.ogg`、`sfx-bomb.ogg`
+
+分裂音イベントは [js/simulation.js](/home/hatch/workspace/hoshikuzu-survival/js/simulation.js:290) に実装済みだったため、そのまま使用しました。
+
+### `loop-process` 検証値
+
+長さはクロスフェード前の切り出し区間です。各曲の試行2が最終出力です。
+
+| BGM | 試行 | 開始 秒 | 長さ 秒 | 継ぎ目相関 | クリック比 | LUFS | バイト | 判定 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| normal | 1 | 5.50 | 61.50 | 0.9158 | 10.630 | -16.06 | 1,208,645 | FAIL |
+| normal | 2 | 60.00 | 39.75 | 0.9462 | 3.036 | -16.05 | 793,351 | FAIL |
+| tension | 1 | 14.75 | 69.25 | 0.9308 | 8.550 | -16.10 | 1,206,840 | FAIL |
+| tension | 2 | 14.75 | 69.25 | 0.9308 | 8.550 | -16.10 | 1,206,840 | FAIL |
+| boss | 1 | 5.00 | 59.00 | 0.7888 | 6.637 | -16.10 | 971,304 | FAIL |
+| boss | 2 | 3.75 | 59.00 | 0.8163 | 7.072 | -16.10 | 970,077 | FAIL |
+
+目標は継ぎ目相関 ≥ 0.5、クリック比 < 3、−16 ± 1 LUFSです。全試行でクリック比のみ未達でした。`sfx-bomb` はピーク **0.5697秒**、切り出し **0.2197〜2.1697秒**、**−14.05 LUFS**、**42,582バイト**でした。
+
+### `audio-analyze --files` 検証値
+
+| BGM | LUFS | 低域 | 中域 | 高域 | 超高域 | 重心 Hz | オンセット/分 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| normal | -16.05 | 16.23% | 38.85% | 35.84% | 8.94% | 2763.49 | 287.35 |
+| tension | -16.10 | 14.85% | 32.34% | 43.14% | 9.55% | 3084.57 | 336.00 |
+| boss | -16.10 | 13.77% | 32.40% | 43.58% | 10.13% | 3122.06 | 291.43 |
+
+- **PASS** 3曲とも −16 ± 2 LUFS
+- **PASS** 通常比の高域は、後半 **+7.30ポイント**、ボス **+7.73ポイント**。目標は各 +5ポイント以上
+- **PASS** 通常比の後半オンセット密度は **+16.93%**。目標は +10%以上
+
+合成音の計測 A1〜A5、シミュレーション回帰、模擬Web Audioでのフェーズ切替・ミュート復帰・停止・合成レイヤートグル・中ボス警告の発火確認は通過しました。ローカルHTTPサーバーの起動が権限で拒否され、Chromiumも環境の起動ポリシーで停止したため、実ブラウザでの `?demo` のボタン操作と試聴、`?selftest` の画面確認は未実施です。
+tokens used
+77,536
+Suno BGM 3曲と強化SEを実装しました。`audio-analyze --files` の事前登録目標は **6項目すべてPASS** です。ループ加工では、3曲とも継ぎ目相関とLUFSが目標内でしたが、クリック比は探索範囲を広げた後も未達でした。
+
+### 変更ファイル
+
+- [tools/loop-process.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/loop-process.mjs)、[tools/audio-analyze.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/audio-analyze.mjs) — ループ加工、SFX加工、ファイル計測と目標判定
+- [js/audio.js](/home/hatch/workspace/hoshikuzu-survival/js/audio.js) — ファイルBGM、1.2秒クロスフェード、合成BGMへのフォールバック、SE強化
+- [js/scenes/GameScene.js](/home/hatch/workspace/hoshikuzu-survival/js/scenes/GameScene.js)、[js/scenes/DemoPanel.js](/home/hatch/workspace/hoshikuzu-survival/js/scenes/DemoPanel.js) — 経過時間によるフェーズ判定、中ボス専用の警告音、試聴ボタン4個
+- [assets/audio/](/home/hatch/workspace/hoshikuzu-survival/assets/audio) — `bgm-normal.ogg`、`bgm-tension.ogg`、`bgm-boss.ogg`、`sfx-bomb.ogg`
+
+分裂音イベントは [js/simulation.js](/home/hatch/workspace/hoshikuzu-survival/js/simulation.js:290) に実装済みだったため、そのまま使用しました。
+
+### `loop-process` 検証値
+
+長さはクロスフェード前の切り出し区間です。各曲の試行2が最終出力です。
+
+| BGM | 試行 | 開始 秒 | 長さ 秒 | 継ぎ目相関 | クリック比 | LUFS | バイト | 判定 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| normal | 1 | 5.50 | 61.50 | 0.9158 | 10.630 | -16.06 | 1,208,645 | FAIL |
+| normal | 2 | 60.00 | 39.75 | 0.9462 | 3.036 | -16.05 | 793,351 | FAIL |
+| tension | 1 | 14.75 | 69.25 | 0.9308 | 8.550 | -16.10 | 1,206,840 | FAIL |
+| tension | 2 | 14.75 | 69.25 | 0.9308 | 8.550 | -16.10 | 1,206,840 | FAIL |
+| boss | 1 | 5.00 | 59.00 | 0.7888 | 6.637 | -16.10 | 971,304 | FAIL |
+| boss | 2 | 3.75 | 59.00 | 0.8163 | 7.072 | -16.10 | 970,077 | FAIL |
+
+目標は継ぎ目相関 ≥ 0.5、クリック比 < 3、−16 ± 1 LUFSです。全試行でクリック比のみ未達でした。`sfx-bomb` はピーク **0.5697秒**、切り出し **0.2197〜2.1697秒**、**−14.05 LUFS**、**42,582バイト**でした。
+
+### `audio-analyze --files` 検証値
+
+| BGM | LUFS | 低域 | 中域 | 高域 | 超高域 | 重心 Hz | オンセット/分 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| normal | -16.05 | 16.23% | 38.85% | 35.84% | 8.94% | 2763.49 | 287.35 |
+| tension | -16.10 | 14.85% | 32.34% | 43.14% | 9.55% | 3084.57 | 336.00 |
+| boss | -16.10 | 13.77% | 32.40% | 43.58% | 10.13% | 3122.06 | 291.43 |
+
+- **PASS** 3曲とも −16 ± 2 LUFS
+- **PASS** 通常比の高域は、後半 **+7.30ポイント**、ボス **+7.73ポイント**。目標は各 +5ポイント以上
+- **PASS** 通常比の後半オンセット密度は **+16.93%**。目標は +10%以上
+
+合成音の計測 A1〜A5、シミュレーション回帰、模擬Web Audioでのフェーズ切替・ミュート復帰・停止・合成レイヤートグル・中ボス警告の発火確認は通過しました。ローカルHTTPサーバーの起動が権限で拒否され、Chromiumも環境の起動ポリシーで停止したため、実ブラウザでの `?demo` のボタン操作と試聴、`?selftest` の画面確認は未実施です。

@@ -9,13 +9,13 @@ import { runInNewContext } from 'node:vm';
 const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const simulationOnly = process.argv.includes("--simulation");
 const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
-const baseline = JSON.parse(load('tests/data-baseline-v4.json'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
 const context = {};
 context.window = context;
 runInNewContext(load('js/data.js'),context);
 const {WORLD,presentation,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
 assert.deepStrictEqual(balance,baseline);
-console.log('PASS v4 balance snapshot');
+console.log('PASS v7 balance snapshot');
 
 if (simulationOnly) {
   const events = new EventTarget();
@@ -40,6 +40,31 @@ if (simulationOnly) {
   const step = H.DATA.simulation.step;
   const stationary = {x:0,y:0}, enabled = new Map();
   const tick = world => H.simulate(world,step,stationary,enabled);
+  for (let t = step; t <= H.DATA.difficulty.duration; t += step) {
+    assert.ok(H.spawnIntervalAt(t) <= H.spawnIntervalAt(t-step));
+    assert.ok(H.hpScaleAt(t) >= H.hpScaleAt(t-step));
+  }
+  const waveLayout = H.createWorld(WORLD.width,WORLD.height,() => 0.25);
+  waveLayout.view = {x:300,y:400,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  assert.ok(H.startLines(waveLayout));
+  tick(waveLayout);
+  const rice = waveLayout.enemies.items.filter(enemy => enemy.active);
+  assert.equal(rice.length,8);
+  assert.equal(waveLayout.linesSide,1);
+  assert.ok(rice.every(enemy => enemy.x > waveLayout.view.x+waveLayout.view.width));
+  for (let i = 1; i < rice.length; i++) {
+    // The first fixed step can shift adjacent enemies by at most one step of motion each.
+    assert.ok(Math.abs(rice[i].y-rice[i-1].y-64) <= 2*H.DATA.enemies.rice.speed*step);
+  }
+  const corner = H.createWorld(WORLD.width,WORLD.height);
+  corner.player.x = corner.player.y = H.DATA.simulation.playerRadius;
+  assert.ok(H.startRing(corner));
+  assert.equal(corner.enemies.used,22);
+  assert.ok(corner.enemies.items.filter(enemy => enemy.active).every(enemy =>
+    enemy.x >= 0 && enemy.y >= 0 && enemy.x <= corner.width && enemy.y <= corner.height &&
+    Math.hypot(enemy.x-corner.player.x,enemy.y-corner.player.y) >= 120));
+  console.log('PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp');
+
   const landingWorld = H.createWorld(WORLD.width,WORLD.height);
   landingWorld.view = {y:660,width:WORLD.viewWidth,height:WORLD.viewHeight};
   const landingBoss = H.spawnBoss(landingWorld);
@@ -99,8 +124,8 @@ if (simulationOnly) {
   }
   assert.equal(world.phase,'clear');
   assert.equal(world.time,300);
-  assert.deepEqual([world.rushStartedAt,world.eliteSpawnedAt,world.bossSpawnedAt],[90,180,240]);
-  console.log('PASS 300-second autopilot; encounters at 90/180/240');
+  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240');
   process.exit(0);
 }
 
@@ -377,6 +402,101 @@ try {
     await page.close();
   });
 
+  await check('v8 demo buttons reach the simulation and bomb pickup detonates',async () => {
+    const {page,errors} = await pageFor('demo');
+    await tap(page,'tab-events',true);
+    await tap(page,'demo-midboss',true);
+    await wait(page,() => Hoshikuzu.gameplay.world.midboss?.spriteName === 'enemy-midboss');
+    await tap(page,'demo-lines',true);
+    await wait(page,() => Hoshikuzu.gameplay.world.enemies.items.some(enemy => enemy.active && enemy.type === 'rice'));
+    await tap(page,'demo-ring',true);
+    await wait(page,() => Hoshikuzu.gameplay.world.ringStartedAt !== null);
+    await tap(page,'demo-bomb',true);
+    await wait(page,() => Hoshikuzu.gameplay.world.bombs.items.some(item => item.active && item.spriteName === 'item-bomb'));
+    await page.evaluate(() => {
+      const world = Hoshikuzu.gameplay.world;
+      world.commands.push(() => {
+        const bomb = world.bombs.items.find(item => item.active);
+        Object.assign(world.player,{x:bomb.x,y:bomb.y});
+      });
+    });
+    await wait(page,() => Hoshikuzu.gameplay.world.visual.bombLife > 0);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await page.close();
+  });
+
+  await check('enemy density LOD uses separate entry and release thresholds',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      const {normal,dense,atEntry,atRelease,restored,nextBurst} = await page.evaluate(() => {
+        const H = Hoshikuzu;
+        const {world,renderWorld:view} = H.gameplay;
+        world.enemies.clear();
+        world.bursts.clear();
+        world.visual.reduced = false;
+        const crow = H.addDummy(world,'crow',world.player.x+40,world.player.y);
+        crow.moveX = 1;
+        crow.hurtAt = world.time;
+        const image = view.enemies[crow.index];
+        const threshold = H.DATA.presentation.lodThreshold;
+        for (let i = 1; i < threshold; i++) H.addDummy(world,'rice',crow.x,crow.y);
+        let shadows = 0, particles = 0;
+        const fillEllipse = view.g.fillEllipse;
+        const explode = view.particles.explode;
+        view.g.fillEllipse = function (...args) {
+          shadows++;
+          return fillEllipse.apply(this,args);
+        };
+        view.particles.explode = function (count,...args) {
+          if (count === 8) particles += count;
+          return explode.call(this,count,...args);
+        };
+        const burst = world.bursts.take();
+        Object.assign(burst,{x:crow.x,y:crow.y,size:30,life:H.DATA.v4.burstLife,serial:1});
+        const sample = () => {
+          shadows = particles = 0;
+          view.render(world);
+          const baseScale = H.DATA.enemies.crow.size/Math.max(image.width,image.height);
+          return {shadows,particles,angle:image.rotation,sx:image.scaleX/baseScale,sy:image.scaleY/baseScale};
+        };
+        try {
+          const normal = sample();
+          const extra = H.addDummy(world,'rice',crow.x,crow.y);
+          burst.serial++;
+          const dense = sample();
+          world.enemies.release(extra);
+          const atEntry = sample();
+          const releaseThreshold = H.DATA.presentation.lodReleaseThreshold;
+          const rice = world.enemies.items.filter(enemy => enemy.active && enemy !== crow);
+          for (let i = 0; i < threshold-releaseThreshold; i++) world.enemies.release(rice[i]);
+          const atRelease = sample();
+          world.enemies.release(rice[threshold-releaseThreshold]);
+          const restored = sample();
+          burst.serial++;
+          return {normal,dense,atEntry,atRelease,restored,nextBurst:sample().particles};
+        } finally {
+          view.g.fillEllipse = fillEllipse;
+          view.particles.explode = explode;
+        }
+      });
+      assert.equal(normal.shadows,1);
+      assert.equal(normal.particles,8);
+      assert.notEqual(normal.angle,0);
+      assert.notEqual(normal.sx,1);
+      assert.notEqual(normal.sy,1);
+      assert.deepEqual(dense,{shadows:0,particles:0,angle:0,sx:1,sy:1});
+      assert.deepEqual(atEntry,dense);
+      assert.deepEqual(atRelease,dense);
+      assert.deepEqual(restored,{...normal,particles:0});
+      assert.equal(nextBurst,8);
+      assert.deepEqual(errors,[]);
+      assert.equal(await banner(page),false);
+    } finally {
+      await page.close();
+    }
+  });
+
   await check('defeat result and retry retain the Phaser pools',async () => {
     const {page,errors} = await pageFor('diagnostics');
     await tap(page,'start');
@@ -407,9 +527,9 @@ try {
     assert.equal(s.phase,'clear',s.report);
     assert.equal(s.time,300);
     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
-    assert.equal(s.selftest.length,60);
+    assert.equal(s.selftest.length,67);
     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
-    assert.match(s.report,/60\/60 PASS/);
+    assert.match(s.report,/67\/67 PASS/);
     assert.deepEqual(errors,[]);
     assert.equal(await banner(page),false);
     await capture(page,'selftest-390x844');

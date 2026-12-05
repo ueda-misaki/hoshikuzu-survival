@@ -114,33 +114,53 @@ class DemoPanel {
           const item = H.addHeal(world,player.x+direction*demoOffset,player.y);
           if (item) player.hp = player.maxHp-demoMissingHp;
           return item;
+        }],
+        ["midboss","中ボス召喚",world => {
+          if (!world.midboss) { world.midbossSpawnedAt = null; world.midbossDefeated = false; }
+          return H.spawnMidboss(world);
+        }],
+        ["lines","ラッシュライン",world => {
+          if (!world.linesWavesLeft) { world.linesStartedAt = null; world.linesSide = null; }
+          return H.startLines(world);
+        }],
+        ["ring","包囲リング",world => {
+          world.ringStartedAt = null;
+          return H.startRing(world);
+        }],
+        ["bomb","ボム設置",world => {
+          const {player} = world;
+          const direction = player.x < world.width/2 ? 1 : -1;
+          return H.addBomb(world,player.x+direction*DATA.items.bomb.dropOffset,player.y);
         }]
       ];
-      events.forEach(([id,words,action],i) => add(`demo-${id}`,180+i%2*340,721+Math.floor(i/2)*63,288,words,() => {
+      events.forEach(([id,words,action],i) => add(`demo-${id}`,180+i%2*340,702+Math.floor(i/2)*55,288,words,() => {
         const world = this.world;
         world.commands.push(() => {
           const message = action(world) ? words+"！" : "出現中、または上限です。";
           if (this.selected === "events" && !this.logOpen) this.feedback.setText(message);
         });
       }));
-      const enemy = add("enemy-type",178,928,275,DATA.enemies[this.enemyIds[this.enemyIndex]].name,() => {
+      const enemy = add("enemy-type",178,980,275,DATA.enemies[this.enemyIds[this.enemyIndex]].name,() => {
         this.enemyIndex = (this.enemyIndex+1)%this.enemyIds.length;
         enemy.name.setText(DATA.enemies[this.enemyIds[this.enemyIndex]].name);
       });
-      add("dummy-add",392,928,118,"追加",() => {
+      add("dummy-add",392,980,118,"追加",() => {
         const {player} = this.world;
         this.addAt(player.x+64,player.y);
       });
-      const moving = add("moving",530,928,134,this.world.moving ? "移動中" : "静止中",() => {
+      const moving = add("moving",530,980,134,this.world.moving ? "移動中" : "静止中",() => {
         this.world.moving = !this.world.moving;
         moving.name.setText(this.world.moving ? "移動中" : "静止中");
       });
-      add("clear",177,990,275,"全削除",() => {
+      add("clear",177,1035,275,"全削除",() => {
         const world = this.world;
         world.commands.push(() => {
           world.enemies.clear();
           world.crowWarnings.clear();
-          world.boss = null;
+          world.boss = world.midboss = null;
+          world.enemyShots.clear();
+          world.bombs.clear();
+          world.linesWavesLeft = 0;
           world.rushEnd = 0;
         });
       });
@@ -198,6 +218,23 @@ class DemoPanel {
         this.musicPlaying = !this.musicPlaying;
         music.name.setText(musicCaption());
       });
+      for (const [i,phase,caption] of [
+        [0,"normal","音楽:通常"],[1,"tension","音楽:後半"],[2,"boss","音楽:ボス"],[3,null,"音楽:自動"]
+      ]) {
+        const phaseButton = add(`demo-music-${phase ?? "auto"}`,105+i*170,1116,154,caption,() => {
+          sound.setPhase(phase);
+          if (!this.musicPlaying) {
+            sound.start(true);
+            this.musicPlaying = true;
+            music.name.setText(musicCaption());
+          }
+        });
+        if (!sound) {
+          phaseButton.enabled = false;
+          phaseButton.background.disableInteractive();
+          phaseButton.group.setAlpha(0.5);
+        }
+      }
       if (!sound) {
         music.enabled = false;
         music.background.disableInteractive();

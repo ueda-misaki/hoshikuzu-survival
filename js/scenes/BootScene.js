@@ -6,7 +6,7 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
   create() {
     // Image elements use relative URLs without XHR or CORS under file://.
     const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
-      "enemy-rice","enemy-crow","enemy-boss","item-onigiri","gem","bg-pattern","fx-burst",
+      "enemy-rice","enemy-crow","enemy-boss","enemy-midboss","item-onigiri","item-bomb","gem","bg-pattern","fx-burst",
       "fx-levelup","fx-note","face-normal","face-damage","face-happy","title"];
     const sheets = {
       "player-walk": {count:4,frameRate:8},
@@ -37,6 +37,7 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
       for (const name of names) {
         if (!this.textures.exists(name)) this.fallback(name);
       }
+      this.registerEnemyShot();
       this.scene.start("GameScene");
     }).catch(error => Hoshikuzu.recordError("boot",error,true));
   }
@@ -67,6 +68,12 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
 
   fallback(name) {
     if (["bg-pattern","title","player-pose2","enemy-slime-pose2"].includes(name)) return;
+    if (name === "enemy-midboss") {
+      const image = this.textures.get("enemy-golem").getSourceImage();
+      const texture = this.variant("enemy-midboss",image,"rgba(66,37,30,0.58)","");
+      this.variant(name,texture.getSourceImage(),"#fff","-flash");
+      return;
+    }
     const g = this.make.graphics({add:false});
     const ink = 0x3a2f2a, gold = 0xd9a441;
     const star = (radius,color) => {
@@ -81,6 +88,11 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
       g.fillStyle(0xfff8df).lineStyle(3,ink).beginPath().moveTo(48,10)
         .lineTo(86,83).lineTo(10,83).closePath().fillPath().strokePath();
       g.fillStyle(ink).fillRect(35,57,26,26);
+    } else if (name === "item-bomb") {
+      star(35,0x433633);
+      g.lineStyle(6,0xf7d58c).lineBetween(64,24,76,13);
+      g.fillStyle(0xff9a3f).fillCircle(78,11,6);
+      g.fillStyle(0xffebac).fillCircle(78,11,3);
     } else if (name === "fx-note") {
       g.fillStyle(0x795382).fillEllipse(34,70,31,22).fillRect(44,16,7,51).fillRect(48,16,20,9);
     } else if (name === "fx-levelup") {
@@ -112,6 +124,18 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
       this.variant(name,canvas,"#fff","-flash");
       if (name === "enemy-golem") this.variant(name,canvas,Hoshikuzu.DATA.events.elite.tint,"-elite");
     }
+    g.destroy();
+  }
+
+  registerEnemyShot() {
+    const g = this.make.graphics({add:false});
+    // Layer translucent discs to bake a soft orange halo around the bright core.
+    for (let radius = 16; radius > 4; radius--) {
+      g.fillStyle(0xff6930,0.065).fillCircle(16,16,radius);
+    }
+    g.fillStyle(0xffa346,0.94).fillCircle(16,16,6);
+    g.fillStyle(0xffebbb).fillCircle(16,16,3);
+    g.generateTexture("enemy-shot",32,32);
     g.destroy();
   }
 

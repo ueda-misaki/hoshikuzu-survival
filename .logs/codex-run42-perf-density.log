@@ -1,0 +1,930 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24643-c510-7540-884e-b654b54e7abb
+--------
+user
+.prompts/40-perf-density-v8.md の指示書を全部読み、その通りに実装してください。完了したら変更ファイルと検証範囲を報告してください。
+codex
+指示書を通読し、PLAN.md と SCHEMA.md を照合してから実装と検証を進めます。
+exec
+/bin/bash -lc 'cat .prompts/40-perf-density-v8.md; git status --short; ls -a' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# Codex 指示書 40 — perf-profile 最大密度シナリオ (Issue #12、品質ループ第7回)
+
+あなたはこのリポジトリの実装者です。`PLAN.md` の v8 節「性能予算」が正本です。
+変更してよいのは `tools/perf-profile.mjs` だけ。git commit / push はしない。
+
+## 追加するもの: --density モード
+既存の代表シナリオ（48ダミー＋ボス）は壊さず、別モードとして最大密度
+シナリオを追加する:
+- ワークロード: 武器4種 Lv3（既存と同じ手順）、移動ダミー **150体**、
+  ボス召喚。ダミー追加は既存の UI タップ手順だと遅すぎるため、このモードに
+  限り `Hoshikuzu.addDummy` を page.evaluate から直接呼んでよい
+  （計測器の都合であり、理由をコード内コメントと報告に明記する）。
+  配置はプレイヤー周辺に散らし、nearby（ビュー＋64px）の下限は 100 とする。
+- 計測窓はボス警告開始から **30秒**。ドラッグ駆動とエラー監視は既存と同じ。
+- 出力 JSON には scenario: "maxdensity" を含め、代表シナリオと同じ集計
+  （p50/p95/p99/ドロップ率）を出す。
+- 使い方: `node tools/perf-profile.mjs --density [--out path]`。
+  既存の位置引数（対象URL）とも併用できるようにする。
+
+## 検証
+- あなたの環境で Chromium が起動できない場合は、引数パースと集計関数の
+  単体確認までを行い、実測は親側で行う旨を報告に明記する
+  （従来の perf-profile と同じ分担）。
+ M PLAN.md
+ M SCHEMA.md
+ M js/audio.js
+ M js/data.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M js/selftest.js
+ M js/simulation.js
+ M tests/regression.mjs
+ M tools/audio-analyze.mjs
+ M tools/play-bot.mjs
+?? .logs/codex-run35-playbot-telemetry.log
+?? .logs/codex-run36-sim-v8.log
+?? .logs/codex-run37-tuning1.log
+?? .logs/codex-run38-tuning2.log
+?? .logs/codex-run39-tuning3.log
+?? .logs/codex-run40-render-v8.log
+?? .logs/codex-run41-audio-v8.log
+?? .logs/codex-run42-perf-density.log
+?? .logs/instruments-playbot-v8-after-a.json
+?? .logs/instruments-playbot-v8-baseline.json
+?? .logs/instruments-playbot-v8-tune1.json
+?? .logs/instruments-playbot-v8-tune2.json
+?? .logs/instruments-playbot-v8-tune3.json
+?? .logs/quality-loop-7.md
+?? .logs/suno/
+?? .prompts/33-playbot-telemetry-v8.md
+?? .prompts/34-sim-escalation-v8.md
+?? .prompts/35-render-v8.md
+?? .prompts/36-audio-v8.md
+?? .prompts/37-tuning-round1-v8.md
+?? .prompts/38-tuning-round2-v8.md
+?? .prompts/39-tuning-round3-v8.md
+?? .prompts/40-perf-density-v8.md
+?? assets/audio/
+?? assets/enemy-midboss.webp
+?? assets/item-bomb.webp
+?? assets/src/audio/
+?? assets/src/enemy-midboss.png
+?? assets/src/item-bomb.png
+?? tests/data-baseline-v7.json
+?? tools/loop-process.mjs
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "cat tools/perf-profile.mjs
+rg -n '性能予算|150体|maxdensity|nearby' PLAN.md SCHEMA.md
+rg -n 'addDummy|nearby' js
+ls -a tools; command -v chromium; ls /tmp" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const VIEWPORT = { width: 390, height: 844, hasTouch: true };
+const CPU_RATE = 4;
+const WINDOW_MS = 45_000;
+const INPUT_MS = 100;
+const CIRCLE_MS = 10_000;
+// Use the regression test's center-to-left drag and compare player coordinates while held.
+const DRAG_CHECK = { offsetPx: 90, minMovementPx: 10, timeoutMs: 2000 };
+const DROP_MS = 33.4;
+const LONG_MS = 50;
+const WEAPONS = ['senbei', 'vacuum', 'laser', 'sugar'];
+const WEAPON_LEVEL = 3;
+const DUMMY_COUNT = 48;
+const MIN_NEARBY = 40;
+
+export function parseArgs(args) {
+  let target = new URL('../index.html', import.meta.url), out, hasTarget = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--out' && !out && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
+    else if (!hasTarget && !arg.startsWith('--')) {
+      target = /^[a-z]+:/i.test(arg) ? new URL(arg) : pathToFileURL(resolve(arg));
+      hasTarget = true;
+    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--out path]');
+  }
+  if (!['file:', 'http:', 'https:'].includes(target.protocol)) throw new Error('Expected a file or HTTP(S) URL');
+  target.searchParams.delete('selftest');
+  target.searchParams.set('demo', '');
+  return { target, out };
+}
+
+export function summarize(frameTimes) {
+  if (!frameTimes.length) throw new Error('No frame intervals in the boss window');
+  const sorted = frameTimes.slice().sort((a, b) => a - b);
+  const percentile = p => sorted[Math.ceil(sorted.length * p) - 1];
+  const dropped = sorted.filter(time => time > DROP_MS).length;
+  return {
+    frames: sorted.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99),
+    dropped, droppedRatio: dropped / sorted.length, over50Ms: sorted.filter(time => time > LONG_MS).length
+  };
+}
+
+function installFrameProbe(windowMs) {
+  const nativeRequest = window.requestAnimationFrame;
+  window.__frameTimes = [];
+  const profile = window.__bossProfile = { startedAt: null, finished: false, armed: false };
+  let previous;
+  window.requestAnimationFrame = function (callback) {
+    return nativeRequest.call(window, function (timestamp) {
+      callback.call(this, timestamp);
+      if (timestamp === previous) return;
+      // Check once per browser frame after the game callback has updated the HUD.
+      if (profile.armed && profile.startedAt === null) {
+        const state = window.__hoshikuzuDebug?.state;
+        if (state?.boss && state.hud.warning && !state.hud.boss) profile.startedAt = timestamp;
+      }
+      if (profile.startedAt !== null && !profile.finished) {
+        if (timestamp > profile.startedAt + windowMs) profile.finished = true;
+        else if (previous >= profile.startedAt) window.__frameTimes.push(timestamp - previous);
+      }
+      previous = timestamp;
+    });
+  };
+}
+
+async function tap(page, id) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug?.button(id), { timeout: 5000 }, id);
+  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id), id);
+  await page.touchscreen.tap(position.x, position.y);
+}
+
+async function startMusic(page) {
+  const position = await page.evaluate(() => {
+    const canvas = document.querySelector('canvas');
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    const original = Context.prototype.createOscillator;
+    const probe = window.__profileAudio = { scheduled: 0 };
+    Context.prototype.createOscillator = function (...args) {
+      probe.context = this;
+      const oscillator = original.apply(this, args);
+      const start = oscillator.start;
+      oscillator.start = function (...startArgs) {
+        start.apply(this, startArgs);
+        // Melody uses triangle oscillators. Observe the first two successful starts.
+        if (this.type === 'triangle' && ++probe.scheduled === 2) {
+          Context.prototype.createOscillator = original;
+        }
+      };
+      return oscillator;
+    };
+    // The demo skips the title; call the same music start as the real Start button
+    // inside a trusted field tap. Clear the dummy placed by this tap during setup.
+    canvas.addEventListener('pointerup', event => {
+      if (event.isTrusted) Hoshikuzu.gameplay.sound.start(true);
+    }, { capture: true, once: true });
+    return { x: left + width / 2, y: top + height * 0.30 };
+  });
+  await page.touchscreen.tap(position.x, position.y);
+  await page.waitForFunction(() => {
+    const probe = window.__profileAudio;
+    return probe.scheduled >= 2 && probe.context?.state === 'running';
+  }, { timeout: 5000 });
+  await checkErrors(page);
+}
+
+async function checkErrors(page) {
+  const entries = await page.evaluate(() => window.__hoshikuzuDebug.entries);
+  if (entries.length) throw new Error(entries.map(({ type, message }) => `${type}: ${message}`).join('; '));
+}
+
+async function prepareWorkload(page) {
+  let step = 'start music with a field tap';
+  try {
+    await startMusic(page);
+    // Equip the starter plus three weapons. Use two level taps before firing each
+    // demo weapon to set Lv3 and enable its recurring attacks.
+    step = 'open the Weapons tab';
+    await tap(page, 'tab-weapons');
+    for (const id of WEAPONS) {
+      step = `equip ${id} Lv${WEAPON_LEVEL}`;
+      for (let level = 1; level < WEAPON_LEVEL; level++) await tap(page, `demo-lv-${id}`);
+      await tap(page, `weapon-${id}`);
+      await page.waitForFunction((id, level) =>
+        window.__hoshikuzuDebug.state.weapons.some(weapon => weapon.id === id && weapon.level === level),
+      { timeout: 5000 }, id, WEAPON_LEVEL);
+    }
+    // Clear the initial tap's slime and add 48 default slime dummies using Events.
+    // Moving dummies follow the player and survive lethal hits, sustaining the crowd.
+    step = 'open Events and clear the initial field tap';
+    await tap(page, 'tab-events');
+    await tap(page, 'clear');
+    await page.waitForFunction(() => Hoshikuzu.gameplay.world.enemies.used === 0, { timeout: 5000 });
+    step = 'enable moving slime dummies';
+    await tap(page, 'moving');
+    await page.waitForFunction(() => Hoshikuzu.gameplay.world.moving, { timeout: 5000 });
+    for (let count = 1; count <= DUMMY_COUNT; count++) {
+      step = `add slime dummy ${count}/${DUMMY_COUNT}`;
+      await tap(page, 'dummy-add');
+      await page.waitForFunction(count => Hoshikuzu.gameplay.world.enemies.used === count, { timeout: 5000 }, count);
+    }
+    step = 'verify the crowd before summoning the boss';
+    const { nearby } = await page.evaluate(workloadStatus);
+    if (nearby < MIN_NEARBY) throw new Error(`only ${nearby} nearby slime dummies`);
+    await checkErrors(page);
+    return {
+      music: 'trusted field tap, running AudioContext, two melody starts observed',
+      weapons: WEAPONS.map(id => ({ id, level: WEAPON_LEVEL })),
+      slimeDummiesAdded: DUMMY_COUNT, moving: true, minimumNearby: nearby
+    };
+  } catch (error) {
+    throw new Error(`Workload setup failed at "${step}": ${error.message}`);
+  }
+}
+
+function workloadStatus() {
+  const { enemies, view } = Hoshikuzu.gameplay.world;
+  // Include the 64 world-pixel band immediately outside the viewport.
+  const margin = 64;
+  const nearby = enemies.items.filter(enemy => enemy.active && enemy.dummy && enemy.type === 'slime' &&
+    enemy.x >= view.x - margin && enemy.x <= view.x + view.width + margin &&
+    enemy.y >= view.y - margin && enemy.y <= view.y + view.height + margin).length;
+  const { startedAt, finished } = window.__bossProfile;
+  const { fatal, phase } = window.__hoshikuzuDebug.state;
+  return { nearby, elapsed: performance.now() - startedAt, finished, fatal, phase,
+    errors: window.__hoshikuzuDebug.count, audioState: window.__profileAudio.context.state };
+}
+
+async function profile(page, target) {
+  await page.setViewport(VIEWPORT);
+  const cdp = await page.createCDPSession();
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_RATE });
+  await page.evaluateOnNewDocument(installFrameProbe, WINDOW_MS);
+  try {
+    await page.goto(target.href, { waitUntil: 'load', timeout: 20_000 });
+    await page.waitForFunction(() => {
+      const state = window.__hoshikuzuDebug?.state;
+      return document.querySelector('#error')?.hidden && state?.phase === 'playing' && !state.fatal;
+    }, { timeout: 8000 });
+  } catch (error) {
+    throw new Error('Game could not start in ?demo: ' + error.message);
+  }
+
+  const workload = await prepareWorkload(page);
+  console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via Events; then summon boss`);
+  try {
+    await page.evaluate(() => { window.__bossProfile.armed = true; });
+    await tap(page, 'demo-boss');
+    await page.waitForFunction(() => window.__bossProfile.startedAt !== null, { timeout: 8000 });
+  } catch (error) {
+    throw new Error('Boss warning could not be reached: ' + error.message);
+  }
+
+  const canvas = await page.$('canvas');
+  const box = await canvas?.boundingBox();
+  if (!box) throw new Error('Game canvas is unavailable');
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const radius = Math.min(box.width, box.height) * 0.12;
+  const first = await page.evaluate(() => window.__hoshikuzuDebug.state.player);
+  let started = false;
+  try {
+    await page.touchscreen.touchStart(x, y);
+    started = true;
+    await page.touchscreen.touchMove(x - DRAG_CHECK.offsetPx, y);
+    try {
+      await page.waitForFunction((before, minMovementPx) => {
+        const { x, y } = window.__hoshikuzuDebug.state.player;
+        return Math.hypot(x - before.x, y - before.y) >= minMovementPx;
+      }, { timeout: DRAG_CHECK.timeoutMs }, first, DRAG_CHECK.minMovementPx);
+    } catch (error) {
+      throw new Error('Touch drag movement could not be verified: ' + error.message);
+    }
+    const deadline = performance.now() + WINDOW_MS + 10_000;
+    let status;
+    do {
+      if (performance.now() > deadline) throw new Error('Boss profiling window did not finish');
+      const angle = 2 * Math.PI * statusElapsed(status) / CIRCLE_MS;
+      await page.touchscreen.touchMove(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+      await sleep(INPUT_MS);
+      status = await page.evaluate(workloadStatus);
+      if (status.errors) await checkErrors(page);
+      if (status.audioState !== 'running') throw new Error(`AudioContext became ${status.audioState} during the boss window`);
+      if (status.nearby < MIN_NEARBY) throw new Error(`Crowd fell to ${status.nearby} nearby slime dummies during the boss window (minimum ${MIN_NEARBY})`);
+      workload.minimumNearby = Math.min(workload.minimumNearby, status.nearby);
+      if (status.fatal || status.phase !== 'playing') throw new Error('Gameplay stopped during the boss window');
+    } while (!status.finished);
+  } finally {
+    if (started) await page.touchscreen.touchEnd();
+  }
+
+  const frameTimesMs = await page.evaluate(() => window.__frameTimes);
+  return {
+    target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: WINDOW_MS / 1000, workload,
+    ...summarize(frameTimesMs), frameTimesMs
+  };
+}
+
+function statusElapsed(status) {
+  return status?.elapsed ?? 0;
+}
+
+async function main() {
+  const { target, out } = parseArgs(process.argv.slice(2));
+  const { default: puppeteer } = await import('puppeteer-core');
+  const browser = await puppeteer.launch({
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+    headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
+  });
+  try {
+    const report = await profile(await browser.newPage(), target);
+    if (out) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
+    console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${MIN_NEARBY})`);
+    console.log(`Boss warning + 45s, 390×844, CPU 4×: ${report.frames} frame intervals`);
+    console.log(`p50 ${report.p50Ms.toFixed(2)} ms, p95 ${report.p95Ms.toFixed(2)} ms, p99 ${report.p99Ms.toFixed(2)} ms`);
+    console.log(`>${DROP_MS} ms: ${report.dropped} (${(report.droppedRatio * 100).toFixed(2)}%), >${LONG_MS} ms: ${report.over50Ms}`);
+  } finally {
+    await browser.close();
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try { await main(); }
+  catch (error) { console.error('Profiling failed: ' + error.message); process.exitCode = 2; }
+}
+PLAN.md:414:実施、数値目標（音A1–A5／シート閾値／性能予算）の達成可否の明示、回帰・?selftest・
+PLAN.md:461:- 同時敵数上限は 300 → **400**（性能予算が許す範囲で。密度目標を先に削らない）。
+PLAN.md:477:### 性能予算（事前登録）
+PLAN.md:478:- perf-profile に最大密度シナリオ（ダミー150体＋ボス＋武器4種Lv3）を追加する。
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, growthChoices, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/selftest.js:10:    const target = addDummy(world,"golem",x+(id === "orb" ? 84 : 64),y);
+js/selftest.js:221:    const far = addDummy(world,"golem",x+140,y);
+js/selftest.js:222:    const near = addDummy(world,"golem",x+64,y);
+js/selftest.js:223:    const middle = addDummy(world,"golem",x+100,y);
+js/selftest.js:233:    const target = addDummy(world,"golem",x+110,y);
+js/selftest.js:252:    addDummy(world,"golem",x,y+100);
+js/selftest.js:524:    const dummy = addDummy(world,"slime",x+100,y);
+js/selftest.js:604:      addDummy(world,"slime",x+64,y);
+js/simulation.js:144:function addDummy(world, type, x, y) {
+js/simulation.js:1353:    // Follow a loose circuit so the AI keeps moving when no threat is nearby.
+js/simulation.js:1414:Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+js/scenes/GameScene.js:174:      let nearby = 0;
+js/scenes/GameScene.js:179:        nearby++;
+js/scenes/GameScene.js:180:        if (nearby === INTENSITY_ENEMY_CAP) break;
+js/scenes/GameScene.js:182:      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active),this.world.time);
+js/scenes/DemoPanel.js:61:    this.world.commands.push(() => H.addDummy(this.world,type,x,y));
+.
+..
+audio-analyze.mjs
+loop-process.mjs
+perf-profile.mjs
+play-bot.mjs
+sheet-check.mjs
+analyze_sfx.py
+analyze_takes.py
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+exec-35d46e65-c2ac-4703-8788-a5987d8d08bb.png
+exec-d1bd23dc-c78a-45bf-9aa1-56db79fffe0d.png
+hoshikuzu-audio-loop.log
+hoshikuzu-audio-verify.cjs
+hoshikuzu-chrome.log
+hoshikuzu-run-a-browser.cjs
+hoshikuzu-run-a-summary.cjs
+hoshikuzu-run-a-summary.json
+hoshikuzu-synth-audio.log
+hoshikuzu-tune1-simulation.log
+hoshikuzu-tune2-browser.cjs
+hoshikuzu-tune3-browser.cjs
+hoshikuzu-v8-browser.cjs
+hoshikuzu-v8-enemy-midboss.png
+hoshikuzu-v8-item-bomb.png
+hoshikuzu-v8-key.py
+hoshikuzu-v8-render-check.cjs
+hoshikuzu-v8-verify.cjs
+issue12.md
+jarvis-tool-output-b9jd3f.txt
+node-compile-cache
+pods.json
+pods_hb.json
+seam_check.py
+suno-check
+v8-enemy-boss.png
+v8-enemy-golem.png
+v8-item-onigiri.png
+
+exec
+/bin/bash -lc "sed -n '135,160p' js/scenes/DemoPanel.js; sed -n '240,289p' js/audio.js
+npm cache ls puppeteer; find /opt /home/hatch -type d -name puppeteer-core 2>/dev/null | head
+cat AGENTS.md
+sed -n '1,65p' /tmp/hoshikuzu-v8-verify.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 5564ms:
+      ];
+      events.forEach(([id,words,action],i) => add(`demo-${id}`,180+i%2*340,702+Math.floor(i/2)*55,288,words,() => {
+        const world = this.world;
+        world.commands.push(() => {
+          const message = action(world) ? words+"！" : "出現中、または上限です。";
+          if (this.selected === "events" && !this.logOpen) this.feedback.setText(message);
+        });
+      }));
+      const enemy = add("enemy-type",178,980,275,DATA.enemies[this.enemyIds[this.enemyIndex]].name,() => {
+        this.enemyIndex = (this.enemyIndex+1)%this.enemyIds.length;
+        enemy.name.setText(DATA.enemies[this.enemyIds[this.enemyIndex]].name);
+      });
+      add("dummy-add",392,980,118,"追加",() => {
+        const {player} = this.world;
+        this.addAt(player.x+64,player.y);
+      });
+      const moving = add("moving",530,980,134,this.world.moving ? "移動中" : "静止中",() => {
+        this.world.moving = !this.world.moving;
+        moving.name.setText(this.world.moving ? "移動中" : "静止中");
+      });
+      add("clear",177,1035,275,"全削除",() => {
+        const world = this.world;
+        world.commands.push(() => {
+          world.enemies.clear();
+          world.crowWarnings.clear();
+          world.boss = world.midboss = null;
+  function playEffect(effect,time) {
+    const pitch = jitter(SE_PITCH_JITTER), volume = effect.volume*jitter(SE_VOLUME_JITTER);
+    if (effect.wave) {
+      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
+    }
+    if (effect.repeatAt && effectRoom()) {
+      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time+effect.repeatAt,effect.life,volume);
+    }
+    if (effect.noise && effectRoom()) playNoise(effect.noise,time,pitch,volume);
+    if (effect.sub && effectRoom()) {
+      const {from,to,life} = effect.sub;
+      tone(master,voices,"sine",from*pitch,to*pitch,time,life,volume);
+    }
+    if (effect.sample && bombBuffer && effectRoom()) {
+      const source = audio.createBufferSource();
+      source.buffer = bombBuffer;
+      source.playbackRate.value = pitch;
+      playSource(source,master,voices,time,bombBuffer.duration/pitch,volume);
+    }
+  }
+
+  return {
+    start(withMusic) {
+      if (unavailable) return;
+      try {
+        if (!audio) {
+          const Context = window.AudioContext || window.webkitAudioContext;
+          if (!Context) {
+            unavailable = true;
+            recordError("audio.start","Web Audio を利用できません。");
+            return;
+          }
+          audio = new Context();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
+          for (const name of LAYERS) {
+            const node = audio.createGain(), target = layerTarget(name);
+            node.label = name;
+            node.gain.value = target;
+            node.connect(music);
+            layers[name] = {node,from:target,target,start:audio.currentTime};
+          }
+        }
+        if (!bombLoad && typeof fetch === "function" && audio.decodeAudioData) {
+          bombLoad = loadBuffer("sfx-bomb").then(buffer => { bombBuffer = buffer; },
+            error => recordError("audio.sample",error));
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+const assert = require('node:assert/strict');
+const read = name => require(process.cwd() + '/.logs/instruments-playbot' + name + '-baseline.json');
+const old = read('');
+const result = read('-v8');
+const {runs, summary} = result;
+const keep = (value, original) => Object.fromEntries(Object.keys(original).map(key => [key, value[key]]));
+const median = values => {
+  const sorted = values.filter(x => x !== null).sort((a,b) => a-b);
+  const left = sorted[Math.floor((sorted.length-1)/2)];
+  const right = sorted[Math.floor(sorted.length/2)];
+  return sorted.length ? left + (right-left)/2 : null;
+};
+assert.equal(runs.length, 30);
+assert.deepEqual(result.policy, old.policy);
+assert.equal(result.deathCauseNote, old.deathCauseNote);
+const legacySummary = keep(summary, old.summary);
+legacySummary.progression = summary.progression.map((row,i) => keep(row, old.summary.progression[i]));
+assert.deepEqual(legacySummary,old.summary);
+for (const [i, run] of runs.entries()) {
+  const prior = old.runs[i];
+  const legacyRun = keep(run,prior);
+  legacyRun.samples = run.samples.map((sample,j) => keep(sample, prior.samples[j]));
+  assert.deepEqual(legacyRun,prior);
+  const evolved = Object.values(run.weapons).filter(w => w.evolved).length;
+  assert.equal(run.evolutionCount, evolved);
+  assert.ok(evolved ? Number.isFinite(run.firstEvolutionAt) && run.firstEvolutionAt >= 0 && run.firstEvolutionAt <= run.survivalSeconds && run.firstEvolutionAt <= 300 : run.firstEvolutionAt === null);
+  assert.equal(run.bossReached,run.survivalSeconds >= 240);
+  assert.equal(typeof run.bossKilled,'boolean');
+  assert.ok(run.bossKilled ? run.bossReached && Number.isFinite(run.bossKillSeconds) && run.bossKillSeconds >= 0 && run.bossKillSeconds <= run.survivalSeconds-240 : run.bossKillSeconds === null);
+  for (const [j, sample] of run.samples.entries()) {
+    assert.equal(sample.seconds,10*j);
+    assert.ok(Number.isInteger(sample.enemies) && sample.enemies >= 0);
+    assert.ok(j ? Number.isFinite(sample.dps) && sample.dps >= 0 : sample.dps === null);
+    assert.ok(Number.isInteger(sample.kills) && sample.kills >= (run.samples[j-1]?.kills ?? 0) && sample.kills <= run.kills);
+  }
+}
+for (const [i, row] of summary.progression.entries()) {
+  const samples = runs.flatMap(run => run.samples[i] ?? []);
+  for (const [sampleKey,rowKey] of [['enemies','enemyMedian'],['dps','dpsMedian'],['kills','killsMedian']]) {
+    assert.equal(row[rowKey],median(samples.map(s => s[sampleKey])));
+  }
+}
+const reached = runs.filter(r => r.bossReached);
+const killed = reached.filter(r => r.bossKilled);
+const evolved = runs.filter(r => r.firstEvolutionAt !== null);
+const multiple = runs.filter(r => r.evolutionCount >= 2);
+assert.deepEqual(summary.evolution,{firstEvolutionMedian:median(evolved.map(r => r.firstEvolutionAt)),twoOrMoreRate:multiple.length/runs.length,meanCount:runs.reduce((sum,r) => sum+r.evolutionCount,0)/runs.length});
+assert.deepEqual(summary.boss,{reachedRate:reached.length/runs.length,killRateAmongReached:reached.length ? killed.length/reached.length : null,killSecondsMedian:median(killed.map(r => r.bossKillSeconds))});
+const samples = runs.flatMap(r => r.samples);
+const range = values => [Math.min(...values), Math.max(...values)];
+console.log('PASS legacy summary and all prior fields across 30 runs, all telemetry ranges, and independently recomputed aggregates');
+console.log(JSON.stringify({sampleCount:samples.length, enemy:range(samples.map(s => s.enemies)),dps:range(samples.flatMap(s => s.dps ?? [])),kills:range(samples.map(s => s.kills)),firstEvolution:range(evolved.map(r => r.firstEvolutionAt)),evolved:evolved.length,multiple:multiple.length,reached:reached.length,killed:killed.length,at0:summary.progression[0],at300:summary.progression.at(-1),evolution:summary.evolution,boss:summary.boss},null,2));
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('tools/perf-profile.mjs')
+s=p.read_text().replace('const WINDOW_MS = 45_000;\\n','').replace('const DUMMY_COUNT = 48;\\nconst MIN_NEARBY = 40;', '''const REPRESENTATIVE = { dummyCount: 48, minNearby: 40, windowMs: 45_000 };
+const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };''').replace('out, hasTarget = false','out, density = false, hasTarget = false').replace(\"else if ("'!hasTarget", "else if (arg === '"'--density' && "'!density) density = true;'"\\n    else if ("'!hasTarget").replace('"'[file-or-http-url] [--out path]', '[file-or-http-url] [--density] [--out path]').replace('return { target, out };','return { target, out, density };').replace('async function prepareWorkload(page) {','async function prepareWorkload(page, { dummyCount, minNearby }, density) {').replace('// Clear the initial tap\\'s slime and add 48 default slime dummies using Events.','// Clear the initial field tap before placing the workload.').replace('''    for (let count = 1; count <= DUMMY_COUNT; count++) {
+      step = "'`add slime dummy ${count}/${DUMMY_COUNT}`;
+      await tap(page, '"'dummy-add');
+      await page.waitForFunction(count => Hoshikuzu.gameplay.world.enemies.used === count, { timeout: 5000 }, count);
+    }''','''    if (density) {
+      step = 'place the maximum-density crowd';
+      // The profiler batches placement here because 150 individual UI taps are too slow.
+      await page.evaluate(count => {
+        const { world } = Hoshikuzu.gameplay;
+        const { player } = world;
+        for (let i = 0; i < count; i++) {
+          // Space points across a disk around the player using the golden angle.
+          const angle = i * Math.PI * (3 - Math.sqrt(5));
+          const radius = 120 * Math.sqrt((i + 0.5) / count);
+          if ("'!Hoshikuzu.addDummy(world, '"'slime', player.x + radius * Math.cos(angle), player.y + radius * Math.sin(angle))) {
+            throw new Error("'`Only ${i} slime dummies added`);
+          }
+        }
+      }, dummyCount);
+    } else {
+      for (let count = 1; count <= dummyCount; count++) {
+        step = `add slime dummy ${count}/${dummyCount}`;
+        await tap(page, '"'dummy-add');
+        await page.waitForFunction(count => Hoshikuzu.gameplay.world.enemies.used === count, { timeout: 5000 }, count);
+      }
+    }''').replace('MIN_NEARBY','minNearby').replace('slimeDummiesAdded: DUMMY_COUNT','slimeDummiesAdded: dummyCount').replace('async function profile(page, target) {','''async function profile(page, target, settings, density) {
+  const { windowMs, minNearby } = settings;''').replace('WINDOW_MS','windowMs').replace('prepareWorkload(page);','prepareWorkload(page, settings, density);').replace('added via Events;', \"added via "'${density ? '"'Hoshikuzu.addDummy' : 'Events'};\").replace('    target: target.href, viewport:', '''    ...(density ? { scenario: 'maxdensity' } : {}),
+    target: target.href, viewport:''').replace('const { target, out } = parseArgs(process.argv.slice(2));','''const { target, out, density } = parseArgs(process.argv.slice(2));
+  const settings = density ? MAX_DENSITY : REPRESENTATIVE;''').replace('browser.newPage(), target);','browser.newPage(), target, settings, density);').replace('sampled (required "'${minNearby})'"','sampled (required "'${settings.minNearby})'"').replace('Boss warning + 45s','Boss warning + "'${report.windowSeconds}s'"')
+p.write_text(s)
+PY
+node --check tools/perf-profile.mjs
+git diff --check -- tools/perf-profile.mjs
+npm cache ls puppeteer
+ls -d /opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 484ms:
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright
+
+codex
+最大密度モードを追加しました。このモードでは、UI で150回タップするとセットアップに時間がかかるため、計測開始前にダミーを一括配置します。これから引数と集計を確認し、実ブラウザで両モードを試します。
+exec
+/bin/bash -lc 'mkdir -p /tmp/hoshikuzu-perf-verification && npm install --prefix /tmp/hoshikuzu-perf-verification puppeteer-core --fetch-retries=0 --fetch-timeout=10000' in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import { parseArgs, summarize } from './tools/perf-profile.mjs';
+assert.equal(parseArgs([]).density, false);
+const args = parseArgs(['--density', 'http://localhost:8080/index.html?selftest&foo=1', '--out', 'report.json']);
+assert.equal(args.density, true);
+assert.equal(args.out, 'report.json');
+assert.equal(args.target.href, 'http://localhost:8080/index.html?foo=1&demo=');
+assert.equal(parseArgs(['index.html', '--out', 'rep.json', '--density']).density, true);
+for (const args of [['--density', '--density'], ['--out'], ['--invalid'], ['ftp://localhost']]) assert.throws(() => parseArgs(args));
+const times = Array.from({length: 100}, (_, i) => 100-i);
+assert.deepEqual(summarize(times), {frames:100,p50Ms:50,p95Ms:95,p99Ms:99,dropped:67,droppedRatio:0.67,over50Ms:50});
+assert.equal(summarize([33.4, 50]).dropped, 1);
+assert.equal(summarize([33.4, 50]).over50Ms, 0);
+assert.throws(() => summarize([]));
+console.log('Parser and aggregation passed');
+JS
+node /tmp/hoshikuzu-v8-browser.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 672ms:
+npm error code EPERM
+npm error errno EPERM
+npm error FetchError: request to https://registry.npmjs.org/puppeteer-core failed, reason: 
+npm error     at ClientRequest.<anonymous> (/opt/hatch-image/bin/npm-package/node_modules/minipass-fetch/lib/index.js:130:14)
+npm error     at ClientRequest.emit (node:events:514:28)
+npm error     at emitErrorEvent (node:_http_client:114:11)
+npm error     at _destroy (node:_http_client:1175:9)
+npm error     at onSocketNT (node:_http_client:1196:5)
+npm error     at process.processTicksAndRejections (node:internal/process/task_queues:91:21) {
+npm error   code: 'EPERM',
+npm error   errno: 'EPERM',
+npm error   type: 'system',
+npm error   requiredBy: '.'
+npm error }
+npm error
+npm error The operation was rejected by your operating system.
+npm error It is likely you do not have the permissions to access this file as the current user
+npm error
+npm error If you believe this might be a permissions issue, please double-check the
+npm error permissions of the file and its containing directories, or try running
+npm error the command again as root/Administrator.
+npm error Log files were not written due to an error writing to the directory: /home/hatch/.npm/_logs
+npm error You can rerun the command with `--loglevel=verbose` to see the logs in your terminal
+
+ exited 1 in 782ms:
+Parser and aggregation passed
+browserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /opt/hatch/bin/hatch-chromium-sandbox --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --no-sandbox --disable-gpu --user-data-dir=/tmp/playwright_chromiumdev_profile-WZl90D --remote-debugging-pipe --no-startup-window
+<launched> pid=22
+[pid=22][err] hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+Call log:
+[2m  - <launching> /opt/hatch/bin/hatch-chromium-sandbox --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --no-sandbox --disable-gpu --user-data-dir=/tmp/playwright_chromiumdev_profile-WZl90D --remote-debugging-pipe --no-startup-window[22m
+[2m  - <launched> pid=22[22m
+[2m  - [pid=22][err] hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)[22m
+[2m  - [pid=22] <gracefully close start>[22m
+[2m  - [pid=22] <kill>[22m
+[2m  - [pid=22] <will force kill>[22m
+[2m  - [pid=22] exception while trying to kill process: Error: kill ESRCH[22m
+[2m  - [pid=22] <process did exit: exitCode=127, signal=null>[22m
+[2m  - [pid=22] starting temporary directories cleanup[22m
+[2m  - [pid=22] finished temporary directories cleanup[22m
+[2m  - [pid=22] <gracefully close end>[22m
+
+    at /tmp/hoshikuzu-v8-browser.cjs:3:31
+    at Object.<anonymous> (/tmp/hoshikuzu-v8-browser.cjs:11:3)
+
+exec
+/bin/bash -lc "git diff -- tools/perf-profile.mjs
+sed -n '98,114p' js/simulation.js
+node tools/perf-profile.mjs --density
+git diff --check -- tools/perf-profile.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 54ms:
+diff --git a/tools/perf-profile.mjs b/tools/perf-profile.mjs
+index 06208c1..def066a 100644
+--- a/tools/perf-profile.mjs
++++ b/tools/perf-profile.mjs
+@@ -5,7 +5,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
+ 
+ const VIEWPORT = { width: 390, height: 844, hasTouch: true };
+ const CPU_RATE = 4;
+-const WINDOW_MS = 45_000;
+ const INPUT_MS = 100;
+ const CIRCLE_MS = 10_000;
+ // Use the regression test's center-to-left drag and compare player coordinates while held.
+@@ -14,23 +13,24 @@ const DROP_MS = 33.4;
+ const LONG_MS = 50;
+ const WEAPONS = ['senbei', 'vacuum', 'laser', 'sugar'];
+ const WEAPON_LEVEL = 3;
+-const DUMMY_COUNT = 48;
+-const MIN_NEARBY = 40;
++const REPRESENTATIVE = { dummyCount: 48, minNearby: 40, windowMs: 45_000 };
++const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };
+ 
+ export function parseArgs(args) {
+-  let target = new URL('../index.html', import.meta.url), out, hasTarget = false;
++  let target = new URL('../index.html', import.meta.url), out, density = false, hasTarget = false;
+   for (let i = 0; i < args.length; i++) {
+     const arg = args[i];
+     if (arg === '--out' && !out && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
++    else if (arg === '--density' && !density) density = true;
+     else if (!hasTarget && !arg.startsWith('--')) {
+       target = /^[a-z]+:/i.test(arg) ? new URL(arg) : pathToFileURL(resolve(arg));
+       hasTarget = true;
+-    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--out path]');
++    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--out path]');
+   }
+   if (!['file:', 'http:', 'https:'].includes(target.protocol)) throw new Error('Expected a file or HTTP(S) URL');
+   target.searchParams.delete('selftest');
+   target.searchParams.set('demo', '');
+-  return { target, out };
++  return { target, out, density };
+ }
+ 
+ export function summarize(frameTimes) {
+@@ -113,7 +113,7 @@ async function checkErrors(page) {
+   if (entries.length) throw new Error(entries.map(({ type, message }) => `${type}: ${message}`).join('; '));
+ }
+ 
+-async function prepareWorkload(page) {
++async function prepareWorkload(page, { dummyCount, minNearby }, density) {
+   let step = 'start music with a field tap';
+   try {
+     await startMusic(page);
+@@ -129,7 +129,7 @@ async function prepareWorkload(page) {
+         window.__hoshikuzuDebug.state.weapons.some(weapon => weapon.id === id && weapon.level === level),
+       { timeout: 5000 }, id, WEAPON_LEVEL);
+     }
+-    // Clear the initial tap's slime and add 48 default slime dummies using Events.
++    // Clear the initial field tap before placing the workload.
+     // Moving dummies follow the player and survive lethal hits, sustaining the crowd.
+     step = 'open Events and clear the initial field tap';
+     await tap(page, 'tab-events');
+@@ -138,19 +138,36 @@ async function prepareWorkload(page) {
+     step = 'enable moving slime dummies';
+     await tap(page, 'moving');
+     await page.waitForFunction(() => Hoshikuzu.gameplay.world.moving, { timeout: 5000 });
+-    for (let count = 1; count <= DUMMY_COUNT; count++) {
+-      step = `add slime dummy ${count}/${DUMMY_COUNT}`;
+-      await tap(page, 'dummy-add');
+-      await page.waitForFunction(count => Hoshikuzu.gameplay.world.enemies.used === count, { timeout: 5000 }, count);
++    if (density) {
++      step = 'place the maximum-density crowd';
++      // The profiler batches placement here because 150 individual UI taps are too slow.
++      await page.evaluate(count => {
++        const { world } = Hoshikuzu.gameplay;
++        const { player } = world;
++        for (let i = 0; i < count; i++) {
++          // Space points across a disk around the player using the golden angle.
++          const angle = i * Math.PI * (3 - Math.sqrt(5));
++          const radius = 120 * Math.sqrt((i + 0.5) / count);
++          if (!Hoshikuzu.addDummy(world, 'slime', player.x + radius * Math.cos(angle), player.y + radius * Math.sin(angle))) {
++            throw new Error(`Only ${i} slime dummies added`);
++          }
++        }
++      }, dummyCount);
++    } else {
++      for (let count = 1; count <= dummyCount; count++) {
++        step = `add slime dummy ${count}/${dummyCount}`;
++        await tap(page, 'dummy-add');
++        await page.waitForFunction(count => Hoshikuzu.gameplay.world.enemies.used === count, { timeout: 5000 }, count);
++      }
+     }
+     step = 'verify the crowd before summoning the boss';
+     const { nearby } = await page.evaluate(workloadStatus);
+-    if (nearby < MIN_NEARBY) throw new Error(`only ${nearby} nearby slime dummies`);
++    if (nearby < minNearby) throw new Error(`only ${nearby} nearby slime dummies`);
+     await checkErrors(page);
+     return {
+       music: 'trusted field tap, running AudioContext, two melody starts observed',
+       weapons: WEAPONS.map(id => ({ id, level: WEAPON_LEVEL })),
+-      slimeDummiesAdded: DUMMY_COUNT, moving: true, minimumNearby: nearby
++      slimeDummiesAdded: dummyCount, moving: true, minimumNearby: nearby
+     };
+   } catch (error) {
+     throw new Error(`Workload setup failed at "${step}": ${error.message}`);
+@@ -170,11 +187,12 @@ function workloadStatus() {
+     errors: window.__hoshikuzuDebug.count, audioState: window.__profileAudio.context.state };
+ }
+ 
+-async function profile(page, target) {
++async function profile(page, target, settings, density) {
++  const { windowMs, minNearby } = settings;
+   await page.setViewport(VIEWPORT);
+   const cdp = await page.createCDPSession();
+   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_RATE });
+-  await page.evaluateOnNewDocument(installFrameProbe, WINDOW_MS);
++  await page.evaluateOnNewDocument(installFrameProbe, windowMs);
+   try {
+     await page.goto(target.href, { waitUntil: 'load', timeout: 20_000 });
+     await page.waitForFunction(() => {
+@@ -185,8 +203,8 @@ async function profile(page, target) {
+     throw new Error('Game could not start in ?demo: ' + error.message);
+   }
+ 
+-  const workload = await prepareWorkload(page);
+-  console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via Events; then summon boss`);
++  const workload = await prepareWorkload(page, settings, density);
++  console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via ${density ? 'Hoshikuzu.addDummy' : 'Events'}; then summon boss`);
+   try {
+     await page.evaluate(() => { window.__bossProfile.armed = true; });
+     await tap(page, 'demo-boss');
+@@ -214,7 +232,7 @@ async function profile(page, target) {
+     } catch (error) {
+       throw new Error('Touch drag movement could not be verified: ' + error.message);
+     }
+-    const deadline = performance.now() + WINDOW_MS + 10_000;
++    const deadline = performance.now() + windowMs + 10_000;
+     let status;
+     do {
+       if (performance.now() > deadline) throw new Error('Boss profiling window did not finish');
+@@ -224,7 +242,7 @@ async function profile(page, target) {
+       status = await page.evaluate(workloadStatus);
+       if (status.errors) await checkErrors(page);
+       if (status.audioState !== 'running') throw new Error(`AudioContext became ${status.audioState} during the boss window`);
+-      if (status.nearby < MIN_NEARBY) throw new Error(`Crowd fell to ${status.nearby} nearby slime dummies during the boss window (minimum ${MIN_NEARBY})`);
++      if (status.nearby < minNearby) throw new Error(`Crowd fell to ${status.nearby} nearby slime dummies during the boss window (minimum ${minNearby})`);
+       workload.minimumNearby = Math.min(workload.minimumNearby, status.nearby);
+       if (status.fatal || status.phase !== 'playing') throw new Error('Gameplay stopped during the boss window');
+     } while (!status.finished);
+@@ -234,7 +252,8 @@ async function profile(page, target) {
+ 
+   const frameTimesMs = await page.evaluate(() => window.__frameTimes);
+   return {
+-    target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: WINDOW_MS / 1000, workload,
++    ...(density ? { scenario: 'maxdensity' } : {}),
++    target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: windowMs / 1000, workload,
+     ...summarize(frameTimesMs), frameTimesMs
+   };
+ }
+@@ -244,17 +263,18 @@ function statusElapsed(status) {
+ }
+ 
+ async function main() {
+-  const { target, out } = parseArgs(process.argv.slice(2));
++  const { target, out, density } = parseArgs(process.argv.slice(2));
++  const settings = density ? MAX_DENSITY : REPRESENTATIVE;
+   const { default: puppeteer } = await import('puppeteer-core');
+   const browser = await puppeteer.launch({
+     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+     headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
+   });
+   try {
+-    const report = await profile(await browser.newPage(), target);
++    const report = await profile(await browser.newPage(), target, settings, density);
+     if (out) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
+-    console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${MIN_NEARBY})`);
+-    console.log(`Boss warning + 45s, 390×844, CPU 4×: ${report.frames} frame intervals`);
++    console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${settings.minNearby})`);
++    console.log(`Boss warning + ${report.windowSeconds}s, 390×844, CPU 4×: ${report.frames} frame intervals`);
+     console.log(`p50 ${report.p50Ms.toFixed(2)} ms, p95 ${report.p95Ms.toFixed(2)} ms, p99 ${report.p99Ms.toFixed(2)} ms`);
+     console.log(`>${DROP_MS} ms: ${report.dropped} (${(report.droppedRatio * 100).toFixed(2)}%), >${LONG_MS} ms: ${report.over50Ms}`);
+   } finally {
+}
+
+function addEnemy(world, type, x, y, options) {
+  const elite = options?.elite ?? false, dummy = options?.dummy ?? false;
+  if (world.enemies.used+world.crowWarnings.used >= DATA.limits.enemies) return false;
+  const enemy = world.enemies.take();
+  if (!enemy) return false;
+  const {radius,hp} = DATA.enemies[type];
+  const index = world.enemies.items.indexOf(enemy);
+  for (const shot of world.shots.items) shot.hit[index] = 0;
+  const boss = DATA.enemies.boss;
+  const stats = DATA.events.elite;
+  const maxHp = isBoss(type) ? hp :
+    hp*hpScaleAt(world.time)*(elite ? stats.hpMultiplier : 1);
+  const angle = Math.atan2(world.player.y-y,world.player.x-x);
+  enemy.type = type;
+  enemy.index = index;
+Profiling failed: Cannot find package 'puppeteer-core' imported from /home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs
+
+codex
+変更ファイルは [tools/perf-profile.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs) のみです。
+
+`--density` を追加しました。武器4種をLv3にし、移動スライム150体をプレイヤー周辺に分散配置してからボスを召喚します。150回のUIタップはセットアップに時間がかかるため、このモードでは `page.evaluate` から `Hoshikuzu.addDummy` を直接呼び出します。
+
+ボス警告開始から30秒間、既存のドラッグ操作とエラー監視を使い、ビュー＋64px内に100体以上いることをサンプリングで確認します。`--out` のJSONには `scenario: "maxdensity"` と p50・p95・p99・ドロップ率が入ります。対象URLも併用できます。通常実行は従来どおり48体＋ボスの45秒計測です。
+
+**検証範囲**  
+構文チェック、`git diff --check`、引数パース、パーセンタイルとドロップ率の単体確認が通りました。この環境では `puppeteer-core` が未導入で、既存のPlaywrightでもChromiumの起動が権限制限で失敗しました。`?demo` と `?selftest` のブラウザ確認、両シナリオの実測と性能予算の判定は親側で行います。
+tokens used
+22,123
+変更ファイルは [tools/perf-profile.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs) のみです。
+
+`--density` を追加しました。武器4種をLv3にし、移動スライム150体をプレイヤー周辺に分散配置してからボスを召喚します。150回のUIタップはセットアップに時間がかかるため、このモードでは `page.evaluate` から `Hoshikuzu.addDummy` を直接呼び出します。
+
+ボス警告開始から30秒間、既存のドラッグ操作とエラー監視を使い、ビュー＋64px内に100体以上いることをサンプリングで確認します。`--out` のJSONには `scenario: "maxdensity"` と p50・p95・p99・ドロップ率が入ります。対象URLも併用できます。通常実行は従来どおり48体＋ボスの45秒計測です。
+
+**検証範囲**  
+構文チェック、`git diff --check`、引数パース、パーセンタイルとドロップ率の単体確認が通りました。この環境では `puppeteer-core` が未導入で、既存のPlaywrightでもChromiumの起動が権限制限で失敗しました。`?demo` と `?selftest` のブラウザ確認、両シナリオの実測と性能予算の判定は親側で行います。

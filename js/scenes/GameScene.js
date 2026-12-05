@@ -179,7 +179,7 @@ class GameScene extends Phaser.Scene {
         nearby++;
         if (nearby === INTENSITY_ENEMY_CAP) break;
       }
-      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active));
+      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active),this.world.time);
     } catch (error) {
       H.recordError("audio.setIntensity",error);
     }
@@ -198,8 +198,13 @@ class GameScene extends Phaser.Scene {
       this.syncView();
       H.updateVisualFrame(world,elapsed);
       if (world.phase === "playing") {
+        const previousWarning = world.midboss?.burstWarnUntil;
         this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
           this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+        const warning = world.midboss?.burstWarnUntil;
+        // The audio cue is reserved for the midboss; visual warnings are independent.
+        world.soundEvents.delete("warn");
+        if (warning > world.time && warning !== previousWarning) world.soundEvents.add("warn");
         this.updateSoundIntensity(time);
       }
       if (this.sound) {

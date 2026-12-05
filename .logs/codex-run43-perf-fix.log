@@ -1,0 +1,663 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24646-9172-7730-a5f6-2a9e14cae27f
+--------
+user
+.prompts/41-perf-file-protocol-v8.md の指示書を全部読み、その通りに実装してください。完了したら変更内容を報告してください。
+codex
+指示書を最後まで読み、設計資料と実装を照合してから変更と検証を進めます。
+exec
+/bin/bash -lc 'cat .prompts/41-perf-file-protocol-v8.md; git status --short; ls -a' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# Codex 指示書 41 — perf-profile の file:// 音声フォールバック許容 (Issue #12)
+
+あなたはこのリポジトリの実装者です。変更してよいのは `tools/perf-profile.mjs`
+だけ。git commit / push はしない。
+
+## 背景と問題
+実測で判明: file:// で開くと audio.js の BGM fetch が失敗し、合成エンジンへ
+フォールバックする（これは設計通りの挙動で、失敗はデバッグログに
+audio.music / audio.sample として記録される）。しかし perf-profile の
+checkErrors は記録エントリが1件でもあれば計測を中止するため、
+代表シナリオの計測が "Failed to fetch" で止まってしまった。
+
+## 修正
+- checkErrors で、**対象 URL のプロトコルが file: の場合に限り**、
+  type が "audio.music" または "audio.sample" で message に "Failed to fetch"
+  を含むエントリを許容する（それ以外のエントリは従来通り即エラー）。
+  http(s): の対象では従来通り全エントリをエラーとする。
+- 許容したエントリは計測レポートの workload かコンソール出力に
+  「file:// のため音声ファイル読み込みをフォールバックで代替した」旨と
+  件数を残す（黙って握りつぶさない）。
+- startMusic のプローブ（合成メロディの発音観測）はフォールバック時にも
+  従来通り機能するはずなので、その前提でよい。もし file:// では
+  プローブ側にも調整が要る場合は、最小限の調整をして理由を報告する。
+
+## 検証
+- 引数パースと構文チェック。実測は親側で行う（あなたの環境では
+  Chromium が起動できないため）。
+ M PLAN.md
+ M SCHEMA.md
+ M js/audio.js
+ M js/data.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M js/selftest.js
+ M js/simulation.js
+ M tests/regression.mjs
+ M tools/audio-analyze.mjs
+ M tools/perf-profile.mjs
+ M tools/play-bot.mjs
+?? .logs/codex-run35-playbot-telemetry.log
+?? .logs/codex-run36-sim-v8.log
+?? .logs/codex-run37-tuning1.log
+?? .logs/codex-run38-tuning2.log
+?? .logs/codex-run39-tuning3.log
+?? .logs/codex-run40-render-v8.log
+?? .logs/codex-run41-audio-v8.log
+?? .logs/codex-run42-perf-density.log
+?? .logs/codex-run43-perf-fix.log
+?? .logs/instruments-playbot-v8-after-a.json
+?? .logs/instruments-playbot-v8-baseline.json
+?? .logs/instruments-playbot-v8-tune1.json
+?? .logs/instruments-playbot-v8-tune2.json
+?? .logs/instruments-playbot-v8-tune3.json
+?? .logs/quality-loop-7.md
+?? .logs/suno/
+?? .prompts/33-playbot-telemetry-v8.md
+?? .prompts/34-sim-escalation-v8.md
+?? .prompts/35-render-v8.md
+?? .prompts/36-audio-v8.md
+?? .prompts/37-tuning-round1-v8.md
+?? .prompts/38-tuning-round2-v8.md
+?? .prompts/39-tuning-round3-v8.md
+?? .prompts/40-perf-density-v8.md
+?? .prompts/41-perf-file-protocol-v8.md
+?? assets/audio/
+?? assets/enemy-midboss.webp
+?? assets/item-bomb.webp
+?? assets/src/audio/
+?? assets/src/enemy-midboss.png
+?? assets/src/item-bomb.png
+?? node_modules/
+?? tests/data-baseline-v7.json
+?? tools/loop-process.mjs
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+node_modules
+tests
+tools
+
+exec
+/bin/bash -lc "rg -n 'checkErrors|startMusic|workload|parseArgs|process.argv|Failed to fetch|url' tools/perf-profile.mjs
+rg -n 'file://|フォールバック' PLAN.md SCHEMA.md
+sed -n '1,170p' tools/perf-profile.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+3:import { pathToFileURL } from 'node:url';
+19:export function parseArgs(args) {
+20:  let target = new URL('../index.html', import.meta.url), out, density = false, hasTarget = false;
+28:    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--out path]');
+76:async function startMusic(page) {
+108:  await checkErrors(page);
+111:async function checkErrors(page) {
+119:    await startMusic(page);
+132:    // Clear the initial field tap before placing the workload.
+164:    const { nearby } = await page.evaluate(workloadStatus);
+166:    await checkErrors(page);
+177:function workloadStatus() {
+206:  const workload = await prepareWorkload(page, settings, density);
+207:  console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via ${density ? 'Hoshikuzu.addDummy' : 'Events'}; then summon boss`);
+242:      status = await page.evaluate(workloadStatus);
+243:      if (status.errors) await checkErrors(page);
+246:      workload.minimumNearby = Math.min(workload.minimumNearby, status.nearby);
+256:    target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: windowMs / 1000, workload,
+266:  const { target, out, density } = parseArgs(process.argv.slice(2));
+276:    console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${settings.minNearby})`);
+285:if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+SCHEMA.md:322:  フォールバックする（エラーは記録のみ、バナーは出さない）。
+PLAN.md:130:  FIT は Canvas レンダラーで動かし、file:// でも相対パスの素材を扱える構成にする。
+PLAN.md:148:     Phaser のシーン/コンテナでゲームUIとして描く。DOM は起動/エラーのフォールバックのみ。
+PLAN.md:299:  WorldView は従来の単枚スプライト＋コード変換にフォールバックする。
+PLAN.md:371:  キャラはコード変換フォールバックとし、判断を記録）。390×844 スクショで歩行の
+PLAN.md:380:### リスク登録簿（緩和とフォールバックを事前に決める）
+PLAN.md:381:| リスク | 緩和 | フォールバック（事前決定） |
+PLAN.md:519:  読み込み失敗時は既存の合成エンジンへフォールバックし、エラーは記録のみ
+PLAN.md:567:| リスク | 緩和 | フォールバック（事前決定） |
+PLAN.md:574:| 音声ファイルの読み込み失敗（file:// 等） | 合成エンジンへのフォールバックを残す | フォールバック時は従来 BGM のまま出荷し、理由を記録 |
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const VIEWPORT = { width: 390, height: 844, hasTouch: true };
+const CPU_RATE = 4;
+const INPUT_MS = 100;
+const CIRCLE_MS = 10_000;
+// Use the regression test's center-to-left drag and compare player coordinates while held.
+const DRAG_CHECK = { offsetPx: 90, minMovementPx: 10, timeoutMs: 2000 };
+const DROP_MS = 33.4;
+const LONG_MS = 50;
+const WEAPONS = ['senbei', 'vacuum', 'laser', 'sugar'];
+const WEAPON_LEVEL = 3;
+const REPRESENTATIVE = { dummyCount: 48, minNearby: 40, windowMs: 45_000 };
+const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };
+
+export function parseArgs(args) {
+  let target = new URL('../index.html', import.meta.url), out, density = false, hasTarget = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--out' && !out && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
+    else if (arg === '--density' && !density) density = true;
+    else if (!hasTarget && !arg.startsWith('--')) {
+      target = /^[a-z]+:/i.test(arg) ? new URL(arg) : pathToFileURL(resolve(arg));
+      hasTarget = true;
+    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--out path]');
+  }
+  if (!['file:', 'http:', 'https:'].includes(target.protocol)) throw new Error('Expected a file or HTTP(S) URL');
+  target.searchParams.delete('selftest');
+  target.searchParams.set('demo', '');
+  return { target, out, density };
+}
+
+export function summarize(frameTimes) {
+  if (!frameTimes.length) throw new Error('No frame intervals in the boss window');
+  const sorted = frameTimes.slice().sort((a, b) => a - b);
+  const percentile = p => sorted[Math.ceil(sorted.length * p) - 1];
+  const dropped = sorted.filter(time => time > DROP_MS).length;
+  return {
+    frames: sorted.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99),
+    dropped, droppedRatio: dropped / sorted.length, over50Ms: sorted.filter(time => time > LONG_MS).length
+  };
+}
+
+function installFrameProbe(windowMs) {
+  const nativeRequest = window.requestAnimationFrame;
+  window.__frameTimes = [];
+  const profile = window.__bossProfile = { startedAt: null, finished: false, armed: false };
+  let previous;
+  window.requestAnimationFrame = function (callback) {
+    return nativeRequest.call(window, function (timestamp) {
+      callback.call(this, timestamp);
+      if (timestamp === previous) return;
+      // Check once per browser frame after the game callback has updated the HUD.
+      if (profile.armed && profile.startedAt === null) {
+        const state = window.__hoshikuzuDebug?.state;
+        if (state?.boss && state.hud.warning && !state.hud.boss) profile.startedAt = timestamp;
+      }
+      if (profile.startedAt !== null && !profile.finished) {
+        if (timestamp > profile.startedAt + windowMs) profile.finished = true;
+        else if (previous >= profile.startedAt) window.__frameTimes.push(timestamp - previous);
+      }
+      previous = timestamp;
+    });
+  };
+}
+
+async function tap(page, id) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug?.button(id), { timeout: 5000 }, id);
+  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id), id);
+  await page.touchscreen.tap(position.x, position.y);
+}
+
+async function startMusic(page) {
+  const position = await page.evaluate(() => {
+    const canvas = document.querySelector('canvas');
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    const original = Context.prototype.createOscillator;
+    const probe = window.__profileAudio = { scheduled: 0 };
+    Context.prototype.createOscillator = function (...args) {
+      probe.context = this;
+      const oscillator = original.apply(this, args);
+      const start = oscillator.start;
+      oscillator.start = function (...startArgs) {
+        start.apply(this, startArgs);
+        // Melody uses triangle oscillators. Observe the first two successful starts.
+        if (this.type === 'triangle' && ++probe.scheduled === 2) {
+          Context.prototype.createOscillator = original;
+        }
+      };
+      return oscillator;
+    };
+    // The demo skips the title; call the same music start as the real Start button
+    // inside a trusted field tap. Clear the dummy placed by this tap during setup.
+    canvas.addEventListener('pointerup', event => {
+      if (event.isTrusted) Hoshikuzu.gameplay.sound.start(true);
+    }, { capture: true, once: true });
+    return { x: left + width / 2, y: top + height * 0.30 };
+  });
+  await page.touchscreen.tap(position.x, position.y);
+  await page.waitForFunction(() => {
+    const probe = window.__profileAudio;
+    return probe.scheduled >= 2 && probe.context?.state === 'running';
+  }, { timeout: 5000 });
+  await checkErrors(page);
+}
+
+async function checkErrors(page) {
+  const entries = await page.evaluate(() => window.__hoshikuzuDebug.entries);
+  if (entries.length) throw new Error(entries.map(({ type, message }) => `${type}: ${message}`).join('; '));
+}
+
+async function prepareWorkload(page, { dummyCount, minNearby }, density) {
+  let step = 'start music with a field tap';
+  try {
+    await startMusic(page);
+    // Equip the starter plus three weapons. Use two level taps before firing each
+    // demo weapon to set Lv3 and enable its recurring attacks.
+    step = 'open the Weapons tab';
+    await tap(page, 'tab-weapons');
+    for (const id of WEAPONS) {
+      step = `equip ${id} Lv${WEAPON_LEVEL}`;
+      for (let level = 1; level < WEAPON_LEVEL; level++) await tap(page, `demo-lv-${id}`);
+      await tap(page, `weapon-${id}`);
+      await page.waitForFunction((id, level) =>
+        window.__hoshikuzuDebug.state.weapons.some(weapon => weapon.id === id && weapon.level === level),
+      { timeout: 5000 }, id, WEAPON_LEVEL);
+    }
+    // Clear the initial field tap before placing the workload.
+    // Moving dummies follow the player and survive lethal hits, sustaining the crowd.
+    step = 'open Events and clear the initial field tap';
+    await tap(page, 'tab-events');
+    await tap(page, 'clear');
+    await page.waitForFunction(() => Hoshikuzu.gameplay.world.enemies.used === 0, { timeout: 5000 });
+    step = 'enable moving slime dummies';
+    await tap(page, 'moving');
+    await page.waitForFunction(() => Hoshikuzu.gameplay.world.moving, { timeout: 5000 });
+    if (density) {
+      step = 'place the maximum-density crowd';
+      // The profiler batches placement here because 150 individual UI taps are too slow.
+      await page.evaluate(count => {
+        const { world } = Hoshikuzu.gameplay;
+        const { player } = world;
+        for (let i = 0; i < count; i++) {
+          // Space points across a disk around the player using the golden angle.
+          const angle = i * Math.PI * (3 - Math.sqrt(5));
+          const radius = 120 * Math.sqrt((i + 0.5) / count);
+          if (!Hoshikuzu.addDummy(world, 'slime', player.x + radius * Math.cos(angle), player.y + radius * Math.sin(angle))) {
+            throw new Error(`Only ${i} slime dummies added`);
+          }
+        }
+      }, dummyCount);
+    } else {
+      for (let count = 1; count <= dummyCount; count++) {
+        step = `add slime dummy ${count}/${dummyCount}`;
+        await tap(page, 'dummy-add');
+        await page.waitForFunction(count => Hoshikuzu.gameplay.world.enemies.used === count, { timeout: 5000 }, count);
+      }
+    }
+    step = 'verify the crowd before summoning the boss';
+    const { nearby } = await page.evaluate(workloadStatus);
+    if (nearby < minNearby) throw new Error(`only ${nearby} nearby slime dummies`);
+    await checkErrors(page);
+    return {
+      music: 'trusted field tap, running AudioContext, two melody starts observed',
+      weapons: WEAPONS.map(id => ({ id, level: WEAPON_LEVEL })),
+      slimeDummiesAdded: dummyCount, moving: true, minimumNearby: nearby
+
+exec
+/bin/bash -lc "rg -n 'recordError|entries:|get entries|get count' js | head -45; sed -n '270,326p' js/audio.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+js/diagnostics.js:4:  const errors = Hoshikuzu.errors = {entries:[], count:0, nonFatal:0, fatal:false};
+js/diagnostics.js:5:  function recordError(type, reason, fatal = false) {
+js/diagnostics.js:27:  Hoshikuzu.recordError = recordError;
+js/diagnostics.js:37:    recordError(script ? "boot" : "error",event.message || event.target?.getAttribute?.("src") || "読み込みエラー",script && !Hoshikuzu.gameplay);
+js/diagnostics.js:39:  window.addEventListener("unhandledrejection",event => recordError("unhandledrejection",event.reason));
+js/main.js:38:  get count() { return H.errors.count; },
+js/main.js:39:  get entries() { return H.errors.entries.map(entry => ({...entry})); },
+js/main.js:60:      try { super.boot(); } catch (error) { H.recordError("boot",error,true); }
+js/main.js:67:        H.recordError(H.gameplay ? "frame" : "boot",error,true);
+js/main.js:80:  if (!H.errors.fatal) H.recordError("boot",error,true);
+js/scenes/UIScene.js:49:    try { action(); } catch (error) { H.recordError("input",error); }
+js/scenes/UIScene.js:157:      H.recordError("boot",error,true);
+js/scenes/TitleScene.js:36:      H.recordError("boot",error,true);
+js/audio.js:43:function setupSound(recordError) {
+js/audio.js:269:            recordError("audio.start","Web Audio を利用できません。");
+js/audio.js:289:            error => recordError("audio.sample",error));
+js/audio.js:295:            error => { resumePending = false; recordError("audio.resume",error); }
+js/audio.js:303:                error => { fileLoad = "failed"; recordError("audio.music",error); });
+js/audio.js:311:              recordError("audio.schedule",error);
+js/audio.js:317:        recordError("audio.start",error);
+js/scenes/GameScene.js:22:      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+js/scenes/GameScene.js:37:      H.recordError("boot",error,true);
+js/scenes/GameScene.js:184:      H.recordError("audio.setIntensity",error);
+js/scenes/GameScene.js:213:          H.recordError("audio.play",error);
+js/scenes/GameScene.js:220:      H.recordError("frame",error,true);
+js/scenes/BootScene.js:27:          Hoshikuzu.recordError("image",error);
+js/scenes/BootScene.js:32:        Hoshikuzu.recordError("image",image.getAttribute("src"));
+js/scenes/BootScene.js:42:    }).catch(error => Hoshikuzu.recordError("boot",error,true));
+            return;
+          }
+          audio = new Context();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
+          for (const name of LAYERS) {
+            const node = audio.createGain(), target = layerTarget(name);
+            node.label = name;
+            node.gain.value = target;
+            node.connect(music);
+            layers[name] = {node,from:target,target,start:audio.currentTime};
+          }
+        }
+        if (!bombLoad && typeof fetch === "function" && audio.decodeAudioData) {
+          bombLoad = loadBuffer("sfx-bomb").then(buffer => { bombBuffer = buffer; },
+            error => recordError("audio.sample",error));
+        }
+        if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+          resumePending = true;
+          void audio.resume().then(
+            () => { resumePending = false; },
+            error => { resumePending = false; recordError("audio.resume",error); }
+          );
+        }
+        if (withMusic && musicTimer === undefined) {
+          musicRequested = true;
+          if (!fileLoad && typeof fetch === "function" && audio.decodeAudioData) {
+            fileLoad = Promise.all(PHASES.map(async phase => [phase,await loadBuffer("bgm-"+phase)]))
+              .then(entries => { fileBuffers = Object.fromEntries(entries); },
+                error => { fileLoad = "failed"; recordError("audio.music",error); });
+          }
+          schedulePlayback();
+          musicTimer = setInterval(() => {
+            try {
+              schedulePlayback();
+            } catch (error) {
+              stopMusic();
+              recordError("audio.schedule",error);
+            }
+          },50);
+        }
+      } catch (error) {
+        resumePending = false;
+        recordError("audio.start",error);
+      }
+    },
+    setIntensity(i, bossActive, timeSeconds = 0) {
+      const intensity = Math.max(0,Math.min(1,i));
+      const next = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
+        : intensity >= COMBAT_INTENSITY ? MIX.combat : MIX.calm;
+      automaticPhase = bossActive ? "boss" : timeSeconds >= 150 || intensity >= 0.7 ? "tension" : "normal";
+      if (mix !== next) {
+        mix = next;
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs
+diff --git a/tools/perf-profile.mjs b/tools/perf-profile.mjs
+index def066ad14a8fe385eeac9f473606dc52a031221..90a976db2a77ee32c212296635a1a4f2a8de76a5
+--- a/tools/perf-profile.mjs
++++ b/tools/perf-profile.mjs
+@@ -105,18 +105,22 @@
+     const probe = window.__profileAudio;
+     return probe.scheduled >= 2 && probe.context?.state === 'running';
+   }, { timeout: 5000 });
+-  await checkErrors(page);
+ }
+ 
+-async function checkErrors(page) {
++async function checkErrors(page, allowAudioFallback) {
+   const entries = await page.evaluate(() => window.__hoshikuzuDebug.entries);
+-  if (entries.length) throw new Error(entries.map(({ type, message }) => `${type}: ${message}`).join('; '));
++  const errors = allowAudioFallback ? entries.filter(({ type, message }) =>
++    !((type === 'audio.music' || type === 'audio.sample') && message.includes('Failed to fetch'))
++  ) : entries;
++  if (errors.length) throw new Error(errors.map(({ type, message }) => `${type}: ${message}`).join('; '));
++  return entries.length - errors.length;
+ }
+ 
+-async function prepareWorkload(page, { dummyCount, minNearby }, density) {
++async function prepareWorkload(page, { dummyCount, minNearby }, density, allowAudioFallback) {
+   let step = 'start music with a field tap';
+   try {
+     await startMusic(page);
++    await checkErrors(page, allowAudioFallback);
+     // Equip the starter plus three weapons. Use two level taps before firing each
+     // demo weapon to set Lv3 and enable its recurring attacks.
+     step = 'open the Weapons tab';
+@@ -163,7 +167,6 @@
+     step = 'verify the crowd before summoning the boss';
+     const { nearby } = await page.evaluate(workloadStatus);
+     if (nearby < minNearby) throw new Error(`only ${nearby} nearby slime dummies`);
+-    await checkErrors(page);
+     return {
+       music: 'trusted field tap, running AudioContext, two melody starts observed',
+       weapons: WEAPONS.map(id => ({ id, level: WEAPON_LEVEL })),
+@@ -189,6 +192,7 @@
+ 
+ async function profile(page, target, settings, density) {
+   const { windowMs, minNearby } = settings;
++  const allowAudioFallback = target.protocol === 'file:';
+   await page.setViewport(VIEWPORT);
+   const cdp = await page.createCDPSession();
+   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_RATE });
+@@ -203,7 +207,8 @@
+     throw new Error('Game could not start in ?demo: ' + error.message);
+   }
+ 
+-  const workload = await prepareWorkload(page, settings, density);
++  const workload = await prepareWorkload(page, settings, density, allowAudioFallback);
++  await checkErrors(page, allowAudioFallback);
+   console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via ${density ? 'Hoshikuzu.addDummy' : 'Events'}; then summon boss`);
+   try {
+     await page.evaluate(() => { window.__bossProfile.armed = true; });
+@@ -240,7 +245,7 @@
+       await page.touchscreen.touchMove(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+       await sleep(INPUT_MS);
+       status = await page.evaluate(workloadStatus);
+-      if (status.errors) await checkErrors(page);
++      if (status.errors) await checkErrors(page, allowAudioFallback);
+       if (status.audioState !== 'running') throw new Error(`AudioContext became ${status.audioState} during the boss window`);
+       if (status.nearby < minNearby) throw new Error(`Crowd fell to ${status.nearby} nearby slime dummies during the boss window (minimum ${minNearby})`);
+       workload.minimumNearby = Math.min(workload.minimumNearby, status.nearby);
+@@ -250,6 +255,14 @@
+     if (started) await page.touchscreen.touchEnd();
+   }
+ 
++  const audioFallbackCount = await checkErrors(page, allowAudioFallback);
++  if (audioFallbackCount) {
++    workload.audioFallback = {
++      reason: 'Audio file loading was replaced by fallback playback under file://',
++      count: audioFallbackCount
++    };
++    console.log(`${workload.audioFallback.reason} (${audioFallbackCount} debug entries)`);
++  }
+   const frameTimesMs = await page.evaluate(() => window.__frameTimes);
+   return {
+     ...(density ? { scenario: 'maxdensity' } : {}),
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs
+diff --git a/tools/perf-profile.mjs b/tools/perf-profile.mjs
+index def066ad14a8fe385eeac9f473606dc52a031221..598aaf2ff0e99f049da7aa4e0cafba13666edec6
+--- a/tools/perf-profile.mjs
++++ b/tools/perf-profile.mjs
+@@ -105,18 +105,22 @@
+     const probe = window.__profileAudio;
+     return probe.scheduled >= 2 && probe.context?.state === 'running';
+   }, { timeout: 5000 });
+-  await checkErrors(page);
+ }
+ 
+-async function checkErrors(page) {
++async function checkErrors(page, allowAudioFallback) {
+   const entries = await page.evaluate(() => window.__hoshikuzuDebug.entries);
+-  if (entries.length) throw new Error(entries.map(({ type, message }) => `${type}: ${message}`).join('; '));
++  const errors = allowAudioFallback ? entries.filter(({ type, message }) =>
++    !((type === 'audio.music' || type === 'audio.sample') && message.includes('Failed to fetch'))
++  ) : entries;
++  if (errors.length) throw new Error(errors.map(({ type, message }) => `${type}: ${message}`).join('; '));
++  return entries.length - errors.length;
+ }
+ 
+-async function prepareWorkload(page, { dummyCount, minNearby }, density) {
++async function prepareWorkload(page, { dummyCount, minNearby }, density, allowAudioFallback) {
+   let step = 'start music with a field tap';
+   try {
+     await startMusic(page);
++    await checkErrors(page, allowAudioFallback);
+     // Equip the starter plus three weapons. Use two level taps before firing each
+     // demo weapon to set Lv3 and enable its recurring attacks.
+     step = 'open the Weapons tab';
+@@ -163,7 +167,7 @@
+     step = 'verify the crowd before summoning the boss';
+     const { nearby } = await page.evaluate(workloadStatus);
+     if (nearby < minNearby) throw new Error(`only ${nearby} nearby slime dummies`);
+-    await checkErrors(page);
++    await checkErrors(page, allowAudioFallback);
+     return {
+       music: 'trusted field tap, running AudioContext, two melody starts observed',
+       weapons: WEAPONS.map(id => ({ id, level: WEAPON_LEVEL })),
+@@ -189,6 +193,7 @@
+ 
+ async function profile(page, target, settings, density) {
+   const { windowMs, minNearby } = settings;
++  const allowAudioFallback = target.protocol === 'file:';
+   await page.setViewport(VIEWPORT);
+   const cdp = await page.createCDPSession();
+   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_RATE });
+@@ -203,7 +208,7 @@
+     throw new Error('Game could not start in ?demo: ' + error.message);
+   }
+ 
+-  const workload = await prepareWorkload(page, settings, density);
++  const workload = await prepareWorkload(page, settings, density, allowAudioFallback);
+   console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via ${density ? 'Hoshikuzu.addDummy' : 'Events'}; then summon boss`);
+   try {
+     await page.evaluate(() => { window.__bossProfile.armed = true; });
+@@ -240,7 +245,7 @@
+       await page.touchscreen.touchMove(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+       await sleep(INPUT_MS);
+       status = await page.evaluate(workloadStatus);
+-      if (status.errors) await checkErrors(page);
++      if (status.errors) await checkErrors(page, allowAudioFallback);
+       if (status.audioState !== 'running') throw new Error(`AudioContext became ${status.audioState} during the boss window`);
+       if (status.nearby < minNearby) throw new Error(`Crowd fell to ${status.nearby} nearby slime dummies during the boss window (minimum ${minNearby})`);
+       workload.minimumNearby = Math.min(workload.minimumNearby, status.nearby);
+@@ -250,6 +255,14 @@
+     if (started) await page.touchscreen.touchEnd();
+   }
+ 
++  const audioFallbackCount = await checkErrors(page, allowAudioFallback);
++  if (audioFallbackCount) {
++    workload.audioFallback = {
++      reason: 'Audio file loading was replaced by fallback playback under file://',
++      count: audioFallbackCount
++    };
++    console.log(`${workload.audioFallback.reason} (${audioFallbackCount} debug entries)`);
++  }
+   const frameTimesMs = await page.evaluate(() => window.__frameTimes);
+   return {
+     ...(density ? { scenario: 'maxdensity' } : {}),
+
+exec
+/bin/bash -lc "node --check tools/perf-profile.mjs && node --input-type=module <<'NODE'
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseArgs } from './tools/perf-profile.mjs';
+
+assert.equal(parseArgs([]).target.protocol, 'file:');
+assert.equal(parseArgs(['index.html']).target.protocol, 'file:');
+for (const url of ['file:///tmp/index.html', 'http://localhost/index.html', 'https://example.test/index.html']) {
+  const { target, density, out } = parseArgs([url + '?selftest&keep=1', '--density', '--out', 'report.json']);
+  assert.equal(target.protocol, new URL(url).protocol);
+  assert.equal(target.searchParams.has('demo'), true);
+  assert.equal(target.searchParams.has('selftest'), false);
+  assert.equal(target.searchParams.get('keep'), '1');
+  assert.equal(density, true);
+  assert.equal(out, 'report.json');
+}
+assert.throws(() => parseArgs(['ftp://example.test']), /Expected a file or HTTP/);
+for (const args of [['--out'], ['--unknown'], ['index.html', 'extra']]) assert.throws(() => parseArgs(args), /Usage/);
+
+const source = readFileSync('tools/perf-profile.mjs', 'utf8');
+const checkErrors = new Function('return (' + source.slice(source.indexOf('async function checkErrors'), source.indexOf('async function prepareWorkload')).trim() + ')')();
+const fallback = ['audio.music', 'audio.sample'].map(type => ({ type, message: 'TypeError: Failed to fetch' }));
+const page = entries => ({ evaluate: async () => entries });
+assert.equal(await checkErrors(page(fallback), true), 2);
+assert.equal(await checkErrors(page([]), true), 0);
+assert.equal(await checkErrors(page([]), false), 0);
+await assert.rejects(checkErrors(page(fallback), false), /audio.music:.*audio.sample:/);
+await assert.rejects(checkErrors(page([...fallback, { type: 'audio.music', message: 'decode error' }]), true), /"'^Error: audio.music: decode error$/);
+await assert.rejects(checkErrors(page([{ type: '"'image', message: 'Failed to fetch' }]), true), /image: Failed to fetch/);
+console.log('Argument parsing and error filtering passed');
+NODE
+git diff --check -- tools/perf-profile.mjs
+cat js/diagnostics.js | head -28" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 127ms:
+Argument parsing and error filtering passed
+"use strict";
+
+{
+  const errors = Hoshikuzu.errors = {entries:[], count:0, nonFatal:0, fatal:false};
+  function recordError(type, reason, fatal = false) {
+    let message;
+    try {
+      message = String(type === "unhandledrejection" && reason instanceof Error ? reason.message : reason);
+    } catch { message = "(文字列化できないエラー)"; }
+    errors.count++;
+    if (!fatal) errors.nonFatal++;
+    errors.entries.push({time:new Date().toISOString(),type,message});
+    if (errors.entries.length > 20) errors.entries.shift();
+    if (fatal) {
+      errors.fatal = true;
+      const banner = document.getElementById("error");
+      banner.textContent = `エラーが発生しました。 ${message}`;
+      banner.hidden = false;
+      const report = Hoshikuzu.gameplay?.hud?.report;
+      if (report) {
+        const summary = report.text.split("致命的エラーなし")[0];
+        report.setText(summary+`致命的エラーあり：${message}`).setVisible(true);
+      }
+    }
+  }
+
+  Hoshikuzu.recordError = recordError;
+  Hoshikuzu.encounterStatus = (world,status = {}) => {
+
+codex
+[tools/perf-profile.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs) を修正しました。計測対象が `file:` の場合に限り、`audio.music` または `audio.sample` のうち、メッセージに `Failed to fetch` を含むエントリを許容します。それ以外のエントリと、HTTP(S) で記録された全エントリは、従来どおり計測を中止します。
+
+フォールバックが発生した場合は、理由と件数をレポートの `workload.audioFallback` とコンソールに記録します。合成メロディの発音を確認するプローブはそのままです。
+
+構文チェック、引数パース、エラー判定のテストは通過しました。Chromium での実測は指示書どおり親側で行うため、未実施です。変更は指定の1ファイルのみで、コミットとプッシュは行っていません。
+tokens used
+41,527
+[tools/perf-profile.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs) を修正しました。計測対象が `file:` の場合に限り、`audio.music` または `audio.sample` のうち、メッセージに `Failed to fetch` を含むエントリを許容します。それ以外のエントリと、HTTP(S) で記録された全エントリは、従来どおり計測を中止します。
+
+フォールバックが発生した場合は、理由と件数をレポートの `workload.audioFallback` とコンソールに記録します。合成メロディの発音を確認するプローブはそのままです。
+
+構文チェック、引数パース、エラー判定のテストは通過しました。Chromium での実測は指示書どおり親側で行うため、未実施です。変更は指定の1ファイルのみで、コミットとプッシュは行っていません。
