@@ -24,7 +24,11 @@ const check = (name, ok, detail = '') => {
 
 const browser = await puppeteer.launch({
   executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
-  headless: 'new', pipe: true, args: ['--no-sandbox', '--disable-gpu'],
+  headless: 'new', pipe: true, args: [
+    '--no-sandbox', '--disable-gpu',
+    // Keep the canvas readable when local WebP sprites are drawn under file://.
+    ...(target.startsWith('file:') ? ['--allow-file-access-from-files'] : []),
+  ],
 });
 
 async function newGamePage() {
@@ -65,6 +69,15 @@ const bestGoldMedianX = page => page.evaluate(() => new Promise(resolve => {
   };
   requestAnimationFrame(tick);
 }));
+
+function checkGoldMovement(name, before, after, matches) {
+  if (before.median === null || after.median === null) {
+    check(name, false, `missing gold pixels (before: ${before.count}, after: ${after.count})`);
+    return;
+  }
+  const dx = after.median - before.median;
+  check(name, matches(dx), `dx=${dx} (${before.median} -> ${after.median})`);
+}
 
 // ---- 1. 非アクティブ pointerId の pointerdown を繰り返す (WebKitタップ経路の再現) ----
 {
@@ -111,18 +124,17 @@ const bestGoldMedianX = page => page.evaluate(() => new Promise(resolve => {
 {
   const { page } = await newGamePage();
   const g0 = await bestGoldMedianX(page);
+  await page.click('#mute');
   await page.keyboard.down('d');
   await sleep(1000);
   await page.keyboard.up('d');
   const g1 = await bestGoldMedianX(page);
-  const dx = g1.median - g0.median;
-  check('keyboard D 1s: player moves right ~165px', dx >= 105 && dx <= 225, `dx=${dx}`);
+  checkGoldMovement('keyboard D 1s after mute: player moves right ~165px', g0, g1, dx => dx >= 105 && dx <= 225);
   await page.keyboard.down('ArrowLeft');
   await sleep(700);
   await page.keyboard.up('ArrowLeft');
   const g2 = await bestGoldMedianX(page);
-  const dx2 = g2.median - g1.median;
-  check('keyboard ArrowLeft 0.7s: player moves left ~-115px', dx2 <= -60 && dx2 >= -175, `dx=${dx2}`);
+  checkGoldMovement('keyboard ArrowLeft 0.7s: player moves left ~-115px', g1, g2, dx => dx <= -60 && dx >= -175);
   await page.close();
 }
 
@@ -137,8 +149,7 @@ const bestGoldMedianX = page => page.evaluate(() => new Promise(resolve => {
   await sleep(600);
   await page.touchscreen.touchEnd();
   const g1 = await bestGoldMedianX(page);
-  const dx = g1.median - g0.median;
-  check('touch drag left: player follows', dx <= -40, `dx=${dx}`);
+  checkGoldMovement('touch drag left: player follows', g0, g1, dx => dx <= -40);
   check('touch drag: no pageerror / no banner', pageerrors.length === 0 && !(await bannerVisible(page)), pageerrors.join(' | '));
   await page.close();
 }
@@ -161,24 +172,40 @@ const bestGoldMedianX = page => page.evaluate(() => new Promise(resolve => {
   await fire('canvas', 'pointermove', 111, 180, 400);
   await sleep(500);
   const g1 = await bestGoldMedianX(page);
-  check('stale-pointer: drag left works without capture', g1.median < g0.median - 20,
-    `${g0.median} -> ${g1.median}`);
+  checkGoldMovement('stale-pointer: drag left works without capture', g0, g1, dx => dx < -20);
   await fire('window', 'pointerup', 111, 60, 400); // キャンバス外で離す
   await sleep(300);
   const g2 = await bestGoldMedianX(page);
   await sleep(600);
   const g3 = await bestGoldMedianX(page);
-  check('stale-pointer: movement stops after off-canvas release',
-    Math.abs(g3.median - g2.median) <= 15, `${g2.median} -> ${g3.median}`);
+  checkGoldMovement('stale-pointer: movement stops after off-canvas release', g2, g3, dx => Math.abs(dx) <= 15);
   await fire('canvas', 'pointerdown', 222, 200, 400);
   await fire('canvas', 'pointermove', 222, 320, 400);
   await sleep(500);
   const g4 = await bestGoldMedianX(page);
   await fire('canvas', 'pointerup', 222, 320, 400);
-  check('stale-pointer: next pointerdown is accepted', g4.median > g3.median + 20,
-    `${g3.median} -> ${g4.median}`);
+  checkGoldMovement('stale-pointer: next pointerdown is accepted', g3, g4, dx => dx > 20);
   check('stale-pointer: no pageerror / no banner',
     pageerrors.length === 0 && !(await bannerVisible(page)), pageerrors.join(' | '));
+  await page.close();
+}
+
+// ---- 6. frame() 外の例外でバナーが表示されても時計が進む ----
+{
+  const { page } = await newGamePage();
+  const message = 'regression: non-fatal event handler error';
+  await page.evaluate(message => new Promise(resolve => {
+    setTimeout(() => {
+      resolve();
+      throw new Error(message);
+    });
+  }), message);
+  const banner = await page.$eval('#error', el => el.hidden ? '' : el.textContent);
+  // Chromium sanitizes window.onerror messages to "Script error." on file://.
+  check('non-fatal handler error: error banner is visible', banner.trim().length > 0, banner);
+  const { advances, a, b } = await clockAdvances(page);
+  check('non-fatal handler error: timer advances with banner visible',
+    advances && await bannerVisible(page), `${a} -> ${b}`);
   await page.close();
 }
 

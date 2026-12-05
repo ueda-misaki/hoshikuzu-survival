@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
+<link rel="preload" as="image" href="assets/player.webp">
+<link rel="preload" as="image" href="assets/enemy-slime.webp">
+<link rel="preload" as="image" href="assets/enemy-golem.webp">
+<link rel="preload" as="image" href="assets/enemy-rice.webp">
+<link rel="preload" as="image" href="assets/gem.webp">
+<link rel="preload" as="image" href="assets/title.webp">
+<link rel="preload" as="image" href="assets/bg-pattern.webp">
 <title>星屑サバイバル</title>
 <style>
 :root { color-scheme: light; --paper:#f7f0e1; --ink:#3a2f2a; --pink:#d98a9e; --sage:#9caf88; --gold:#d9a441 }
@@ -38,6 +45,8 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
 .game-overlay { position:absolute; inset:0; display:grid; place-items:center; padding:12px; background:#f7f0e1cc; overflow:auto }
 .game-overlay[hidden] { display:none }
 .game-card { width:min(100%,420px); padding:clamp(14px,4vw,28px); border:1px solid #cfc1a9; border-radius:17px; background:#fff9ed; text-align:center }
+#title-art { display:block; width:100%; height:auto; border-radius:9px }
+#title-art[hidden] { display:none }
 .game-card h2 { font-size:clamp(19px,3vw,30px) }
 .game-card button { min-height:44px }
 #choices { display:grid; gap:6px; margin-top:10px }
@@ -63,6 +72,7 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
         <div class="game-card">
           <h2 id="game-heading">星煎餅工房、防衛開始！</h2>
           <p id="game-detail">先輩、星煎餅を動かして５分間守りきりましょう！</p>
+          <img id="title-art" src="assets/title.webp" width="1200" height="675" alt="">
           <button id="start" type="button">ゲーム開始</button>
           <div id="choices"></div>
           <button id="retry" type="button" hidden>もう一回！</button>
@@ -93,6 +103,10 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
       <section class="panel">
         <h2>武器</h2>
         <div id="weapons"></div>
+        <div class="controls">
+          <button id="damage-numbers" type="button" aria-pressed="true">ダメージ数字 ON</button>
+          <button id="hit-stop" type="button" aria-pressed="true">ヒットストップ ON</button>
+        </div>
         <button id="stop" type="button">全武器を停止</button>
         <output id="feedback" aria-live="polite">先輩、武器と Lv を選んで試してみましょう！</output>
       </section>
@@ -157,10 +171,17 @@ const DATA = {
   limits: {enemies:300, shots:256, dust:500},
   simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, pickupRadius:12},
   selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+  feel: {
+    killStop:0.04, golemStop:0.08, maxStop:0.09, hitFlash:0.08,
+    knockback:140, drumKnockback:320, knockbackTau:0.12,
+    stars:{capacity:400,min:8,max:14,lifeMin:0.35,lifeMax:0.6},
+    numbers:{capacity:60,speed:40,life:0.6,fontSize:12},
+    shake:{amplitude:4,life:0.15}, fireFlash:0.06
+  },
   tuning: { senbeiSpeed:360, turnAfter:0.44,
     senbeiFan:0.28, noteSpeed:260, noteLife:1.3, orbHitInterval:0.35,
-    orbSize:10, knockback:320, knockbackDecay:9, drumVisibleFor:0.32,
-    laserWidth:7, hitFlash:0.22, dragThreshold:5
+    orbSize:10, drumVisibleFor:0.32,
+    laserWidth:7, dragThreshold:5
   }
 };
 
@@ -198,7 +219,11 @@ function createWorld(width, height, random = Math.random) {
     player:{x:width/2, y:height/2, angle:0},
     enemies:new Pool(DATA.limits.enemies),
     shots:new Pool(DATA.limits.shots, () => ({hit:new Uint8Array(DATA.limits.enemies)})),
-    dust:new Pool(DATA.limits.dust)
+    dust:new Pool(DATA.limits.dust),
+    stars:new Pool(DATA.feel.stars.capacity),
+    numbers:new Pool(DATA.feel.numbers.capacity),
+    showNumbers:true, hitStopEnabled:true, hitStop:0, pausedTime:0,
+    shake:0, fireFlash:0, soundEvents:new Set()
   };
 }
 
@@ -221,20 +246,84 @@ function addDummy(world, type, x, y) {
   return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius));
 }
 
-function strike(world, enemy, damage) {
+function burst(world, enemy) {
+  const {min,max,lifeMin,lifeMax} = DATA.feel.stars;
+  const count = min+Math.floor(Math.random()*(max-min+1));
+  for (let i = 0; i < count; i++) {
+    const star = world.stars.take();
+    if (!star) break;
+    const angle = (i+Math.random())*tau/count;
+    const speed = 30+Math.random()*85;
+    const life = lifeMin+Math.random()*(lifeMax-lifeMin);
+    Object.assign(star,{x:enemy.x,y:enemy.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
+      life,maxLife:life,angle});
+  }
+}
+
+function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
+    impulse = DATA.feel.knockback) {
+  const dx = enemy.x-x, dy = enemy.y-y;
+  const distance = Math.hypot(dx,dy);
+  enemy.vx = distance ? dx/distance*impulse : impulse;
+  enemy.vy = distance ? dy/distance*impulse : 0;
   enemy.damage += damage;
   enemy.lastDamage = damage;
-  enemy.flash = DATA.tuning.hitFlash;
+  enemy.flash = DATA.feel.hitFlash;
   world.hits++;
   world.damage += damage;
-  if (world.game) {
-    enemy.hp -= damage;
-    if (enemy.hp <= 0) {
-      world.enemies.release(enemy);
-      world.kills++;
-      dropDust(world,enemy);
-    }
+  if (world.showNumbers) {
+    const number = world.numbers.take();
+    if (number) Object.assign(number,{
+      x:enemy.x,y:enemy.y-enemy.radius,damage,life:DATA.feel.numbers.life
+    });
   }
+  enemy.hp -= damage;
+  if (enemy.hp > 0) {
+    world.soundEvents.add("hit");
+    return;
+  }
+  world.soundEvents.add("kill");
+  if (world.game) {
+    world.enemies.release(enemy);
+    world.kills++;
+    dropDust(world,enemy);
+  } else {
+    // Preview lethal-hit feedback while keeping the practice dummy in place.
+    enemy.hp = DATA.enemies[enemy.type].hp;
+  }
+  burst(world,enemy);
+  if (world.hitStopEnabled) {
+    const {golemStop,killStop,maxStop} = DATA.feel;
+    world.hitStop = Math.min(maxStop,world.hitStop+(enemy.type === "golem" ? golemStop : killStop));
+  }
+}
+
+function updateEffects(world, dt) {
+  world.shake = Math.max(0,world.shake-dt);
+  world.fireFlash = Math.max(0,world.fireFlash-dt);
+  for (const star of world.stars.items) {
+    if (!star.active) continue;
+    star.life -= dt;
+    if (star.life <= 0) world.stars.release(star);
+    star.x += star.vx*dt;
+    star.y += star.vy*dt;
+    star.angle += dt*7;
+  }
+  for (const number of world.numbers.items) {
+    if (!number.active) continue;
+    number.life -= dt;
+    if (number.life <= 0) world.numbers.release(number);
+    number.y -= DATA.feel.numbers.speed*dt;
+  }
+}
+
+// Consume pause time before taking another fixed step, including within a frame
+// with several steps queued. Rendering continues with the last simulation state.
+function consumeHitStop(world, budget) {
+  const paused = Math.min(world.hitStop,budget);
+  world.hitStop -= paused;
+  world.pausedTime += paused;
+  return budget-paused;
 }
 
 function nearestEnemy(world) {
@@ -282,9 +371,7 @@ const attacks = {
       const dx = enemy.x-player.x, dy = enemy.y-player.y;
       const distance = Math.hypot(dx,dy);
       if (distance > DATA.weapons.vacuum.range + enemy.radius) continue;
-      strike(world,enemy,damage);
-      enemy.vx = distance ? dx/distance*DATA.tuning.knockback : DATA.tuning.knockback;
-      enemy.vy = distance ? dy/distance*DATA.tuning.knockback : 0;
+      strike(world,enemy,damage,player.x,player.y,DATA.feel.drumKnockback);
     }
   },
   marimba(world, level, damage) {
@@ -344,6 +431,9 @@ const attacks = {
 };
 
 function fire(world, id, level) {
+  if (id === "senbei" || id === "marimba" || id === "laser") {
+    world.fireFlash = DATA.feel.fireFlash;
+  }
   attacks[id](world,level,damageAt(DATA.weapons[id],level));
 }
 
@@ -403,6 +493,7 @@ function updateShots(world, dt) {
 
 function simulate(world, dt, move, enabled) {
   if (world.game && world.phase !== "playing") return;
+  updateEffects(world,dt);
   world.time += dt;
   if (world.game) {
     world.time = Math.min(++world.ticks * DATA.simulation.step,DATA.difficulty.duration);
@@ -424,6 +515,7 @@ function simulate(world, dt, move, enabled) {
     player.x = clamp(player.x + move.x/length*speed*dt,radius,world.width-radius);
     player.y = clamp(player.y + move.y/length*speed*dt,radius,world.height-radius);
   }
+  const friction = Math.exp(-dt/DATA.feel.knockbackTau);
   for (const enemy of world.enemies.items) {
     if (!enemy.active) continue;
     const dx = player.x-enemy.x, dy = player.y-enemy.y;
@@ -443,13 +535,14 @@ function simulate(world, dt, move, enabled) {
         Math.hypot(player.x-enemy.x,player.y-enemy.y) <= enemy.radius+radius) {
       player.hp = Math.max(0,player.hp-type.contact);
       player.invulnerableUntil = world.time+DATA.player.invulnerability;
+      world.shake = DATA.feel.shake.life;
+      world.soundEvents.add("hurt");
       speak(world,"hit");
       if (player.hp === 0) {
         setPhase(world,"defeat");
         return;
       }
     }
-    const friction = Math.exp(-DATA.tuning.knockbackDecay*dt);
     enemy.vx *= friction;
     enemy.vy *= friction;
     enemy.flash = Math.max(0,enemy.flash-dt);
@@ -472,6 +565,7 @@ function simulate(world, dt, move, enabled) {
 const COLORS = {ink:"#3a2f2a", paper:"#f7f0e1", pink:"#d98a9e", sage:"#9caf88", gold:"#d9a441"};
 const ENEMY_COLORS = {slime:"#8d715f",golem:"#b48160",rice:"#ede0aa"};
 const ENEMY_EYE_OFFSETS = [-0.33,0.33];
+const PLAYER_EYE_OFFSETS = [-5,5];
 
 function circle(ctx,x,y,r) {
   ctx.beginPath();
@@ -486,28 +580,61 @@ function star(ctx,x,y,r,angle) {
   ctx.closePath();
 }
 
+const sprites = Object.fromEntries(
+  ["player","enemy-slime","enemy-golem","enemy-rice","gem","bg-pattern"].map(name => {
+    const image = new Image();
+    image.src = `assets/${name}.webp`;
+    return [name,image];
+  })
+);
+const enemySpriteSizes = {slime:44,golem:84,rice:32};
+const flashSprites = new Map();
+const imageReady = image => image.complete && image.naturalWidth > 0;
+
+function drawSprite(ctx, name, x, y, size, flash = false) {
+  const image = sprites[name];
+  if (!imageReady(image)) return false;
+  const scale = size/Math.max(image.naturalWidth,image.naturalHeight);
+  const w = image.naturalWidth*scale, h = image.naturalHeight*scale;
+  let sprite = image;
+  if (flash) {
+    if (!flashSprites.has(image)) {
+      const silhouette = document.createElement("canvas");
+      silhouette.width = Math.ceil(w);
+      silhouette.height = Math.ceil(h);
+      const silhouetteContext = silhouette.getContext("2d");
+      if (silhouetteContext) {
+        silhouetteContext.drawImage(image,0,0,silhouette.width,silhouette.height);
+        silhouetteContext.globalCompositeOperation = "source-atop";
+        silhouetteContext.fillStyle = "#fff";
+        silhouetteContext.fillRect(0,0,silhouette.width,silhouette.height);
+      }
+      flashSprites.set(image,silhouetteContext ? silhouette : image);
+    }
+    sprite = flashSprites.get(image);
+  }
+  ctx.drawImage(sprite,x-w/2,y-h/2,w,h);
+  return true;
+}
+
 function render(ctx, world) {
   const player = world.player;
   ctx.fillStyle = COLORS.paper;
   ctx.fillRect(0,0,world.width,world.height);
-  for (let y = 25; y < world.height; y += 52) {
-    for (let x = 24; x < world.width; x += 53) {
-      if (world.game && (x+y)%3 === 0) {
-        ctx.fillStyle = "#e8ccd1";
-        for (let petal = 0; petal < 5; petal++) {
-          const angle = petal*tau/5;
-          circle(ctx,x+Math.cos(angle)*5,y+Math.sin(angle)*5,2.5);
-          ctx.fill();
-        }
-        ctx.fillStyle = "#d9a44166";
-        circle(ctx,x,y,1.8);
-        ctx.fill();
-      } else {
-        ctx.fillStyle = (x+y)%3 ? "#e7d8c3" : "#e8ccd1";
-        star(ctx,x,y,3,0);
-        ctx.fill();
+  const background = sprites["bg-pattern"];
+  if (imageReady(background)) {
+    ctx.globalAlpha = 0.18;
+    for (let y = 0; y < world.height; y += 320) {
+      for (let x = 0; x < world.width; x += 320) {
+        ctx.drawImage(background,x,y,320,320);
       }
     }
+    ctx.globalAlpha = 1;
+  }
+  ctx.save();
+  if (world.shake > 0) {
+    const strength = DATA.feel.shake.amplitude*world.shake/DATA.feel.shake.life;
+    ctx.translate(Math.sin(world.time*115)*strength,Math.cos(world.time*115)*strength);
   }
   for (const shot of world.shots.items) {
     if (!shot.active) continue;
@@ -570,85 +697,202 @@ function render(ctx, world) {
   for (const enemy of world.enemies.items) {
     if (!enemy.active) continue;
     const {x,y,radius:r} = enemy;
-    ctx.fillStyle = enemy.flash ? "#fff9ed" : ENEMY_COLORS[enemy.type];
-    ctx.strokeStyle = COLORS.ink;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (enemy.type === "golem") ctx.roundRect(x-r,y-r,2*r,2*r,8);
-    else ctx.ellipse(x,y,r,r*(enemy.type === "rice" ? 1.4 : 0.8),0,0,tau);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = COLORS.ink;
-    for (const offset of ENEMY_EYE_OFFSETS) {
-      circle(ctx,x+r*offset,y-2,2);
+    if (!drawSprite(ctx,`enemy-${enemy.type}`,x,y,enemySpriteSizes[enemy.type],enemy.flash > 0)) {
+      ctx.fillStyle = enemy.flash ? "#fff" : ENEMY_COLORS[enemy.type];
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (enemy.type === "golem") {
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(x-r,y-r,2*r,2*r,8);
+        } else {
+          ctx.moveTo(x-r+8,y-r);
+          ctx.arcTo(x+r,y-r,x+r,y+r,8);
+          ctx.arcTo(x+r,y+r,x-r,y+r,8);
+          ctx.arcTo(x-r,y+r,x-r,y-r,8);
+          ctx.arcTo(x-r,y-r,x+r,y-r,8);
+          ctx.closePath();
+        }
+      } else {
+        ctx.ellipse(x,y,r,r*(enemy.type === "rice" ? 1.4 : 0.8),0,0,tau);
+      }
       ctx.fill();
-    }
-    if (enemy.flash) {
-      ctx.font = "bold 15px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(`−${enemy.lastDamage}`,x,y-r-8);
+      ctx.stroke();
+      ctx.fillStyle = COLORS.ink;
+      for (const offset of ENEMY_EYE_OFFSETS) {
+        circle(ctx,x+r*offset,y-2,2);
+        ctx.fill();
+      }
     }
   }
+  for (const particle of world.stars.items) {
+    if (!particle.active) continue;
+    ctx.globalAlpha = particle.life/particle.maxLife;
+    ctx.fillStyle = COLORS.gold;
+    star(ctx,particle.x,particle.y,4,particle.angle);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   for (const dust of world.dust.items) {
     if (!dust.active) continue;
+    if (drawSprite(ctx,"gem",dust.x,dust.y,16)) continue;
     ctx.fillStyle = COLORS.gold;
     star(ctx,dust.x,dust.y,5+Math.min(dust.value,5),world.time*2);
     ctx.fill();
   }
   if (world.time < player.invulnerableUntil && Math.floor(world.time*20)%2) ctx.globalAlpha = 0.45;
-  ctx.fillStyle = COLORS.gold;
-  ctx.strokeStyle = COLORS.ink;
-  ctx.lineWidth = 2;
-  star(ctx,player.x,player.y,23,-Math.PI/2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = COLORS.ink;
-  for (const offset of [-5,5]) {
-    circle(ctx,player.x+offset,player.y-1,1.9);
+  if (!drawSprite(ctx,"player",player.x,player.y,56)) {
+    ctx.fillStyle = COLORS.gold;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 2;
+    star(ctx,player.x,player.y,23,-Math.PI/2);
     ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = COLORS.ink;
+    for (const offset of PLAYER_EYE_OFFSETS) {
+      circle(ctx,player.x+offset,player.y-1,1.9);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(player.x,player.y+2,4,0.25,Math.PI-0.25);
+    ctx.stroke();
   }
-  ctx.beginPath();
-  ctx.arc(player.x,player.y+2,4,0.25,Math.PI-0.25);
-  ctx.stroke();
   ctx.fillStyle = "#ae6579";
   circle(ctx,player.x+Math.cos(player.angle)*29,player.y+Math.sin(player.angle)*29,3);
   ctx.fill();
   ctx.globalAlpha = 1;
+  if (world.fireFlash > 0) {
+    ctx.globalAlpha = world.fireFlash/DATA.feel.fireFlash;
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 3;
+    circle(ctx,player.x,player.y,28);
+    ctx.stroke();
+  }
+  ctx.font = `bold ${DATA.feel.numbers.fontSize}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#fff";
+  ctx.fillStyle = COLORS.ink;
+  for (const number of world.numbers.items) {
+    if (!number.active) continue;
+    ctx.globalAlpha = number.life/DATA.feel.numbers.life;
+    ctx.strokeText(`−${number.damage}`,number.x,number.y);
+    ctx.fillText(`−${number.damage}`,number.x,number.y);
+  }
+  ctx.restore();
 }
+
+const SOUND_EFFECTS = {
+  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25},
+  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25},
+  kill:{wave:"sine",from:392,to:784,life:0.13,volume:0.14,gap:0.075},
+  pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+  hit:{wave:"square",from:240,to:155,life:0.06,volume:0.035,gap:0.065}
+};
+const MUSIC = {
+  bpm:112, volume:0.11,
+  notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+    53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+};
 
 function setupSound(restoreFocus) {
   const button = byId("mute");
   button.hidden = false;
-  let muted = false;
-  let audio, resumePending = false;
+  let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+  let audio, master, music, resumePending = false;
+  const voices = new Set(), notes = new Set(), lastEffect = new Map();
+
+  function tone(bus, active, wave, from, to, time, life, volume) {
+    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(from,time);
+    oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+    gain.gain.setValueAtTime(0.001,time);
+    gain.gain.exponentialRampToValueAtTime(volume,time+0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+    oscillator.connect(gain).connect(bus);
+    active.add(oscillator);
+    oscillator.onended = () => {
+      active.delete(oscillator);
+      oscillator.disconnect();
+      gain.disconnect();
+    };
+    oscillator.start(time);
+    oscillator.stop(time+life);
+  }
+
+  function scheduleMusic() {
+    if (muted || audio.state !== "running") return;
+    const now = audio.currentTime;
+    nextNote = Math.max(nextNote,now);
+    const interval = 30/MUSIC.bpm;
+    while (nextNote < now+0.12) {
+      const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+      tone(music,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
+      musicIndex = (musicIndex+1)%MUSIC.notes.length;
+      nextNote += interval;
+    }
+  }
+
+  function stopMusic() {
+    clearInterval(musicTimer);
+    musicTimer = undefined;
+    for (const note of notes) note.stop();
+    musicIndex = 0;
+    nextNote = 0;
+  }
+
   button.onclick = () => {
     muted = !muted;
     button.setAttribute("aria-pressed",muted);
     button.textContent = muted ? "ミュート解除" : "ミュート";
+    if (master) master.gain.value = muted ? 0 : 1;
+    if (muted) {
+      for (const voice of voices) voice.stop();
+      for (const note of notes) note.stop();
+      nextNote = 0;
+    } else if (audio && musicTimer !== undefined) {
+      scheduleMusic();
+    }
     restoreFocus();
   };
-  return index => {
-    if (muted) return;
-    try {
-      audio ??= new AudioContext();
-      if (audio.state !== "running") {
-        if (!resumePending && audio.state !== "closed") {
-          const resume = audio.resume();
-          resumePending = true;
-          void resume.catch(() => {}).finally(() => { resumePending = false; });
+
+  return {
+    start(withMusic) {
+      try {
+        if (!audio) {
+          audio = new AudioContext();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
         }
-        return;
+        if (audio.state === "suspended" && !resumePending) {
+          resumePending = true;
+          void audio.resume().catch(() => {}).finally(() => { resumePending = false; });
+        }
+        if (withMusic && musicTimer === undefined) {
+          scheduleMusic();
+          musicTimer = setInterval(scheduleMusic,50);
+        }
+      } catch {
+        // Audio availability does not affect gameplay.
       }
-      const oscillator = audio.createOscillator(), gain = audio.createGain();
-      const now = audio.currentTime;
-      oscillator.frequency.value = 330 + index*65;
-      gain.gain.setValueAtTime(0.055,now);
-      gain.gain.exponentialRampToValueAtTime(0.001,now+0.13);
-      oscillator.connect(gain).connect(audio.destination);
-      oscillator.start(now);
-      oscillator.stop(now+0.14);
-    } catch {
-      // Audio is optional on browsers that block or lack Web Audio.
+    },
+    stopMusic,
+    play(events) {
+      if (!muted && audio?.state === "running") {
+        const now = audio.currentTime;
+        for (const [name,effect] of Object.entries(SOUND_EFFECTS)) {
+          if (voices.size >= 5) break;
+          if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+          lastEffect.set(name,now);
+          tone(master,voices,effect.wave,effect.from,effect.to,now,effect.life,effect.volume);
+        }
+      }
+      events.clear();
     }
   };
 }
@@ -728,10 +972,24 @@ function startDemo() {
   const world = createWorld(canvas.width,canvas.height);
   const enabled = new Map();
   const focusCanvas = () => canvas.focus({preventScroll:true});
-  const playSound = setupSound(focusCanvas);
+  const sound = setupSound(focusCanvas);
   const feedback = byId("feedback");
+  for (const [id,label,key] of [
+    ["damage-numbers","ダメージ数字","showNumbers"],
+    ["hit-stop","ヒットストップ","hitStopEnabled"]
+  ]) {
+    const button = byId(id);
+    button.onclick = () => {
+      const on = world[key] = !world[key];
+      button.setAttribute("aria-pressed",on);
+      button.textContent = `${label} ${on ? "ON" : "OFF"}`;
+      if (!on && key === "showNumbers") world.numbers.clear();
+      if (!on && key === "hitStopEnabled") world.hitStop = 0;
+      focusCanvas();
+    };
+  }
   const weaponButtons = [];
-  for (const [index,id] of weaponIds.entries()) {
+  for (const id of weaponIds) {
     const weapon = DATA.weapons[id];
     const row = document.createElement("div");
     row.className = "weapon";
@@ -752,7 +1010,7 @@ function startDemo() {
         fire(world,id,value);
         enabled.set(id,{level:value,next:world.time+(weapon.interval ?? Infinity)});
       });
-      playSound(index);
+      sound.start(false);
       button.setAttribute("aria-pressed","true");
       feedback.textContent = `${weapon.name} Lv ${value} 発動！ ダメージ ${damageAt(weapon,value)}`;
       canvas.focus({preventScroll:true});
@@ -813,10 +1071,11 @@ function startDemo() {
       frames = 0;
     }
     accumulator += Math.min(DATA.simulation.maxFrame,elapsed);
-    while (accumulator >= DATA.simulation.step) {
+    while ((accumulator = consumeHitStop(world,accumulator)) >= DATA.simulation.step) {
       simulate(world,DATA.simulation.step,move(),enabled);
       accumulator -= DATA.simulation.step;
     }
+    sound.play(world.soundEvents);
     render(ctx,world);
     const pools = [world.enemies,world.shots,world.dust];
     const readings = [fps,world.enemies.used,...pools.map(pool => `${pool.used}/${pool.items.length}`),world.hits,world.damage];
@@ -884,7 +1143,6 @@ function speak(world, event) {
   const index = world.lineCounts[event] ?? 0;
   world.lineCounts[event] = index+1;
   world.line = lines[event][index % lines[event].length];
-  world.cue = Object.keys(lines).indexOf(event);
 }
 
 function setPhase(world, phase) {
@@ -896,7 +1154,7 @@ function createGame(width, height, random, lineCounts) {
   const world = createWorld(width,height,random);
   Object.assign(world, {
     game:true, phase:"title", ticks:0, kills:0, level:1, xp:0, nextSpawn:0, dustOrder:0,
-    enabled:new Map([["senbei",{level:1,next:0}]]), choices:[], lineCounts, line:"", cue:null
+    enabled:new Map([["senbei",{level:1,next:0}]]), choices:[], lineCounts, line:""
   });
   const {hp,speed,magnet} = DATA.player;
   Object.assign(world.player,{hp,maxHp:hp,speed,magnet,invulnerableUntil:0});
@@ -922,6 +1180,7 @@ function dropDust(world, enemy) {
   if (!dust) {
     dust = world.dust.items.reduce((oldest,item) => item.order < oldest.order ? item : oldest);
     world.xp += dust.value;
+    world.soundEvents.add("pickup");
   }
   Object.assign(dust,{x:enemy.x,y:enemy.y,value:DATA.enemies[enemy.type].dust,order:++world.dustOrder});
 }
@@ -937,6 +1196,7 @@ function collectDust(world, dt) {
     if (distance <= DATA.simulation.pickupRadius+travel) {
       world.xp += dust.value;
       world.dust.release(dust);
+      world.soundEvents.add("pickup");
     } else {
       dust.x += dx/distance*travel;
       dust.y += dy/distance*travel;
@@ -962,6 +1222,7 @@ function checkLevel(world) {
     const index = Math.floor(world.random()*candidates.length);
     world.choices.push(candidates.splice(index,1)[0]);
   }
+  world.soundEvents.add("level");
   setPhase(world,"upgrade");
 }
 
@@ -1170,11 +1431,15 @@ function startGame(selftest) {
   const random = selftest ? selftestRandom() : Math.random;
   const makeWorld = () => createGame(canvas.width,canvas.height,random,lineCounts);
   let world = makeWorld();
-  const playSound = selftest ? () => {} : setupSound(() => {
+  const sound = selftest ? null : setupSound(() => {
     if (world.phase === "playing") canvas.focus({preventScroll:true});
   });
   const input = selftest ? createAutopilot(selftestRandom()) : setupInput(canvas,() => {});
   const overlay = byId("overlay"), heading = byId("game-heading"), detail = byId("game-detail");
+  const hero = byId("title-art");
+  const hideBrokenHero = () => { hero.hidden = true; };
+  hero.addEventListener("error",hideBrokenHero);
+  if (hero.complete && !hero.naturalWidth) hideBrokenHero();
   const start = byId("start"), retry = byId("retry"), choices = byId("choices");
   const hud = {
     clock:byId("clock"), hp:byId("hp"), bar:byId("hp-bar"),
@@ -1187,8 +1452,7 @@ function startGame(selftest) {
     if (world.phase !== "title") world = makeWorld();
     setPhase(world,"playing");
     speak(world,"playing");
-    playSound(world.cue);
-    world.cue = null;
+    sound?.start(true);
     accumulator = 0;
     previous = undefined;
     if (!selftest) canvas.focus({preventScroll:true});
@@ -1203,6 +1467,7 @@ function startGame(selftest) {
       shownChoices = world.choices;
       overlay.hidden = phase === "playing" || (selftest && phase === "upgrade");
       start.hidden = phase !== "title";
+      hero.hidden = start.hidden || (hero.complete && !hero.naturalWidth);
       retry.hidden = !ended || selftest;
       choices.replaceChildren();
       if (phase === "upgrade" && !selftest) {
@@ -1227,6 +1492,7 @@ function startGame(selftest) {
         }
         choices.firstElementChild?.focus({preventScroll:true});
       } else if (ended) {
+        sound?.stopMusic();
         heading.textContent = phase === "clear" ? "工房防衛クリア！" : "ゲームオーバー";
         detail.textContent = gameRecord(world);
         if (!selftest) retry.focus({preventScroll:true});
@@ -1241,7 +1507,7 @@ function startGame(selftest) {
     updateText(hud.commentary,world.line);
     if (selftest && byId("error").hidden) {
       const status = ended ? "完走" : "実行中";
-      updateText(result,`自動プレイ ${status} ／ ${gameRecord(world)} ／ ${assertionReport} ／ エラーなし`);
+      updateText(result,`自動プレイ ${status} ／ ${gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒 ／ ${assertionReport} ／ エラーなし`);
     }
   }
 
@@ -1255,7 +1521,7 @@ function startGame(selftest) {
         const rate = selftest ? DATA.selftest.timeScale : 1;
         accumulator += Math.min(elapsed,maxFrame)*rate;
         if (selftest) accumulator = Math.min(accumulator,DATA.selftest.maxStepsPerFrame*step);
-        while (accumulator >= step && world.phase === "playing") {
+        while (world.phase === "playing" && (accumulator = consumeHitStop(world,accumulator)) >= step) {
           simulate(world,step,input(world),world.enabled);
           accumulator -= step;
           while (selftest && world.phase === "upgrade") {
@@ -1264,10 +1530,8 @@ function startGame(selftest) {
         }
         if (world.phase !== "playing") accumulator = 0;
       }
-      if (world.cue !== null) {
-        playSound(world.cue);
-        world.cue = null;
-      }
+      if (sound) sound.play(world.soundEvents);
+      else world.soundEvents.clear();
       render(ctx,world);
       updateUI();
       if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
