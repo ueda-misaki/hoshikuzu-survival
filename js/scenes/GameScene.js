@@ -4,6 +4,8 @@
 const H = Hoshikuzu;
 const {DATA, clamp} = H;
 const size = DATA.WORLD;
+const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
+const INTENSITY_ENEMY_CAP = 18;
 const directions = {
   a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
   w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
@@ -18,6 +20,7 @@ class GameScene extends Phaser.Scene {
       this.selftest = H.query.has("selftest");
       this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
       this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.nextIntensityUpdate = -Infinity;
       this.lineCounts = {};
       this.world = this.newWorld();
       this.renderWorld = new H.WorldView(this,this.world);
@@ -63,6 +66,8 @@ class GameScene extends Phaser.Scene {
     H.setPhase(this.world,"playing");
     H.speak(this.world,"playing");
     this.accumulator = 0;
+    this.nextIntensityUpdate = -Infinity;
+    this.updateSoundIntensity(this.time.now);
     this.renderWorld.reset(this.world);
     this.syncView();
     this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
@@ -161,6 +166,25 @@ class GameScene extends Phaser.Scene {
     this.accumulator = 0;
   }
 
+  updateSoundIntensity(time) {
+    if (!this.sound || time < this.nextIntensityUpdate) return;
+    this.nextIntensityUpdate = time+INTENSITY_INTERVAL_MS;
+    try {
+      const {player,enemies,boss} = this.world;
+      let nearby = 0;
+      for (const enemy of enemies.items) {
+        if (!enemy.active || enemy.hp <= 0) continue;
+        const dx = enemy.x-player.x, dy = enemy.y-player.y;
+        if (dx*dx+dy*dy > INTENSITY_RADIUS_SQUARED) continue;
+        nearby++;
+        if (nearby === INTENSITY_ENEMY_CAP) break;
+      }
+      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active));
+    } catch (error) {
+      H.recordError("audio.setIntensity",error);
+    }
+  }
+
   update(time,delta) {
     if (H.errors.fatal || !this.renderWorld || !this.hud) return;
     try {
@@ -176,6 +200,7 @@ class GameScene extends Phaser.Scene {
       if (world.phase === "playing") {
         this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
           this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+        this.updateSoundIntensity(time);
       }
       if (this.sound) {
         try { this.sound.play(world.soundEvents); } catch (error) {
