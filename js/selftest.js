@@ -1,13 +1,13 @@
 "use strict";
 
 {
-const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, growthChoices, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
 function checkEvolutions() {
-  const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11};
+  const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11,arare:34,okaki:24};
   return weaponIds.map(id => {
     const world = createWorld(720,510,() => 0);
     const {x,y} = world.player;
-    const target = addDummy(world,"golem",x+(id === "orb" ? 84 : 64),y);
+    const target = addDummy(world,"golem",x+(id === "orb" ? 84 : id === "okaki" ? 92 : 64),y);
     const enabled = new Map();
     const step = DATA.simulation.step;
     const move = {x:0,y:0};
@@ -21,6 +21,8 @@ function checkEvolutions() {
       simulate(world,step,move,enabled);
       behavior &&= target.damage === 42 && target.lastDamage === 16 && target.vx === 320;
     } else {
+      if (id === "arare") behavior = shots.length === 7;
+      if (id === "okaki") behavior = world.okaki.satellites.length === 5;
       if (id === "laser") {
         behavior = shots.length === 2 && shots.every(shot => shot.damage === 48) && target.damage === 96;
       }
@@ -66,6 +68,7 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
     checkContent(check,legacyFixture,tick,assert);
     checkV8(check,fixture,tick,assert);
     checkV9(check,fixture,tick,assert);
+    checkV10(check,tick,assert);
     return results;
   }
 
@@ -151,25 +154,26 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
     assert(world.visual.slowRemaining === 0,"敗北時にスローが残りました");
   });
   const maxed = fixture();
-  const ids = ["senbei","vacuum","marimba","orb","laser","sugar"];
-  check("武器 Lv5・6種上限", () => {
-    for (let i = 0; i < 35; i++) {
+  const ids = weaponIds;
+  check("武器 Lv5・8種上限", () => {
+    for (let i = 0; i < ids.length*6-1; i++) {
       maxed.xp += xpNeeded(maxed.level);
       checkLevel(maxed);
       chooseUpgrade(maxed,maxed.choices[0]);
-      assert(maxed.enabled.size <= 6 && [...maxed.enabled].every(([id,state]) =>
+      assert(maxed.enabled.size <= ids.length && [...maxed.enabled].every(([id,state]) =>
         ids.includes(id) && state.level >= 1 && state.level <= 5),"強化後に武器上限を超過");
     }
-    assert(maxed.enabled.size === 6 && ids.every(id => maxed.enabled.get(id)?.level === 5),
-      "6種すべてが Lv5 に到達しません");
+    assert(maxed.enabled.size === ids.length && ids.every(id => maxed.enabled.get(id)?.level === 5),
+      "8種すべてが Lv5 に到達しません");
   });
   check("全武器最大時のステータス3択", () => {
     const world = fixture();
     for (const id of ids) world.enabled.set(id,{level:5,next:Infinity,evolved:true});
     world.xp = 5;
     checkLevel(world);
-    assert(world.phase === "upgrade" && world.choices.slice().sort().join(",") === "hp,magnet,speed",
-      "候補がステータス3種と一致しません");
+    assert(world.phase === "upgrade" && world.choices.length === 3 && new Set(world.choices).size === 3 &&
+      world.choices.every(id => DATA.passives[id]?.max),
+      "候補が異なるパッシブ3種になっていません");
   });
   check("進化はLv5から各武器1回・3択に必ず提示", () => {
     const world = fixture();
@@ -198,7 +202,7 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
     assert(state.next === Infinity,"2回目の進化が発生しました");
   });
   check("強化中の sim 凍結", () => {
-    const world = fixture(() => 0.4);
+    const world = fixture(() => 0.17);
     const {player} = world;
     addEnemy(world,"slime",player.x+140,player.y);
     const enemy = world.enemies.items[0];
@@ -260,6 +264,7 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
   checkContent(check,legacyFixture,tick,assert);
   checkV8(check,fixture,tick,assert);
   checkV9(check,fixture,tick,assert);
+  checkV10(check,tick,assert);
   check("進化レーザーは近い2体を狙う", () => {
     const world = fixture();
     const {x,y} = world.player;
@@ -313,7 +318,7 @@ function checkContent(check, fixture, tick, assert) {
     world.time = world.ticks*step;
     tick(world);
   };
-  check("ボスは240秒に1体・報酬40・生存中のみHPバー", () => {
+  check("ボスは240秒に1体・報酬400・生存中のみHPバー", () => {
     const world = fixture();
     at(world,239);
     assert(world.boss === null && !encounterStatus(world).boss,"早期出現またはHPバー表示");
@@ -327,7 +332,7 @@ function checkContent(check, fixture, tick, assert) {
     strike(world,boss,2400);
     tick(world);
     assert(world.boss === null && world.bossDefeated && !encounterStatus(world).boss && world.dust.used > 1 &&
-      world.dust.items.reduce((sum,item) => sum+(item.active ? item.value : 0),0) === 40 &&
+      world.dust.items.reduce((sum,item) => sum+(item.active ? item.value : 0),0) === 400 &&
       bossResult(world) === "ボス撃破！","再出現・報酬・結果・HPバーが不一致");
   });
   check("ボスの突進予告・直進・子分召喚上限", () => {
@@ -380,7 +385,7 @@ function checkContent(check, fixture, tick, assert) {
     assert(world.enemies.used === duration/interval && world.lineCounts.rush === 1 &&
       !startRush(world),"追加湧きの総数または発火回数が不一致");
   });
-  check("エリートは180秒に1体・大ジェム15とおにぎり", () => {
+  check("エリートは180秒に1体・噴水の合計40", () => {
     const world = fixture();
     world.enabled.clear();
     at(world,180-step);
@@ -393,21 +398,11 @@ function checkContent(check, fixture, tick, assert) {
     elite.y = world.height+100;
     strike(world,elite,elite.hp);
     tick(world);
-    assert(world.eliteSpawnedAt === 180 && world.enemies.used === 0 && world.heals.used === 1 && world.bombs.used === 1 &&
-      world.dust.items[0].value === 15,"再出現、または撃破報酬が不一致");
-    const cornerDrop = world.heals.items.find(item => item.active);
-    assert(cornerDrop?.x === 0 && cornerDrop.y === world.height,"おにぎりがアリーナの外です");
-    world.player.x = DATA.simulation.playerRadius;
-    world.player.y = world.height-DATA.simulation.playerRadius;
-    world.player.hp = 50;
-    collectHeals(world);
-    assert(world.heals.used === 0 && world.player.hp === 80,"可動範囲の角から取得できません");
-    world.random = () => DATA.items.bomb.dropChance;
-    const inside = addEnemy(world,"golem",world.width/2,world.height/2,{elite:true});
-    strike(world,inside,inside.hp);
-    const insideDrop = world.heals.items.find(item => item.active);
-    assert(insideDrop?.x === inside.x && insideDrop.y === inside.y,"アリーナ内の死亡位置が変わりました");
-    assert(world.bombs.used === 1,"閾値以上の乱数で追加のボムが落ちました");
+    assert(world.eliteSpawnedAt === 180 && world.enemies.used === 0 && !world.heals.used && !world.bombs.used &&
+      world.dust.items.reduce((sum,item) => sum+(item.active ? item.value : 0),0) === 40,
+      "再出現、または撃破報酬が不一致");
+    assert(world.dust.items.every(item => !item.active ||
+      (item.x >= 0 && item.y <= world.height)),"報酬がアリーナの外です");
   });
   check("おにぎりは接触で+30・上限クランプ・20秒で消滅", () => {
     const world = fixture();
@@ -543,7 +538,7 @@ function checkV8(check, fixture, tick, assert) {
     assert(world.enemyShots.used === 96 && active(world.enemyShots).length === 96,"敵弾プールの上限が不一致");
     strike(world,enemy,enemy.hp);
     const gem = active(world.dust)[0];
-    assert(world.midbossDefeated && !world.midboss && world.bombs.used === 1 &&
+    assert(world.midbossDefeated && !world.midboss && !world.bombs.used &&
       gem?.value === 25 && gem.size === DATA.events.elite.gemSize,"中ボス撃破報酬が不一致");
   });
   check("v8: 敵弾は無敵時間を尊重し命中時に消滅", () => {
@@ -774,10 +769,268 @@ function checkV9(check, fixture, tick, assert) {
   });
 }
 
+function checkV10(check, tick, assert) {
+  const {gainXp,hurtPlayer} = Hoshikuzu;
+  const near = (a,b) => Math.abs(a-b) < 1e-9;
+  const active = pool => pool.items.filter(item => item.active);
+  const game = (mode = "normal", mods) => {
+    const world = createGame(720,510,() => 0,{}, {mode,mods});
+    world.enabled.clear();
+    world.nextSpawn = Infinity;
+    setPhase(world,"playing");
+    return world;
+  };
+  const pick = (world,id) => {
+    setPhase(world,"upgrade");
+    world.choices = [id];
+    chooseUpgrade(world,id);
+  };
+  const offer = world => {
+    world.xp = xpNeeded(world.level);
+    checkLevel(world);
+    return world.choices;
+  };
+
+  check("v10: パッシブはメタと合成される", () => {
+    const world = game("normal",{hpAdd:10,magnetAdd:12,armorMul:0.94});
+    pick(world,"might");
+    pick(world,"armor");
+    pick(world,"magnet");
+    const target = addDummy(world,"golem",100,100);
+    strike(world,target,10);
+    hurtPlayer(world,10);
+    assert(near(target.damage,10.8) && near(world.player.hp,110-10*0.94*0.93) &&
+      world.player.magnet === 100,"火力・防御・吸引の合成が不一致");
+    const hp = world.player.hp;
+    pick(world,"hp");
+    pick(world,"kiwami-hp");
+    assert(world.player.maxHp === 145 && near(world.player.hp,hp+35),"最大HPと回復が不一致");
+  });
+
+  check("v10: XPの端数と奥義の極みはメタ倍率と合成", () => {
+    const world = game("normal",{xpMul:1.2,ultRateMul:1.12});
+    pick(world,"xp");
+    pick(world,"kiwami-xp");
+    gainXp(world,25,1);
+    const xp = 1.2*1.06*1.03;
+    assert(world.xp === 1 && near(world.xpCarry,xp-1) && world.dustCollected === 25,
+      "通貨がXPに混ざったか、XP倍率または端数が不一致");
+    pick(world,"kiwami-ult");
+    world.enabled.set("senbei",{level:5,evolved:true,next:Infinity});
+    const elite = addEnemy(world,"golem",100,100,eliteOptions);
+    strike(world,elite,elite.hp);
+    assert(near(world.ult.charge,40*0.7*1.12*1.06),"撃破時の奥義ゲージ加算が不一致");
+  });
+
+  check("v10: パッシブは4種まで、所持済みはLv5まで提示", () => {
+    const world = game();
+    for (const id of weaponIds) world.enabled.set(id,{level:5,evolved:true});
+    for (const id of ["might","speed","armor","magnet"]) pick(world,id);
+    const choices = offer(world);
+    assert(choices.length === 3 && choices.every(id => world.passives.has(id)) &&
+      world.upgradeCandidates.every(id => world.passives.has(id)),"未所持の5種目が候補に入りました");
+  });
+
+  check("v10: 炎のドリルは進化とLv5が揃った瞬間に一度だけ発動", () => {
+    const world = game();
+    world.enabled.set("senbei",{level:5,evolved:false});
+    for (let i = 0; i < 4; i++) pick(world,"might");
+    pick(world,"evolve-senbei");
+    fire(world,"senbei",5,true);
+    assert(world.shots.used === 3 && !world.synergyEvents.length,"条件達成前に効果が出ました");
+    world.shots.clear();
+    pick(world,"might");
+    fire(world,"senbei",5,true);
+    pick(world,"kiwami-might");
+    assert(world.shots.used === 4 && world.synergies.has("drillFlame") &&
+      world.synergyEvents.join() === "drillFlame","発動時の効果またはイベントが不一致");
+  });
+
+  check("v10: プール枯渇時は極み3択、エンドレスLv20から1枠をローテーション", () => {
+    const normal = game();
+    for (const id of weaponIds) normal.enabled.set(id,{level:5,evolved:true});
+    for (const id of ["might","speed","armor","magnet"]) normal.passives.set(id,5);
+    const choices = offer(normal);
+    assert(new Set(choices).size === 3 && choices.every(id => id.startsWith("kiwami-")),"枯渇時の提示が不一致");
+    const endless = game("endless");
+    endless.level = 18;
+    assert(offer(endless).every(id => !id.startsWith("kiwami-")),"Lv19で極みが出ました");
+    const rotation = [];
+    for (let i = 0; i < 7; i++) {
+      const cards = offer(endless).filter(id => id.startsWith("kiwami-"));
+      assert(cards.length === 1,"極みが1枠ではありません");
+      rotation.push(cards[0]);
+      chooseUpgrade(endless,cards[0]);
+    }
+    assert(new Set(rotation.slice(0,6)).size === 6 && rotation[6] === rotation[0] &&
+      endless.kiwami.get("might") === 2,"極みのローテーションまたは累積が不一致");
+  });
+
+  check("v10: 共鳴はエンドレスのみ50星屑ごとに増加", () => {
+    for (const mode of ["normal","endless"]) {
+      const world = game(mode);
+      for (const [dust,steps] of [[49,0],[1,1],[49,1],[1,2]]) {
+        gainXp(world,dust,0);
+        assert(world.resonanceSteps === (mode === "endless" ? steps : 0) && world.xp === 0,
+          "共鳴段数または通貨とXPの分離が不一致");
+      }
+      const target = addDummy(world,"golem",100,100);
+      strike(world,target,100);
+      assert(near(target.damage,mode === "endless" ? 102 : 100),"共鳴のダメージが不一致");
+    }
+  });
+
+  check("v10: 噴水の通貨・XP・ボムと満杯時の合算", () => {
+    for (const [type,elite,total,count] of [["golem",true,40,24],["midboss",false,150,62],["boss",false,400,224]]) {
+      const world = game();
+      const enemy = addEnemy(world,type,100,100,{elite});
+      strike(world,enemy,enemy.hp);
+      const gems = active(world.dust);
+      assert(gems.length === count && gems.reduce((sum,gem) => sum+gem.value,0) === total &&
+        gems.every(gem => gem.xpValue === 1) && world.fxEvents.length === 1 &&
+        world.fxEvents[0].type === "fountain" && world.fxEvents[0].total === total &&
+        world.bombs.used === Number(type === "boss"),"噴水の内訳またはボムが不一致");
+    }
+    const full = game();
+    while (full.bombs.used < DATA.items.bomb.capacity) addBomb(full,0,0);
+    while (full.dust.used < DATA.limits.dust) dropDust(full,{type:"slime",x:0,y:0});
+    const boss = addEnemy(full,"boss",100,100);
+    strike(full,boss,boss.hp);
+    const gems = active(full.dust);
+    assert(full.heals.used === 1 && gems.length === 500 && full.xp === 0 &&
+      gems.reduce((sum,gem) => sum+gem.value,0) === 900 &&
+      gems.reduce((sum,gem) => sum+gem.xpValue,0) === 724,"満杯時の回復・星屑合算が不一致");
+  });
+
+  check("v10: 大吸引・音色の目利き・鉄壁の衛星の発動効果", () => {
+    const vacuum = game();
+    const {x,y} = vacuum.player;
+    vacuum.enabled.set("vacuum",{level:5,evolved:false});
+    for (let i = 0; i < 5; i++) pick(vacuum,"magnet");
+    pick(vacuum,"evolve-vacuum");
+    dropDust(vacuum,{type:"slime",x:x+200,y});
+    dropDust(vacuum,{type:"slime",x:x+50,y});
+    const inRange = addDummy(vacuum,"slime",x+175,y);
+    fire(vacuum,"vacuum",5,true);
+    assert(inRange.damage === 26 && active(vacuum.dust)[0].x === x+80 &&
+      active(vacuum.dust)[1].x === x,"大吸引の範囲または引き寄せ距離が不一致");
+
+    const notes = game();
+    notes.enabled.set("marimba",{level:5,evolved:false});
+    for (let i = 0; i < 5; i++) pick(notes,"xp");
+    pick(notes,"evolve-marimba");
+    notes.player.magnet = 0;
+    addEnemy(notes,"slime",x+55,y);
+    for (let i = 0; i < 12; i++) tick(notes);
+    assert(notes.kills === 1 && active(notes.dust).filter(gem => gem.value === 1).length === 2,
+      "音符による追加の星屑がありません");
+
+    const shield = game();
+    shield.enabled.set("okaki",{level:5,evolved:false});
+    for (let i = 0; i < 5; i++) pick(shield,"armor");
+    pick(shield,"evolve-okaki");
+    fire(shield,"okaki",5,true);
+    assert(shield.okaki.satellites[0].size === 40 && !hurtPlayer(shield,10) &&
+      shield.guardFlashAt === 0 && shield.guardReadyAt === 6 && shield.player.hp === 100,
+      "衛星サイズまたは最初の接触無効化が不一致");
+    assert(hurtPlayer(shield,10) && near(shield.player.hp,100-10*0.93**5),"再使用待ち中に無効化されました");
+    shield.time = 6;
+    assert(!hurtPlayer(shield,10) && shield.guardFlashAt === 6,"6秒後に再使用できません");
+  });
+
+  check("v10: 音速あられは加速し、撃破から子弾を一度だけ生成", () => {
+    const world = game();
+    const {x,y} = world.player;
+    world.enabled.set("arare",{level:5,evolved:false});
+    for (let i = 0; i < 5; i++) pick(world,"speed");
+    pick(world,"evolve-arare");
+    world.enabled.get("arare").next = Infinity;
+    const first = addEnemy(world,"slime",x+55,y);
+    const second = addEnemy(world,"golem",x+150,y);
+    second.hp = 1;
+    addDummy(world,"golem",x+250,y);
+    fire(world,"arare",5,true);
+    const [missile,...otherShots] = active(world.shots);
+    for (const shot of otherShots) world.shots.release(shot);
+    tick(world);
+    assert(near(missile.x-x,420*1.35/60),"シナジーの弾速が不一致");
+    for (let i = 0; i < 5; i++) tick(world);
+    const [child] = active(world.shots);
+    assert(!first.active && world.shots.used === 1 && child.missileChild && child.target === second &&
+      child.damage === 17,"撃破後の子弾が不一致");
+    for (let i = 0; i < 20; i++) tick(world);
+    assert(!second.active && world.shots.used === 0,"子弾から再分裂しました");
+  });
+
+  check("v10: ダメージ倍率の適用後に奥義のボス級上限を判定", () => {
+    const world = game();
+    const {x,y} = world.player;
+    world.enabled.set("vacuum",{level:5,evolved:true,next:Infinity});
+    for (let i = 0; i < 5; i++) pick(world,"might");
+    pick(world,"kiwami-might");
+    const enemy = addDummy(world,"boss",x+100,y);
+    world.ult.charge = world.ult.max;
+    for (let i = 0; i < 43; i++) tick(world);
+    assert(enemy.damage === 700 && world.ult.capUsed === 700,"倍率適用後のボス級上限が不一致");
+  });
+
+  check("v10: あられは追尾を再取得し、進化で爆風、奥義で24発", () => {
+    const world = game();
+    const {x,y} = world.player;
+    const first = addEnemy(world,"slime",x+50,y);
+    const second = addDummy(world,"golem",x+95,y);
+    pick(world,"arare");
+    tick(world);
+    assert(world.shots.used === 2 && active(world.shots).every(shot => shot.homing && shot.target === first),
+      "初弾のロックが不一致");
+    strike(world,first,first.hp);
+    tick(world);
+    assert(active(world.shots).every(shot => shot.target === second),"死亡後に再ロックしません");
+    for (let i = 0; i < 18; i++) tick(world);
+    assert(second.damage === 28,"通常弾が命中しません");
+    for (let i = 0; i < 4; i++) pick(world,"arare");
+    pick(world,"evolve-arare");
+    const splash = addDummy(world,"golem",second.x,second.y+42);
+    tick(world);
+    assert(world.shots.used === 7,"進化弾数が不一致");
+    for (let i = 0; i < 18; i++) tick(world);
+    assert(splash.damage > 0,"進化の爆風が命中しません");
+    world.ult.charge = world.ult.max;
+    tick(world);
+    const cast = world.ult.active;
+    for (let i = 0; i < 72; i++) tick(world);
+    assert(world.ult.lastFired.weapon === "arare" && cast.missilesFired === 24,"あられ奥義の発動数が不一致");
+  });
+
+  check("v10: おかきは命中と敵弾ブロック、進化と奥義で防衛", () => {
+    const world = game();
+    const {x,y} = world.player;
+    pick(world,"okaki");
+    const target = addDummy(world,"golem",x+78,y);
+    tick(world);
+    assert(target.damage === 10 && world.okaki.satellites.length === 2,"通常衛星が命中しません");
+    const shot = (sx,sy) => Object.assign(world.enemyShots.take(),{x:sx,y:sy,vx:0,vy:0,radius:8,life:10});
+    const blocked = shot(x+78,y);
+    tick(world);
+    assert(!blocked.active && target.damage === 10,"ブロックまたは再ヒット間隔が不一致");
+    for (let i = 0; i < 4; i++) pick(world,"okaki");
+    pick(world,"evolve-okaki");
+    const remote = addDummy(world,"golem",x+220,y);
+    const farShot = shot(10,10);
+    world.ult.charge = world.ult.max;
+    tick(world);
+    assert(world.okaki.satellites.length === 5 && !farShot.active && world.ult.lastFired.weapon === "okaki",
+      "進化または奥義発動時の敵弾消去が不一致");
+    for (let i = 0; i < 150; i++) tick(world);
+    assert(remote.damage >= 40 && world.ult.active === null,"拡大リングの命中または終了が不一致");
+  });
+}
+
 function checkWeaponLevels() {
   const expectedDamage = {
     senbei:[12,15,19,23,29], vacuum:[10,13,16,20,24], marimba:[7,9,11,14,17],
-    orb:[9,11,14,18,22], laser:[22,28,34,43,54], sugar:[4,5,6,8,10]
+    orb:[9,11,14,18,22], laser:[22,28,34,43,54], sugar:[4,5,6,8,10],
+    arare:[14,18,22,27,34], okaki:[10,13,16,20,24]
   };
   const results = [];
   for (const [id,damage] of Object.entries(expectedDamage)) {

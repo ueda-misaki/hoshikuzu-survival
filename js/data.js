@@ -23,6 +23,7 @@ Hoshikuzu.DATA = {
       {until:210,color:0xb7503c,alpha:0.07}, {until:270,color:0x46284e,alpha:0.12},
       {until:Number.MAX_VALUE,color:0x2a0f2e,alpha:0.16}],
     finalPhaseFrom:270, cutin:{life:0.8,widthRatio:0.35},
+    fountain:{life:0.7,rise:260},
     glow:{gemSize:34,ultSize:220,alpha:0.55}, bossAnim:{frameRate:5}
   },
   ultimates: {
@@ -32,7 +33,9 @@ Hoshikuzu.DATA = {
     marimba:{name:"ノートストーム",count:48,perSecond:30,damage:26,turnRate:4.5},
     orb:{name:"フォールダウン",count:20,damage:110,radius:70,duration:1.2},
     laser:{name:"ギガビーム",tickDamage:24,tickInterval:0.1,length:900,width:26,duration:1.4},
-    sugar:{name:"ホワイトアウト",dps:30,slowScale:0.35,duration:3.0,tickInterval:0.5}
+    sugar:{name:"ホワイトアウト",dps:30,slowScale:0.35,duration:3.0,tickInterval:0.5},
+    arare:{name:"あられメテオ",duration:1.2,count:24,damage:30,blastRadius:40,blastScale:0.5},
+    okaki:{name:"衛星防衛ライン",duration:2.5,range:300,damage:40,hitInterval:0.35}
   },
   meta:{currency:"dust",nodes:{
     speed:{name:"足腰強化",max:5,per:0.03,costs:[124,227,372,558,786]},
@@ -59,7 +62,9 @@ Hoshikuzu.DATA = {
     orb:{name:"星屑コンステレーション", damage:25, count:6, range:84, color:"#445fa4"},
     laser:{name:"ツイン・カリカリビーム", damage:48, count:2, color:"#b75066"},
     sugar:{name:"粉糖ブリザード", damage:11, spread:Math.PI/2, range:120,
-      slowScale:0.7, slowLife:1, color:"#428580"}
+      slowScale:0.7, slowLife:1, color:"#428580"},
+    arare:{name:"あられバラージ",extraCount:3,turnRate:4.2,blastRadius:46,blastScale:0.5,color:"#b97823"},
+    okaki:{name:"おかき大艦隊",count:5,range:92,size:32,knockback:120,color:"#445fa4"}
   },
   v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
   weapons: {
@@ -68,7 +73,44 @@ Hoshikuzu.DATA = {
     marimba: {name:"液体金属マリンバ", damage:7, interval:0.45},
     orb: {name:"星屑オーブ", damage:9, spin:2.4, range:64, maxCount:4},
     laser: {name:"焼きたてレーザー", damage:22, interval:2.2, visibleFor:0.25},
-    sugar: {name:"粉糖スプレー", damage:4, interval:0.2, range:90, spread:Math.PI/3}
+    sugar: {name:"粉糖スプレー", damage:4, interval:0.2, range:90, spread:Math.PI/3},
+    arare:{name:"あられミサイル",damage:14,interval:1.6,count:2,levelsPerExtra:2,speed:420,turnRate:3.2,life:2.2},
+    okaki:{name:"おかき衛星",damage:10,count:2,extraCountLevel:4,range:78,spin:2,size:26,hitInterval:0.35,knockback:60}
+  },
+  passives:{
+    slots:4, offerWeight:2,
+    might:{name:"窯の火力",max:5,per:0.08},
+    speed:{name:"軽い足取り",max:5,per:0.04},
+    armor:{name:"厚手エプロン",max:5,per:0.93},
+    magnet:{name:"星屑ポケット",max:5,per:18},
+    hp:{name:"丈夫な体",max:5,per:20},
+    xp:{name:"星屑の目利き",max:5,per:0.06}
+  },
+  kiwami:{
+    might:{name:"火力の極み",per:1.03},
+    speed:{name:"疾走の極み",per:1.02},
+    hp:{name:"頑健の極み",per:15},
+    magnet:{name:"吸引の極み",per:10},
+    xp:{name:"目利きの極み",per:1.03},
+    ult:{name:"奥義の極み",per:1.06}
+  },
+  endlessGrowth:{dustPerStep:50,mightPerStep:0.01},
+  synergies:{
+    drillFlame:{weapon:"senbei",passive:"might",level:5,name:"炎のドリル",
+      effect:"星煎餅ブーメランの投射数 +1、帰還ヒットのダメージ +50%",extraCount:1,returnDamageMul:1.5},
+    bigSuction:{weapon:"vacuum",passive:"magnet",level:5,name:"大吸引",
+      effect:"真空ドラムの範囲 +30、パルス時に星屑を自機へ最大120px引き寄せる",rangeAdd:30,dustPull:120},
+    noteEye:{weapon:"marimba",passive:"xp",level:5,name:"音色の目利き",
+      effect:"音符で撃破時、12%の確率で値1の星屑を追加",dropChance:0.12,dust:1},
+    ironWall:{weapon:"okaki",passive:"armor",level:5,name:"鉄壁の衛星",
+      effect:"衛星サイズ +25%、6秒に1回まで接触ダメージを無効化",sizeMul:1.25,guardInterval:6},
+    sonicArare:{weapon:"arare",passive:"speed",level:5,name:"音速あられ",
+      effect:"ミサイル速度 +35%、撃破時に50%ダメージの子弾が別の敵へ1回分裂",speedMul:1.35,childScale:0.5}
+  },
+  fountains:{
+    elite:{total:40,gems:[[5,4],[1,20]]},
+    midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+    boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
   },
   enemies: {
     slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},

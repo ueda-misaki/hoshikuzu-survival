@@ -13,9 +13,36 @@ const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
 const context = {};
 context.window = context;
 runInNewContext(load('js/data.js'),context);
-const {WORLD,presentation,ultimates,meta,endless,save,voice,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+// v10 additions. Keep all pre-v10 weapon and evolution data in the v7 comparison.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
 assert.deepStrictEqual(balance,baseline);
 console.log('PASS v7 balance snapshot');
+
+assert.equal(passives.slots,4);
+assert.equal(passives.offerWeight,2);
+assert.deepStrictEqual(Object.entries(passives).filter(([,passive]) => passive.max)
+  .map(([id,{max,per}]) => [id,max,per]),[
+  ['might',5,0.08],['speed',5,0.04],['armor',5,0.93],['magnet',5,18],['hp',5,20],['xp',5,0.06]
+]);
+assert.deepStrictEqual(Object.values(kiwami).map(card => card.per),[1.03,1.02,15,10,1.03,1.06]);
+assert.deepStrictEqual(endlessGrowth,{dustPerStep:50,mightPerStep:0.01});
+assert.deepStrictEqual(Object.entries(synergies).map(([id,{weapon,passive,level}]) => [id,weapon,passive,level]),[
+  ['drillFlame','senbei','might',5],['bigSuction','vacuum','magnet',5],['noteEye','marimba','xp',5],
+  ['ironWall','okaki','armor',5],['sonicArare','arare','speed',5]
+]);
+assert.deepStrictEqual(fountains,{
+  elite:{total:40,gems:[[5,4],[1,20]]},
+  midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+  boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
+});
+assert.deepStrictEqual(presentation.fountain,{life:0.7,rise:260});
+console.log('PASS v10 schema snapshot');
 
 if (simulationOnly) {
   for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {

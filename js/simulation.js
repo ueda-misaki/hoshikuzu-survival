@@ -75,6 +75,26 @@ const isBoss = type => type === "boss" || type === "midboss";
 const bossGrade = enemy => isBoss(enemy.type) || enemy.elite;
 const dustValue = enemy => enemy.elite ? DATA.events.elite.dust : DATA.enemies[enemy.type].dust;
 
+const passiveIds = Object.keys(DATA.passives).filter(id => DATA.passives[id].max);
+const kiwamiIds = Object.keys(DATA.kiwami);
+const passiveBonus = (world,id) => DATA.passives[id].per*(world.passives.get(id) ?? 0);
+const kiwamiAmount = (world,id) => DATA.kiwami[id].per*(world.kiwami.get(id) ?? 0);
+const kiwamiMultiplier = (world,id) => DATA.kiwami[id].per**(world.kiwami.get(id) ?? 0);
+
+function recalculatePlayer(world) {
+  const {player,mods} = world;
+  player.speed = DATA.player.speed*mods.speedMul*(1+passiveBonus(world,"speed"))*kiwamiMultiplier(world,"speed");
+  player.magnet = DATA.player.magnet+mods.magnetAdd+passiveBonus(world,"magnet")+kiwamiAmount(world,"magnet");
+  const maxHp = DATA.player.hp+mods.hpAdd+passiveBonus(world,"hp")+kiwamiAmount(world,"hp");
+  player.hp += maxHp-player.maxHp;
+  player.maxHp = maxHp;
+}
+
+function damageMultiplier(world) {
+  return (world.mods.mightMul ?? 1)*(1+passiveBonus(world,"might"))*kiwamiMultiplier(world,"might")*
+    (1+DATA.endlessGrowth.mightPerStep*world.resonanceSteps);
+}
+
 function createWorld(width, height, random = Math.random, options = {}) {
   if (width && typeof width === "object") {
     options = width;
@@ -86,6 +106,9 @@ function createWorld(width, height, random = Math.random, options = {}) {
   const hp = DATA.player.hp+mods.hpAdd;
   return {
     mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
+    passives:new Map(), kiwami:new Map(), kiwamiCursor:0, resonanceSteps:0,
+    synergies:new Set(), synergyEvents:[], fxEvents:[], guardReadyAt:0, guardFlashAt:-Infinity,
+    okaki:{satellites:[],damage:0,evolution:null},
     ult:{charge:0,max:DATA.ultimates.gauge.max,firedCount:0,lastFired:null,active:null,
       robin:0,capUsed:0,pendingNotes:0,noteTimer:0,starfalls:[],casts:[]},
     endless:{bossCycle:0,midbossCycle:0}, endlessPassed300:false, draftPending:0,
@@ -157,7 +180,7 @@ function addEnemy(world, type, x, y, options) {
   enemy.flightBottom = world.height;
   enemy.headingX = Math.cos(angle);
   enemy.headingY = Math.sin(angle);
-  enemy.damage = enemy.lastDamage = enemy.flash = enemy.orbReady = 0;
+  enemy.damage = enemy.lastDamage = enemy.flash = enemy.orbReady = enemy.okakiReady = 0;
   enemy.hurtAt = -Infinity;
   enemy.nextDash = world.time+boss.dashEvery;
   enemy.nextSummon = world.time+boss.summonEvery;
@@ -224,8 +247,15 @@ function knockEnemy(enemy, x, y, impulse, force = false) {
 }
 
 function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
-    impulse = DATA.feel.knockback, nonlethal = false, forceKnockback = false) {
-  if (bossEntering(world,enemy)) return;
+    impulse = DATA.feel.knockback, nonlethal = false, forceKnockback = false, cast) {
+  if (!enemy.active || bossEntering(world,enemy)) return;
+  damage *= damageMultiplier(world);
+  if (cast && bossGrade(enemy)) {
+    damage = Math.min(damage,DATA.ultimates.gauge.bossDamageCap-cast.capUsed);
+    if (damage <= 0) return;
+    cast.capUsed += damage;
+    if (cast.serial === world.ult.firedCount) world.ult.capUsed = cast.capUsed;
+  }
   if (nonlethal) damage = Math.min(damage,Math.max(0,enemy.hp-1));
   knockEnemy(enemy,x,y,impulse,forceKnockback);
   enemy.damage += damage;
@@ -266,40 +296,29 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
     dissolve.life = presentation.dissolveLife;
   }
   if (!enemy.dummy) {
+    const fountain = DATA.fountains[enemy.elite ? "elite" : enemy.type];
     if (world.game) {
       world.kills++;
       for (const state of world.enabled.values()) {
         if (!state.evolved) continue;
         const {chargePerDust} = DATA.ultimates.gauge;
         const {ult} = world;
-        ult.charge = Math.min(ult.max,ult.charge+dustValue(enemy)*chargePerDust*world.mods.ultRateMul);
+        const earnedDust = fountain?.total ?? dustValue(enemy);
+        const charge = earnedDust*chargePerDust*world.mods.ultRateMul*kiwamiMultiplier(world,"ult");
+        ult.charge = Math.min(ult.max,ult.charge+charge);
         break;
       }
     }
+    if (fountain) dropFountain(world,enemy,fountain);
+    else if (dustValue(enemy)) dropDust(world,enemy);
     if (enemy.type === "boss") {
       world.boss = null;
       world.bossDefeated = true;
-      const {gems,dust,gemSpread} = DATA.enemies.boss;
-      for (let i = 0; i < gems; i++) {
-        const angle = i*tau/gems;
-        dropDust(world,enemy,dust/gems,enemy.x+Math.cos(angle)*gemSpread,enemy.y+Math.sin(angle)*gemSpread);
-      }
+      const x = clamp(enemy.x,0,world.width), y = clamp(enemy.y,0,world.height);
+      if (!addBomb(world,x,y)) addHeal(world,x,y);
     } else if (enemy.type === "midboss") {
       world.midboss = null;
       world.midbossDefeated = true;
-      addBomb(world,enemy.x,enemy.y);
-      dropDust(world,enemy);
-    } else {
-      if (enemy.elite || DATA.enemies[enemy.type].dust) dropDust(world,enemy);
-      if (enemy.elite) {
-        // Even the arena corners are within pickup range of the player's movement bounds.
-        const x = clamp(enemy.x,0,world.width), y = clamp(enemy.y,0,world.height);
-        addHeal(world,x,y);
-        const {dropChance,dropOffset} = DATA.items.bomb;
-        if (world.random() < dropChance) {
-          addBomb(world,x+(x+dropOffset <= world.width ? dropOffset : -dropOffset),y);
-        }
-      }
     }
   } else {
     // Preview lethal-hit feedback while keeping the practice dummy in place.
@@ -321,6 +340,7 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
   if (enemy.dummy) return;
   if (enemy.type === "split") splitEnemy(world,enemy);
   world.enemies.release(enemy);
+  return true;
 }
 
 function splitEnemy(world, enemy) {
@@ -464,14 +484,44 @@ function newShot(world, kind, angle, damage, life, evolution) {
   shot.offset = 0;
   shot.ultCast = null;
   shot.target = null;
+  shot.homing = false;
   shot.tripsLeft = 0;
   shot.ghostCount = 0;
   return shot;
 }
 
+function launchMissile(world, damage, evolution, cast, origin = world.player, exclude) {
+  const weapon = DATA.weapons.arare;
+  const target = nearestEnemy(world,origin.x,origin.y,exclude);
+  if (exclude && !target) return;
+  const angle = target ? Math.atan2(target.y-origin.y,target.x-origin.x) : world.player.angle;
+  const shot = newShot(world,"arare",angle,damage,weapon.life,evolution);
+  if (!shot) return;
+  Object.assign(shot,{x:origin.x,y:origin.y,homing:true,target,targetOrder:target?.order,
+    missileChild:!!exclude,ultCast:cast});
+}
+
+function steerShot(shot, target, limit) {
+  const diff = Math.atan2(target.y-shot.y,target.x-shot.x)-shot.angle;
+  shot.angle += clamp(Math.atan2(Math.sin(diff),Math.cos(diff)),-limit,limit);
+}
+
 const isSugarShot = shot => shot.active && shot.kind === "sugar";
 
 function drumWave(world, x, y, damage, range, evolution) {
+  if (world.synergies.has("bigSuction")) {
+    const {rangeAdd,dustPull} = DATA.synergies.bigSuction;
+    range += rangeAdd;
+    for (const dust of world.dust.items) {
+      if (!dust.active) continue;
+      const dx = world.player.x-dust.x, dy = world.player.y-dust.y;
+      const distance = Math.hypot(dx,dy);
+      if (!distance) continue;
+      const fraction = Math.min(1,dustPull/distance);
+      dust.x += dx*fraction;
+      dust.y += dy*fraction;
+    }
+  }
   const shot = newShot(world,"vacuum",0,damage,DATA.tuning.drumVisibleFor,evolution);
   if (shot) {
     shot.x = x;
@@ -512,7 +562,8 @@ function laserBeam(world, target, damage, evolution, offset = 0) {
 
 const attacks = {
   senbei(world, level, damage, evolution) {
-    const count = Math.min(level, DATA.weapons.senbei.maxCount);
+    const count = Math.min(level,DATA.weapons.senbei.maxCount)+
+      (world.synergies.has("drillFlame") ? DATA.synergies.drillFlame.extraCount : 0);
     const angle = aim(world);
     for (let i = 0; i < count; i++) {
       newShot(world,"senbei",angle + (i-(count-1)/2)*DATA.tuning.senbeiFan,damage,Infinity,evolution);
@@ -562,6 +613,19 @@ const attacks = {
         i === 0 ? -8 : 8);
     }
   },
+  arare(world, level, damage, evolution) {
+    const weapon = DATA.weapons.arare;
+    const count = weapon.count+Math.floor((level-1)/weapon.levelsPerExtra)+(evolution?.extraCount ?? 0);
+    for (let i = 0; i < count; i++) launchMissile(world,damage,evolution);
+  },
+  okaki(world, level, damage, evolution) {
+    const weapon = DATA.weapons.okaki;
+    const count = evolution?.count ?? weapon.count+Number(level >= weapon.extraCountLevel);
+    world.okaki.damage = damage;
+    world.okaki.evolution = evolution;
+    world.okaki.satellites = Array.from({length:count},(_,i) => ({angle:i*tau/count}));
+    positionSatellites(world,0);
+  },
   sugar(world, level, damage, evolution) {
     const weapon = evolution ?? DATA.weapons.sugar;
     const player = world.player;
@@ -590,7 +654,7 @@ function fire(world, id, level, evolved = false) {
   const evolution = evolved ? DATA.evolutions[id] : undefined;
   if (evolution) {
     for (const shot of world.shots.items) {
-      if (shot.active && shot.kind === id && !shot.evolution) world.shots.release(shot);
+      if (shot.active && shot.kind === id && !shot.evolution && !shot.ultCast) world.shots.release(shot);
     }
   }
   attacks[id](world,level,evolution?.damage ?? damageAt(DATA.weapons[id],level),evolution);
@@ -607,6 +671,7 @@ function updateShots(world, dt) {
       continue;
     }
     let radius;
+    let damage = shot.damage;
     if (shot.kind === "senbei" || shot.kind === "ultdrill") {
       const drill = shot.kind === "ultdrill" ? DATA.ultimates.senbei : null;
       const returnScale = shot.evolution?.returnScale ?? 1;
@@ -614,6 +679,7 @@ function updateShots(world, dt) {
       const returning = shot.age >= turnAfter;
       const speed = DATA.tuning.senbeiSpeed*(drill?.speedScale ?? (returning ? returnScale : 1));
       if (returning) {
+        if (!drill && world.synergies.has("drillFlame")) damage *= DATA.synergies.drillFlame.returnDamageMul;
         if (!drill && previousAge < turnAfter) shot.hit.fill(0);
         const dx = player.x-shot.x, dy = player.y-shot.y;
         if (Math.hypot(dx,dy) <= speed*dt) {
@@ -655,16 +721,22 @@ function updateShots(world, dt) {
           trail.life = trail.maxLife = 0.15;
         }
       }
+    } else if (shot.kind === "arare") {
+      if (!shot.target?.active || shot.target.order !== shot.targetOrder) {
+        shot.target = nearestEnemy(world,shot.x,shot.y);
+        shot.targetOrder = shot.target?.order;
+      }
+      const weapon = DATA.weapons.arare;
+      if (shot.target) steerShot(shot,shot.target,(shot.evolution?.turnRate ?? weapon.turnRate)*dt);
+      const speed = weapon.speed*(world.synergies.has("sonicArare") ? DATA.synergies.sonicArare.speedMul : 1);
+      shot.x += Math.cos(shot.angle)*speed*dt;
+      shot.y += Math.sin(shot.angle)*speed*dt;
+      radius = 0;
     } else if (shot.kind === "marimba") {
       if (shot.evolution) {
         const target = shot.target?.active && shot.target.order === shot.targetOrder
           ? shot.target : nearestEnemy(world,shot.x,shot.y);
-        if (target) {
-          const diff = Math.atan2(target.y-shot.y,target.x-shot.x)-shot.angle;
-          const turn = Math.atan2(Math.sin(diff),Math.cos(diff));
-          const limit = shot.evolution.turnRate*dt;
-          shot.angle += clamp(turn,-limit,limit);
-        }
+        if (target) steerShot(shot,target,shot.evolution.turnRate*dt);
       }
       shot.x += Math.cos(shot.angle)*DATA.tuning.noteSpeed*dt;
       shot.y += Math.sin(shot.angle)*DATA.tuning.noteSpeed*dt;
@@ -687,9 +759,30 @@ function updateShots(world, dt) {
       } else {
         shot.hit[enemy.index] = 1;
       }
-      if (shot.ultCast) ultDamage(world,shot.ultCast,enemy,shot.damage);
-      else strike(world,enemy,shot.damage);
+      const lastTarget = world.enemyOrder;
+      const killed = shot.ultCast ? ultDamage(world,shot.ultCast,enemy,damage) : strike(world,enemy,damage);
+      if (shot.kind === "arare") {
+        const config = shot.ultCast ? DATA.ultimates.arare : shot.evolution;
+        const sonic = world.synergies.has("sonicArare") && !shot.missileChild;
+        let split = killed ? enemy : null;
+        if (config?.blastRadius) {
+          const {x,y} = enemy;
+          for (const other of world.enemies.items) {
+            if (!other.active || other === enemy || other.order > lastTarget ||
+                Math.hypot(other.x-x,other.y-y) > config.blastRadius) continue;
+            const splash = damage*config.blastScale;
+            const blastKill = shot.ultCast ? ultDamage(world,shot.ultCast,other,splash) : strike(world,other,splash);
+            if (blastKill && !split) split = other;
+          }
+        }
+        if (sonic && split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
+          shot.evolution,shot.ultCast,split,split);
+        world.shots.release(shot);
+        break;
+      }
       if (shot.kind === "marimba") {
+        const {dropChance,dust} = DATA.synergies.noteEye;
+        if (killed && world.synergies.has("noteEye") && world.random() < dropChance) dropDust(world,enemy,dust);
         const note = world.visual.notes.take();
         if (note) {
           note.x = enemy.x;
@@ -703,15 +796,34 @@ function updateShots(world, dt) {
   }
 }
 
-function ultDamage(world, cast, enemy, damage, x, y, impulse) {
-  if (!enemy.active || bossEntering(world,enemy)) return;
-  if (bossGrade(enemy)) {
-    damage = Math.min(damage,DATA.ultimates.gauge.bossDamageCap-cast.capUsed);
-    if (damage <= 0) return;
-    cast.capUsed += damage;
-    if (cast.serial === world.ult.firedCount) world.ult.capUsed = cast.capUsed;
+function positionSatellites(world, dt) {
+  const {satellites,evolution} = world.okaki;
+  const weapon = DATA.weapons.okaki;
+  const range = evolution?.range ?? weapon.range;
+  const size = (evolution?.size ?? weapon.size)*(world.synergies.has("ironWall") ? DATA.synergies.ironWall.sizeMul : 1);
+  for (const satellite of satellites) {
+    satellite.angle += weapon.spin*dt;
+    satellite.x = world.player.x+Math.cos(satellite.angle)*range;
+    satellite.y = world.player.y+Math.sin(satellite.angle)*range;
+    satellite.size = size;
   }
-  strike(world,enemy,damage,x,y,impulse,false,cast.weapon === "vacuum");
+}
+
+function updateSatellites(world) {
+  const {satellites,damage,evolution} = world.okaki;
+  if (!satellites.length || world.ult.casts.some(cast => cast.weapon === "okaki")) return;
+  const weapon = DATA.weapons.okaki;
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active || world.time < enemy.okakiReady || bossEntering(world,enemy)) continue;
+    const satellite = satellites.find(item => Math.hypot(enemy.x-item.x,enemy.y-item.y) <= enemy.radius+item.size/2);
+    if (!satellite) continue;
+    enemy.okakiReady = world.time+weapon.hitInterval;
+    strike(world,enemy,damage,satellite.x,satellite.y,evolution?.knockback ?? weapon.knockback);
+  }
+}
+
+function ultDamage(world, cast, enemy, damage, x, y, impulse) {
+  return strike(world,enemy,damage,x,y,impulse,false,cast.weapon === "vacuum",cast);
 }
 
 function fireUltimate(world) {
@@ -752,6 +864,11 @@ function fireUltimate(world) {
     cast.pendingNotes = config.count;
     ult.pendingNotes += config.count;
     ult.noteTimer = 1/config.perSecond;
+  }
+  if (weapon === "arare") cast.missilesFired = 0;
+  if (weapon === "okaki") {
+    cast.radius = DATA.evolutions.okaki.range;
+    world.enemyShots.clear();
   }
   if (weapon === "vacuum") Object.assign(cast,{x:player.x,y:player.y,hit:new Map()});
   if (weapon === "laser") {
@@ -806,6 +923,22 @@ function updateUltimates(world, dt) {
       if (cast.pendingNotes) {
         const untilNext = (config.count-cast.pendingNotes+1)/config.perSecond-cast.t;
         ult.noteTimer = ult.noteTimer ? Math.min(ult.noteTimer,untilNext) : untilNext;
+      }
+    } else if (cast.weapon === "arare") {
+      while (cast.missilesFired < config.count &&
+          cast.t+1e-9 >= (cast.missilesFired+1)*cast.duration/config.count) {
+        launchMissile(world,config.damage,DATA.evolutions.arare,cast);
+        cast.missilesFired++;
+      }
+    } else if (cast.weapon === "okaki") {
+      const initialRadius = DATA.evolutions.okaki.range;
+      cast.radius = initialRadius+(config.range-initialRadius)*cast.t/cast.duration;
+      const lastTarget = world.enemyOrder;
+      for (const enemy of world.enemies.items) {
+        if (!enemy.active || enemy.order > lastTarget || world.time < enemy.okakiReady || bossEntering(world,enemy) ||
+            Math.abs(Math.hypot(enemy.x-player.x,enemy.y-player.y)-cast.radius) > enemy.radius) continue;
+        enemy.okakiReady = world.time+config.hitInterval;
+        ultDamage(world,cast,enemy,config.damage);
       }
     } else if (cast.weapon === "vacuum") {
       const radius = config.range*cast.t/cast.duration;
@@ -999,6 +1132,7 @@ function simulate(world, dt, move, enabled) {
     enemy.vy *= friction;
     enemy.flash = Math.max(0,enemy.flash-dt);
   }
+  positionSatellites(world,dt);
   updateEnemyShots(world,dt);
   if (world.phase === "defeat") return;
   for (const command of world.commands) command();
@@ -1014,6 +1148,7 @@ function simulate(world, dt, move, enabled) {
     world.secondWaves.release(wave);
   }
   updateShots(world,dt);
+  updateSatellites(world);
   updateUltimates(world,dt);
   if (world.boss) {
     const history = visual.bossHistory;
@@ -1028,10 +1163,16 @@ function simulate(world, dt, move, enabled) {
   if (world.game) checkLevel(world);
 }
 
-function hurtPlayer(world, damage) {
+function hurtPlayer(world, damage, contact = true) {
   const {player,visual} = world;
   if (!world.game || world.time < player.invulnerableUntil) return false;
-  player.hp = Math.max(0,player.hp-damage*world.mods.armorMul);
+  if (contact && world.synergies.has("ironWall") && world.time >= world.guardReadyAt) {
+    world.guardFlashAt = world.time;
+    world.guardReadyAt = world.time+DATA.synergies.ironWall.guardInterval;
+    return false;
+  }
+  const armor = contact ? DATA.passives.armor.per**(world.passives.get("armor") ?? 0) : 1;
+  player.hp = Math.max(0,player.hp-damage*world.mods.armorMul*armor);
   player.hurtAt = world.time;
   visual.damage = presentation.faceDamage;
   visual.hpFlash = presentation.hpFlash;
@@ -1087,6 +1228,10 @@ function updateMidbossBurst(world, enemy, stats) {
 function updateEnemyShots(world, dt) {
   const {player,enemyShots} = world;
   if (!enemyShots.used) return;
+  if (world.ult.casts.some(cast => cast.weapon === "okaki")) {
+    enemyShots.clear();
+    return;
+  }
   for (const shot of enemyShots.items) {
     if (!shot.active) continue;
     shot.x += shot.vx*dt;
@@ -1096,8 +1241,10 @@ function updateEnemyShots(world, dt) {
     if (shot.life <= 0 || shot.x < -margin || shot.x > world.width+margin ||
         shot.y < -margin || shot.y > world.height+margin) {
       enemyShots.release(shot);
+    } else if (world.okaki.satellites.some(item => Math.hypot(item.x-shot.x,item.y-shot.y) <= item.size/2+shot.radius)) {
+      enemyShots.release(shot);
     } else if (Math.hypot(player.x-shot.x,player.y-shot.y) <= DATA.simulation.playerRadius+shot.radius &&
-        hurtPlayer(world,shot.damage)) {
+        hurtPlayer(world,shot.damage,false)) {
       enemyShots.release(shot);
       if (world.phase === "defeat") return;
     }
@@ -1116,23 +1263,11 @@ const lines = {
   clear:["やりましたね、先輩！ 工房は無事ですっ！","５分間、守りきりました！ お見事ですっ！"],
   defeat:["先輩、次こそ守りきりましょう！","ここまで粘れましたよっ！ もう一勝負です！"]
 };
-const growthChoices = {
-  speed: {
-    label:() => `移動速度 ＋${Math.round(DATA.growth.speedBonus*100)}%`,
-    apply:player => { player.speed *= 1+DATA.growth.speedBonus; }
-  },
-  hp: {
-    label:() => `最大HP ＋${DATA.growth.hpBonus}・HP ${DATA.growth.heal}回復`,
-    apply:player => {
-      player.maxHp += DATA.growth.hpBonus;
-      player.hp = Math.min(player.maxHp,player.hp+DATA.growth.heal);
-    }
-  },
-  magnet: {
-    label:() => `吸引範囲 ＋${DATA.growth.magnetBonus}px`,
-    apply:player => { player.magnet += DATA.growth.magnetBonus; }
-  }
-};
+// Card labels for the existing scene until it reads the v10 data directly.
+const growthChoices = Object.fromEntries([
+  ...passiveIds.map(id => [id,{label:() => DATA.passives[id].name}]),
+  ...kiwamiIds.map(id => [`kiwami-${id}`,{label:() => DATA.kiwami[id].name}])
+]);
 
 function speak(world, event) {
   const index = world.lineCounts[event] ?? 0;
@@ -1457,29 +1592,51 @@ function collectHeals(world) {
   }
 }
 
-function gainXp(world, value) {
-  const adjusted = value*world.mods.xpMul+world.xpCarry;
+function gainXp(world, value, xpValue = value) {
+  const adjusted = xpValue*world.mods.xpMul*(1+passiveBonus(world,"xp"))*kiwamiMultiplier(world,"xp")+world.xpCarry;
   const whole = Math.floor(adjusted);
   world.xp += whole;
   world.xpCarry = adjusted-whole;
   world.dustCollected += value;
+  world.resonanceSteps = world.mode === "endless" ? Math.floor(world.dustCollected/DATA.endlessGrowth.dustPerStep) : 0;
 }
 
 function dropDust(world, enemy, value = dustValue(enemy),
-    x = enemy.x, y = enemy.y) {
+    x = enemy.x, y = enemy.y, xpValue = value, merge = false) {
   let dust = world.dust.take();
   if (!dust) {
     dust = world.dust.items[0];
     for (const item of world.dust.items) if (item.order < dust.order) dust = item;
-    gainXp(world,dust.value);
+    if (merge) {
+      dust.xpValue = (dust.xpValue ?? dust.value)+xpValue;
+      dust.value += value;
+      return;
+    }
+    gainXp(world,dust.value,dust.xpValue);
     world.soundEvents.add("pickup");
   }
   dust.x = x;
   dust.y = y;
   dust.value = value;
+  dust.xpValue = xpValue;
   dust.attracted = false;
   dust.size = enemy.elite || enemy.type === "midboss" ? DATA.events.elite.gemSize : 16;
   dust.order = ++world.dustOrder;
+}
+
+function dropFountain(world, enemy, {total,gems}) {
+  const x = clamp(enemy.x,0,world.width), y = clamp(enemy.y,0,world.height);
+  world.fxEvents.push({type:"fountain",x,y,total});
+  const count = gems.reduce((sum,[,amount]) => sum+amount,0);
+  let index = 0;
+  for (const [value,amount] of gems) {
+    for (let i = 0; i < amount; i++) {
+      const angle = index++*tau/count;
+      const spread = DATA.enemies.boss.gemSpread;
+      dropDust(world,enemy,value,clamp(x+Math.cos(angle)*spread,0,world.width),
+        clamp(y+Math.sin(angle)*spread,0,world.height),1,true);
+    }
+  }
 }
 
 function collectDust(world, dt) {
@@ -1491,7 +1648,7 @@ function collectDust(world, dt) {
     if (!dust.attracted && distance > player.magnet) continue;
     const travel = (dust.attracted ? DATA.simulation.attractedSpeed : DATA.simulation.dustSpeed)*dt;
     if (distance <= DATA.simulation.pickupRadius+travel) {
-      gainXp(world,dust.value);
+      gainXp(world,dust.value,dust.xpValue);
       world.dust.release(dust);
       world.soundEvents.add("pickup");
     } else {
@@ -1507,7 +1664,6 @@ function xpNeeded(level) {
 
 const evolutionChoice = id => `evolve-${id}`;
 const evolutionChoices = weaponIds.map(evolutionChoice);
-const growthIds = Object.keys(growthChoices);
 const canEvolve = state => state?.level === DATA.maxLevel && !state.evolved;
 
 function checkLevel(world) {
@@ -1532,10 +1688,16 @@ function offerUpgrade(world) {
     if (canEvolve(world.enabled.get(weaponIds[i]))) candidates.push(evolutionChoices[i]);
   }
   const evolutionCount = candidates.length-evolutionStart;
-  for (const id of growthIds) candidates.push(id);
+  for (const id of passiveIds) {
+    const level = world.passives.get(id) ?? 0;
+    if (level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
+    for (let i = 0; i < DATA.passives.offerWeight; i++) candidates.push(id);
+  }
+  const kiwamiCount = !candidates.length ? DATA.growth.choices :
+    Number(world.mode === "endless" && world.level >= 20);
   world.choices.length = 0;
   world.choiceVersion++;
-  for (let i = 0; i < DATA.growth.choices; i++) {
+  for (let i = 0; i < DATA.growth.choices-kiwamiCount && candidates.length; i++) {
     const roll = world.random();
     const index = i === 0 && evolutionCount
       ? evolutionStart+Math.floor(roll*evolutionCount)
@@ -1547,6 +1709,10 @@ function offerUpgrade(world) {
       if (candidate !== id) candidates[remaining++] = candidate;
     }
     candidates.length = remaining;
+  }
+  for (let i = 0; i < kiwamiCount; i++) {
+    world.choices.push(`kiwami-${kiwamiIds[world.kiwamiCursor]}`);
+    world.kiwamiCursor = (world.kiwamiCursor+1)%kiwamiIds.length;
   }
   const visual = world.visual;
   visual.happy = presentation.faceHappy;
@@ -1582,7 +1748,15 @@ function chooseUpgrade(world, id) {
     state.evolved = false;
     world.enabled.set(id,state);
   } else {
-    growthChoices[id].apply(world.player);
+    const [levels,key] = id.startsWith("kiwami-") ? [world.kiwami,id.slice(7)] : [world.passives,id];
+    levels.set(key,(levels.get(key) ?? 0)+1);
+    recalculatePlayer(world);
+  }
+  for (const [key,{weapon,passive,level}] of Object.entries(DATA.synergies)) {
+    if (world.synergies.has(key) || !world.enabled.get(weapon)?.evolved || world.passives.get(passive) !== level) continue;
+    world.synergies.add(key);
+    world.synergyEvents.push(key);
+    world.soundEvents.add("synergy");
   }
   world.choices.length = 0;
   if (world.draftPending > 0 && --world.draftPending > 0) {
@@ -1648,13 +1822,14 @@ function createAutopilot(random) {
   };
 }
 
-const upgradePriorities = ["orb","senbei","sugar","vacuum","laser","speed","magnet","marimba","hp"];
+const upgradePriorities = ["orb","senbei","sugar","vacuum","laser","speed","magnet","marimba","hp","arare","okaki","might","armor","xp"];
 function autopilotUpgrade(world) {
   for (const id of world.choices) if (id.startsWith("evolve-")) return id;
   const {player} = world;
   const first = player.hp <= player.maxHp-DATA.growth.heal ? "hp" : "speed";
   if (world.choices.includes(first)) return first;
   for (const id of upgradePriorities) if (world.choices.includes(id)) return id;
+  return world.choices[0];
 }
 
 function bossResult(world) {

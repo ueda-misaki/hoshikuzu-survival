@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
+import { getHeapStatistics } from 'node:v8';
 
 // PLAN v7: nearest dust, density-weighted kiting and a fixed upgrade priority.
 const POLICY = {
@@ -53,6 +54,10 @@ function steer(world, move) {
   move.y += edgePush(player.y, height);
 }
 
+// Extend the existing choice-order policy with priorities for the new weapons and passives.
+const upgradePriorities = ['arare', 'okaki', 'might', 'armor', 'xp'];
+const newWeapons = new Set(upgradePriorities.slice(0, 2));
+
 const heapCheckpoints = [300, 450, 600, 750, 900];
 
 function run(H, seed, options, maxSeconds) {
@@ -69,13 +74,15 @@ function run(H, seed, options, maxSeconds) {
   const sampleEndless = () => {
     const seconds = heapCheckpoints[heapSamples.length];
     if (options.mode === 'endless' && world.time >= seconds) {
-      heapSamples.push({ seconds, heapUsed: process.memoryUsage().heapUsed, level: world.level, kills: world.kills });
+      heapSamples.push({ seconds, heapUsed: getHeapStatistics().used_heap_size, level: world.level, kills: world.kills });
     }
   };
+  let passiveKindsAt300 = null;
   let previousDamage = world.damage;
   let nextSample = 0;
   const sample = () => {
     if (world.time < nextSample) return;
+    if (nextSample === 300) passiveKindsAt300 = world.passives.size;
     samples.push({
       seconds: nextSample, level: world.level, hp: world.player.hp,
       enemies: world.enemies.used,
@@ -88,9 +95,11 @@ function run(H, seed, options, maxSeconds) {
   const resolveUpgrades = () => {
     while (world.phase === 'upgrade') {
       const choices = world.choices;
+      const legacyWeapons = choices.filter(id => H.DATA.weapons[id] && !newWeapons.has(id));
       const choice = choices.find(id => id.startsWith('evolve-')) ??
-        choices.find(id => H.DATA.weapons[id] && !world.enabled.has(id)) ??
-        choices.find(id => H.DATA.weapons[id]) ?? choices[0];
+        legacyWeapons.find(id => !world.enabled.has(id)) ??
+        legacyWeapons[0] ??
+        upgradePriorities.find(id => choices.includes(id)) ?? choices[0];
       H.chooseUpgrade(world, choice);
       for (const [id, state] of world.enabled) {
         if (!state.evolved) {
@@ -118,11 +127,13 @@ function run(H, seed, options, maxSeconds) {
     sampleEndless();
     if (world.level >= 10) lv10Seconds ??= world.time;
     world.soundEvents.clear();
+    world.synergyEvents.length = 0;
+    world.fxEvents.length = 0;
     sample();
   }
   const died = world.phase === 'defeat';
   return {
-    seed, cleared: world.phase === 'clear', level: world.level, heapSamples,
+    seed, cleared: world.phase === 'clear', level: world.level, heapSamples, passiveKindsAt300,
     dustCollected: world.dustCollected, ults: world.ult.firedCount, firstUltAt,
     survivalSeconds: world.time, died, deathSeconds: died ? world.time : null,
     // simulate applies contact damage but does not retain the attacker.
@@ -130,6 +141,7 @@ function run(H, seed, options, maxSeconds) {
     firstEvolutionAt, lv10Seconds, evolutionCount: evolvedWeapons.size,
     bossReached: world.bossSpawnedAt !== null, bossKilled: world.bossDefeated, bossKillSeconds,
     midbossReached: world.midbossSpawnedAt !== null, midbossKilled: world.midbossDefeated, midbossKillSeconds,
+    passives: Object.fromEntries(world.passives),
     weapons: Object.fromEntries(Array.from(world.enabled, ([id, { level, evolved }]) => [id, { level, evolved }]))
   };
 }
@@ -172,6 +184,12 @@ function summarize(runs, H, mode) {
   const weaponAcquisition = Object.fromEntries(H.weaponIds.map(id => [
     id, runs.filter(run => Object.hasOwn(run.weapons, id)).length / runs.length
   ]));
+  const passiveAcquisition = Object.fromEntries(Object.keys(H.DATA.passives)
+    .filter(id => H.DATA.passives[id].max)
+    .map(id => [id, runs.filter(run => Object.hasOwn(run.passives, id)).length / runs.length]));
+  const passiveKinds = run => Object.keys(run.passives).length;
+  const passiveKindsMedian = median(runs.map(passiveKinds));
+  const passiveKindsAt300Median = median(runs.map(run => run.passiveKindsAt300));
   const evolution = {
     firstEvolutionMedian: median(runs.map(run => run.firstEvolutionAt)),
     twoOrMoreRate: runs.filter(run => run.evolutionCount >= 2).length / runs.length,
@@ -197,6 +215,7 @@ function summarize(runs, H, mode) {
   const cleared = runs.filter(run => run.cleared);
   const summary = {
     deathsByTime, deathsByCause, progression, lv10MedianSeconds, weaponAcquisition, evolution, boss, midboss,
+    passiveAcquisition, passiveKindsMedian, passiveKindsAt300Median,
     clearRate: cleared.length / runs.length, deathSecondsMedian: median(runs.map(run => run.deathSeconds)),
     dustMedian: median(runs.map(run => run.dustCollected)), ultsPerRunMedian: median(runs.map(run => run.ults)),
     clearedUltsMedian: median(cleared.map(run => run.ults)), firstUltMedian: median(runs.map(run => run.firstUltAt))
@@ -255,6 +274,9 @@ function main() {
   console.table(summary.progression);
   console.log('Lv10 median seconds:', summary.lv10MedianSeconds);
   console.log('Weapon acquisition:', summary.weaponAcquisition);
+  console.log('Passive acquisition:', summary.passiveAcquisition);
+  console.log('Passive kinds median:', summary.passiveKindsMedian);
+  console.log('Passive kinds median (300s survivors):', summary.passiveKindsAt300Median);
   console.log('Evolution:', summary.evolution);
   console.log('Boss:', summary.boss);
   console.log('Midboss:', summary.midboss);
