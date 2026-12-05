@@ -866,6 +866,17 @@ function checkV10(check, tick, assert) {
       endless.kiwami.get("might") === 2,"極みのローテーションまたは累積が不一致");
   });
 
+  check("v10: エンドレスLv20で通常候補が1種なら極みで3択に補充", () => {
+    const world = game("endless");
+    world.level = 19;
+    for (const id of weaponIds) world.enabled.set(id,{level:5,evolved:true});
+    for (const id of ["might","speed","armor","magnet"]) world.passives.set(id,5);
+    world.passives.set("might",4);
+    world.kiwamiCursor = 5;
+    assert(offer(world).join() === "might,kiwami-ult,kiwami-might" && world.kiwamiCursor === 1,
+      "通常候補1種の補充または極みのローテーションが不一致");
+  });
+
   check("v10: 共鳴はエンドレスのみ50星屑ごとに増加", () => {
     for (const mode of ["normal","endless"]) {
       const world = game(mode);
@@ -938,6 +949,21 @@ function checkV10(check, tick, assert) {
     assert(!hurtPlayer(shield,10) && shield.guardFlashAt === 6,"6秒後に再使用できません");
   });
 
+  check("v10: 大吸引のパルスは表示域外の星屑を動かさない", () => {
+    const {width,height,viewWidth,viewHeight} = DATA.WORLD;
+    const world = createWorld(width,height,() => 0);
+    const {x,y} = world.player;
+    const edgeX = x+viewWidth/2+64, edgeY = y-viewHeight/2-64;
+    world.synergies.add("bigSuction");
+    dropDust(world,{type:"slime",x:edgeX,y});
+    dropDust(world,{type:"slime",x:edgeX+1,y});
+    dropDust(world,{type:"slime",x,y:edgeY-1});
+    fire(world,"vacuum",5,true);
+    const [edge,outsideX,outsideY] = active(world.dust);
+    assert(edge.x === edgeX-120 && outsideX.x === edgeX+1 && outsideX.y === y &&
+      outsideY.x === x && outsideY.y === edgeY-1,"大吸引の表示域またはマージンが不一致");
+  });
+
   check("v10: 音速あられは加速し、撃破から子弾を一度だけ生成", () => {
     const world = game();
     const {x,y} = world.player;
@@ -960,6 +986,30 @@ function checkV10(check, tick, assert) {
       child.damage === 17,"撃破後の子弾が不一致");
     for (let i = 0; i < 20; i++) tick(world);
     assert(!second.active && world.shots.used === 0,"子弾から再分裂しました");
+  });
+
+  check("v10: 爆風で敵スロットが再利用されても音速あられの子弾は撃破位置から発射", () => {
+    const world = game();
+    const {x,y} = world.player;
+    world.synergies.add("sonicArare");
+    const first = addEnemy(world,"slime",x+24,y);
+    const order = first.order;
+    const second = addEnemy(world,"split",x+50,y);
+    second.hp = 1;
+    // Reserve an earlier shot slot so the child stays at its origin on this tick.
+    const reserved = world.shots.take();
+    fire(world,"arare",5,true);
+    const [,missile,...otherShots] = active(world.shots);
+    for (const shot of [reserved,...otherShots]) world.shots.release(shot);
+    let origin;
+    world.commands.push(() => { origin = {x:first.x,y:first.y}; });
+    tick(world);
+    const [child] = active(world.shots);
+    assert(first.active && first.order !== order && first.type === "mini" && !second.active,
+      "爆風による撃破で最初の敵スロットが再利用されませんでした");
+    assert(!missile.active && world.shots.used === 1 && child.missileChild &&
+      child.x === origin.x && child.y === origin.y && child.target === first && child.targetOrder === first.order,
+      "子弾の発射位置または再利用されたスロットの追尾が不一致");
   });
 
   check("v10: ダメージ倍率の適用後に奥義のボス級上限を判定", () => {

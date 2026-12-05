@@ -12,3 +12,9 @@
 - 自己検証: `?selftest` で自動プレイのスモークテスト結果を表示。
 
 作: 上田美咲（企画・設計・検証）／ 実装: Codex ／ レビュー: GPT
+
+## 開発ログ
+
+[公開ページで星屑サバイバルを遊ぶ](https://ueda-misaki.github.io/hoshikuzu-survival/)
+
+設計の変更と開発の経緯は [PLAN.md](PLAN.md) と [品質ループの記録（.logs）](.logs/) にあります。

@@ -492,15 +492,17 @@ function newShot(world, kind, angle, damage, life, evolution) {
   return shot;
 }
 
-function launchMissile(world, damage, evolution, cast, origin = world.player, exclude) {
+function launchMissile(world, damage, evolution, cast, split) {
   const weapon = DATA.weapons.arare;
+  const origin = split ?? world.player;
+  const exclude = split && split.enemy.order === split.order ? split.enemy : undefined;
   const target = nearestEnemy(world,origin.x,origin.y,exclude);
-  if (exclude && !target) return;
+  if (split && !target) return;
   const angle = target ? Math.atan2(target.y-origin.y,target.x-origin.x) : world.player.angle;
   const shot = newShot(world,"arare",angle,damage,weapon.life,evolution);
   if (!shot) return;
   Object.assign(shot,{x:origin.x,y:origin.y,homing:true,target,targetOrder:target?.order,
-    missileChild:!!exclude,ultCast:cast});
+    missileChild:!!split,ultCast:cast});
 }
 
 function steerShot(shot, target, limit) {
@@ -513,10 +515,13 @@ const isSugarShot = shot => shot.active && shot.kind === "sugar";
 function drumWave(world, x, y, damage, range, evolution) {
   if (world.synergies.has("bigSuction")) {
     const {rangeAdd,dustPull} = DATA.synergies.bigSuction;
+    const {viewWidth,viewHeight} = DATA.WORLD;
+    const halfWidth = viewWidth/2+64, halfHeight = viewHeight/2+64;
     range += rangeAdd;
     for (const dust of world.dust.items) {
       if (!dust.active) continue;
       const dx = world.player.x-dust.x, dy = world.player.y-dust.y;
+      if (Math.abs(dx) > halfWidth || Math.abs(dy) > halfHeight) continue;
       const distance = Math.hypot(dx,dy);
       if (!distance) continue;
       const fraction = Math.min(1,dustPull/distance);
@@ -840,7 +845,7 @@ function updateShots(world, dt) {
       if (shot.kind === "arare") {
         const config = shot.ultCast ? DATA.ultimates.arare : shot.evolution;
         const sonic = world.synergies.has("sonicArare") && !shot.missileChild;
-        let split = killed ? enemy : null;
+        let split = sonic && killed ? {x:enemy.x,y:enemy.y,order:enemy.order,enemy} : null;
         if (config?.blastRadius) {
           const {x,y} = enemy;
           for (const other of world.enemies.items) {
@@ -848,11 +853,11 @@ function updateShots(world, dt) {
                 Math.hypot(other.x-x,other.y-y) > config.blastRadius) continue;
             const splash = damage*config.blastScale;
             const blastKill = shot.ultCast ? ultDamage(world,shot.ultCast,other,splash) : strike(world,other,splash);
-            if (blastKill && !split) split = other;
+            if (sonic && blastKill && !split) split = {x:other.x,y:other.y,order:other.order,enemy:other};
           }
         }
-        if (sonic && split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
-          shot.evolution,shot.ultCast,split,split);
+        if (split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
+          shot.evolution,shot.ultCast,split);
         world.shots.release(shot);
         break;
       }
@@ -1801,11 +1806,10 @@ function offerUpgrade(world) {
     if (level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
     for (let i = 0; i < DATA.passives.offerWeight; i++) candidates.push(id);
   }
-  const kiwamiCount = !candidates.length ? DATA.growth.choices :
-    Number(world.mode === "endless" && world.level >= 20);
+  const reservedKiwami = Number(world.mode === "endless" && world.level >= 20);
   world.choices.length = 0;
   world.choiceVersion++;
-  for (let i = 0; i < DATA.growth.choices-kiwamiCount && candidates.length; i++) {
+  for (let i = 0; i < DATA.growth.choices-reservedKiwami && candidates.length; i++) {
     const roll = world.random();
     const index = i === 0 && evolutionCount
       ? evolutionStart+Math.floor(roll*evolutionCount)
@@ -1818,7 +1822,7 @@ function offerUpgrade(world) {
     }
     candidates.length = remaining;
   }
-  for (let i = 0; i < kiwamiCount; i++) {
+  while (world.choices.length < DATA.growth.choices) {
     world.choices.push(`kiwami-${kiwamiIds[world.kiwamiCursor]}`);
     world.kiwamiCursor = (world.kiwamiCursor+1)%kiwamiIds.length;
   }

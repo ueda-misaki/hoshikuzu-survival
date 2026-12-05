@@ -424,6 +424,12 @@ class WorldView {
       const {x,y,angle,age,life} = shot;
       if (shot.kind === "marimba") {
         display(note,this.texture("fx-note"),x,y,P.noteSize);
+      } else if (shot.kind === "arare") {
+        const radius = shot.missileChild ? 3 : 4;
+        const tail = radius*3;
+        g.lineStyle(2,0xe4b55e,0.85).lineBetween(x,y,x-Math.cos(angle)*tail,y-Math.sin(angle)*tail);
+        g.fillStyle(INK).fillCircle(x,y,radius+1);
+        g.fillStyle(0xfffdf5).fillCircle(x,y,radius);
       } else if (shot.kind === "vacuum") {
         ring(g,x,y,shot.range*age/life,0x697c54,1-age/life,5);
       } else if (shot.kind === "laser") {
@@ -455,6 +461,20 @@ class WorldView {
       } else {
         star(g,x,y,DATA.tuning.orbSize,age*15,0xc58ba8,1,true);
       }
+    }
+  }
+
+  satellites(world) {
+    const g = this.over;
+    const guardAge = world.time-world.guardFlashAt;
+    const bright = guardAge >= 0 && guardAge < 0.3 && Math.floor(guardAge*20)%2 === 0;
+    for (const {x,y,size} of world.okaki.satellites) {
+      const radius = size/2;
+      g.fillStyle(INK).fillCircle(x,y,radius);
+      g.fillStyle(bright ? 0xfff9df : 0xc2833d).fillCircle(x,y,radius*0.9);
+      ring(g,x,y,radius*0.7,0xf1c182,0.85,2);
+      g.fillStyle(0x925e32,0.85).fillCircle(x-radius*0.28,y-radius*0.18,radius*0.11)
+        .fillCircle(x+radius*0.26,y+radius*0.23,radius*0.09);
     }
   }
 
@@ -508,6 +528,9 @@ class WorldView {
       const x = cast.x ?? player.x, y = cast.y ?? player.y;
       this.shockwave(x,y,DATA.ultimates.vacuum.range*(1-fade),fade);
       this.ultimateGlow(x,y,P.glow.ultSize,fade);
+    } else if (weapon === "okaki") {
+      ring(this.over,player.x,player.y,cast.radius,0xd9a441,0.45+0.4*fade,6);
+      ring(this.over,player.x,player.y,cast.radius,0xfff6d2,0.85,2);
     } else if (weapon === "laser") {
       const {length,width} = DATA.ultimates.laser;
       const x = player.x+Math.cos(angle)*length, y = player.y+Math.sin(angle)*length;
@@ -689,9 +712,14 @@ class WorldView {
     this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
     this.sync(this.notes,visual.notes.items,this.note);
     this.shots(world);
+    this.satellites(world);
     this.sync(this.enemies,world.enemies.items,this.enemy);
     this.sync(this.bursts,world.bursts.items,this.burst);
-    for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
+    let activeStars = 0;
+    for (const p of world.stars.items) {
+      if (!p.active || (this.qualityLevel >= 2 && activeStars++%2 !== 0)) continue;
+      star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
+    }
     this.sync(this.gems,world.dust.items,this.gem);
     for (let i = this.gemGlowUsed; i < oldGemGlows; i++) this.gemGlows[i].setVisible(false);
     for (let i = this.ultGlowUsed; i < oldUltGlows; i++) this.ultGlows[i].setVisible(false);
