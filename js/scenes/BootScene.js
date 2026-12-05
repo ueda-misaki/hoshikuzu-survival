@@ -1,5 +1,8 @@
 "use strict";
 
+Hoshikuzu.presentationFlags ??= {};
+Hoshikuzu.presentationFlags.anim ??= true;
+
 Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
   constructor() { super("BootScene"); }
 
@@ -8,13 +11,21 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
     const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
       "enemy-rice","enemy-crow","enemy-boss","item-onigiri","gem","bg-pattern","fx-burst",
       "fx-levelup","fx-note","face-normal","face-damage","face-happy","title"];
-    Promise.all(names.map(name => new Promise(resolve => {
+    const sheets = {
+      "player-walk": {count:4,frameRate:8},
+      "enemy-slime-walk": {count:4,frameRate:6},
+      "enemy-golem-walk": {count:2,frameRate:3}
+    };
+    Promise.all([...names,...Object.keys(sheets)].map(name => new Promise(resolve => {
       const image = new Image();
       image.onload = () => {
         try {
-          this.textures.addImage(name,image);
-          if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
-          if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
+          if (sheets[name]) this.registerAnimation(name,image,sheets[name]);
+          else {
+            this.textures.addImage(name,image);
+            if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
+            if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
+          }
         } catch (error) {
           Hoshikuzu.recordError("image",error);
         }
@@ -31,6 +42,30 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
       }
       this.scene.start("GameScene");
     }).catch(error => Hoshikuzu.recordError("boot",error,true));
+  }
+
+  registerAnimation(name,image,{count,frameRate}) {
+    const frameWidth = image.naturalWidth/count, frameHeight = image.naturalHeight;
+    if (!Number.isInteger(frameWidth) || frameWidth !== frameHeight) {
+      throw new Error(`Invalid sprite sheet dimensions: ${name}`);
+    }
+    this.textures.addSpriteSheet(name,image,{frameWidth,frameHeight});
+    const variants = [];
+    if (name.startsWith("enemy-")) variants.push(this.variant(name,image,"#fff","-flash"));
+    if (name === "enemy-golem-walk") {
+      variants.push(this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite"));
+    }
+    for (const texture of variants) {
+      for (let frame = 0; frame < count; frame++) {
+        texture.add(frame,0,frame*frameWidth,0,frameWidth,frameHeight);
+      }
+    }
+    this.anims.create({
+      key:name,
+      frames:this.anims.generateFrameNumbers(name,{start:0,end:count-1}),
+      frameRate,
+      repeat:-1
+    });
   }
 
   fallback(name) {
@@ -89,7 +124,8 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
     ctx.drawImage(image,0,0);
     ctx.globalCompositeOperation = "source-atop";
     ctx.fillStyle = color;
-    ctx.fillRect(0,0,image.naturalWidth,image.naturalHeight);
+    ctx.fillRect(0,0,texture.width,texture.height);
     texture.refresh();
+    return texture;
   }
 };
