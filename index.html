@@ -237,20 +237,26 @@ function strike(world, enemy, damage) {
   }
 }
 
-function aim(world) {
+function nearestEnemy(world) {
   const player = world.player;
-  let angle = player.angle;
+  let target;
   let shortest = Infinity;
   for (const enemy of world.enemies.items) {
     if (!enemy.active) continue;
     const dx = enemy.x - player.x, dy = enemy.y - player.y;
     const distance = dx*dx + dy*dy;
-    if (distance < shortest && distance > 0) {
+    if (distance < shortest) {
       shortest = distance;
-      angle = Math.atan2(dy,dx);
+      target = enemy;
     }
   }
-  return angle;
+  return target;
+}
+
+function aim(world, target = nearestEnemy(world)) {
+  const player = world.player;
+  if (!target || (target.x === player.x && target.y === player.y)) return player.angle;
+  return Math.atan2(target.y-player.y,target.x-player.x);
 }
 
 function newShot(world, kind, angle, damage, life) {
@@ -292,10 +298,17 @@ const attacks = {
     }
     const count = Math.min(level,DATA.weapons.orb.maxCount);
     for (const enemy of world.enemies.items) enemy.orbReady = world.time;
-    for (let i = 0; i < count; i++) newShot(world,"orb",i*tau/count,damage,Infinity);
+    for (let i = 0; i < count; i++) {
+      const angle = i*tau/count;
+      const shot = newShot(world,"orb",angle,damage,Infinity);
+      if (!shot) break;
+      shot.x += Math.cos(angle)*DATA.weapons.orb.range;
+      shot.y += Math.sin(angle)*DATA.weapons.orb.range;
+    }
   },
   laser(world, level, damage) {
-    const angle = aim(world);
+    const target = nearestEnemy(world);
+    const angle = aim(world,target);
     const shot = newShot(world,"laser",angle,damage,DATA.weapons.laser.visibleFor);
     if (!shot) return;
     const dx = Math.cos(angle), dy = Math.sin(angle);
@@ -303,11 +316,12 @@ const attacks = {
       dx === 0 ? Infinity : ((dx > 0 ? world.width : 0) - shot.x) / dx,
       dy === 0 ? Infinity : ((dy > 0 ? world.height : 0) - shot.y) / dy
     );
+    const reach = target ? Math.max(shot.length,Math.hypot(target.x-shot.x,target.y-shot.y)) : shot.length;
     for (const enemy of world.enemies.items) {
       if (!enemy.active) continue;
       const x = enemy.x-shot.x, y = enemy.y-shot.y;
       const along = x*dx+y*dy;
-      if (along >= -enemy.radius && along <= shot.length + enemy.radius &&
+      if (along >= -enemy.radius && along <= reach + enemy.radius &&
           Math.abs(x*dy-y*dx) <= enemy.radius + DATA.tuning.laserWidth) strike(world,enemy,damage);
     }
   },
@@ -445,7 +459,7 @@ function simulate(world, dt, move, enabled) {
   for (const [id, state] of enabled) {
     if (world.time >= state.next) {
       fire(world,id,state.level);
-      state.next += DATA.weapons[id].interval;
+      state.next += DATA.weapons[id].interval ?? Infinity;
     }
   }
   updateShots(world,dt);
@@ -456,6 +470,9 @@ function simulate(world, dt, move, enabled) {
 }
 
 const COLORS = {ink:"#3a2f2a", paper:"#f7f0e1", pink:"#d98a9e", sage:"#9caf88", gold:"#d9a441"};
+const ENEMY_COLORS = {slime:"#8d715f",golem:"#b48160",rice:"#ede0aa"};
+const ENEMY_EYE_OFFSETS = [-0.33,0.33];
+
 function circle(ctx,x,y,r) {
   ctx.beginPath();
   ctx.arc(x,y,r,0,tau);
@@ -533,9 +550,18 @@ function render(ctx, world) {
       ctx.font = "bold 22px sans-serif";
       ctx.fillText("♪",shot.x-6,shot.y+6);
     } else {
-      ctx.fillStyle = shot.kind === "orb" ? "#c58ba8" : COLORS.gold;
       ctx.strokeStyle = COLORS.ink;
-      star(ctx,shot.x,shot.y,shot.kind === "orb" ? DATA.tuning.orbSize : 13,shot.age*15);
+      if (shot.kind === "senbei") {
+        const rotation = shot.age*15;
+        ctx.fillStyle = COLORS.gold;
+        ctx.beginPath();
+        ctx.moveTo(shot.x,shot.y);
+        ctx.arc(shot.x,shot.y,13,rotation-Math.PI/3,rotation+Math.PI/3);
+        ctx.closePath();
+      } else {
+        ctx.fillStyle = "#c58ba8";
+        star(ctx,shot.x,shot.y,DATA.tuning.orbSize,shot.age*15);
+      }
       ctx.fill();
       ctx.stroke();
     }
@@ -544,7 +570,7 @@ function render(ctx, world) {
   for (const enemy of world.enemies.items) {
     if (!enemy.active) continue;
     const {x,y,radius:r} = enemy;
-    ctx.fillStyle = enemy.flash ? "#fff9ed" : {slime:"#8d715f",golem:"#b48160",rice:"#ede0aa"}[enemy.type];
+    ctx.fillStyle = enemy.flash ? "#fff9ed" : ENEMY_COLORS[enemy.type];
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -553,7 +579,7 @@ function render(ctx, world) {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = COLORS.ink;
-    for (const offset of [-0.33,0.33]) {
+    for (const offset of ENEMY_EYE_OFFSETS) {
       circle(ctx,x+r*offset,y-2,2);
       ctx.fill();
     }
@@ -590,21 +616,29 @@ function render(ctx, world) {
   ctx.globalAlpha = 1;
 }
 
-function setupSound() {
+function setupSound(restoreFocus) {
   const button = byId("mute");
   button.hidden = false;
   let muted = false;
-  let audio;
+  let audio, resumePending = false;
   button.onclick = () => {
     muted = !muted;
     button.setAttribute("aria-pressed",muted);
     button.textContent = muted ? "ミュート解除" : "ミュート";
+    restoreFocus();
   };
   return index => {
     if (muted) return;
     try {
       audio ??= new AudioContext();
-      if (audio.state !== "running") void audio.resume().catch(() => {});
+      if (audio.state !== "running") {
+        if (!resumePending && audio.state !== "closed") {
+          const resume = audio.resume();
+          resumePending = true;
+          void resume.catch(() => {}).finally(() => { resumePending = false; });
+        }
+        return;
+      }
       const oscillator = audio.createOscillator(), gain = audio.createGain();
       const now = audio.currentTime;
       oscillator.frequency.value = 330 + index*65;
@@ -684,7 +718,8 @@ function startDemo() {
   if (!ctx) throw new Error("Canvas 2D を利用できません。");
   const world = createWorld(canvas.width,canvas.height);
   const enabled = new Map();
-  const playSound = setupSound();
+  const focusCanvas = () => canvas.focus({preventScroll:true});
+  const playSound = setupSound(focusCanvas);
   const feedback = byId("feedback");
   const weaponButtons = [];
   for (const [index,id] of weaponIds.entries()) {
@@ -721,6 +756,7 @@ function startDemo() {
     world.commands.push(() => { enabled.clear(); world.shots.clear(); });
     for (const button of weaponButtons) button.setAttribute("aria-pressed","false");
     feedback.textContent = "全武器を停止しました、先輩！";
+    focusCanvas();
   };
   const enemyType = byId("enemyType");
   for (const [id,type] of Object.entries(DATA.enemies)) enemyType.add(new Option(type.name,id));
@@ -734,14 +770,19 @@ function startDemo() {
   byId("add").onclick = () => {
     const angle = world.enemies.used*2.39996;
     place(world.player.x+Math.cos(angle)*78, world.player.y+Math.sin(angle)*78);
+    focusCanvas();
   };
-  byId("clear").onclick = () => world.commands.push(() => world.enemies.clear());
+  byId("clear").onclick = () => {
+    world.commands.push(() => world.enemies.clear());
+    focusCanvas();
+  };
   const movingButton = byId("moving");
   movingButton.onclick = () => {
     const moving = movingButton.getAttribute("aria-pressed") !== "true";
     movingButton.setAttribute("aria-pressed",moving);
     movingButton.textContent = moving ? "移動中" : "静止中";
     world.commands.push(() => { world.moving = moving; });
+    focusCanvas();
   };
 
   const labels = ["FPS","敵数","敵プール","弾プール","星屑プール","命中","累積ダメージ"];
@@ -781,9 +822,13 @@ function startDemo() {
 function runDemoSelftest() {
   const result = byId("test");
   result.hidden = false;
+  const expectedDamage = {
+    senbei:[12,15,19,23,29], vacuum:[10,13,16,20,24], marimba:[7,9,11,14,17],
+    orb:[9,11,14,18,22], laser:[22,28,34,43,54], sugar:[4,5,6,8,10]
+  };
   let checked = 0;
-  for (const id of weaponIds) {
-    for (let level = 1; level <= DATA.maxLevel; level++) {
+  for (const [id,damage] of Object.entries(expectedDamage)) {
+    for (let level = 1; level <= 5; level++) {
       const world = createWorld(720,510,() => 0);
       const {x,y} = world.player;
       addDummy(world,"slime",x+64,y);
@@ -792,7 +837,7 @@ function runDemoSelftest() {
       for (let i = 0; i < 30; i++) simulate(world,DATA.simulation.step,{x:0,y:0},enabled);
       const target = world.enemies.items[0];
       if (world.enemies.used !== 1 || !target.active || world.hits < 1 ||
-          target.lastDamage !== damageAt(DATA.weapons[id],level)) {
+          target.lastDamage !== damage[level-1]) {
         throw new Error(`発動テスト失敗 ${id} Lv ${level}`);
       }
       checked++;
@@ -915,15 +960,118 @@ function chooseUpgrade(world, id) {
   if (world.phase !== "upgrade" || !world.choices.includes(id)) return;
   if (DATA.weapons[id]) {
     const level = (world.enabled.get(id)?.level ?? 0)+1;
-    const interval = DATA.weapons[id].interval;
-    world.enabled.set(id,{level,next:interval === undefined ? Infinity : world.time});
-    if (interval === undefined) fire(world,id,level);
+    world.enabled.set(id,{level,next:world.time});
   } else {
     growthChoices[id].apply(world.player);
   }
   world.choices = [];
   setPhase(world,"playing");
   checkLevel(world);
+}
+
+function runGameAssertions() {
+  const fixture = (random = () => 0) => {
+    const world = createGame(720,510,random,{});
+    setPhase(world,"playing");
+    world.nextSpawn = Infinity;
+    return world;
+  };
+  const tick = (world, x = 0) => simulate(world,1/60,{x,y:0},world.enabled);
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const results = [];
+  const check = (name, test) => {
+    try {
+      test();
+      results.push({name,passed:true});
+    } catch (error) {
+      results.push({name,passed:false,message:error.message});
+    }
+  };
+
+  const maxed = fixture();
+  const ids = ["senbei","vacuum","marimba","orb","laser","sugar"];
+  check("武器 Lv5・6種上限", () => {
+    for (let i = 0; i < 29; i++) {
+      maxed.xp += 5 + i*4;
+      checkLevel(maxed);
+      chooseUpgrade(maxed,maxed.choices[0]);
+      assert(maxed.enabled.size <= 6 && [...maxed.enabled].every(([id,state]) =>
+        ids.includes(id) && state.level >= 1 && state.level <= 5),"強化後に武器上限を超過");
+    }
+    assert(maxed.enabled.size === 6 && ids.every(id => maxed.enabled.get(id)?.level === 5),
+      "6種すべてが Lv5 に到達しません");
+  });
+  check("全武器最大時のステータス3択", () => {
+    const world = fixture();
+    for (const id of ids) world.enabled.set(id,{level:5,next:Infinity});
+    world.xp = 5;
+    checkLevel(world);
+    assert(world.phase === "upgrade" && world.choices.slice().sort().join(",") === "hp,magnet,speed",
+      "候補がステータス3種と一致しません");
+  });
+  check("強化中の sim 凍結", () => {
+    const world = fixture(() => 0.4);
+    const {player} = world;
+    addEnemy(world,"slime",player.x+140,player.y);
+    const enemy = world.enemies.items[0];
+    world.enabled.set("orb",{level:1,next:0});
+    tick(world);
+    const orb = world.shots.items.find(shot => shot.active && shot.kind === "orb");
+    assert(orb?.damage === 9,"Lv1 オーブが生成されません");
+    world.xp = 14;
+    checkLevel(world);
+    const snapshot = () => JSON.stringify([world.time,world.ticks,player,enemy,orb,world.shots.used]);
+    const frozen = snapshot();
+    tick(world,1);
+    chooseUpgrade(world,"orb");
+    tick(world,1);
+    assert(world.phase === "upgrade" && world.enabled.get("orb").level === 2 && snapshot() === frozen,
+      "連続の強化待ち中に sim が進行しました");
+    chooseUpgrade(world,"orb");
+    assert(world.phase === "playing" && snapshot() === frozen,"再開前にオーブが変化しました");
+    tick(world,1);
+    const orbiters = world.shots.items.filter(shot => shot.active && shot.kind === "orb");
+    assert(world.ticks === 2 && orbiters.length === 3 && orbiters.every(shot =>
+      shot.damage === 14 && Math.abs(Math.hypot(shot.x-player.x,shot.y-player.y)-64) < 1e-9),
+      "再開直後の tick で Lv3 オーブが周回位置に生成されません");
+  });
+  check("星屑501個目で最古を回収", () => {
+    const world = fixture();
+    dropDust(world,{type:"golem",x:1,y:0});
+    for (let i = 2; i <= 500; i++) dropDust(world,{type:"slime",x:i,y:0});
+    assert(world.dust.used === 500 && world.xp === 0,"500個の時点でプールまたは XP が不正");
+    dropDust(world,{type:"slime",x:501,y:0});
+    const active = world.dust.items.filter(dust => dust.active);
+    assert(world.dust.used === 500 && active.length === 500 && world.xp === 5 &&
+      active.every(dust => dust.x !== 1) && active.some(dust => dust.x === 501),
+      "最古の星屑を XP に加算し、501個目を保持できません");
+  });
+  check("300秒到達でクリア", () => {
+    const world = fixture();
+    world.ticks = 17998;
+    tick(world);
+    assert(world.phase === "playing" && world.time < 300,"300秒より前にクリアしました");
+    world.player.hp = 1;
+    addEnemy(world,"slime",world.player.x,world.player.y);
+    tick(world);
+    tick(world);
+    assert(world.phase === "clear" && world.time === 300 && world.ticks === 18000 &&
+      world.player.hp === 1,"300秒到達時にクリアが優先されません");
+  });
+  check("致死接触が星屑回収より先", () => {
+    const world = fixture();
+    const {x,y} = world.player;
+    world.player.hp = 1;
+    world.xp = 4;
+    addEnemy(world,"slime",x,y);
+    dropDust(world,{type:"slime",x,y});
+    tick(world);
+    assert(world.phase === "defeat" && world.player.hp === 0 && world.xp === 4 &&
+      world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
+  });
+  return results;
 }
 
 function selftestRandom() {
@@ -990,7 +1138,8 @@ function autopilotUpgrade(world) {
 }
 
 function gameRecord(world) {
-  return `生存 ${world.time.toFixed(1)}秒 ／ 撃破 ${world.kills}体 ／ Lv ${world.level}`;
+  const time = world.phase === "defeat" ? Math.floor(world.time*10)/10 : world.time;
+  return `生存 ${time.toFixed(1)}秒 ／ 撃破 ${world.kills}体 ／ Lv ${world.level}`;
 }
 
 function startGame(selftest) {
@@ -1004,11 +1153,17 @@ function startGame(selftest) {
   byId("game").hidden = false;
   const result = byId("selftest");
   result.hidden = !selftest;
-  const playSound = selftest ? () => {} : setupSound();
+  const assertions = selftest ? runGameAssertions() : [];
+  const assertionReport = assertions.map(({name,passed,message}) =>
+    `${name} ${passed ? "合格" : `不合格（${message}）`}`).join(" ／ ");
+  const assertionsPassed = assertions.every(result => result.passed);
   const lineCounts = {};
   const random = selftest ? selftestRandom() : Math.random;
   const makeWorld = () => createGame(canvas.width,canvas.height,random,lineCounts);
   let world = makeWorld();
+  const playSound = selftest ? () => {} : setupSound(() => {
+    if (world.phase === "playing") canvas.focus({preventScroll:true});
+  });
   const input = selftest ? createAutopilot(selftestRandom()) : setupInput(canvas,() => {});
   const overlay = byId("overlay"), heading = byId("game-heading"), detail = byId("game-detail");
   const start = byId("start"), retry = byId("retry"), choices = byId("choices");
@@ -1076,7 +1231,7 @@ function startGame(selftest) {
     updateText(hud.commentary,world.line);
     if (selftest) {
       const status = ended ? "完走" : "実行中";
-      updateText(result,`自動プレイ ${status} ／ ${gameRecord(world)} ／ エラーなし`);
+      updateText(result,`自動プレイ ${status} ／ ${gameRecord(world)} ／ ${assertionReport} ／ エラーなし`);
     }
   }
 
@@ -1107,7 +1262,6 @@ function startGame(selftest) {
       updateUI();
       if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
     } catch (error) {
-      if (selftest) result.textContent = gameRecord(world);
       showError(error.message);
     }
   }
@@ -1123,6 +1277,11 @@ function startGame(selftest) {
   });
   if (selftest) {
     byId("game-hint").hidden = true;
+    if (!assertionsPassed) {
+      result.textContent = assertionReport;
+      showError("不変条件の検証に失敗しました。");
+      return;
+    }
     begin();
   }
   requestAnimationFrame(frame);
