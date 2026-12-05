@@ -1,0 +1,1231 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i9-fix3
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24790-ec46-7ab3-9bf4-aece342c6601
+--------
+user
+Read .prompts/63-fix3-v10.md in this repository and carry it out exactly as written. Do not commit or push.
+codex
+指示ファイルとリポジトリの状態を確認し、指定された変更と検証を進めます。
+exec
+/bin/bash -lc 'cat .prompts/63-fix3-v10.md; git status --short; ls -a' in /home/hatch/workspace/hz-i9-fix3
+ succeeded in 74ms:
+# Codex 指示書 63 — selftest 件数の追随 (Issue #14、品質ループ第9回)
+
+指示書62で js/selftest.js に不変条件が3件追加され、ブラウザ selftest の
+総件数が 101 から 104 になりました。tests/regression.mjs の
+「selftest autopilot...」チェックはまだ 101 を期待しています。
+
+変更してよいファイル: `tests/regression.mjs` のみ。
+
+- まず Node で selftest の総件数が 104 で全件 PASS であることを確認する
+  （`node tests/regression.mjs --simulation` の出力、または同等の方法。
+  失敗項目がある場合は件数を合わせず、その失敗を報告して止まること）。
+- 確認できたら、期待値 `s.selftest.length` とレポート正規表現を
+  101 から 104 に更新する。
+- `node tests/regression.mjs --simulation` 全項目 PASS と
+  `git diff --check` を確認する。
+- git commit / push はしない。
+
+完了報告: 確認した件数と成否、変更箇所。
+?? .prompts/63-fix3-v10.md
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "rg -n '101|selftest|simulation' tests/regression.mjs; node tests/regression.mjs --simulation" in /home/hatch/workspace/hz-i9-fix3
+exec
+/bin/bash -lc "sed -n '1,180p' tests/regression.mjs; rg -n '104|runSelf|selftest' js/selftest.js js/*.js | tail -45; cat AGENTS.md" in /home/hatch/workspace/hz-i9-fix3
+ succeeded in 0ms:
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+// v10 additions. Keep all pre-v10 weapon and evolution data in the v7 comparison.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+assert.equal(passives.slots,4);
+assert.equal(passives.offerWeight,2);
+assert.deepStrictEqual(Object.entries(passives).filter(([,passive]) => passive.max)
+  .map(([id,{max,per}]) => [id,max,per]),[
+  ['might',5,0.08],['speed',5,0.04],['armor',5,0.93],['magnet',5,18],['hp',5,20],['xp',5,0.06]
+]);
+assert.deepStrictEqual(Object.values(kiwami).map(card => card.per),[1.03,1.02,15,10,1.03,1.06]);
+assert.deepStrictEqual(endlessGrowth,{dustPerStep:50,mightPerStep:0.01});
+assert.deepStrictEqual(Object.entries(synergies).map(([id,{weapon,passive,level}]) => [id,weapon,passive,level]),[
+  ['drillFlame','senbei','might',5],['bigSuction','vacuum','magnet',5],['noteEye','marimba','xp',5],
+  ['ironWall','okaki','armor',5],['sonicArare','arare','speed',5]
+]);
+assert.deepStrictEqual(fountains,{
+  elite:{total:40,gems:[[5,4],[1,20]]},
+  midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+  boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
+});
+assert.deepStrictEqual(presentation.fountain,{life:0.7,rise:260});
+console.log('PASS v10 schema snapshot');
+
+if (simulationOnly) {
+  for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {
+    let config;
+    const rendererContext = {
+      Hoshikuzu:{DATA:context.Hoshikuzu.DATA,errors:{}},
+      URLSearchParams,location:{protocol,search:''},
+      document:{documentElement:{style:{setProperty(){}}}},
+      Phaser:{
+        AUTO:0,CANVAS:1,Scale:{},
+        Game:class { constructor(options) { config = options; } }
+      }
+    };
+    rendererContext.window = rendererContext;
+    runInNewContext(load('js/main.js'),rendererContext,{filename:'main.js'});
+    assert.equal(config.type,expected,protocol);
+  }
+  console.log('PASS file selects CANVAS and HTTP(S) selects Phaser AUTO');
+
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const H = context.Hoshikuzu;
+  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+  assert.equal(results.filter(result => !result.passed).length,0,JSON.stringify(results));
+  assert.ok(H.checkWorldClamp());
+  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+
+  const step = H.DATA.simulation.step;
+  const stationary = {x:0,y:0}, enabled = new Map();
+  const tick = world => H.simulate(world,step,stationary,enabled);
+  for (let t = step; t <= H.DATA.difficulty.duration; t += step) {
+    assert.ok(H.spawnIntervalAt(t) <= H.spawnIntervalAt(t-step));
+    assert.ok(H.hpScaleAt(t) >= H.hpScaleAt(t-step));
+  }
+  const waveLayout = H.createWorld(WORLD.width,WORLD.height,() => 0.25);
+  waveLayout.view = {x:300,y:400,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  assert.ok(H.startLines(waveLayout));
+  tick(waveLayout);
+  const rice = waveLayout.enemies.items.filter(enemy => enemy.active);
+  assert.equal(rice.length,8);
+  assert.equal(waveLayout.linesSide,1);
+  assert.ok(rice.every(enemy => enemy.x > waveLayout.view.x+waveLayout.view.width));
+  for (let i = 1; i < rice.length; i++) {
+    // The first fixed step can shift adjacent enemies by at most one step of motion each.
+    assert.ok(Math.abs(rice[i].y-rice[i-1].y-64) <= 2*H.DATA.enemies.rice.speed*step);
+  }
+  const corner = H.createWorld(WORLD.width,WORLD.height);
+  corner.player.x = corner.player.y = H.DATA.simulation.playerRadius;
+  assert.ok(H.startRing(corner));
+  assert.equal(corner.enemies.used,22);
+  assert.ok(corner.enemies.items.filter(enemy => enemy.active).every(enemy =>
+    enemy.x >= 0 && enemy.y >= 0 && enemy.x <= corner.width && enemy.y <= corner.height &&
+    Math.hypot(enemy.x-corner.player.x,enemy.y-corner.player.y) >= 120));
+  console.log('PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp');
+
+  const landingWorld = H.createWorld(WORLD.width,WORLD.height);
+  landingWorld.view = {y:660,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  const landingBoss = H.spawnBoss(landingWorld);
+  const down = {x:0,y:1};
+  while (!landingBoss.entryLanded && landingWorld.time < H.DATA.v4.bossEntry+step) {
+    H.simulate(landingWorld,step,down,enabled);
+    const {player,view} = landingWorld;
+    view.y += (player.y-view.height/2-view.y)*WORLD.cameraLerp;
+  }
+  assert.ok(landingBoss.entryLanded);
+  assert.ok(landingBoss.y-landingWorld.view.y-H.DATA.enemies.boss.size/2 > 203);
+  console.log('PASS boss lands below the HP bar while the camera follows downward movement');
+
+  const drillWorld = H.createWorld(720,510);
+  const drillTarget = H.addDummy(drillWorld,'golem',drillWorld.player.x+64,drillWorld.player.y);
+  H.fire(drillWorld,'senbei',5,true);
+  const drill = drillWorld.shots.items.find(shot => shot.active && shot.angle === 0);
+  assert.ok(drill?.evolution);
+  for (const shot of drillWorld.shots.items) if (shot !== drill) drillWorld.shots.release(shot);
+  for (let i = 0; i < 18; i++) tick(drillWorld);
+  assert.equal(drillTarget.damage,34);
+  for (let i = 0; i < 40 && drill.active; i++) tick(drillWorld);
+  assert.equal(drill.active,false);
+  assert.equal(drillTarget.damage,68);
+
+  const waveWorld = H.createWorld(720,510);
+  H.fire(waveWorld,'vacuum',5,true);
+  const waveTarget = H.addDummy(waveWorld,'golem',waveWorld.player.x+140,waveWorld.player.y);
+  for (let i = 0; i < 14; i++) tick(waveWorld);
+  assert.equal(waveTarget.damage,0);
+  tick(waveWorld);
+  assert.equal(waveTarget.damage,16);
+
+  const comboWorld = H.createWorld(720,510);
+  const comboTarget = H.addDummy(comboWorld,'rice',100,100);
+  H.strike(comboWorld,comboTarget,comboTarget.hp);
+  for (let i = 0; i < Math.round(2/step)-1; i++) tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  comboWorld.time = 2-step;
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,0);
+  console.log('PASS drill return hit, delayed vacuum wave, and combo expiry');
+
+  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+  world.view = {x:(WORLD.width-WORLD.viewWidth)/2,y:(WORLD.height-WORLD.viewHeight)/2,
+    width:WORLD.viewWidth,height:WORLD.viewHeight};
+  const move = H.createAutopilot(H.selftestRandom());
+  let accumulator = 0;
+  H.setPhase(world,'playing');
+  for (let i = 0; i < 1200 && world.phase === 'playing'; i++) {
+    const {player,view} = world;
+    view.x = H.clamp(view.x+(player.x-view.width/2-view.x)*WORLD.cameraLerp,0,world.width-view.width);
+    view.y = H.clamp(view.y+(player.y-view.height/2-view.y)*WORLD.cameraLerp,0,world.height-view.height);
+    accumulator = H.advanceWorld(world,1/60,accumulator,move,world.enabled,true);
+  }
+  assert.equal(world.phase,'clear');
+  assert.equal(world.time,300);
+  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+});
+js/audio.js:5:  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25,
+js/main.js:37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/selftest.js:118:    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+js/selftest.js:613:    const world = fixture(selftestRandom());
+js/simulation.js:403:// remainder of the current frame, including in accelerated selftest mode.
+js/simulation.js:406:  const frameRate = accelerated ? DATA.selftest.timeScale : 1;
+js/simulation.js:408:  if (accelerated) remaining = Math.min(remaining,DATA.selftest.maxStepsPerFrame*step/frameRate);
+js/simulation.js:1882:function selftestRandom(seed = DATA.selftest.seed) {
+js/simulation.js:1957:Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/selftest.js:118:    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+js/selftest.js:613:    const world = fixture(selftestRandom());
+js/data.js:154:  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+
+ succeeded in 14484ms:
+10:const simulationOnly = process.argv.includes("--simulation");
+11:const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+47:if (simulationOnly) {
+75:  for (const script of ['diagnostics','simulation','selftest']) {
+82:  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+84:  const step = H.DATA.simulation.step;
+104:  corner.player.x = corner.player.y = H.DATA.simulation.playerRadius;
+157:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+160:  const move = H.createAutopilot(H.selftestRandom());
+463:  await check('v8 demo buttons reach the simulation and bomb pickup detonates',async () => {
+770:      world.ticks = Math.round(seconds/H.DATA.simulation.step)-1;
+793:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+794:    const {page,errors} = await pageFor('selftest');
+800:    assert.equal(s.selftest.length,101);
+801:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+802:    assert.match(s.report,/101\/101 PASS/);
+805:    await capture(page,'selftest-390x844');
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 99 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+exec
+/bin/bash -lc "sed -n '640,680p' js/scenes/UIScene.js; sed -n '1,65p' js/scenes/GameScene.js; sed -n '1,75p' js/main.js; sed -n '180,255p' tests/regression.mjs; rg -n 'demo' tests/regression.mjs | head -20; ls /tmp" in /home/hatch/workspace/hz-i9-fix3
+ succeeded in 0ms:
+      this.resultText.setText(H.gameRecord(world,progress));
+      this.rank.setScale(1+0.42*Math.max(0,1-progress*4)).setAlpha(Math.min(1,progress*8));
+    }
+    if (this.report && (!this.reportAt || time >= this.reportAt || this.reportPhase !== world.phase)) {
+      this.reportAt = time+250;
+      this.reportPhase = world.phase;
+      this.updateReport(world);
+    }
+  }
+
+  updateReport(world) {
+    const checks = this.gameplay.assertions;
+    if (!checks) return;
+    if (!this.gameplay.demo) {
+      const view = this.gameplay.renderWorld;
+      const moved = Math.hypot(view.target.x-world.width/2,view.target.y-world.height/2);
+      const camera = this.gameplay.camera;
+      const dx = camera.scrollX-(world.width-W)/2, dy = camera.scrollY-(world.height-V)/2;
+      const playerDx = world.player.x-world.width/2, playerDy = world.player.y-world.height/2;
+      this.followed ||= moved > 80 && Math.hypot(dx,dy) > 10 && dx*playerDx+dy*playerDy > 0;
+    }
+    const live = [
+      {name:"ワールドクランプ",passed:this.clamped ??= H.checkWorldClamp()},
+      {name:"ミニマップ描画",passed:this.mapDraws > 0 && this.mapDots > 0}
+    ];
+    if (!this.gameplay.demo) live.unshift({name:"カメラ追従",passed:Boolean(this.followed)});
+    this.reportResults = [...checks,...live];
+    const done = world.phase === "clear" || world.phase === "defeat" || this.gameplay.demo;
+    const failures = this.reportResults.filter(result => !result.passed);
+    const mode = this.gameplay.demo ? "デモ自己検証" : `自動プレイ ${done ? "完走" : "実行中"}`;
+    this.report.setText(`シード ${this.gameplay.seed} ／ ${mode}\n`+
+      `${H.gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒\n`+
+      `${world.bossSpawnedAt === null ? "ボス出現未到達" : `ボス出現 ${world.bossSpawnedAt.toFixed(1)}秒`}\n`+
+      `不変条件 ${this.reportResults.length-failures.length}/${this.reportResults.length} PASS\n`+
+      (failures.length ? failures.map(failure => `FAIL ${failure.name} ${failure.message ?? ""}`).join("\n")+"\n" : "")+
+      `致命的エラーなし ／ 非致命的ログ ${H.errors.nonFatal}件`);
+  }
+}
+
+Object.assign(H,{UIScene,label,button});
+}
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, clamp} = H;
+const size = DATA.WORLD;
+const save = window.HoshikuzuSave;
+
+function localDate() {
+  const date = new Date();
+  return [date.getFullYear(),date.getMonth()+1,date.getDate()]
+    .map((part,index) => String(part).padStart(index === 0 ? 4 : 2,"0")).join("-");
+}
+const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
+const INTENSITY_ENEMY_CAP = 18;
+const directions = {
+  a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+  w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+};
+
+class GameScene extends Phaser.Scene {
+  constructor() { super("GameScene"); }
+
+  create() {
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      save.load();
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.sound?.setVoiceEnabled(save.data.settings.voice);
+      this.nextIntensityUpdate = -Infinity;
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+      this.camera = this.renderWorld.camera;
+      this.syncView();
+      this.setupControls();
+      H.gameplay = this;
+      this.scene.launch("UIScene",{gameplay:this});
+      if (this.selftest) {
+        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+        if (!this.demo) this.begin();
+      }
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  newWorld(mode) {
+    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+    const sandbox = this.demo && !mode;
+    const world = sandbox ? H.createWorld(size.width,size.height,random)
+      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,mods:mode && !this.selftest ? save.mods() : undefined});
+    world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
+    if (sandbox) {
+      world.enabled = new Map();
+      world.phase = "playing";
+      world.level = 1;
+      world.kills = 0;
+    }
+    return world;
+  }
+
+  syncView() {
+"use strict";
+
+{
+const H = Hoshikuzu;
+H.query = new URLSearchParams(location.search);
+H.presentationFlags ??= {anim:true};
+H.presentationFlags.cutin ??= true;
+const renderer = ["https:","http:"].includes(location.protocol) ? Phaser.AUTO : Phaser.CANVAS;
+const {WORLD} = H.DATA;
+document.documentElement.style.setProperty("--game-aspect",WORLD.viewWidth/WORLD.viewHeight);
+document.documentElement.style.setProperty("--tile-fraction",320/WORLD.viewWidth);
+const diagnostics = H.query.has("diagnostics");
+
+window.__hoshikuzuDebug = Object.freeze({
+  get state() {
+    const game = H.gameplay, world = game?.world, hud = game?.hud;
+    if (!hud || !world) return null;
+    return {
+      renderer:game.game.renderer?.type, mode:world.mode,
+      phase:world.phase,time:world.time,hp:world.player.hp,maxHp:world.player.maxHp,kills:world.kills,
+      level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
+      camera:{x:game.camera.scrollX,y:game.camera.scrollY,width:game.camera.width,height:game.camera.height},
+      world:{width:world.width,height:world.height},
+      scroll:{x:scrollX,y:scrollY,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},
+      hud:{
+        hp:Boolean(hud.hp?.visible),xp:Boolean(hud.bars?.visible),time:Boolean(hud.clock?.visible),
+        level:Boolean(hud.level?.visible),kills:Boolean(hud.kills?.visible),combo:Boolean(hud.combo?.visible),
+        face:Boolean(hud.face?.visible),mute:Boolean(hud.buttons.get("mute")?.group.visible),
+        minimap:Boolean(hud.minimap?.visible && hud.mapDraws),mapDots:hud.mapDots,mapDraws:hud.mapDraws,
+        boss:hud.boss?.visible,warning:hud.warning?.visible,rush:hud.rush?.visible
+      },
+      boss:world.boss?.active ? {hp:world.boss.hp,y:world.boss.y,ghost:world.visual.bossGhost} : null,
+      events:{rush:world.rushStartedAt,elite:world.eliteSpawnedAt,boss:world.bossSpawnedAt},
+      heals:world.heals.used,choices:[...(world.choices ?? [])],
+      weapons:Array.from(world.enabled,([id,state]) => ({id,level:state.level,evolved:state.evolved})),
+      shots:world.shots.items.filter(s => s.active).map(s => ({kind:s.kind,damage:s.damage,evolved:Boolean(s.evolution)})),
+      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+      fatal:H.errors.fatal
+    };
+  },
+  get count() { return H.errors.count; },
+  get entries() { return H.errors.entries.map(entry => ({...entry})); },
+  get data() { return JSON.parse(JSON.stringify(H.DATA)); },
+  button(id) {
+    const info = H.gameplay?.workshop?.buttons.get(id) ?? H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
+    if (!info?.enabled) return null;
+    for (let group = info.group; group; group = group.parentContainer) {
+      if (!group.visible) return null;
+    }
+    const canvas = H.gameplay.game.canvas.getBoundingClientRect();
+    return {x:canvas.left+info.x/WORLD.viewWidth*canvas.width,y:canvas.top+info.y/WORLD.viewHeight*canvas.height};
+  },
+  failFrame() { if (diagnostics) H.failNextFrame = true; },
+  grantXp() {
+    if (!diagnostics) return;
+    const world = H.gameplay.world;
+    if (world.phase === "playing" && world.game) world.xp += H.xpNeeded(world.level);
+  }
+});
+
+try {
+  if (H.errors.fatal) throw new Error("ゲームを読み込めませんでした。");
+  class Game extends Phaser.Game {
+    boot() {
+      try {
+        super.boot();
+      } catch (error) {
+        // AUTO probes support before Phaser creates the game's WebGL context.
+        if (renderer === Phaser.AUTO && !this.renderer && (error.message === "WebGL unsupported" ||
+          error.message === "Cannot create WebGL context, aborting.")) {
+          if (this.canvas) Phaser.Display.Canvas.CanvasPool.remove(this.canvas);
+          this.events.off(Phaser.Core.Events.BOOT,this.scale.boot,this.scale);
+          this.config.renderType = Phaser.CANVAS;
+          try { super.boot(); } catch (fallbackError) { H.recordError("boot",fallbackError,true); }
+        } else H.recordError("boot",error,true);
+});
+
+let failed = 0, passed = 1;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+  assert.equal(await banner(page),false,(await page.$eval('#error',el => el.textContent)));
+  return {page,external,errors};
+}
+
+async function tap(page,id,touch = false) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug.button(id),{timeout:4000},id);
+  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id),id);
+  assert.ok(position,'Missing Phaser button '+id);
+  if (touch) await page.touchscreen.tap(position.x,position.y);
+  else await page.mouse.click(position.x,position.y);
+}
+
+const wait = (page,expression,...args) => page.waitForFunction(expression,{timeout:12000},...args);
+
+async function waitForDemoTab(page,tab,ids) {
+  // The button map is populated before Phaser registers the hit targets.
+  await wait(page,(tab,ids) => {
+    const hud = Hoshikuzu.gameplay.hud;
+    return hud.demoPanel.selected === tab &&
+      ids.every(id => hud.input._list.includes(hud.buttons.get(id)?.background));
+  },tab,ids);
+}
+
+async function check(name,test) {
+  try { await test(); passed++; console.log('PASS '+name); }
+  catch (error) { failed++; console.error('FAIL '+name+'\n'+error.stack); }
+}
+
+async function capture(page,name) {
+  if (!screenshots) return;
+  mkdirSync(screenshots,{recursive:true});
+  await page.screenshot({path:join(screenshots,name+'.png')});
+}
+
+try {
+  await check('startup banner appears when data.js returns 404',async () => {
+    const page = await browser.newPage();
+    try {
+      const dataUrl = new URL('js/data.js',target).href;
+      await page.setRequestInterception(true);
+      page.on('request',request => request.url() === dataUrl
+        ? request.respond({status:404,contentType:'text/plain',body:'Missing data.js'})
+        : request.continue());
+      const response = page.waitForResponse(result => result.url() === dataUrl);
+      await page.goto(target.href,{waitUntil:'load'});
+      assert.equal((await response).status(),404);
+      assert.equal(await banner(page),true);
+      assert.match(await page.$eval('#error',el => el.textContent),/js\/data\.js/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('FIT, filled margins, scroll lock, zero external requests and mobile HUD',async () => {
+220:    return hud.demoPanel.selected === tab &&
+397:  await check('demo fires every weapon and evolution and shows control/log states',async () => {
+398:    const {page,errors} = await pageFor('demo');
+413:    await tap(page,'demo-log');
+414:    await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error',{message:'demo log probe'})));
+415:    await wait(page,() => Hoshikuzu.gameplay.hud.demoPanel.logText.text.includes('demo log probe'));
+421:  await check('demo encounters: boss warning/descent/bar, rush, elite, crow and pickup',async () => {
+422:    const {page,errors} = await pageFor('demo');
+424:    await tap(page,'demo-boss',true);
+446:    await tap(page,'demo-rush');
+448:    await tap(page,'demo-elite');
+450:    await tap(page,'demo-crow');
+453:    await tap(page,'demo-heal');
+463:  await check('v8 demo buttons reach the simulation and bomb pickup detonates',async () => {
+464:    const {page,errors} = await pageFor('demo');
+466:    await tap(page,'demo-midboss',true);
+468:    await tap(page,'demo-lines',true);
+470:    await tap(page,'demo-ring',true);
+472:    await tap(page,'demo-bomb',true);
+488:    const {page,errors} = await pageFor('demo&lockQualityLevel0');
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+empty.json
+extract.py
+hz-after.json
+hz-before.json
+hz-bench.err
+hz-fix-chrome.u0bg0j
+hz-fix1-selftest.mjs
+hz-grid-edit.py
+hz-i9-baseline-host
+hz-i9-bench.cjs
+hz-i9-chrome-check
+hz-i9-chromium
+hz-i9-deps
+hz-i9-npm
+hz-i9-perf2-before.js
+hz-i9-pristine
+hz-i9-puppeteer-hook.mjs
+hz-i9-view.cjs
+hz-puppeteer.tgz
+hz-v10-browser.cjs
+hz-v10-browser.log
+hz-v10-ui-check.cjs
+hz-view-edit.py
+jarvis-tool-output-7LXUsG.json
+node-compile-cache
+puppeteer_dev_chrome_profile-C7VWh3
+puppeteer_dev_chrome_profile-b5tmNM
+puppeteer_dev_chrome_profile-tEdmzP
+puppeteer_dev_chrome_profile-vNdvJ3
+qa-debug.mjs
+suno_empty.json
+v.json
+vlist.json
+vloved.json
+vstart.json
+
+exec
+/bin/bash -lc "cat /tmp/hz-i9-puppeteer-hook.mjs; head -75 /tmp/hz-v10-browser.cjs; git log -5 --oneline; rg -n '追加|不変条件' .prompts/62*; tail -60 js/selftest.js; rg -n 'this.assertions' js" in /home/hatch/workspace/hz-i9-fix3
+ succeeded in 0ms:
+import { registerHooks } from 'node:module';
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'puppeteer-core') {
+      return next(specifier, { ...context, parentURL: 'file:///tmp/hz-i9-deps/package.json' });
+    }
+    return next(specifier, context);
+  }
+});
+const p = require('/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core');
+(async()=>{
+const browser=await p.launch({executablePath:'/tmp/hz-i9-chromium',pipe:true,dumpio:true,args:['--no-sandbox','--allow-file-access-from-files','--disable-dev-shm-usage','--disable-crashpad-for-testing','--disable-gpu','--no-zygote','--single-process'],timeout:10000});
+try {
+const page=await browser.newPage();
+await page.setViewport({width:390,height:844});
+page.on('pageerror',e=>console.error(e));
+await page.goto('file:///home/hatch/workspace/hz-i9-ui/index.html?demo');
+await page.waitForFunction(()=>window.Hoshikuzu?.gameplay?.hud?.demoPanel?.stats.text,{timeout:10000});
+console.log(await page.evaluate(()=>({fatal:Hoshikuzu.errors.fatal,stats:Hoshikuzu.gameplay.hud.demoPanel.stats.text})));
+} finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});
+d7caf1e Ver 2.1.0 stage2d: GPTレビュー確定指摘の修正 (衛星/ミサイル描画・大吸引の画面内限定・子弾スナップショット・ドラフト補充・星間引き) + CHANGELOG/README (Issue #14)
+1f0187a Ver 2.1.0 stage2c: 回帰3件の追随修正 (タイトル表記/selftest101件/LOD観測分離) + play-bot方針補完 (Issue #14)
+d0d0e17 Ver 2.1.0 stage2b: 性能最適化 (空間グリッド/適応品質ガバナー/噴水演出) + perf観測モード (Issue #14)
+8e363fd Ver 2.1.0 stage2a: ビルドUI実装 + perf計測 (群衆シナリオ/内訳) 追加 (Issue #14)
+50489cc Ver 2.1.0 stage1: PLAN/SCHEMA v10 + アイコン16種 + コアシステム (パッシブ/新武器/極み/共鳴/シナジー/噴水) (Issue #14)
+59:- CHANGELOG.md に Ver 2.1.0 の節を追加する。内容は PLAN v10 の
+62:- README.md に「開発ログ」節が無ければ追加し、公開ページ
+68:- selftest に次の不変条件を追加し PASS を確認する:
+82:修正1〜5・明記6・ドキュメント7 それぞれの変更内容、追加した
+    tick(world);
+    assert(target.damage === 10 && world.okaki.satellites.length === 2,"通常衛星が命中しません");
+    const shot = (sx,sy) => Object.assign(world.enemyShots.take(),{x:sx,y:sy,vx:0,vy:0,radius:8,life:10});
+    const blocked = shot(x+78,y);
+    tick(world);
+    assert(!blocked.active && target.damage === 10,"ブロックまたは再ヒット間隔が不一致");
+    for (let i = 0; i < 4; i++) pick(world,"okaki");
+    pick(world,"evolve-okaki");
+    const remote = addDummy(world,"golem",x+220,y);
+    const farShot = shot(10,10);
+    world.ult.charge = world.ult.max;
+    tick(world);
+    assert(world.okaki.satellites.length === 5 && !farShot.active && world.ult.lastFired.weapon === "okaki",
+      "進化または奥義発動時の敵弾消去が不一致");
+    for (let i = 0; i < 150; i++) tick(world);
+    assert(remote.damage >= 40 && world.ult.active === null,"拡大リングの命中または終了が不一致");
+  });
+}
+
+function checkWeaponLevels() {
+  const expectedDamage = {
+    senbei:[12,15,19,23,29], vacuum:[10,13,16,20,24], marimba:[7,9,11,14,17],
+    orb:[9,11,14,18,22], laser:[22,28,34,43,54], sugar:[4,5,6,8,10],
+    arare:[14,18,22,27,34], okaki:[10,13,16,20,24]
+  };
+  const results = [];
+  for (const [id,damage] of Object.entries(expectedDamage)) {
+    for (let level = 1; level <= 5; level++) {
+      const world = createWorld(720,510,() => 0);
+      const {x,y} = world.player;
+      addDummy(world,"slime",x+64,y);
+      fire(world,id,level);
+      const enabled = new Map();
+      for (let i = 0; i < 30; i++) simulate(world,DATA.simulation.step,{x:0,y:0},enabled);
+      const target = world.enemies.items[0];
+      results.push({name:`発動 ${id} Lv ${level}`,passed:world.enemies.used === 1 && target.active &&
+        world.hits >= 1 && target.lastDamage === damage[level-1]});
+    }
+  }
+  return results;
+}
+
+function checkWorldClamp() {
+  const {width,height} = DATA.WORLD;
+  const fixture = createWorld(width,height,() => 0), r = DATA.simulation.playerRadius;
+  fixture.player.x = width-r;
+  fixture.player.y = height-r;
+  const enabled = new Map();
+  simulate(fixture,DATA.simulation.step,{x:1,y:1},enabled);
+  if (fixture.player.x !== width-r || fixture.player.y !== height-r) return false;
+  fixture.player.x = fixture.player.y = r;
+  simulate(fixture,DATA.simulation.step,{x:-1,y:-1},enabled);
+  return fixture.player.x === r && fixture.player.y === r;
+}
+
+Hoshikuzu.checkWorldClamp = checkWorldClamp;
+Hoshikuzu.checkWeaponLevels = checkWeaponLevels;
+Hoshikuzu.runGameAssertions = runGameAssertions;
+Hoshikuzu.checkEvolutions = checkEvolutions;
+}
+js/scenes/GameScene.js:42:        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+
+codex
+Node の回帰が数えるのはシミュレーション側の項目です。ブラウザ向けの集計も Node で再現し、期待値を書き換える前に総件数と成否を確認します。実ブラウザ確認には cloud-desktop スキルを参照します。
+exec
+/bin/bash -lc 'cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md; ls -l /tmp/hz-i9-chromium /tmp/hz-i9-deps/node_modules/puppeteer-core; git diff HEAD''^ HEAD -- js/selftest.js' in /home/hatch/workspace/hz-i9-fix3
+ succeeded in 0ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+-rwxrwx--- 1 root root 263 Dec  5 18:01 /tmp/hz-i9-chromium
+
+/tmp/hz-i9-deps/node_modules/puppeteer-core:
+total 8
+-rw-rw----  1 root root 2030 Dec  5 18:01 README.md
+drwxrwx---  5 root root  120 Dec  5 18:01 lib
+-rw-rw----  1 root root 3797 Dec  5 18:01 package.json
+drwxrwx--- 11 root root  380 Dec  5 18:01 src
+diff --git a/js/selftest.js b/js/selftest.js
+index a7a175f..3dfa875 100644
+--- a/js/selftest.js
++++ b/js/selftest.js
+@@ -866,6 +866,17 @@ function checkV10(check, tick, assert) {
+       endless.kiwami.get("might") === 2,"極みのローテーションまたは累積が不一致");
+   });
+ 
++  check("v10: エンドレスLv20で通常候補が1種なら極みで3択に補充", () => {
++    const world = game("endless");
++    world.level = 19;
++    for (const id of weaponIds) world.enabled.set(id,{level:5,evolved:true});
++    for (const id of ["might","speed","armor","magnet"]) world.passives.set(id,5);
++    world.passives.set("might",4);
++    world.kiwamiCursor = 5;
++    assert(offer(world).join() === "might,kiwami-ult,kiwami-might" && world.kiwamiCursor === 1,
++      "通常候補1種の補充または極みのローテーションが不一致");
++  });
++
+   check("v10: 共鳴はエンドレスのみ50星屑ごとに増加", () => {
+     for (const mode of ["normal","endless"]) {
+       const world = game(mode);
+@@ -938,6 +949,21 @@ function checkV10(check, tick, assert) {
+     assert(!hurtPlayer(shield,10) && shield.guardFlashAt === 6,"6秒後に再使用できません");
+   });
+ 
++  check("v10: 大吸引のパルスは表示域外の星屑を動かさない", () => {
++    const {width,height,viewWidth,viewHeight} = DATA.WORLD;
++    const world = createWorld(width,height,() => 0);
++    const {x,y} = world.player;
++    const edgeX = x+viewWidth/2+64, edgeY = y-viewHeight/2-64;
++    world.synergies.add("bigSuction");
++    dropDust(world,{type:"slime",x:edgeX,y});
++    dropDust(world,{type:"slime",x:edgeX+1,y});
++    dropDust(world,{type:"slime",x,y:edgeY-1});
++    fire(world,"vacuum",5,true);
++    const [edge,outsideX,outsideY] = active(world.dust);
++    assert(edge.x === edgeX-120 && outsideX.x === edgeX+1 && outsideX.y === y &&
++      outsideY.x === x && outsideY.y === edgeY-1,"大吸引の表示域またはマージンが不一致");
++  });
++
+   check("v10: 音速あられは加速し、撃破から子弾を一度だけ生成", () => {
+     const world = game();
+     const {x,y} = world.player;
+@@ -962,6 +988,30 @@ function checkV10(check, tick, assert) {
+     assert(!second.active && world.shots.used === 0,"子弾から再分裂しました");
+   });
+ 
++  check("v10: 爆風で敵スロットが再利用されても音速あられの子弾は撃破位置から発射", () => {
++    const world = game();
++    const {x,y} = world.player;
++    world.synergies.add("sonicArare");
++    const first = addEnemy(world,"slime",x+24,y);
++    const order = first.order;
++    const second = addEnemy(world,"split",x+50,y);
++    second.hp = 1;
++    // Reserve an earlier shot slot so the child stays at its origin on this tick.
++    const reserved = world.shots.take();
++    fire(world,"arare",5,true);
++    const [,missile,...otherShots] = active(world.shots);
++    for (const shot of [reserved,...otherShots]) world.shots.release(shot);
++    let origin;
++    world.commands.push(() => { origin = {x:first.x,y:first.y}; });
++    tick(world);
++    const [child] = active(world.shots);
++    assert(first.active && first.order !== order && first.type === "mini" && !second.active,
++      "爆風による撃破で最初の敵スロットが再利用されませんでした");
++    assert(!missile.active && world.shots.used === 1 && child.missileChild &&
++      child.x === origin.x && child.y === origin.y && child.target === first && child.targetOrder === first.order,
++      "子弾の発射位置または再利用されたスロットの追尾が不一致");
++  });
++
+   check("v10: ダメージ倍率の適用後に奥義のボス級上限を判定", () => {
+     const world = game();
+     const {x,y} = world.player;
+
+exec
+/bin/bash -lc "node --input-type=module <<'NODE'
+import puppeteer from '/tmp/hz-i9-deps/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
+import {pathToFileURL} from 'node:url';
+const browser = await puppeteer.launch({executablePath:'/tmp/hz-i9-chromium',pipe:true,args:['--no-sandbox','--disable-gpu','--no-zygote','--single-process']});
+try {
+  const page = await browser.newPage();
+  await page.setViewport({width:390,height:844,hasTouch:true});
+  page.on('pageerror',e=>console.error(e.message));
+  const url = pathToFileURL(process.cwd()+'/index.html');
+  url.search = 'demo';
+  await page.goto(url.href);
+  await page.waitForFunction(() => Hoshikuzu.gameplay?.hud?.demoPanel?.stats.text);
+  console.log('DEMO',await page.evaluate(()=>({phase:__hoshikuzuDebug.state.phase,fatal:Hoshikuzu.errors.fatal})));
+  url.search = 'selftest';
+  await page.goto(url.href);
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state?.report?.includes('完走'),{timeout:45000});
+  console.log('SELFTEST',await page.evaluate(()=>{const {phase,time,selftest,report}=__hoshikuzuDebug.state; return {phase,time,count:selftest.length,failures:selftest.filter(r=>"'!r.passed),report};}));
+} finally { await browser.close(); }
+NODE' in /home/hatch/workspace/hz-i9-fix3
+ exited 1 in 398ms:
+node:events:505
+    throw er; // Unhandled 'error' event
+    ^
+
+Error: read ECONNRESET
+    at Pipe.onStreamRead (node:internal/stream_base_commons:221:20)
+Emitted 'error' event on Socket instance at:
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  errno: -104,
+  code: 'ECONNRESET',
+  syscall: 'read'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "cat /tmp/hz-i9-chromium; command -v chromium; git status --short; git diff --check; rg -n 'return results|contentOnly' js/selftest.js; ls -ld /tmp/hz-i9-chrome-check" in /home/hatch/workspace/hz-i9-fix3
+ succeeded in 225ms:
+#!/bin/sh
+policy=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+hash=$(sha256sum "$policy")
+exec /opt/meta-chromium/chrome --hatch-webgl-allowed-domains-file="$policy" --hatch-webgl-allowed-domains-sha256="${hash%% *}" "$@"
+?? .prompts/63-fix3-v10.md
+41:function runGameAssertions({contentOnly = false, injectError = false} = {}) {
+67:  if (contentOnly) {
+72:    return results;
+311:  return results;
+1099:  return results;
+drwx------ 2 root root 40 Dec  5 18:01 /tmp/hz-i9-chrome-check
+
+exec
+/bin/bash -lc "head -25 js/scenes/UIScene.js; /opt/meta-chromium/chrome --version; /opt/hatch/bin/hatch-chromium-sandbox --version; ls -l /opt/meta-chromium/chrome; sed -n '40,90p' js/selftest.js" in /home/hatch/workspace/hz-i9-fix3
+ succeeded in 0ms:
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, presentation:P, clamp, tau} = H;
+const {viewWidth:W,viewHeight:V,mapInterval} = DATA.WORLD;
+const ink = 0x3a2f2a;
+const cream = 0xfff6e6;
+const gold = 0xd9a441;
+const pink = 0xb75066;
+const dashRed = 0xf33951;
+const tintTransition = 2;
+// Sim numbers the edges clockwise from the top.
+const lineEdges = [
+  {x:W/2,y:12,dx:0,dy:1},{x:W-12,y:V/2,dx:-1,dy:0},
+  {x:W/2,y:V-12,dx:0,dy:-1},{x:12,y:V/2,dx:1,dy:0}
+];
+
+function label(scene,x,y,words,size = 24,color = "#3a2f2a",bold = false) {
+  return scene.add.text(x,y,words,{
+    fontFamily:'"Hiragino Sans","Noto Sans CJK JP",sans-serif',
+    fontSize:size,color,fontStyle:bold ? "bold" : ""
+  });
+}
+
+Muse Browser 158.0.8127.123 
+hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 /opt/meta-chromium/chrome
+
+function runGameAssertions({contentOnly = false, injectError = false} = {}) {
+  const fixture = (random = () => 0) => {
+    const world = createGame(720,510,random,{});
+    setPhase(world,"playing");
+    world.nextSpawn = Infinity;
+    return world;
+  };
+  const legacyFixture = () => {
+    const world = fixture();
+    world.midbossSpawnedAt = world.linesStartedAt = world.ringStartedAt = 0;
+    return world;
+  };
+  const tick = (world, x = 0) => simulate(world,1/60,{x,y:0},world.enabled);
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const results = [];
+  const check = (name, test) => {
+    try {
+      test();
+      results.push({name,passed:true});
+    } catch (error) {
+      results.push({name,passed:false,message:error.message});
+    }
+  };
+
+  if (contentOnly) {
+    checkContent(check,legacyFixture,tick,assert);
+    checkV8(check,fixture,tick,assert);
+    checkV9(check,fixture,tick,assert);
+    checkV10(check,tick,assert);
+    return results;
+  }
+
+  const save = globalThis.HoshikuzuSave;
+  if (save) {
+    const {key,version} = DATA.save;
+    const withStorage = test => {
+      const previous = save._storage;
+      const entries = new Map();
+      save._storage = {
+        getItem: id => entries.get(id) ?? null,
+        setItem: (id,raw) => entries.set(id,raw)
+      };
+      try {
+        save.load();
+        test(entries);
+      } finally {
+        save._storage = previous;
+        save.load();
+
+exec
+/bin/bash -lc "cat > /tmp/hz-fix3-63-browser.cjs <<'NODE'
+const p = require('/tmp/hz-i9-deps/node_modules/puppeteer-core');
+const {pathToFileURL} = require('node:url');
+(async()=>{
+const browser=await p.launch({executablePath:'/tmp/hz-i9-chromium',pipe:true,dumpio:true,args:['--no-sandbox','--allow-file-access-from-files','--disable-dev-shm-usage','--disable-crashpad-for-testing','--disable-gpu','--no-zygote','--single-process'],timeout:10000});
+try {
+  for (const query of ['demo','selftest']) {
+    const page=await browser.newPage();
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.setViewport({width:390,height:844,hasTouch:true});
+    const url=pathToFileURL(process.cwd()+'/index.html');
+    url.search=query;
+    await page.goto(url.href);
+    if (query==='demo') {
+      await page.waitForFunction(()=>window.Hoshikuzu?.gameplay?.hud?.demoPanel?.stats.text);
+      console.log('DEMO',await page.evaluate(()=>({phase:__hoshikuzuDebug.state.phase,fatal:Hoshikuzu.errors.fatal})),{errors});
+    } else {
+      await page.waitForFunction(()=>window.__hoshikuzuDebug?.state?.report?.includes('完走'),{timeout:45000});
+      console.log('SELFTEST',await page.evaluate(()=>{const {phase,time,selftest,report}=__hoshikuzuDebug.state;return {phase,time,count:selftest.length,failures:selftest.filter(r=>"'!r.passed),report};}),{errors});
+    }
+    await page.close();
+  }
+} finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});
+NODE
+node /tmp/hz-fix3-63-browser.cjs 2>&1' in /home/hatch/workspace/hz-i9-fix3
+ exited 1 in 503ms:
+[16:16:1205/185758.315432:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+node:events:505
+    throw er; // Unhandled 'error' event
+    ^
+
+Error: read ECONNRESET
+    at Pipe.onStreamRead (node:internal/stream_base_commons:221:20)
+Emitted 'error' event on Socket instance at:
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  errno: -104,
+  code: 'ECONNRESET',
+  syscall: 'read'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "rg -n '<script|class UIScene' index.html js/scenes/UIScene.js; head -45 js/save.js; tail -25 js/save.js" in /home/hatch/workspace/hz-i9-fix3
+ succeeded in 0ms:
+js/scenes/UIScene.js:144:class UIScene extends Phaser.Scene {
+index.html:23:<script>
+index.html:40:<script src="js/data.js"></script>
+index.html:41:<script src="js/save.js"></script>
+index.html:42:<script src="js/diagnostics.js"></script>
+index.html:43:<script src="lib/phaser.min.js"></script>
+index.html:44:<script src="js/simulation.js"></script>
+index.html:45:<script src="js/audio.js"></script>
+index.html:46:<script src="js/selftest.js"></script>
+index.html:47:<script src="js/scenes/BootScene.js"></script>
+index.html:48:<script src="js/scenes/WorldView.js"></script>
+index.html:49:<script src="js/scenes/GameScene.js"></script>
+index.html:50:<script src="js/scenes/UIScene.js"></script>
+index.html:51:<script src="js/scenes/TitleScene.js"></script>
+index.html:52:<script src="js/scenes/WorkshopScene.js"></script>
+index.html:53:<script src="js/scenes/DemoPanel.js"></script>
+index.html:54:<script src="js/main.js"></script>
+"use strict";
+
+((root) => {
+  const {save: {key, version, recordsMax}, meta: {nodes}} = root.Hoshikuzu.DATA;
+  const migrations = new Map();
+  const nodeIds = Object.keys(nodes);
+  const defaults = () => ({
+    version, dust:0, totalDust:0,
+    nodes:Object.fromEntries(nodeIds.map(id => [id,0])),
+    stats:{runs:0, clears:0, deaths:0, bestTime:0},
+    endless:{unlocked:false, records:[]},
+    settings:{voice:true}
+  });
+  const nonnegative = value => Number.isFinite(value) && value >= 0;
+  const count = value => Number.isSafeInteger(value) && value >= 0;
+  const validRecord = rec => rec && count(rec.seconds) && count(rec.kills) &&
+    count(rec.level) && rec.level > 0 && typeof rec.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
+  const valid = data => data?.version === version && nonnegative(data.dust) && nonnegative(data.totalDust) &&
+    data.nodes && nodeIds.every(id => count(data.nodes[id]) && data.nodes[id] <= nodes[id].max) &&
+    data.stats && ["runs","clears","deaths"].every(id => count(data.stats[id])) &&
+    nonnegative(data.stats.bestTime) && typeof data.endless?.unlocked === "boolean" &&
+    Array.isArray(data.endless.records) && data.endless.records.length <= recordsMax &&
+    data.endless.records.every((rec,i,records) => validRecord(rec) && (!i || records[i-1].seconds >= rec.seconds)) &&
+    typeof data.settings?.voice === "boolean";
+
+  function readOnlyView(parsed) {
+    const view = valid({...parsed,version}) ? parsed : defaults();
+    for (const record of view.endless.records) Object.freeze(record);
+    Object.freeze(view.endless.records);
+    Object.freeze(view.endless);
+    Object.freeze(view.settings);
+    Object.freeze(view.nodes);
+    Object.freeze(view.stats);
+    return Object.freeze(view);
+  }
+
+  let data = defaults();
+  let readOnly = false;
+  const storage = () => api._storage ?? root.localStorage;
+
+  function insertRecord(rec) {
+    if (!rec) return false;
+    const record = {seconds:Math.floor(rec.seconds), kills:rec.kills, level:rec.level, date:rec.date};
+    if (!validRecord(record)) return false;
+    const records = data.endless.records;
+      return true;
+    },
+    resetAll() {
+      if (readOnly) return false;
+      data = defaults();
+      api.save();
+      return true;
+    },
+    mods() {
+      const level = data.nodes;
+      const add = id => level[id]*nodes[id].per;
+      return {
+        speedMul:1+add("speed"), magnetAdd:add("magnet"), hpAdd:add("hp"),
+        xpMul:1+add("xp"), armorMul:nodes.armor.per**level.armor,
+        startLevel:add("startLevel"), revive:level.revive > 0, ultRateMul:1+add("ultRate")
+      };
+    },
+    recordEndless(rec) {
+      if (readOnly || !insertRecord(rec)) return false;
+      api.save();
+      return true;
+    }
+  };
+  root.HoshikuzuSave = api;
+})(typeof window === "undefined" ? globalThis : window);
+
+exec
+/bin/bash -lc "node --input-type=module <<'NODE'
+import {readFileSync} from 'node:fs';
+const file = new URL('tests/regression.mjs', 'file://'+process.cwd()+'/');
+const source = readFileSync(file,'utf8')
+  .replaceAll('import.meta.url',JSON.stringify(file.href))
+  .replace(\"['diagnostics','simulation','selftest']\", \"['save','diagnostics','simulation','selftest']\")
+  .replace('    accumulator = H.advanceWorld', '    followed ||= Math.hypot(player.x-world.width/2,player.y-world.height/2) > 80 && Math.hypot(view.x-initialX,view.y-initialY) > 10 && (view.x-initialX)*(player.x-world.width/2)+(view.y-initialY)*(player.y-world.height/2) > 0;\\n    accumulator = H.advanceWorld')
+  .replace(\"  let accumulator = 0;\", \"  let accumulator = 0, followed = false;\\n  const {x:initialX,y:initialY} = world.view;\")
+  .replace('  process.exit(0);', "'`
+  context.Phaser = {Scene:class {}};
+  runInNewContext(load('"'js/scenes/UIScene.js'),context);
+  const hud = {
+    gameplay:{assertions:results,renderWorld:{target:world.player},camera:{scrollX:world.view.x,scrollY:world.view.y}},
+    followed,mapDraws:1,mapDots:1,report:{setText(value){this.text=value;}}
+  };
+  H.UIScene.prototype.updateReport.call(hud,world);
+  console.log(hud.report.text);
+  assert.deepEqual(Array.from(hud.reportResults.filter(result => "'!result.passed)),[]);
+  assert.equal(hud.reportResults.length,104);
+  process.exit(0);`);
+process.argv.push('"'--simulation');
+await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+NODE" in /home/hatch/workspace/hz-i9-fix3
+ succeeded in 13435ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 101 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+シード undefined ／ 自動プレイ 完走
+生存 300.0秒 ／ 撃破 277体 ／ Lv 11 ／ ヒットストップ 4.27秒
+ボス出現 240.0秒
+不変条件 104/104 PASS
+致命的エラーなし ／ 非致命的ログ 1件
+
+apply patch
+patch: completed
+/home/hatch/workspace/hz-i9-fix3/tests/regression.mjs
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index 75a309fc406546b406780b5eee6c215f4a7a776a..228405ea4c7db72a1c9ee17ee2bb2a6e207c0a7e
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -797,9 +797,9 @@
+     assert.equal(s.phase,'clear',s.report);
+     assert.equal(s.time,300);
+     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+-    assert.equal(s.selftest.length,101);
++    assert.equal(s.selftest.length,104);
+     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+-    assert.match(s.report,/101\/101 PASS/);
++    assert.match(s.report,/104\/104 PASS/);
+     assert.deepEqual(errors,[]);
+     assert.equal(await banner(page),false);
+     await capture(page,'selftest-390x844');
+
+exec
+/bin/bash -lc 'git diff --check && git diff -- tests/regression.mjs && git status --short' in /home/hatch/workspace/hz-i9-fix3
+exec
+/bin/bash -lc 'node tests/regression.mjs --simulation' in /home/hatch/workspace/hz-i9-fix3
+ succeeded in 843ms:
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index 75a309f..228405e 100644
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -797,9 +797,9 @@ try {
+     assert.equal(s.phase,'clear',s.report);
+     assert.equal(s.time,300);
+     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+-    assert.equal(s.selftest.length,101);
++    assert.equal(s.selftest.length,104);
+     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+-    assert.match(s.report,/101\/101 PASS/);
++    assert.match(s.report,/104\/104 PASS/);
+     assert.deepEqual(errors,[]);
+     assert.equal(await banner(page),false);
+     await capture(page,'selftest-390x844');
+ M tests/regression.mjs
+?? .prompts/63-fix3-v10.md
+
+ succeeded in 14194ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 99 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+codex
+Node で selftest の集計を再現し、104件すべてが PASS することを確認しました。[tests/regression.mjs](/home/hatch/workspace/hz-i9-fix3/tests/regression.mjs:800) の `s.selftest.length` の期待値とレポートの正規表現を、101件から104件に更新しました。
+
+`node tests/regression.mjs --simulation` は全項目 PASS で、`git diff --check` にも指摘はありませんでした。Chromium の起動が権限エラーで止まったため、実ブラウザでの `?demo` と `?selftest` は未確認です。コミット・プッシュはしていません。
+tokens used
+33,736
+Node で selftest の集計を再現し、104件すべてが PASS することを確認しました。[tests/regression.mjs](/home/hatch/workspace/hz-i9-fix3/tests/regression.mjs:800) の `s.selftest.length` の期待値とレポートの正規表現を、101件から104件に更新しました。
+
+`node tests/regression.mjs --simulation` は全項目 PASS で、`git diff --check` にも指摘はありませんでした。Chromium の起動が権限エラーで止まったため、実ブラウザでの `?demo` と `?selftest` は未確認です。コミット・プッシュはしていません。

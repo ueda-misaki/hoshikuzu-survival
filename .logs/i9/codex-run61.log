@@ -1,0 +1,1904 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i9-fix1
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2477b-1ba2-7012-b714-434976c9d997
+--------
+user
+Read .prompts/61-fix1-v10.md in this repository and carry it out exactly as written. PLAN.md (v10 section) and SCHEMA.md are the source of truth. Work only within the file ownership stated in the instruction. Do not commit or push. When finished, produce the completion report in the format the instruction requires.
+codex
+指示書と PLAN.md の v10 節、SCHEMA.md を照合し、指定された担当範囲で実装と検証を進めます。
+exec
+/bin/bash -lc "cat .prompts/61-fix1-v10.md; git status --short; rg -n 'v10' PLAN.md; ls -a" in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 747ms:
+# Codex 指示書 61 — 最終検証で見つかった4件の修正 (Issue #14、品質ループ第9回)
+
+調整側の最終検証（実 Chromium・単独実行）で、回帰 16 件中 3 件の失敗と、
+play-bot の方針の欠落 1 件を確認しました。原因は全て特定済みです。
+下記の4件だけを修正してください。ゲームの仕様・数値は変更しません。
+
+変更してよいファイル: `tests/regression.mjs`、`tools/play-bot.mjs`、
+および項目2に必要な場合のみ `js/scenes/WorldView.js`。
+
+## 項目1: タイトル表記の期待値（tests/regression.mjs）
+- 「v9 title version and renderer」チェックがタイトル文字列
+  `Ver 2.0.0` を期待している。Ver 2.1.0 への更新が正しい仕様なので、
+  期待値を `Ver 2.1.0` に更新する。
+
+## 項目2: 密度 LOD チェックと適応品質ガバナーの干渉（tests/regression.mjs）
+- 「enemy density LOD uses separate entry and release thresholds」が
+  `normal.shadows` の期待 1 に対して 0 で失敗する。原因: 実ブラウザでは
+  フレーム時間が重く、適応品質ガバナーが Lv1 以上に上がって敵の影を
+  止めるため、LOD 単体の観測ができない。
+- 対策: このチェックのサンプリング中だけガバナーを Lv0 に固定できる
+  ようにする。WorldView にテスト用の固定手段が既にあればそれを使い、
+  無ければ `?demo` / `?perf` 時のみ有効な最小の固定フックを
+  WorldView に追加する（通常プレイの挙動は一切変えない）。
+  LOD の entry/release 閾値そのものの検証内容は弱めないこと。
+
+## 項目3: selftest 件数の期待値（tests/regression.mjs）
+- 「selftest autopilot...」チェックが selftest 件数 77 を期待しているが、
+  v10 の checkV10 追加で実際の件数は 101 になった。まず実ブラウザ相当の
+  実行で 101 件全てが PASS であることを確認し（Node の
+  `tests/regression.mjs --simulation` でも可）、期待値と
+  レポート正規表現（`77/77 PASS`）を 101 に更新する。
+  失敗している項目がある場合は件数を合わせるのではなく、
+  その失敗を報告に明記して止まること。
+
+## 項目4: play-bot の選択方針の補完（tools/play-bot.mjs）
+- `upgradePriorities` が `['arare','okaki','might','armor','xp']` で、
+  パッシブの speed / magnet / hp が方針に含まれていない。このため
+  30 ランの計測で magnet と hp の獲得率が 0% になった（提示率そのものは
+  調整側のプローブで正常と確認済み: 5,000 ドラフト中 magnet 1,320 回、
+  hp 1,116 回提示）。
+- 末尾に `'speed','magnet','hp'` を追加し、コメントを実態に合わせる。
+  既存の並び順は変えない。
+
+## 検証（このランで必須）
+- `node tests/regression.mjs --simulation` 全項目 PASS。
+- 可能なら実ブラウザで対象の3チェックのみ再実行（Chromium が起動
+  できない環境制約がある場合は、その旨を報告に明記し、Node で可能な
+  範囲の確認に留める — 調整側が最終確認を行う）。
+- 構文チェックと `git diff --check`。
+
+## 禁止事項
+- ゲーム本体（js/data.js、js/simulation.js、シーン群）の仕様・数値の変更
+  （項目2のテスト用フック追加のみ例外）。
+- テストの検証内容を弱める変更（件数とバージョン文字列の追随、
+  ガバナー固定による観測の分離は弱体化ではない）。
+- git commit / push。
+
+## 完了報告の形式
+4項目それぞれの変更内容と根拠、検証結果（回帰の件数と成否）。
+確認できていない項目は「未確認」と正直に書くこと。
+?? .prompts/61-fix1-v10.md
+442:- レベル中央値: 150秒 7、300秒 14。Lv10 到達は約215秒。
+470:- G5: レベル — Lv10 到達中央値が 120〜175秒の窓内、300秒レベル中央値 ≥ 16。
+674:  （44.6）、Lv10 到達中央値 112〜150秒（129.6）、初進化中央値 148〜198秒
+747:## v10 変更 (2026-12-06、品質ループ第9回 — ビルド可視化/パッシブ/新武器/エンドレス成長/シナジー/星屑噴水/密度性能 Ver 2.1.0)
+763:  旧名前空間についてゼロドリフトのまま。v10 の追加は新名前空間
+776:### スコープ (v10) — 数値の正本は SCHEMA「(v10)」各節
+796:  DPS 中央値 @600 3322.1 / @900 到達ランなし（最長約630秒。900秒到達自体が v10 の改善対象）
+805:### 事前登録する数値目標 (v10 — 結果を見る前に固定)
+811:  ボス撃破時間中央値 34〜58秒、Lv10 到達中央値 112〜150秒、
+831:### ファイル所有マップ (v10 — 並行ワークストリーム)
+835:| WS-CORE | `js/data.js`（v10 名前空間の追加と growthChoices 廃止に伴う差分のみ。旧名前空間は凍結）, `js/simulation.js`, `js/selftest.js`, `tools/play-bot.mjs`（方針末尾追加のみ） | sim の公開契約（下記）を守る |
+855:### Definition of Done (v10)
+856:- [ ] PLAN v10 / SCHEMA v10 がコードに先行している
+871:### リスク登録簿 (v10)
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "sed -n '747,900p' PLAN.md
+rg -n 'v10|LOD|ガバナー' SCHEMA.md
+rg -n '77|2\\.0\\.0|density LOD|playwright|process.argv|selftest' tests/regression.mjs
+rg -n 'governor|quality|demo|perf' js/scenes/WorldView.js
+rg -n 'upgradePriorities' tools/play-bot.mjs
+which chromium chromium-browser google-chrome
+ls /tmp" in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 0ms:
+## v10 変更 (2026-12-06、品質ループ第9回 — ビルド可視化/パッシブ/新武器/エンドレス成長/シナジー/星屑噴水/密度性能 Ver 2.1.0)
+
+- 一次入力は小浜の Ver 2.0.0 実プレイフィードバック（2026-12-06、Issue #14）:
+  (1) 獲得武器とレベルが見えるように（アイコン＋レベル表示）、
+  (2) プレイヤー自身のステータスを強化するアイテム、(3) 武器の種類を増やす、
+  (4) エンドレスでプレイヤーの成長だけ打ち止めになるのは理不尽、
+  (5) アイテム同士のシナジー、(6) 強い敵を倒すと星屑が大量に出る報酬感、
+  (7) 大量の敵でのパフォーマンス低下。
+- プロセス改善（第8回の時間分析を受けた小浜との合意）: 独立した検証
+  スイート（回帰/selftest/play-bot/perf）は並列に回す。長時間ランは
+  最初からデタッチ実行にする。テスト道具（puppeteer-core/Chromium）は
+  リポジトリ内 node_modules（永続領域）に置き /tmp に置かない。
+  修正ラウンドでは影響範囲の対象テストで回し、最終統合ビルドでは
+  フルスイートを必須とする。フェーズ別の時間内訳を本回も報告する。
+- 土台の扱い: Ver 1.7.0 のカーブと Ver 2.0.0 の追加（奥義/メタ/エンドレス/
+  セーブ）は凍結を維持する。tests/data-baseline-v7.json の差分ガードは
+  旧名前空間についてゼロドリフトのまま。v10 の追加は新名前空間
+  （passives / weapons.arare / weapons.okaki / evolutions / ultimates の
+  追加分 / kiwami / endlessGrowth / synergies / fountains）に置く。
+  ただし差分ガードは DATA 全体の深さ比較のため、新名前空間の追加分は
+  ガードの除外リスト（regression.mjs の分割定義）に明示的に足す。
+  旧 growthChoices（単発の speed/hp/magnet カード）はパッシブ制への
+  置き換えとして廃止する — これは小浜の要望 (2) の実装形態であり、
+  カーブへの影響は T0 テレメトリ帯の再検証で担保する（帯を出たら
+  敵ではなく提示重み側を調整する）。
+- 設計柱との対応: ビルドパネル→柱2（育つ実感の可視化）、パッシブと
+  新武器→柱2、エンドレス成長→柱1+2（理不尽の解消）、シナジー→柱2、
+  星屑噴水→柱1（倒す動機）、性能→柱1（薙ぎ倒しを止めない）。
+
+### スコープ (v10) — 数値の正本は SCHEMA「(v10)」各節
+A. ビルドパネル（武器/パッシブのアイコン＋レベル、シナジー金枠、
+   極み・共鳴チップ）とレベルアップ画面のビルド帯＋シナジー説明文。
+   アイコンは GPT 生成シート1枚（16セル）から切り出す。
+B. パッシブ6種（might/speed/armor/magnet/hp/xp、各最大Lv5、所持枠4種）。
+C. 新武器2種: あられミサイル（誘導弾）とおかき衛星（周回シールド＋
+   敵弾ブロック）。各々に進化と奥義を持たせ、v9 の奥義ローテーションに
+   合流させる。
+D. エンドレス成長: 極みカード（無限反復）と星屑共鳴（エンドレス専用、
+   星屑50ごとに全ダメージ+1%）。通常モードの帯は変えない。
+E. シナジー5種（進化×パッシブ最大Lv）。発動バナー＋SE＋金枠。
+F. 星屑噴水: エリート40/中ボス150/ボス400（XP は1個1、通貨は全額）。
+   ボスはボム（上限時は回復）を保証ドロップ。経済は M' を再実測する。
+G. 性能: perf-profile に群衆シナリオ（敵350＋奥義連発）を追加して
+   変更前ビルドでベースラインを測り、ボトルネックを実測で特定してから
+   最適化する（空間グリッド、数字の合算/上限、適応品質ガバナー）。
+
+### 変更前ベースライン（実装前に実測 — .logs/i9/）
+- play-bot 通常 0メタ (Ver 2.0.0 コード): 第8回 T0 実測と同一手順で再測。
+- play-bot エンドレス 0メタ (Ver 2.0.0 コード): 生存中央値 563.75秒、
+  DPS 中央値 @600 3322.1 / @900 到達ランなし（最長約630秒。900秒到達自体が v10 の改善対象）
+  （.logs/i9/baseline-endless-zero.json）。
+- perf (Ver 2.0.0 コード): 第8回実測が正本のベースライン —
+  代表 p95 83.40ms / 最大密度 p95 100.10ms / 奥義密度 p95 116.60ms。
+  本回の再現確認は .logs/i9/baseline-perf-*.json に残す（並列計測は
+  CPU 競合で無効になるため単独で測る。実際に競合下では代表 p95 が
+  316ms まで膨らみ、破棄した記録が .logs/i9/timeline.txt にある）。
+  群衆シナリオのベースラインは WS-PERF が HEAD の pristine worktree で計測する。
+
+### 事前登録する数値目標 (v10 — 結果を見る前に固定)
+**テレメトリ**（play-bot 30ラン、シード固定。ボット方針は新武器2種と
+パッシブ優先度を優先リスト末尾に「追加」する拡張のみ行い、既存順序は
+変えない。この拡張は設計判断としてここに明示する）:
+- T0（0メタ・通常）: v9 T0 の帯をそのまま再現する — クリア率 68〜92%、
+  死亡時刻中央値 ≥265秒、240秒敵数中央値 68〜95、ボス撃破率 64〜90%、
+  ボス撃破時間中央値 34〜58秒、Lv10 到達中央値 112〜150秒、
+  初進化中央値 148〜198秒。帯を出た場合の調整は提示重み
+  （passives.offerWeight と新武器の focusWeights 扱い）のみで行い、
+  敵・カーブの数値は触らない。
+- Tbuild（T0 の内訳）: 300秒到達ランの所持パッシブ種数中央値 ≥2、
+  各パッシブの取得率 ≥10%、あられ/おかきの取得率が各 ≥10%。
+- Tendless10（0メタ・エンドレス）: 生存中央値 ≥ ベースライン ×1.15、
+  DPS 中央値 @900 > @600（成長が続くこと）、DPS @600 ≥ ベースライン
+  @600 ×0.95（序盤の劣化なし）。
+- Tmax（フルメタ・通常）: クリア率 ≤97%、ボス撃破時間中央値 ≥20秒（床）。
+- Teconomy10: M'（噴水込みの1ラン星屑中央値）を実測して報告。
+  工房ツリー総額 17,929 が [12M', 20M'] に入ること。帯外なら単一係数で
+  費用を1回だけ再スケールし、係数と理由を .logs に記録する。
+
+**性能**（perf-profile、同一環境・同一手順。VM スロットルの相対比較）:
+- 最大密度 p95 ≤ 80.1ms（Ver 2.0.0 実測 100.10 の 20% 改善）。
+- 代表 p95 ≤ 83.4ms（非悪化）。
+- 群衆（敵350＋奥義）p95 は自シナリオのベースライン比で 15% 以上改善。
+- 敵の同時上限（400）と各シナリオのダミー数は一切減らさない。
+
+### ファイル所有マップ (v10 — 並行ワークストリーム)
+| WS | 所有ファイル | 備考 |
+|---|---|---|
+| WS-ASSETS | `assets/`（新規: icon-sheet 原画は `assets/src/`、切り出し `assets/icon-*.webp`）、`tools/icon-slice.mjs`（新規）, `tools/sheet-check.mjs` は実行のみ | imagegen は公式 Codex |
+| WS-CORE | `js/data.js`（v10 名前空間の追加と growthChoices 廃止に伴う差分のみ。旧名前空間は凍結）, `js/simulation.js`, `js/selftest.js`, `tools/play-bot.mjs`（方針末尾追加のみ） | sim の公開契約（下記）を守る |
+| WS-PERF | `tools/perf-profile.mjs`（群衆シナリオ＋内訳計測）, `js/scenes/WorldView.js`（ガバナー）, `js/simulation.js` の衝突判定まわりは WS-CORE 統合後に引き継ぐ | ベースラインは pristine worktree で先行計測 |
+| WS-UI | `js/scenes/UIScene.js`, `js/scenes/GameScene.js`, `js/scenes/DemoPanel.js`, `js/scenes/BootScene.js`（アイコン読み込み）, `index.html` | ビルドパネル/噴水ポップ/シナジーバナー |
+| 凍結 | `tests/data-baseline-v7.json`, `lib/`, `js/save.js`（変更なし見込み。必要なら理由を記録してから） | 回帰テストの拡張は各 WS が自分の節を足し、統合ランが全体を通す |
+
+インターフェース契約（並行開始前に固定）:
+- sim が公開する状態: `world.passives`（Map id→level）、
+  `world.kiwami`（Map id→count）、`world.synergies`（Set of id）、
+  `world.resonanceSteps`（エンドレスの共鳴段数、通常は 0）、
+  `world.synergyEvents`（発動したシナジー id のキュー、render が消費）。
+- 実効ステータスは sim 内で合成し、render は world.player の実効値を
+  読む（従来方式の継承）。ダメージ倍率は
+  基礎 × メタ × パッシブ might × 極み might × 共鳴 の順で sim が適用する。
+- ジェム: `gem.value`（通貨）と `gem.xpValue`（省略時 = value）を分離
+  する。噴水ジェムは xpValue = 1。
+- セーブ形式は v1 のまま変更しない（パッシブ/極み/共鳴はラン内のみ）。
+  工房の費用は DATA 側にあるため、費用再スケールはセーブ移行を伴わない。
+- 統合順: **WS-ASSETS と WS-CORE を並行 → WS-PERF と WS-UI を並行 →
+  統合ラン**。
+
+### Definition of Done (v10)
+- [ ] PLAN v10 / SCHEMA v10 がコードに先行している
+- [ ] テレメトリ T0 / Tbuild / Tendless10 / Tmax / Teconomy10 の達成可否が数値で示される
+- [ ] 回帰テスト ALL PASS（ビルドパネル/パッシブ/シナジー/噴水額/
+      エンドレス成長/2.0 セーブ互換を追加し、v7 差分ガードはゼロドリフト）
+- [ ] ?selftest 不変条件 ALL PASS（通常/エンドレスの両集合、シナジーと
+      共鳴と極みの不変条件を追加）
+- [ ] ?demo にパッシブ/シナジー/新武器/噴水のテスト操作がある
+- [ ] perf-profile: 代表/最大密度/奥義密度/群衆の4シナリオが目標と照合される
+- [ ] GPT 独立レビュー（経済＋シナジー＋セーブ互換の監査を含む）通過、実在指摘は修正
+- [ ] QA チェックリスト（第8回の集合＋旧セーブ移行ケース）を実施し .logs に残す
+- [ ] スクショ: ビルドパネル（電話幅）/シナジー発動/星屑噴水/エンドレス後半を確認
+- [ ] CHANGELOG に Ver 2.1.0、タイトル画面のバージョン表記を 2.1.0 に
+- [ ] README に開発ログ（dev log）節があり、公開ゲームへリンクしている
+- [ ] Pages 公開＋ライブバイト照合、コミット author の API 確認
+
+### リスク登録簿 (v10)
+| リスク | 緩和 | フォールバック（事前決定） |
+|---|---|---|
+| パッシブ導入で T0 帯が崩れる | 提示重みのみで調整し、敵数値は凍結。帯は事前登録済み | offerWeight を下げて再測（最大3回）。それでも帯外なら正直に報告 |
+| アイコンシートのグリッド崩壊/作風バラバラ | 既存素材の作風を指定し sheet-check のグリッド検査を通す | セル単位で再生成（最大2回）。ダメなセルは文字アイコンに落とさず再生成を優先 |
+| 空間グリッドで sim の決定性が崩れる | 候補をエンティティ id 順に整列してから判定し、同一シード一致を selftest で守る | グリッドを外して他の最適化だけで目標に挑む（判断を記録） |
+| ガバナーの出し入れで画面がちらつく | ヒステリシス（降格 0.5秒/昇格 3秒）と段階制 | 昇格を止めて降格のみにする（判断を記録） |
+| 噴水で星屑経済が加速しすぎる | XP を1個1に分離済み。M' を実測し総額帯で検証 | 費用を単一係数で1回だけ再スケール |
+| エンドレス成長が強すぎて不死化する | 共鳴は星屑回収に連動（戦闘を続ける限りしか伸びない）。Tendless10 は 900秒キャップ内で検証 | 共鳴の段あたりを 0.5% に弱める（SCHEMA 更新＋記録） |
+| perf 目標に届かない | 実測でボトルネックを特定してから手を入れる。密度は削らない | 未達を実測内訳つきで正直に報告（閾値の後付け変更はしない） |
+87:- ボスHP 2400 の根拠: Lv10〜14・武器複数所持時の想定集中 DPS を約 55〜80 と見積もり、
+302:### 密度 LOD (v8) — 演出のみ
+484:  エフェクトの下に敷く。密度 LOD が有効な間はジェムのグローを止める
+495:## パッシブ (v10) — 品質ループ第9回で追加（この節がパッシブの正本）
+499:パッシブ制に置き換えて廃止する（設計判断として PLAN v10 に記録）。
+521:## 新武器 (v10) — 品質ループ第9回で追加（この節が新武器の正本）
+553:## 極みと星屑共鳴 (v10) — エンドレス成長（この節が正本）
+577:## シナジー (v10) — 品質ループ第9回で追加（この節がシナジーの正本）
+595:## 星屑噴水 (v10) — 強い敵の報酬（この節が正本）
+618:## ビルドパネル (v10) — 演出/UI（sim に影響しない）
+631:## 性能ガバナー (v10) — 演出のみ（sim の結果は変えない）
+10:const simulationOnly = process.argv.includes("--simulation");
+11:const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+75:  for (const script of ['diagnostics','simulation','selftest']) {
+157:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+160:  const move = H.createAutopilot(H.selftestRandom());
+487:  await check('enemy density LOD uses separate entry and release thresholds',async () => {
+588:        group.list?.some(child => child.text === 'Ver 2.0.0'))
+793:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+794:    const {page,errors} = await pageFor('selftest');
+800:    assert.equal(s.selftest.length,77);
+801:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+802:    assert.match(s.report,/77\/77 PASS/);
+805:    await capture(page,'selftest-390x844');
+148:    if (params.has("perf")) this.measurePerformance();
+149:    else if (params.has("demo")) window.__perfSplit ??= {};
+150:    this.perfSplit = params.has("perf") || params.has("demo") ? window.__perfSplit : null;
+236:    this.qualityLevel = 0;
+240:    if (this.perfSplit) this.perfSplit.qualityLevel = this.qualityLevel;
+288:      if (this.qualityLevel === 0 && enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+342:    if (this.glowsEnabled && !this.densityLod && this.qualityLevel < 3) {
+374:    if (this.qualityLevel < 3 || !world.showNumbers) {
+447:        if (!visual.reduced && this.qualityLevel < 2) {
+582:    const level = clamp(this.qualityLevel+(this.slowMs >= 500 ? 1 : this.fastMs >= 3000 ? -1 : 0),0,3);
+583:    if (level !== this.qualityLevel) {
+584:      this.qualityLevel = level;
+587:      if (this.perfSplit) this.perfSplit.qualityLevel = level;
+596:    const limit = this.qualityLevel >= 2 ? particleLimit/2 : particleLimit;
+610:    const split = window.__perfSplit ??= {};
+615:        const start = performance.now();
+617:        split.simMs += performance.now()-start;
+623:      const start = performance.now();
+625:      split.renderMs += performance.now()-start;
+631:    this.updateQuality(performance.now());
+669:      if (this.qualityLevel < 2) {
+58:const upgradePriorities = ['arare', 'okaki', 'might', 'armor', 'xp'];
+59:const newWeapons = new Set(upgradePriorities.slice(0, 2));
+102:        upgradePriorities.find(id => choices.includes(id)) ?? choices[0];
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+empty.json
+extract.py
+hz-after.json
+hz-before.json
+hz-bench.err
+hz-grid-edit.py
+hz-i9-baseline-host
+hz-i9-bench.cjs
+hz-i9-chrome-check
+hz-i9-chromium
+hz-i9-deps
+hz-i9-npm
+hz-i9-perf2-before.js
+hz-i9-pristine
+hz-i9-puppeteer-hook.mjs
+hz-i9-view.cjs
+hz-puppeteer.tgz
+hz-v10-browser.cjs
+hz-v10-browser.log
+hz-v10-ui-check.cjs
+hz-view-edit.py
+jarvis-tool-output-7LXUsG.json
+node-compile-cache
+puppeteer_dev_chrome_profile-b5tmNM
+puppeteer_dev_chrome_profile-tEdmzP
+puppeteer_dev_chrome_profile-vNdvJ3
+suno_empty.json
+
+exec
+/bin/bash -lc 'node tests/regression.mjs --simulation' in /home/hatch/workspace/hz-i9-fix1
+exec
+/bin/bash -lc "sed -n '1,95p;150,200p;480,546p;780,830p' tests/regression.mjs
+sed -n '133,155p;228,242p;566,592p' js/scenes/WorldView.js
+sed -n '48,62p' tools/play-bot.mjs
+sed -n '302,315p;631,660p' SCHEMA.md
+ls -ld /tmp/hz-i9-{chromium,deps,puppeteer-hook.mjs}
+cat /tmp/hz-i9-puppeteer-hook.mjs" in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 38ms:
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+// v10 additions. Keep all pre-v10 weapon and evolution data in the v7 comparison.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+assert.equal(passives.slots,4);
+assert.equal(passives.offerWeight,2);
+assert.deepStrictEqual(Object.entries(passives).filter(([,passive]) => passive.max)
+  .map(([id,{max,per}]) => [id,max,per]),[
+  ['might',5,0.08],['speed',5,0.04],['armor',5,0.93],['magnet',5,18],['hp',5,20],['xp',5,0.06]
+]);
+assert.deepStrictEqual(Object.values(kiwami).map(card => card.per),[1.03,1.02,15,10,1.03,1.06]);
+assert.deepStrictEqual(endlessGrowth,{dustPerStep:50,mightPerStep:0.01});
+assert.deepStrictEqual(Object.entries(synergies).map(([id,{weapon,passive,level}]) => [id,weapon,passive,level]),[
+  ['drillFlame','senbei','might',5],['bigSuction','vacuum','magnet',5],['noteEye','marimba','xp',5],
+  ['ironWall','okaki','armor',5],['sonicArare','arare','speed',5]
+]);
+assert.deepStrictEqual(fountains,{
+  elite:{total:40,gems:[[5,4],[1,20]]},
+  midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+  boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
+});
+assert.deepStrictEqual(presentation.fountain,{life:0.7,rise:260});
+console.log('PASS v10 schema snapshot');
+
+if (simulationOnly) {
+  for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {
+    let config;
+    const rendererContext = {
+      Hoshikuzu:{DATA:context.Hoshikuzu.DATA,errors:{}},
+      URLSearchParams,location:{protocol,search:''},
+      document:{documentElement:{style:{setProperty(){}}}},
+      Phaser:{
+        AUTO:0,CANVAS:1,Scale:{},
+        Game:class { constructor(options) { config = options; } }
+      }
+    };
+    rendererContext.window = rendererContext;
+    runInNewContext(load('js/main.js'),rendererContext,{filename:'main.js'});
+    assert.equal(config.type,expected,protocol);
+  }
+  console.log('PASS file selects CANVAS and HTTP(S) selects Phaser AUTO');
+
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const H = context.Hoshikuzu;
+  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+  assert.equal(results.filter(result => !result.passed).length,0,JSON.stringify(results));
+  assert.ok(H.checkWorldClamp());
+  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+
+  const step = H.DATA.simulation.step;
+  const stationary = {x:0,y:0}, enabled = new Map();
+  const tick = world => H.simulate(world,step,stationary,enabled);
+  for (let t = step; t <= H.DATA.difficulty.duration; t += step) {
+    assert.ok(H.spawnIntervalAt(t) <= H.spawnIntervalAt(t-step));
+    assert.ok(H.hpScaleAt(t) >= H.hpScaleAt(t-step));
+  }
+  const waveLayout = H.createWorld(WORLD.width,WORLD.height,() => 0.25);
+  waveLayout.view = {x:300,y:400,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  assert.ok(H.startLines(waveLayout));
+  tick(waveLayout);
+  const rice = waveLayout.enemies.items.filter(enemy => enemy.active);
+  comboWorld.time = 2-step;
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,0);
+  console.log('PASS drill return hit, delayed vacuum wave, and combo expiry');
+
+  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+  world.view = {x:(WORLD.width-WORLD.viewWidth)/2,y:(WORLD.height-WORLD.viewHeight)/2,
+    width:WORLD.viewWidth,height:WORLD.viewHeight};
+  const move = H.createAutopilot(H.selftestRandom());
+  let accumulator = 0;
+  H.setPhase(world,'playing');
+  for (let i = 0; i < 1200 && world.phase === 'playing'; i++) {
+    const {player,view} = world;
+    view.x = H.clamp(view.x+(player.x-view.width/2-view.x)*WORLD.cameraLerp,0,world.width-view.width);
+    view.y = H.clamp(view.y+(player.y-view.height/2-view.y)*WORLD.cameraLerp,0,world.height-view.height);
+    accumulator = H.advanceWorld(world,1/60,accumulator,move,world.enabled,true);
+  }
+  assert.equal(world.phase,'clear');
+  assert.equal(world.time,300);
+  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+});
+
+let failed = 0, passed = 1;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+    });
+    await wait(page,() => Hoshikuzu.gameplay.world.visual.bombLife > 0);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await page.close();
+  });
+
+  await check('enemy density LOD uses separate entry and release thresholds',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      const {normal,dense,atEntry,atRelease,restored,nextBurst} = await page.evaluate(() => {
+        const H = Hoshikuzu;
+        const {world,renderWorld:view} = H.gameplay;
+        world.enemies.clear();
+        world.bursts.clear();
+        world.visual.reduced = false;
+        const crow = H.addDummy(world,'crow',world.player.x+40,world.player.y);
+        crow.moveX = 1;
+        crow.hurtAt = world.time;
+        const image = view.enemies[crow.index];
+        const threshold = H.DATA.presentation.lodThreshold;
+        for (let i = 1; i < threshold; i++) H.addDummy(world,'rice',crow.x,crow.y);
+        let shadows = 0, particles = 0;
+        const fillEllipse = view.g.fillEllipse;
+        const explode = view.particles.explode;
+        view.g.fillEllipse = function (...args) {
+          shadows++;
+          return fillEllipse.apply(this,args);
+        };
+        view.particles.explode = function (count,...args) {
+          if (count === 8) particles += count;
+          return explode.call(this,count,...args);
+        };
+        const burst = world.bursts.take();
+        Object.assign(burst,{x:crow.x,y:crow.y,size:30,life:H.DATA.v4.burstLife,serial:1});
+        const sample = () => {
+          shadows = particles = 0;
+          view.render(world);
+          const baseScale = H.DATA.enemies.crow.size/Math.max(image.width,image.height);
+          return {shadows,particles,angle:image.rotation,sx:image.scaleX/baseScale,sy:image.scaleY/baseScale};
+        };
+        try {
+          const normal = sample();
+          const extra = H.addDummy(world,'rice',crow.x,crow.y);
+          burst.serial++;
+          const dense = sample();
+          world.enemies.release(extra);
+          const atEntry = sample();
+          const releaseThreshold = H.DATA.presentation.lodReleaseThreshold;
+          const rice = world.enemies.items.filter(enemy => enemy.active && enemy !== crow);
+          for (let i = 0; i < threshold-releaseThreshold; i++) world.enemies.release(rice[i]);
+          const atRelease = sample();
+          world.enemies.release(rice[threshold-releaseThreshold]);
+          const restored = sample();
+          burst.serial++;
+          return {normal,dense,atEntry,atRelease,restored,nextBurst:sample().particles};
+        } finally {
+          view.g.fillEllipse = fillEllipse;
+          view.particles.explode = explode;
+        }
+      });
+      assert.equal(normal.shadows,1);
+      assert.equal(normal.particles,8);
+      assert.notEqual(normal.angle,0);
+      assert.notEqual(normal.sx,1);
+      assert.notEqual(normal.sy,1);
+      assert.deepEqual(dense,{shadows:0,particles:0,angle:0,sx:1,sy:1});
+      const H = Hoshikuzu, {world} = H.gameplay;
+      H.strike(world,world.boss,world.boss.hp);
+    });
+    await jump(endless.bossFirst+endless.bossEvery);
+    await wait(page,() => __hoshikuzuDebug.state.hud.boss &&
+      Hoshikuzu.gameplay.world.endless.bossCycle === 2);
+    assert.equal((await state(page)).boss.hp,baseline.enemies.boss.hp*endless.bossHpScale);
+    await capture(page,'endless-cycle');
+    assert.deepEqual(errors,[]);
+    await page.evaluate(() => HoshikuzuSave.resetAll());
+    await page.close();
+  });
+
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,77);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/77\/77 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+console.log(`${passed}/${passed+failed} regression checks passed`);
+if (failed) process.exitCode = 1;
+  }
+  for (let i = 0; i < 42; i++) {
+    // The workshop art takes priority for crates and sacks. Keep the old tables.
+    if (i%3 !== 1) continue;
+    const x = margin+i*389%(world.width-2*margin), y = margin+i*613%(world.height-2*margin);
+    if (Math.hypot(x-world.width/2,y-world.height/2) < clearance ||
+        positions.some(prop => Math.hypot(x-prop.x,y-prop.y) < margin)) continue;
+    scene.add.image(x,y,"table").setDepth(-8)
+      .setScale(0.7+i%5*0.12).setRotation((i%7-3)*0.12).setAlpha(0.62);
+  }
+}
+
+class WorldView {
+  constructor(scene,world) {
+    const params = new URLSearchParams(location.search);
+    if (params.has("perf")) this.measurePerformance();
+    else if (params.has("demo")) window.__perfSplit ??= {};
+    this.perfSplit = params.has("perf") || params.has("demo") ? window.__perfSplit : null;
+    this.scene = scene;
+    this.camera = scene.cameras.main;
+    this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
+    this.bg = scene.add.tileSprite(0,0,world.width,world.height,
+      scene.textures.exists("bg-pattern") ? "bg-pattern" : "__WHITE").setOrigin(0).setAlpha(0.18).setDepth(-10);
+    this.playerWalkTime = 0;
+    this.target.setPosition(world.player.x,world.player.y);
+    this.camera.resetFX().centerOn(world.player.x,world.player.y);
+    this.camera.preRender();
+    this.particles.killAll();
+    this.fountain.killAll();
+    this.fountainCursor = 0;
+    this.resetNumberGroups();
+    this.qualityLevel = 0;
+    this.frameEma = undefined;
+    this.lastFrameAt = undefined;
+    this.slowMs = this.fastMs = 0;
+    if (this.perfSplit) this.perfSplit.qualityLevel = this.qualityLevel;
+    this.burstIds.fill(0);
+    this.lastTrailAt = 0;
+    }
+    const progress = this.reviveAt == null ? 1 : (world.time-this.reviveAt)/DATA.v4.levelupLife;
+    this.revive.setVisible(progress < 1);
+    if (progress >= 1) return;
+    this.shockwave(this.reviveX,this.reviveY,DATA.meta.nodes.revive.radius*progress,1-progress);
+    display(this.revive,"fx-levelup",this.reviveX,this.reviveY-18,118,1-progress,0,1+progress);
+    this.ultimateGlow(this.reviveX,this.reviveY,P.glow.ultSize,1-progress);
+  }
+
+  updateQuality(now) {
+    const elapsed = now-this.lastFrameAt;
+    this.lastFrameAt = now;
+    if (!(elapsed > 0)) return;
+    this.frameEma = this.frameEma === undefined ? elapsed : this.frameEma+(elapsed-this.frameEma)*frameWeight;
+    this.slowMs = this.frameEma > 19 ? this.slowMs+elapsed : 0;
+    this.fastMs = this.frameEma < 12 ? this.fastMs+elapsed : 0;
+    const level = clamp(this.qualityLevel+(this.slowMs >= 500 ? 1 : this.fastMs >= 3000 ? -1 : 0),0,3);
+    if (level !== this.qualityLevel) {
+      this.qualityLevel = level;
+      if (level === 3) this.resetNumberGroups();
+      this.slowMs = this.fastMs = 0;
+      if (this.perfSplit) this.perfSplit.qualityLevel = level;
+      if (level === 2 && this.particles.getAliveParticleCount()+this.fountain.getAliveParticleCount() > particleLimit/2) {
+        this.particles.killAll();
+        if (this.fountain.getAliveParticleCount() > particleLimit/2) this.fountain.killAll();
+      }
+    }
+  }
+  const edgePush = (position, extent) => POLICY.edgeWeight * (
+    Math.max(0, 1 - position / POLICY.edgeMargin) -
+    Math.max(0, 1 - (extent - position) / POLICY.edgeMargin)
+  );
+  move.x += edgePush(player.x, width);
+  move.y += edgePush(player.y, height);
+}
+
+// Extend the existing choice-order policy with priorities for the new weapons and passives.
+const upgradePriorities = ['arare', 'okaki', 'might', 'armor', 'xp'];
+const newWeapons = new Set(upgradePriorities.slice(0, 2));
+
+const heapCheckpoints = [300, 450, 600, 750, 900];
+
+### 密度 LOD (v8) — 演出のみ
+- 生存敵数が100を超えたら有効にし、90未満で解除する。
+
+### コンボ連動エフェクト (v8) — 演出のみ
+- 撃破バーストの星数 = 基礎値 × (1 + min(コンボ, 60) / 60)（端数は切り捨て、
+  プール上限は従来通り）。コンボ 30 以上では星の初速を +25% する。
+- 定数は presentation.comboFx = {capCombo: 60, fastCombo: 30, fastScale: 1.25}。
+  sim のダメージ/出現/XP には一切影響しない。
+
+### 背景色調シフト (v8) — 演出のみ
+- presentation.tintPhases: [{until:90, color:0x000000, alpha:0},
+  {until:150, color:0xd9a441, alpha:0.05}, {until:210, color:0xb7503c, alpha:0.07},
+  {until:301, color:0x46284e, alpha:0.12}]。フェーズ境界で 2秒かけて補間する。
+  UIScene の全面オーバーレイで描き、HUD より下に置く。ボス生存中は alpha に
+## 性能ガバナー (v10) — 演出のみ（sim の結果は変えない）
+- WorldView が描画フレーム時間の EMA（30フレーム）を監視し、
+  品質レベル 0〜3 を持つ。降格は EMA が 19ms を 0.5秒超えたら1段、
+  昇格は EMA が 12ms 未満を 3秒保ったら1段（ヒステリシス）。
+- レベル別の削減（全て演出のみ）:
+  - Lv1: 敵の影を描かない
+  - Lv2: Lv1 + パーティクル上限を半分、移動トレイルを止める
+  - Lv3: Lv2 + ジェムのグローを止め、ダメージ数字の同時表示上限を
+    60 → 24 に下げ、同一敵の数字は 0.1秒で合算する
+- 衝突判定の空間グリッド（セル 96px）は sim 内部の最適化であり、
+  判定結果と処理順序（エンティティ id 順）を変えないこと。
+  selftest の不変条件で同一シードの結果一致を守る。
+-rwxrwx--- 1 root root 263 Dec  5 18:01 /tmp/hz-i9-chromium
+drwxrwx--- 3 root root 100 Dec  5 18:01 /tmp/hz-i9-deps
+-rw-rw---- 1 root root 288 Dec  5 18:02 /tmp/hz-i9-puppeteer-hook.mjs
+import { registerHooks } from 'node:module';
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'puppeteer-core') {
+      return next(specifier, { ...context, parentURL: 'file:///tmp/hz-i9-deps/package.json' });
+    }
+    return next(specifier, context);
+  }
+});
+
+ succeeded in 14926ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 96 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+exec
+/bin/bash -lc "id
+ls -l /opt/hatch/bin /tmp/hz-i9-chromium /tmp/hz-v10-browser.cjs
+find /tmp/hz-i9-deps -maxdepth 2 -name puppeteer-core
+sed -n '200,228p;560,614p' tests/regression.mjs
+rg -n 'checkV10|checkWorldClamp|runGameAssertions|selftestResults' js/scenes js/selftest.js
+node -v
+cat /tmp/hz-i9-chromium
+ls -la /tmp/hz-i9-chrome-check" in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 0ms:
+uid=0(root) gid=0(root) groups=0(root)
+-rwxrwx--- 1 root   root    263 Dec  5 18:01 /tmp/hz-i9-chromium
+-rw-rw---- 1 root   root    893 Dec  5 18:02 /tmp/hz-v10-browser.cjs
+
+/opt/hatch/bin:
+total 28620720
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 adobe-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22599240 Jan  1  1980 aftership
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 agentman-skills-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 agenttask-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23791856 Jan  1  1980 agoda
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ahrefs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ai-manga-studio-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 airtable
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 app-00widget
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 argos
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 arketa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23349096 Jan  1  1980 asana
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 aura-historia-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 authdc
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 avatar-media-generation
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 basecamp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 beehiiv-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25367048 Jan  1  1980 box-cli
+-rwxr-xr-x   2 nobody nogroup  46987952 Jan  1  1980 browser-broker
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 browser-service
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 builtin-artifacts
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 bulkpublish
+-rwxr-xr-x   2 nobody nogroup  24694160 Jan  1  1980 calendly
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 canva
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 capital-one-shopping-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 careem-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 carrefour
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 cars
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 certarc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 chavruti-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 circle-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 circleback-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 close-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 cloudflare
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 clutch-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 crosswalk-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 crunchbase-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 cult-beauty
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 deal-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 debenhams
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 deepl-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 deglaze-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 descript-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 despegar
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 device-data
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 dns-doctor-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 doordash-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 dreamrender-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23224344 Jan  1  1980 dropbox
+-rwxr-xr-x   2 nobody nogroup  49079616 Jan  1  1980 duffel
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 easyjet
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 edits
+-rwxr-xr-x   2 nobody nogroup  23029352 Jan  1  1980 edits-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 eight-sleep
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 elevenlabs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 engentfy-cadence-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 estimatekit-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22707616 Jan  1  1980 etsy-cli
+-rwxr-xr-x   2 nobody nogroup  23603920 Jan  1  1980 evernote
+-rwxr-xr-x   2 nobody nogroup  26814448 Jan  1  1980 expedia
+-rwxr-xr-x   2 nobody nogroup  32909032 Jan  1  1980 facebook-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 feature-request
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 fever-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 fidexa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23431296 Jan  1  1980 figma
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 filament-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 financial-datasets-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 find-a-pro-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 findtime-io-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25717424 Jan  1  1980 flightaware
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 flights
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 flow-state-endurance-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 flux
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 forthclear-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24586736 Jan  1  1980 function-health
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gamma-connector-cli
+-rwxr-xr-x   2 nobody nogroup  27532944 Jan  1  1980 genui-display-render
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 geocode
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 getmattered
+-rwxr-xr-x   2 nobody nogroup  25596024 Jan  1  1980 ghl
+-rwxr-xr-x   2 nobody nogroup  23328096 Jan  1  1980 github
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 google-travel
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gopuff-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 grab-mcp
+-rwxr-xr-x   2 nobody nogroup  22682328 Jan  1  1980 granola-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 groundquote-connector-cli
+-rwxr-xr-x   2 nobody nogroup  43121032 Jan  1  1980 grubhub
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gumroad-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gusto-connector-cli
+-rwxr-xr-x   2 nobody nogroup 779813448 Jan  1  1980 hatch
+-rwxr-xr-x   2 nobody nogroup  15689224 Jan  1  1980 hatch-browser-lease-helper
+-rwxr-xr-x   2 nobody nogroup    492648 Jan  1  1980 hatch-chromium-sandbox
+-rwxr-xr-x   2 nobody nogroup   3905960 Jan  1  1980 hatch-connector-output
+-rwxr-xr-x   2 nobody nogroup  12790096 Jan  1  1980 hatch-doctor
+-rwxr-xr-x   2 nobody nogroup  13733624 Jan  1  1980 hatch-execd
+-rwxr-xr-x   2 nobody nogroup  14807240 Jan  1  1980 hatch-healthd
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 hatch-multicall
+-rwxr-xr-x   2 nobody nogroup  16005232 Jan  1  1980 hatch-rescue
+-rwxr-xr-x   2 nobody nogroup   2518192 Jan  1  1980 hatch-rescue-systemctl
+-rwxr-xr-x   2 nobody nogroup  10785512 Jan  1  1980 hatch-rescuectl
+-rwxr-xr-x   2 nobody nogroup  19581336 Jan  1  1980 hatch-slide-style
+-rwxr-xr-x   2 nobody nogroup  13368840 Jan  1  1980 hatch-vault
+-rwxr-xr-x   2 nobody nogroup  20294136 Jan  1  1980 hatch-ws-client
+-rwxr-xr-x   2 nobody nogroup  24633888 Jan  1  1980 hatch-zeitgeist
+-rwxr-xr-x   2 nobody nogroup  19926528 Jan  1  1980 hatch_gws_auth
+-rwxr-xr-x   2 nobody nogroup  29523064 Jan  1  1980 hatch_gws_cli
+-rwxr-xr-x   2 nobody nogroup  22119464 Jan  1  1980 hatch_igd_cli
+-rwxr-xr-x   2 nobody nogroup  25753024 Jan  1  1980 hatch_messenger_cli
+-rwxr-xr-x   2 nobody nogroup  29026984 Jan  1  1980 health-cli
+-rwxr-xr-x   2 nobody nogroup  24458088 Jan  1  1980 healthex
+-rwxr-xr-x   2 nobody nogroup  25483496 Jan  1  1980 healthkit-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 hootsuite-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 hotels
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 hubspot-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ifttt-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ilu-rennik-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 image-search
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 imap-email
+-rwxr-xr-x   2 nobody nogroup  23524632 Jan  1  1980 ingress-rev-proxy
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 inkmotion
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 inkspired-connector-cli
+-rwxr-xr-x   2 nobody nogroup  39551224 Jan  1  1980 instacart
+-rwxr-xr-x   2 nobody nogroup  38734824 Jan  1  1980 instagram-cli
+-rwxr-xr-x   2 nobody nogroup  25492760 Jan  1  1980 instagram-messages-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 instaport-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 intellist-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 jellypod-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 justpark
+-rwxr-xr-x   2 nobody nogroup  22905448 Jan  1  1980 kavak
+-rwxr-xr-x   2 nobody nogroup  28627832 Jan  1  1980 klaviyo
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 klynx-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 krea-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 kukini
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 lemonpost-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23494520 Jan  1  1980 linear
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 local-falcon-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22019848 Jan  1  1980 local-search
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 lookfantastic
+-rwxr-xr-x   2 nobody nogroup  23474432 Jan  1  1980 lovable
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 luau-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 lugg
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 luma-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 manufact-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 media-generation
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 media-library
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 meltflex-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 mercury
+-rwxr-xr-x   2 nobody nogroup  49073328 Jan  1  1980 meta-ads-cli
+-rwxr-xr-x   2 nobody nogroup  22456472 Jan  1  1980 meta-catalog-search
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 moneyforward-me
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 movemate-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 muse-mail
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 myprotein
+-rwxr-xr-x   2 nobody nogroup  19402088 Jan  1  1980 native-comms-cli
+-rwxr-xr-x   2 nobody nogroup  24711976 Jan  1  1980 notion-cli
+-rwxr-xr-x   2 nobody nogroup  19569216 Jan  1  1980 onepassword
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 opendoor-connector-cli
+-rwxr-xr-x   2 nobody nogroup  28670032 Jan  1  1980 opentable
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 opusclip-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 otter-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24958832 Jan  1  1980 outlook-calendar
+-rwxr-xr-x   2 nobody nogroup  22945368 Jan  1  1980 outlook-contacts
+-rwxr-xr-x   2 nobody nogroup  25157872 Jan  1  1980 outlook-mail
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pandadoc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pantry-persona-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pantryfy-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 paperoffice-ai
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 partypal-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23814096 Jan  1  1980 paypal
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pcexpress
+-rwxr-xr-x   2 nobody nogroup  25635784 Jan  1  1980 peloton
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 peristyle-grocery-cart-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pethubble-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22644320 Jan  1  1980 philips-hue
+-rwxr-xr-x   2 nobody nogroup  21693016 Jan  1  1980 pickup-briefing-animation
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 piki-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22275376 Jan  1  1980 places
+-rwxr-xr-x   2 nobody nogroup  24849296 Jan  1  1980 plaid
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 playdrop-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pool
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 postiz-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 postpone-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24378816 Jan  1  1980 printify
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 privsep-test-fully-isolated
+-rwxr-xr-x   2 nobody nogroup  19704344 Jan  1  1980 product-lists
+-rwxr-xr-x   2 nobody nogroup  28311768 Jan  1  1980 quickbooks
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 rankify-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 rappi-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 readwise-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 rememberthemilk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24874720 Jan  1  1980 remote-storage
+-rwxr-xr-x   2 nobody nogroup  23071416 Jan  1  1980 replit
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 revup-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 runway-mcp
+-rwxr-xr-x   2 nobody nogroup  22975376 Jan  1  1980 ryanair
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ryze-ai-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22300584 Jan  1  1980 save-to-spotify
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 secondpage-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21875296 Jan  1  1980 security-ctf
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 sentisense-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 share
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 shelvio-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21644968 Jan  1  1980 shop-wallet-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 shopback-mcp
+-rwxr-xr-x   2 nobody nogroup  23992504 Jan  1  1980 shopify
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 shopping
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 shopsbuilder-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 siftivo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23440312 Jan  1  1980 slack
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 solmarrow-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23449424 Jan  1  1980 spawnd
+-rwxr-xr-x   2 nobody nogroup  25218864 Jan  1  1980 spotify-api
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 spreeflo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23189104 Jan  1  1980 stripe
+-rwxr-xr-x   2 nobody nogroup  25531552 Jan  1  1980 stripe-link
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 studocu-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 subscription-status
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 super-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 superhuman
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 swarm-by-foursquare-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 sweetgreen
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 tabico-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21881104 Jan  1  1980 tailscale
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 taim-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 tella-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24064752 Jan  1  1980 tessie-api
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 testbunny-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 the-prompting-company-connector-cli
+-rwxr-xr-x   2 nobody nogroup  26207080 Jan  1  1980 threads-cli
+-rwxr-xr-x   2 nobody nogroup  25234184 Jan  1  1980 threads-messages-cli
+-rwxr-xr-x   2 nobody nogroup  24500992 Jan  1  1980 ticketmaster
+-rwxr-xr-x   2 nobody nogroup  23450728 Jan  1  1980 todoist
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 trainingdojo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 trustandwill-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 tts
+-rwxr-xr-x   2 nobody nogroup  25542592 Jan  1  1980 turo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 typeform-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24019336 Jan  1  1980 uber-courier
+-rwxr-xr-x   2 nobody nogroup  47025680 Jan  1  1980 ucp-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vercel
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vidiq-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vritto-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vurbalize-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 walmart
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 warp-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 wavelength-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24881048 Jan  1  1980 wearables-display
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 web-search
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 wendy-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24832544 Jan  1  1980 withings
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 wix-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 workouter-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 xero-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23134480 Jan  1  1980 zapier
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 zendesk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25710656 Jan  1  1980 zocdoc
+-rwxr-xr-x   2 nobody nogroup  23106600 Jan  1  1980 zoom
+/tmp/hz-i9-deps/node_modules/puppeteer-core
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+  assert.equal(await banner(page),false,(await page.$eval('#error',el => el.textContent)));
+  return {page,external,errors};
+}
+
+async function tap(page,id,touch = false) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug.button(id),{timeout:4000},id);
+  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id),id);
+  assert.ok(position,'Missing Phaser button '+id);
+  if (touch) await page.touchscreen.tap(position.x,position.y);
+  else await page.mouse.click(position.x,position.y);
+}
+
+const wait = (page,expression,...args) => page.waitForFunction(expression,{timeout:12000},...args);
+
+async function waitForDemoTab(page,tab,ids) {
+  // The button map is populated before Phaser registers the hit targets.
+  await wait(page,(tab,ids) => {
+    const hud = Hoshikuzu.gameplay.hud;
+    return hud.demoPanel.selected === tab &&
+      ids.every(id => hud.input._list.includes(hud.buttons.get(id)?.background));
+  },tab,ids);
+}
+
+async function check(name,test) {
+  try { await test(); passed++; console.log('PASS '+name); }
+  catch (error) { failed++; console.error('FAIL '+name+'\n'+error.stack); }
+}
+    await tap(page,'start');
+    await wait(page,() => __hoshikuzuDebug.state.time > 0.1);
+    await page.evaluate(() => {
+      const gameplay = Hoshikuzu.gameplay;
+      const world = gameplay.world;
+      window.savedView = gameplay.renderWorld;
+      world.enabled.clear();
+      world.shots.clear();
+      world.player.hp = 1;
+      Hoshikuzu.addEnemy(world,'golem',world.player.x,world.player.y);
+    });
+    await wait(page,() => __hoshikuzuDebug.state.phase === 'defeat');
+    await wait(page,() => Hoshikuzu.gameplay.hud.resultAge >= 0.8);
+    assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.hud.rank.text),'次は守る！');
+    await tap(page,'retry',true);
+    await wait(page,() => __hoshikuzuDebug.state.phase === 'playing' && __hoshikuzuDebug.state.hp === 100);
+    assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.renderWorld === window.savedView),true);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  });
+
+  await check('v9 title version and renderer',async () => {
+    const {page} = await pageFor();
+    await wait(page,() => __hoshikuzuDebug.button('start'));
+    const display = await page.evaluate(() => ({
+      renderer:__hoshikuzuDebug.state.renderer,
+      expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
+      version:Hoshikuzu.gameplay.title.children.list.some(group =>
+        group.list?.some(child => child.text === 'Ver 2.0.0'))
+    }));
+    assert.equal(display.renderer,display.expected);
+    assert.equal(display.version,true);
+    await page.close();
+  });
+
+  await check('v9 save defaults, earn, purchase limits, corrupt backup and reset',async () => {
+    const {page} = await pageFor();
+    const result = await page.evaluate(() => {
+      const save = HoshikuzuSave, {meta,save:{key,version}} = Hoshikuzu.DATA;
+      localStorage.removeItem(key);
+      const first = structuredClone(save.load());
+      const mods = save.mods();
+      const insufficient = save.buy('speed');
+      const {costs,max} = meta.nodes.speed;
+      const dust = costs.reduce((sum,cost) => sum+cost,0)+costs[0];
+      save.earn({dust,time:300,cleared:true});
+      save.earn({dust:1,time:50,died:true});
+      const earned = structuredClone(save.load());
+      const purchases = Array.from({length:max},() => save.buy('speed'));
+      const capped = save.buy('speed');
+      const bought = structuredClone(save.load());
+      const broken = '{"dust":';
+      localStorage.setItem(key,broken);
+      const recovered = structuredClone(save.load());
+      const backup = Object.keys(localStorage).some(id =>
+js/selftest.js:41:function runGameAssertions({contentOnly = false, injectError = false} = {}) {
+js/selftest.js:71:    checkV10(check,tick,assert);
+js/selftest.js:267:  checkV10(check,tick,assert);
+js/selftest.js:772:function checkV10(check, tick, assert) {
+js/selftest.js:1052:function checkWorldClamp() {
+js/selftest.js:1065:Hoshikuzu.checkWorldClamp = checkWorldClamp;
+js/selftest.js:1067:Hoshikuzu.runGameAssertions = runGameAssertions;
+js/scenes/UIScene.js:662:      {name:"ワールドクランプ",passed:this.clamped ??= H.checkWorldClamp()},
+js/scenes/GameScene.js:42:        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+v24.22.1
+#!/bin/sh
+policy=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+hash=$(sha256sum "$policy")
+exec /opt/meta-chromium/chrome --hatch-webgl-allowed-domains-file="$policy" --hatch-webgl-allowed-domains-sha256="${hash%% *}" "$@"
+total 0
+drwx------  2 root root  40 Dec  5 18:01 .
+drwxrwxrwt 21 root root 780 Dec  5 18:33 ..
+
+exec
+/bin/bash -lc "sed -n '648,684p' js/scenes/UIScene.js
+sed -n '25,52p' js/scenes/GameScene.js
+cat /tmp/hz-v10-browser.cjs
+ls -l /opt/meta-chromium/chrome" in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 0ms:
+  }
+
+  updateReport(world) {
+    const checks = this.gameplay.assertions;
+    if (!checks) return;
+    if (!this.gameplay.demo) {
+      const view = this.gameplay.renderWorld;
+      const moved = Math.hypot(view.target.x-world.width/2,view.target.y-world.height/2);
+      const camera = this.gameplay.camera;
+      const dx = camera.scrollX-(world.width-W)/2, dy = camera.scrollY-(world.height-V)/2;
+      const playerDx = world.player.x-world.width/2, playerDy = world.player.y-world.height/2;
+      this.followed ||= moved > 80 && Math.hypot(dx,dy) > 10 && dx*playerDx+dy*playerDy > 0;
+    }
+    const live = [
+      {name:"ワールドクランプ",passed:this.clamped ??= H.checkWorldClamp()},
+      {name:"ミニマップ描画",passed:this.mapDraws > 0 && this.mapDots > 0}
+    ];
+    if (!this.gameplay.demo) live.unshift({name:"カメラ追従",passed:Boolean(this.followed)});
+    this.reportResults = [...checks,...live];
+    const done = world.phase === "clear" || world.phase === "defeat" || this.gameplay.demo;
+    const failures = this.reportResults.filter(result => !result.passed);
+    const mode = this.gameplay.demo ? "デモ自己検証" : `自動プレイ ${done ? "完走" : "実行中"}`;
+    this.report.setText(`シード ${this.gameplay.seed} ／ ${mode}\n`+
+      `${H.gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒\n`+
+      `${world.bossSpawnedAt === null ? "ボス出現未到達" : `ボス出現 ${world.bossSpawnedAt.toFixed(1)}秒`}\n`+
+      `不変条件 ${this.reportResults.length-failures.length}/${this.reportResults.length} PASS\n`+
+      (failures.length ? failures.map(failure => `FAIL ${failure.name} ${failure.message ?? ""}`).join("\n")+"\n" : "")+
+      `致命的エラーなし ／ 非致命的ログ ${H.errors.nonFatal}件`);
+  }
+}
+
+Object.assign(H,{UIScene,label,button});
+}
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      save.load();
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.sound?.setVoiceEnabled(save.data.settings.voice);
+      this.nextIntensityUpdate = -Infinity;
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+      this.camera = this.renderWorld.camera;
+      this.syncView();
+      this.setupControls();
+      H.gameplay = this;
+      this.scene.launch("UIScene",{gameplay:this});
+      if (this.selftest) {
+        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+        if (!this.demo) this.begin();
+      }
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  newWorld(mode) {
+    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+    const sandbox = this.demo && !mode;
+const p = require('/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core');
+(async()=>{
+const browser=await p.launch({executablePath:'/tmp/hz-i9-chromium',pipe:true,dumpio:true,args:['--no-sandbox','--allow-file-access-from-files','--disable-dev-shm-usage','--disable-crashpad-for-testing','--disable-gpu','--no-zygote','--single-process'],timeout:10000});
+try {
+const page=await browser.newPage();
+await page.setViewport({width:390,height:844});
+page.on('pageerror',e=>console.error(e));
+await page.goto('file:///home/hatch/workspace/hz-i9-ui/index.html?demo');
+await page.waitForFunction(()=>window.Hoshikuzu?.gameplay?.hud?.demoPanel?.stats.text,{timeout:10000});
+console.log(await page.evaluate(()=>({fatal:Hoshikuzu.errors.fatal,stats:Hoshikuzu.gameplay.hud.demoPanel.stats.text})));
+} finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 /opt/meta-chromium/chrome
+
+exec
+/bin/bash -lc "node --input-type=module <<'JS'
+import puppeteer from '/tmp/hz-i9-deps/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
+import {pathToFileURL} from 'node:url';
+const browser=await puppeteer.launch({executablePath:'/tmp/hz-i9-chromium',pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try {
+const page=await browser.newPage();
+await page.setViewport({width:390,height:844,hasTouch:true});
+await page.goto(pathToFileURL(process.cwd()+'/index.html').href+'?selftest');
+await page.waitForFunction(()=>window.__hoshikuzuDebug?.state.report?.includes('完走'),{timeout:45000});
+console.log(await page.evaluate(()=>({phase:__hoshikuzuDebug.state.phase, report:__hoshikuzuDebug.state.report, count:__hoshikuzuDebug.state.selftest.length,failed:__hoshikuzuDebug.state.selftest.filter(r=>"'!r.passed)})));
+} finally {await browser.close();}
+JS' in /home/hatch/workspace/hz-i9-fix1
+ exited 1 in 377ms:
+node:events:505
+    throw er; // Unhandled 'error' event
+    ^
+
+Error: read ECONNRESET
+    at Pipe.onStreamRead (node:internal/stream_base_commons:221:20)
+Emitted 'error' event on Socket instance at:
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  errno: -104,
+  code: 'ECONNRESET',
+  syscall: 'read'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc '/tmp/hz-i9-chromium --headless --no-sandbox --disable-crashpad-for-testing --disable-dev-shm-usage --no-zygote --single-process --dump-dom about:blank' in /home/hatch/workspace/hz-i9-fix1
+ exited 1 in 61ms:
+[1205/183346.102704:ERROR:chrome/app/chrome_main.cc:210] Failed to create a unique user data directory for headless.
+
+exec
+/bin/bash -lc 'p=$(mktemp -d /tmp/hz-fix-chrome.XXXXXX) && /tmp/hz-i9-chromium --user-data-dir="$p" --headless --no-sandbox --disable-crashpad-for-testing --disable-dev-shm-usage --no-zygote --single-process --dump-dom about:blank' in /home/hatch/workspace/hz-i9-fix1
+ exited 134 in 2ms:
+[2:2:1205/183349.618291:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+
+exec
+/bin/bash -lc "rg -n 'assertions|reportResults|selftest:' js
+sed -n '36,80p;252,275p' js/selftest.js
+rg -n '101|99|96' .logs/i9 .prompts/61-fix1-v10.md -g '*.txt' -g '*.md' | head -35
+ls -ld /usr/bin/*chrom* /var/lib/hatch-browser/rootfs-base/usr/bin/*chrom* 2>/dev/null
+git log -5 --oneline" in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 23ms:
+js/main.js:37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+js/data.js:154:  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+js/selftest.js:118:    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+js/scenes/GameScene.js:42:        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+js/scenes/UIScene.js:651:    const checks = this.gameplay.assertions;
+js/scenes/UIScene.js:666:    this.reportResults = [...checks,...live];
+js/scenes/UIScene.js:668:    const failures = this.reportResults.filter(result => !result.passed);
+js/scenes/UIScene.js:673:      `不変条件 ${this.reportResults.length-failures.length}/${this.reportResults.length} PASS\n`+
+    return {name:DATA.evolutions[id].name,passed:behavior && single === expected[id],
+      message:"進化の単発ダメージまたは特殊効果が不一致"};
+  });
+}
+
+function runGameAssertions({contentOnly = false, injectError = false} = {}) {
+  const fixture = (random = () => 0) => {
+    const world = createGame(720,510,random,{});
+    setPhase(world,"playing");
+    world.nextSpawn = Infinity;
+    return world;
+  };
+  const legacyFixture = () => {
+    const world = fixture();
+    world.midbossSpawnedAt = world.linesStartedAt = world.ringStartedAt = 0;
+    return world;
+  };
+  const tick = (world, x = 0) => simulate(world,1/60,{x,y:0},world.enabled);
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const results = [];
+  const check = (name, test) => {
+    try {
+      test();
+      results.push({name,passed:true});
+    } catch (error) {
+      results.push({name,passed:false,message:error.message});
+    }
+  };
+
+  if (contentOnly) {
+    checkContent(check,legacyFixture,tick,assert);
+    checkV8(check,fixture,tick,assert);
+    checkV9(check,fixture,tick,assert);
+    checkV10(check,tick,assert);
+    return results;
+  }
+
+  const save = globalThis.HoshikuzuSave;
+  if (save) {
+    const {key,version} = DATA.save;
+    const withStorage = test => {
+      const previous = save._storage;
+      const entries = new Map();
+  });
+  check("致死接触が星屑回収より先", () => {
+    const world = fixture();
+    const {x,y} = world.player;
+    world.player.hp = 1;
+    world.xp = 4;
+    addEnemy(world,"slime",x,y);
+    dropDust(world,{type:"slime",x,y});
+    tick(world);
+    assert(world.phase === "defeat" && world.player.hp === 0 && world.xp === 4 &&
+      world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
+  });
+  checkContent(check,legacyFixture,tick,assert);
+  checkV8(check,fixture,tick,assert);
+  checkV9(check,fixture,tick,assert);
+  checkV10(check,tick,assert);
+  check("進化レーザーは近い2体を狙う", () => {
+    const world = fixture();
+    const {x,y} = world.player;
+    const far = addDummy(world,"golem",x+140,y);
+    const near = addDummy(world,"golem",x+64,y);
+    const middle = addDummy(world,"golem",x+100,y);
+    fire(world,"laser",5,true);
+    assert(near.damage === 48 && middle.damage === 48 && far.damage === 0,
+rg: .logs/i9: No such file or directory (os error 2)
+.prompts/61-fix1-v10.md:28:  v10 の checkV10 追加で実際の件数は 101 になった。まず実ブラウザ相当の
+.prompts/61-fix1-v10.md:29:  実行で 101 件全てが PASS であることを確認し（Node の
+.prompts/61-fix1-v10.md:31:  レポート正規表現（`77/77 PASS`）を 101 に更新する。
+d0d0e17 Ver 2.1.0 stage2b: 性能最適化 (空間グリッド/適応品質ガバナー/噴水演出) + perf観測モード (Issue #14)
+8e363fd Ver 2.1.0 stage2a: ビルドUI実装 + perf計測 (群衆シナリオ/内訳) 追加 (Issue #14)
+50489cc Ver 2.1.0 stage1: PLAN/SCHEMA v10 + アイコン16種 + コアシステム (パッシブ/新武器/極み/共鳴/シナジー/噴水) (Issue #14)
+2d17c73 Add quality loop 8 publish record (Issue #13)
+e2b2dc1 Ver 2.0.0: 新規ファイル2点 (js/save.js, js/scenes/WorkshopScene.js) のコミット漏れを追加
+
+codex
+修正前の Node 回帰は全項目 PASS でした。Chromium は起動時に環境の権限エラーで停止したため、ガバナーの干渉を切り分けつつ、Node でセーブと HUD を含む selftest の確認を進めます。
+exec
+/bin/bash -lc "rg -n 'mapDraws|mapDots|drawMap|syncView|moveCamera|extends Phaser|gameRecord' js/scenes/{UIScene,WorldView,GameScene}.js js/*.js
+sed -n '490,550p' js/scenes/UIScene.js
+rg -n 'storage|structuredClone' js/save.js" in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 0ms:
+js/scenes/UIScene.js:144:class UIScene extends Phaser.Scene {
+js/scenes/UIScene.js:430:    this.mapDots = dots+1;
+js/scenes/UIScene.js:431:    this.mapDraws = (this.mapDraws ?? 0)+1;
+js/scenes/UIScene.js:640:      this.resultText.setText(H.gameRecord(world,progress));
+js/scenes/UIScene.js:663:      {name:"ミニマップ描画",passed:this.mapDraws > 0 && this.mapDots > 0}
+js/scenes/UIScene.js:671:      `${H.gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒\n`+
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/main.js:29:        minimap:Boolean(hud.minimap?.visible && hud.mapDraws),mapDots:hud.mapDots,mapDraws:hud.mapDraws,
+js/main.js:63:  class Game extends Phaser.Game {
+js/simulation.js:1948:function gameRecord(world, progress = 1) {
+js/simulation.js:1953:Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+js/scenes/GameScene.js:21:class GameScene extends Phaser.Scene {
+js/scenes/GameScene.js:37:      this.syncView();
+js/scenes/GameScene.js:65:  syncView() {
+js/scenes/GameScene.js:85:    this.syncView();
+js/scenes/GameScene.js:97:    this.syncView();
+js/scenes/GameScene.js:244:      this.syncView();
+  syncBuildHud(world) {
+    const visible = world.phase === "playing";
+    const y = this.demoPanel?.expanded ? 577 : 1110;
+    this.build.root.setVisible(visible).setY(y);
+    this.buildChips.setVisible(visible).setY(y);
+    if (!visible) return;
+    syncBuild(this,this.build,world);
+    let kiwami = 0;
+    for (const count of world.kiwami.values()) kiwami += count;
+    this.kiwamiChip.setText(`✦ 極み ×${kiwami}`).setVisible(kiwami > 0);
+    this.resonanceChip.setVisible(world.mode === "endless");
+    const bonus = world.resonanceSteps*DATA.endlessGrowth.mightPerStep*100;
+    this.resonanceLabel.setText(`共鳴 +${Math.round(bonus)}%`);
+    this.resonanceIcon.setX(14-this.resonanceLabel.width);
+  }
+
+  syncBuildEvents(world,time) {
+    if (this.eventWorld !== world) {
+      this.eventWorld = world;
+      this.synergyCursor = this.fountainCursor = 0;
+      this.synergyUntil = this.fountainAt = -Infinity;
+    }
+    if (time >= this.synergyUntil && this.synergyCursor < world.synergyEvents.length) {
+      const id = world.synergyEvents[this.synergyCursor++];
+      this.synergyBanner.setText(`シナジー発動！ ${DATA.synergies[id].name}`);
+      this.synergyUntil = time+1600;
+    }
+    this.synergyBanner.setVisible(time < this.synergyUntil);
+    if (time-this.fountainAt >= P.fountain.life*1000) {
+      while (this.fountainCursor < world.fxEvents.length) {
+        const event = world.fxEvents[this.fountainCursor++];
+        if (event.type !== "fountain") continue;
+        this.fountainAt = time;
+        this.fountainPop.setText(`+${event.total}`);
+        break;
+      }
+    }
+    const age = (time-this.fountainAt)/1000;
+    const progress = Math.min(1,age/P.fountain.life);
+    this.fountainPop.setVisible(progress < 1).setAlpha(1-progress)
+      .setPosition(this.level.x+this.level.width+12,this.level.y+12-24*progress);
+    const pulse = Math.min(1,age/P.popLife);
+    this.level.setScale(pulse < 1 ? 1+P.popScale*Math.sin(Math.PI*pulse) : 1);
+  }
+
+  sync(world,time,elapsed) {
+    if (this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
+      this.shownPhase = world.phase;
+      this.choiceVersion = world.choiceVersion;
+      this.shownWorld = world;
+      this.phase(world);
+    }
+    const {visual,player} = world;
+    const remaining = Math.ceil(DATA.difficulty.duration-world.time);
+    const endless = world.mode === "endless";
+    const urgent = !endless && !this.gameplay.demo && remaining <= P.countdown;
+    const seconds = Math.floor(world.time);
+    const clock = endless ? [Math.floor(seconds/60),seconds%60].map(value =>
+      String(value).padStart(2,"0")).join(":") : this.gameplay.demo ? `${seconds}秒`
+      : urgent ? `あと${remaining}秒` : `${seconds} / ${DATA.difficulty.duration}秒`;
+    this.demoPanel?.root.setVisible(!world.game || world.phase === "playing");
+39:  const storage = () => api._storage ?? root.localStorage;
+53:    _storage:undefined,
+63:      try { raw = storage()?.getItem(key); }
+83:          const target = storage();
+97:        const target = storage();
+
+exec
+/bin/bash -lc "sed -n '397,434p' js/scenes/UIScene.js
+sed -n '65,82p;225,249p' js/scenes/GameScene.js
+rg -n 'follow|camera|Object.assign' js/scenes/WorldView.js | tail -20
+sed -n '1,48p' js/main.js" in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 0ms:
+      if (!this.gameplay.selftest) {
+        button(this,this.overlay,"retry",220,823,270,72,"もう一回！",() => this.gameplay.begin());
+        if (!this.gameplay.demo) button(this,this.overlay,"return-title",500,823,250,72,"タイトルへ",
+          () => this.gameplay.showTitle());
+      }
+    }
+  }
+
+  map(world,time) {
+    if (time < this.nextMap && this.mappedWorld === world) return;
+    this.mappedWorld = world;
+    this.nextMap = time+mapInterval;
+    const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded ? 469 : 1000, size = 148;
+    const g = this.minimap.clear();
+    g.fillStyle(0x76575a,0.86).fillRoundedRect(x-8,y-32,size+16,size+40,12);
+    g.lineStyle(2,0xd5a0ae).strokeRoundedRect(x-8,y-32,size+16,size+40,12);
+    this.mapLabel.setY(y-29);
+    const sx = size/world.width, sy = size/world.height;
+    g.lineStyle(1,0xffedc2,0.55).strokeRect(x+world.view.x*sx,y+world.view.y*sy,world.view.width*sx,world.view.height*sy);
+    g.fillStyle(0xb59272);
+    let dots = 0;
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active || enemy.type === "boss") continue;
+      g.fillCircle(x+clamp(enemy.x,0,world.width)*sx,y+clamp(enemy.y,0,world.height)*sy,2);
+      dots++;
+    }
+    this.mappedBoss = world.boss;
+    if (this.mappedBoss?.active) {
+      this.mapBoss.setPosition(x+clamp(world.boss.x,0,world.width)*sx,y+clamp(world.boss.y,0,world.height)*sy);
+      dots++;
+    }
+    g.fillStyle(0xffffff).fillCircle(x+world.player.x*sx,y+world.player.y*sy,4);
+    g.fillStyle(gold).fillCircle(x+world.player.x*sx,y+world.player.y*sy,3);
+    this.mapDots = dots+1;
+    this.mapDraws = (this.mapDraws ?? 0)+1;
+  }
+
+  showCutin(key,words,time) {
+  syncView() {
+    const view = this.world.view;
+    view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
+    view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
+  }
+
+  begin(mode = this.world.mode, restartDemo = false) {
+    if (this.world.phase === "playing" && !(this.demo && restartDemo)) return;
+    if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+    this.resetDrag();
+    this.world = this.newWorld(mode);
+    this.runRecorded = false;
+    if (this.world.phase === "title") {
+      H.setPhase(this.world,"playing");
+      H.speak(this.world,"playing");
+    }
+    this.accumulator = 0;
+    this.nextIntensityUpdate = -Infinity;
+        nearby++;
+        if (nearby === INTENSITY_ENEMY_CAP) break;
+      }
+      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active),this.world.time);
+    } catch (error) {
+      H.recordError("audio.setIntensity",error);
+    }
+  }
+
+  update(time,delta) {
+    if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+    try {
+      if (H.failNextFrame) {
+        H.failNextFrame = false;
+        throw new Error("診断用メインループエラー");
+      }
+      const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+      this.previousTime = time;
+      const world = this.world;
+      this.syncView();
+      H.updateVisualFrame(world,elapsed);
+      if (world.phase === "playing") {
+        const {level,reviveAt} = world;
+        const previousWarning = world.midboss?.burstWarnUntil;
+        this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+152:    this.camera = scene.cameras.main;
+153:    this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
+163:    this.camera.startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
+196:      .setDisplaySize(this.camera.width,this.camera.height).setVisible(false);
+230:    this.camera.resetFX().centerOn(world.player.x,world.player.y);
+231:    this.camera.preRender();
+546:    const {width,height} = this.camera;
+612:      Object.assign(split,{simMs:0,renderMs:0,frames:0});
+654:    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+656:    if (bossFlash) this.camera.flash(350,255,239,183,true);
+658:      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+662:      this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+"use strict";
+
+{
+const H = Hoshikuzu;
+H.query = new URLSearchParams(location.search);
+H.presentationFlags ??= {anim:true};
+H.presentationFlags.cutin ??= true;
+const renderer = ["https:","http:"].includes(location.protocol) ? Phaser.AUTO : Phaser.CANVAS;
+const {WORLD} = H.DATA;
+document.documentElement.style.setProperty("--game-aspect",WORLD.viewWidth/WORLD.viewHeight);
+document.documentElement.style.setProperty("--tile-fraction",320/WORLD.viewWidth);
+const diagnostics = H.query.has("diagnostics");
+
+window.__hoshikuzuDebug = Object.freeze({
+  get state() {
+    const game = H.gameplay, world = game?.world, hud = game?.hud;
+    if (!hud || !world) return null;
+    return {
+      renderer:game.game.renderer?.type, mode:world.mode,
+      phase:world.phase,time:world.time,hp:world.player.hp,maxHp:world.player.maxHp,kills:world.kills,
+      level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
+      camera:{x:game.camera.scrollX,y:game.camera.scrollY,width:game.camera.width,height:game.camera.height},
+      world:{width:world.width,height:world.height},
+      scroll:{x:scrollX,y:scrollY,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},
+      hud:{
+        hp:Boolean(hud.hp?.visible),xp:Boolean(hud.bars?.visible),time:Boolean(hud.clock?.visible),
+        level:Boolean(hud.level?.visible),kills:Boolean(hud.kills?.visible),combo:Boolean(hud.combo?.visible),
+        face:Boolean(hud.face?.visible),mute:Boolean(hud.buttons.get("mute")?.group.visible),
+        minimap:Boolean(hud.minimap?.visible && hud.mapDraws),mapDots:hud.mapDots,mapDraws:hud.mapDraws,
+        boss:hud.boss?.visible,warning:hud.warning?.visible,rush:hud.rush?.visible
+      },
+      boss:world.boss?.active ? {hp:world.boss.hp,y:world.boss.y,ghost:world.visual.bossGhost} : null,
+      events:{rush:world.rushStartedAt,elite:world.eliteSpawnedAt,boss:world.bossSpawnedAt},
+      heals:world.heals.used,choices:[...(world.choices ?? [])],
+      weapons:Array.from(world.enabled,([id,state]) => ({id,level:state.level,evolved:state.evolved})),
+      shots:world.shots.items.filter(s => s.active).map(s => ({kind:s.kind,damage:s.damage,evolved:Boolean(s.evolution)})),
+      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+      fatal:H.errors.fatal
+    };
+  },
+  get count() { return H.errors.count; },
+  get entries() { return H.errors.entries.map(entry => ({...entry})); },
+  get data() { return JSON.parse(JSON.stringify(H.DATA)); },
+  button(id) {
+    const info = H.gameplay?.workshop?.buttons.get(id) ?? H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
+    if (!info?.enabled) return null;
+    for (let group = info.group; group; group = group.parentContainer) {
+      if (!group.visible) return null;
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+s = Path('tests/regression.mjs').read_text().split(\"const {default:puppeteer}\")[0]
+s = s.replace(\"new URL('../'+name,import.meta.url)\", \"join(process.cwd(),name)\")
+s = s.replace(\"['diagnostics','simulation','selftest']\", \"['diagnostics','simulation','save','selftest']\")
+s = s.replace(\"  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});\", '''  Object.assign(context,{Phaser:{Scene:class {}}});
+  runInNewContext(load('js/scenes/UIScene.js'),context);
+  const drawing = Object.fromEntries(
+    ['clear','fillStyle','fillRoundedRect','lineStyle','strokeRoundedRect','strokeRect','fillCircle']
+      .map(name => [name,() => drawing])
+  );
+  const hud = Object.create(H.UIScene.prototype);
+  Object.assign(hud,{
+    gameplay:{assertions:results,renderWorld:{},camera:{}},
+    minimap:drawing,mapLabel:{setY(){}},mapBoss:{setPosition(){}},
+    report:{setText(text){this.text=text;}}
+  });
+  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});''')
+s = s.replace(\"    accumulator = H.advanceWorld\", '''    hud.gameplay.renderWorld.target = player;
+    Object.assign(hud.gameplay.camera,{scrollX:view.x,scrollY:view.y});
+    hud.map(world,i*1000/60);
+    hud.updateReport(world);
+    accumulator = H.advanceWorld''')
+s = s.replace(\"  process.exit(0);\", '''  hud.updateReport(world);
+  assert.equal(hud.reportResults.length,101);
+  assert.equal(hud.reportResults.filter(result => "'!result.passed).length,0,JSON.stringify(hud.reportResults));
+  assert.match(hud.report.text,/101'"\\\\/101 PASS/);
+  console.log(hud.report.text);
+  process.exit(0);''')
+Path('/tmp/hz-fix1-selftest.mjs').write_text(s)
+PY
+node /tmp/hz-fix1-selftest.mjs --simulation" in /home/hatch/workspace/hz-i9-fix1
+exec
+/bin/bash -lc "sed -n '1,35p;625,640p' js/scenes/WorldView.js
+tail -8 js/scenes/WorldView.js
+rg -n 'await check\\(' tests/regression.mjs | wc -l
+git status --short" in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 541ms:
+"use strict";
+
+{
+const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
+const GOLD = 0xd9a441;
+const INK = 0x3a2f2a;
+const slimeSize = 44;
+const particleLimit = 180;
+const numberLimit = 24;
+const numberWindow = 0.1;
+const frameWeight = 2/(30+1);
+const enemyArt = {
+  slime:{size:slimeSize,walk:"slime"},
+  split:{size:slimeSize*1.3,walk:"slime",tint:"rgba(75,36,20,0.42)"},
+  mini:{size:slimeSize*0.55,walk:"slime"},
+  golem:{size:84,walk:"golem"},
+  rice:{size:32},
+  crow:{size:DATA.enemies.crow.size},
+  midboss:{size:DATA.enemies.midboss.size},
+  boss:{size:DATA.enemies.boss.size}
+};
+
+function bakeSplitTint(textures,pose) {
+  if (!textures.exists(pose) || textures.exists(pose+"-split")) return;
+  const source = textures.get(pose), image = source.getSourceImage();
+  const texture = textures.createCanvas(pose+"-split",image.width,image.height);
+  const ctx = texture.context;
+  ctx.drawImage(image,0,0);
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = enemyArt.split.tint;
+  ctx.fillRect(0,0,image.width,image.height);
+  for (const name of source.getFrameNames()) {
+    const {cutX,cutY,cutWidth,cutHeight} = source.get(name);
+    texture.add(name,0,cutX,cutY,cutWidth,cutHeight);
+  }
+      split.renderMs += performance.now()-start;
+      split.frames++;
+    };
+  }
+
+  render(world) {
+    this.updateQuality(performance.now());
+    this.world = world;
+    this.densityLod = this.densityLod
+      ? world.enemies.used >= P.lodReleaseThreshold
+      : world.enemies.used > P.lodThreshold;
+    const {visual,player} = world;
+    const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+    this.midbossGlow.clear();
+    this.bombFlash.clear();
+    this.glowsEnabled = !visual.reduced;
+      display(this.levelup,this.texture("fx-levelup"),levelup.x,levelup.y-18-progress*26,118,
+        1-progress,0,1+progress,1+progress*1.25);
+    }
+  }
+}
+
+Hoshikuzu.WorldView = WorldView;
+}
+15
+?? .prompts/61-fix1-v10.md
+
+ succeeded in 14713ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 98 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+シード undefined ／ 自動プレイ 完走
+生存 300.0秒 ／ 撃破 277体 ／ Lv 11 ／ ヒットストップ 4.27秒
+ボス出現 240.0秒
+不変条件 101/101 PASS
+致命的エラーなし ／ 非致命的ログ 1件
+
+apply patch
+patch: completed
+/home/hatch/workspace/hz-i9-fix1/js/scenes/WorldView.js
+/home/hatch/workspace/hz-i9-fix1/tests/regression.mjs
+/home/hatch/workspace/hz-i9-fix1/tools/play-bot.mjs
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index 9ff6e063280ffea70e841fcbb6408e09a832f518..e03d328de7d0e9383b814d0fda8302442a44027a
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -148,6 +148,7 @@
+     if (params.has("perf")) this.measurePerformance();
+     else if (params.has("demo")) window.__perfSplit ??= {};
+     this.perfSplit = params.has("perf") || params.has("demo") ? window.__perfSplit : null;
++    this.qualityLocked = this.perfSplit !== null && params.has("lockQualityLevel0");
+     this.scene = scene;
+     this.camera = scene.cameras.main;
+     this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
+@@ -573,6 +574,7 @@
+   }
+ 
+   updateQuality(now) {
++    if (this.qualityLocked) return;
+     const elapsed = now-this.lastFrameAt;
+     this.lastFrameAt = now;
+     if (!(elapsed > 0)) return;
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index ba5c7b3a9a162da8109ee248dc77fd86595b0b41..3e49a5050c6dc44f97b722829d0082a953c3776f
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -485,7 +485,7 @@
+   });
+ 
+   await check('enemy density LOD uses separate entry and release thresholds',async () => {
+-    const {page,errors} = await pageFor('demo');
++    const {page,errors} = await pageFor('demo&lockQualityLevel0');
+     try {
+       const {normal,dense,atEntry,atRelease,restored,nextBurst} = await page.evaluate(() => {
+         const H = Hoshikuzu;
+@@ -585,7 +585,7 @@
+       renderer:__hoshikuzuDebug.state.renderer,
+       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
+       version:Hoshikuzu.gameplay.title.children.list.some(group =>
+-        group.list?.some(child => child.text === 'Ver 2.0.0'))
++        group.list?.some(child => child.text === 'Ver 2.1.0'))
+     }));
+     assert.equal(display.renderer,display.expected);
+     assert.equal(display.version,true);
+diff --git a/tools/play-bot.mjs b/tools/play-bot.mjs
+index 018d0bbad44f819e5eb9068f9aeb104ed4d052e2..c604ffd858ef3f3baf4cd61bfe7fc73aeb6b055e
+--- a/tools/play-bot.mjs
++++ b/tools/play-bot.mjs
+@@ -54,8 +54,8 @@
+   move.y += edgePush(player.y, height);
+ }
+ 
+-// Extend the existing choice-order policy with priorities for the new weapons and passives.
+-const upgradePriorities = ['arare', 'okaki', 'might', 'armor', 'xp'];
++// Preserve the weapon and passive priorities, then consider the remaining three passives.
++const upgradePriorities = ['arare', 'okaki', 'might', 'armor', 'xp', 'speed', 'magnet', 'hp'];
+ const newWeapons = new Set(upgradePriorities.slice(0, 2));
+ 
+ const heapCheckpoints = [300, 450, 600, 750, 900];
+
+apply patch
+patch: completed
+/home/hatch/workspace/hz-i9-fix1/tests/regression.mjs
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index 9ff6e063280ffea70e841fcbb6408e09a832f518..e03d328de7d0e9383b814d0fda8302442a44027a
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -148,6 +148,7 @@
+     if (params.has("perf")) this.measurePerformance();
+     else if (params.has("demo")) window.__perfSplit ??= {};
+     this.perfSplit = params.has("perf") || params.has("demo") ? window.__perfSplit : null;
++    this.qualityLocked = this.perfSplit !== null && params.has("lockQualityLevel0");
+     this.scene = scene;
+     this.camera = scene.cameras.main;
+     this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
+@@ -573,6 +574,7 @@
+   }
+ 
+   updateQuality(now) {
++    if (this.qualityLocked) return;
+     const elapsed = now-this.lastFrameAt;
+     this.lastFrameAt = now;
+     if (!(elapsed > 0)) return;
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index ba5c7b3a9a162da8109ee248dc77fd86595b0b41..75a309fc406546b406780b5eee6c215f4a7a776a
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -485,7 +485,7 @@
+   });
+ 
+   await check('enemy density LOD uses separate entry and release thresholds',async () => {
+-    const {page,errors} = await pageFor('demo');
++    const {page,errors} = await pageFor('demo&lockQualityLevel0');
+     try {
+       const {normal,dense,atEntry,atRelease,restored,nextBurst} = await page.evaluate(() => {
+         const H = Hoshikuzu;
+@@ -585,7 +585,7 @@
+       renderer:__hoshikuzuDebug.state.renderer,
+       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
+       version:Hoshikuzu.gameplay.title.children.list.some(group =>
+-        group.list?.some(child => child.text === 'Ver 2.0.0'))
++        group.list?.some(child => child.text === 'Ver 2.1.0'))
+     }));
+     assert.equal(display.renderer,display.expected);
+     assert.equal(display.version,true);
+@@ -797,9 +797,9 @@
+     assert.equal(s.phase,'clear',s.report);
+     assert.equal(s.time,300);
+     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+-    assert.equal(s.selftest.length,77);
++    assert.equal(s.selftest.length,101);
+     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+-    assert.match(s.report,/77\/77 PASS/);
++    assert.match(s.report,/101\/101 PASS/);
+     assert.deepEqual(errors,[]);
+     assert.equal(await banner(page),false);
+     await capture(page,'selftest-390x844');
+diff --git a/tools/play-bot.mjs b/tools/play-bot.mjs
+index 018d0bbad44f819e5eb9068f9aeb104ed4d052e2..c604ffd858ef3f3baf4cd61bfe7fc73aeb6b055e
+--- a/tools/play-bot.mjs
++++ b/tools/play-bot.mjs
+@@ -54,8 +54,8 @@
+   move.y += edgePush(player.y, height);
+ }
+ 
+-// Extend the existing choice-order policy with priorities for the new weapons and passives.
+-const upgradePriorities = ['arare', 'okaki', 'might', 'armor', 'xp'];
++// Preserve the weapon and passive priorities, then consider the remaining three passives.
++const upgradePriorities = ['arare', 'okaki', 'might', 'armor', 'xp', 'speed', 'magnet', 'hp'];
+ const newWeapons = new Set(upgradePriorities.slice(0, 2));
+ 
+ const heapCheckpoints = [300, 450, 600, 750, 900];
+
+exec
+/bin/bash -lc 'node tests/regression.mjs --simulation' in /home/hatch/workspace/hz-i9-fix1
+exec
+/bin/bash -lc 'node --check tests/regression.mjs && node --check tools/play-bot.mjs && node --check js/scenes/WorldView.js && git diff --check && git diff --stat && git status --short' in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 1424ms:
+ js/scenes/WorldView.js | 2 ++
+ tests/regression.mjs   | 8 ++++----
+ tools/play-bot.mjs     | 4 ++--
+ 3 files changed, 8 insertions(+), 6 deletions(-)
+ M js/scenes/WorldView.js
+ M tests/regression.mjs
+ M tools/play-bot.mjs
+?? .prompts/61-fix1-v10.md
+
+exec
+/bin/bash -lc "node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+
+const context={URLSearchParams,location:{search:''},performance:{now:() => 600}};
+context.window=context;
+for (const path of ['js/data.js','js/simulation.js','js/scenes/WorldView.js']) {
+  runInNewContext(readFileSync(path,'utf8'),context,{filename:path});
+}
+const {WorldView,DATA:{presentation}}=context.Hoshikuzu;
+const captured=Symbol();
+let view;
+class ProbeView extends WorldView {
+  set scene(scene) {
+    view=this;
+    throw captured;
+  }
+}
+for (const query of ['', '?lockQualityLevel0','?demo','?perf','?demo&lockQualityLevel0','?perf&lockQualityLevel0']) {
+  context.location.search=query;
+  assert.throws(() => new ProbeView({},{}),error => error===captured);
+  Object.assign(view,{qualityLevel:0,lastFrameAt:0,slowMs:0,fastMs:0});
+  view.updateQuality(600);
+  assert.equal(view.qualityLevel,query.includes('&lockQualityLevel0') ? 0 : 1,query);
+}
+context.location.search='?demo&lockQualityLevel0';
+assert.throws(() => new ProbeView({},{}),error => error===captured);
+Object.assign(view,{qualityLevel:0,g:{clear(){throw captured;}}});
+const {lodThreshold:entry,lodReleaseThreshold:release}=presentation;
+for (const [used,expected] of [[entry,false],[entry+1,true],[entry,true],[release,true],[release-1,false]]) {
+  assert.throws(() => view.render({enemies:{used},player:{}}),error => error===captured);
+  assert.equal(view.densityLod,expected,used);
+  assert.equal(view.qualityLevel,0);
+}
+console.log('PASS quality lock query gating and unchanged LOD entry/release in Node');
+JS" in /home/hatch/workspace/hz-i9-fix1
+ succeeded in 15194ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 96 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+ succeeded in 91ms:
+PASS quality lock query gating and unchanged LOD entry/release in Node
+
+codex
+指示書の4項目を、指定された3ファイル内で修正しました。
+
+1. タイトル回帰の期待値を `Ver 2.1.0` に更新しました。PLAN v10 の表記に合わせています。
+2. 密度 LOD の回帰ページだけで `?demo&lockQualityLevel0` を指定し、品質ガバナーを Lv0 に固定しました。固定は `?demo` または `?perf` と併用した場合に限られます。LOD の開始・解除閾値と既存のアサーションは維持しました。
+3. セーブ処理と HUD のレポート生成を含む Node 検証で `101/101 PASS` を確認した後、selftest の期待件数とレポート正規表現を 101 に更新しました。
+4. play-bot の既存の優先順を維持し、末尾に `speed`、`magnet`、`hp` を追加しました。コメントも選択順に合わせました。
+
+**検証結果**
+
+- `node tests/regression.mjs --simulation` は全8グループ PASS。シミュレーションアサーション96件と300秒の自動プレイが通過しました。
+- Node の追加確認で、品質固定が有効になるクエリ条件と LOD の開始・解除境界が PASS。selftest は Phaser の描画 API をスタブ化した Node 検証で 101/101 PASS でした。
+- 変更3ファイルの構文チェックと `git diff --check` は PASS。
+- 実 Chromium の対象回帰3件は**未確認**です。環境の権限制約により Chromium が起動時に `Operation not permitted` で停止しました。play-bot の30ランでの取得率も**未確認**です。
+
+コミット・push は行っていません。
+tokens used
+43,896
+指示書の4項目を、指定された3ファイル内で修正しました。
+
+1. タイトル回帰の期待値を `Ver 2.1.0` に更新しました。PLAN v10 の表記に合わせています。
+2. 密度 LOD の回帰ページだけで `?demo&lockQualityLevel0` を指定し、品質ガバナーを Lv0 に固定しました。固定は `?demo` または `?perf` と併用した場合に限られます。LOD の開始・解除閾値と既存のアサーションは維持しました。
+3. セーブ処理と HUD のレポート生成を含む Node 検証で `101/101 PASS` を確認した後、selftest の期待件数とレポート正規表現を 101 に更新しました。
+4. play-bot の既存の優先順を維持し、末尾に `speed`、`magnet`、`hp` を追加しました。コメントも選択順に合わせました。
+
+**検証結果**
+
+- `node tests/regression.mjs --simulation` は全8グループ PASS。シミュレーションアサーション96件と300秒の自動プレイが通過しました。
+- Node の追加確認で、品質固定が有効になるクエリ条件と LOD の開始・解除境界が PASS。selftest は Phaser の描画 API をスタブ化した Node 検証で 101/101 PASS でした。
+- 変更3ファイルの構文チェックと `git diff --check` は PASS。
+- 実 Chromium の対象回帰3件は**未確認**です。環境の権限制約により Chromium が起動時に `Operation not permitted` で停止しました。play-bot の30ランでの取得率も**未確認**です。
+
+コミット・push は行っていません。

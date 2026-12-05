@@ -1,0 +1,39 @@
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+PASS nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+PASS demo fires every weapon and evolution and shows control/log states
+PASS demo encounters: boss warning/descent/bar, rush, elite, crow and pickup
+PASS v8 demo buttons reach the simulation and bomb pickup detonates
+FAIL enemy density LOD uses separate entry and release thresholds
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+0 !== 1
+
+    at file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:541:14
+    at async check (file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:226:9)
+    at async file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:487:3
+PASS defeat result and retry retain the Phaser pools
+FAIL v9 title version and renderer
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+false !== true
+
+    at file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:591:12
+    at async check (file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:226:9)
+    at async file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:581:3
+PASS v9 save defaults, earn, purchase limits, corrupt backup and reset
+PASS v9 meta, workshop, draft pause, revive and one result per run
+PASS v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles
+FAIL selftest autopilot finishes and all browser/simulation invariants pass
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+101 !== 77
+
+    at file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:800:12
+    at async check (file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:226:9)
+    at async file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:793:3
+13/16 regression checks passed

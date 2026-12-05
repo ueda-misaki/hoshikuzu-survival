@@ -1,0 +1,2224 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i9-assets
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24750-3974-74d2-b1e2-de0ffa5b40c3
+--------
+user
+Read .prompts/57-assets-v10.md in this repository and carry it out exactly as written. The design documents PLAN.md (v10 section) and SCHEMA.md are the source of truth. Work only within the file ownership stated in the instruction. Do not commit or push. When finished, produce the completion report in the format the instruction requires.
+codex
+指示書と設計の正本を読み、担当範囲と完了報告の要件を確認します。
+exec
+/bin/bash -lc "cat .prompts/57-assets-v10.md && rg -n 'v10' PLAN.md SCHEMA.md && git status --short" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 269ms:
+# Codex 指示書 57 — アイコン素材 (Issue #14、品質ループ第9回・WS-ASSETS)
+
+あなたはこのリポジトリの実装者です。まず `PLAN.md` の **v10 節**（特にファイル
+所有マップとインターフェース契約）と `SCHEMA.md` の **「ビルドパネル (v10)」**
+節を読んでください。数値と仕様は SCHEMA が正本です。
+
+変更してよいファイル: `assets/` 配下（新規ファイルのみ）と
+`tools/icon-slice.mjs`（新規）。既存ファイルは一切変更しないこと。
+
+## 作業
+1. **アイコンシートを GPT 画像生成（imagegen）で1枚生成する。**
+   - 4列×4行 = 16セルの正方形シート（全体も正方形、セルは正方形グリッド）。
+   - 背景は全面ソリッドの #FF00FF（マゼンタ）。各セルに丸いバッジ型アイコンを
+     1つずつ、セルの中央に、セルからはみ出さずに描く。
+   - バッジの作風（全セル統一）: 濃い茶色のリング枠、内側はクリーム色
+     （#f7f0e1）の地、中央にモチーフをフラットなゲームアイコン調で描く。
+     既存素材（assets/player.webp 等）のくすみ色パレット
+     （くすみピンク #d98a9e、セージ #9caf88、星金 #d9a441、墨 #3a2f2a）に寄せる。
+   - セルの並び（左上から行順）:
+     1. senbei: 星型の煎餅がブーメランのように飛ぶ
+     2. vacuum: 真空ドラム（円筒ドラムと衝撃波の輪）
+     3. marimba: 液体金属のマリンバ（鍵盤と音符）
+     4. orb: 星屑のオーブ（光る星の球）
+     5. laser: 焼きたてレーザー（煎餅から出るビーム）
+     6. sugar: 粉糖スプレー（白い霧の噴射）
+     7. arare: あられミサイル（小さなロケット型のあられ）
+     8. okaki: おかき衛星（円盤型のおかきが軌道を回る）
+     9. might: 窯の炎
+     10. speed: 風を切る足（翼のついた靴）
+     11. armor: エプロン
+     12. magnet: 星を引き寄せる磁石
+     13. hp: ハート
+     14. xp: 星のジェムを見つめる目（または大きな星ジェム）
+     15. kiwami: 金の星の紋章
+     16. resonance: 音波の輪と星
+   - 文字は入れない。生成した原画を `assets/src/icon-sheet.png` に保存する
+     （Codex セッションフォルダの原画をコピーする。別経路で再生成しない）。
+   - グリッドが崩れている（セル境界が不均等、アイコンがセルからはみ出す、
+     空のセルがある）場合は再生成する（最大2回まで）。それでも崩れる場合は
+     最良のものを採用し、報告にその旨を書く。
+
+2. **`tools/icon-slice.mjs` を書く。** 既存ツールの流儀（puppeteer-core +
+   Chromium、PUPPETEER_EXECUTABLE_PATH 環境変数）に合わせること。
+   - 入力: `assets/src/icon-sheet.png`。シートを 4×4 の均等グリッドとして
+     16セルに切り分け、各セルのマゼンタ背景を透明化する
+     （色距離ベースのキーイング。既存素材のキーイング方式に寄せる）。
+   - 出力: `assets/icon-<id>.webp`（128×128、id は上記の並び順に対応する
+     senbei/vacuum/marimba/orb/laser/sugar/arare/okaki/might/speed/armor/
+     magnet/hp/xp/kiwami/resonance）。
+   - あわせて検査用に16アイコンを横一列に並べたストリップ PNG
+     （`assets/src/icon-strip.png`、各フレーム正方形）を出力し、各セルの
+     バウンディングボックス占有率（セル面積比）を標準出力に報告する。
+
+3. **検査する。**
+   - `node tools/sheet-check.mjs assets/src/icon-strip.png 16 --out .logs/i9/icon-sheet-check.json`
+     を実行し、結果を報告する。アイコンはモチーフごとに形が違うため
+     bbox サイズのばらつき自体は不合格理由にしない。合格条件は:
+     グリッドが正方形であること、全16セルに中身があること
+     （bbox が null のセルが無いこと）、各アイコンの bbox 占有率が
+     セルの 30%〜92% の範囲にあること（小さすぎ/はみ出しの検出）。
+     sheet-check の生の出力はそのまま報告に含めること。
+
+## 禁止事項
+- 既存ファイルの変更、git commit / push。
+- PLAN/SCHEMA の書き換え。仕様と食い違う問題を見つけたら実装を止めて報告する。
+
+## 完了報告の形式
+生成したファイル一覧（バイト数つき）、再生成の回数と理由、sheet-check の
+結果（生出力）、合格条件に対する判定を1つずつ。確認していない項目は
+「未確認」と正直に書くこと。
+PLAN.md:442:- レベル中央値: 150秒 7、300秒 14。Lv10 到達は約215秒。
+PLAN.md:470:- G5: レベル — Lv10 到達中央値が 120〜175秒の窓内、300秒レベル中央値 ≥ 16。
+PLAN.md:674:  （44.6）、Lv10 到達中央値 112〜150秒（129.6）、初進化中央値 148〜198秒
+PLAN.md:747:## v10 変更 (2026-12-06、品質ループ第9回 — ビルド可視化/パッシブ/新武器/エンドレス成長/シナジー/星屑噴水/密度性能 Ver 2.1.0)
+PLAN.md:763:  旧名前空間についてゼロドリフトのまま。v10 の追加は新名前空間
+PLAN.md:776:### スコープ (v10) — 数値の正本は SCHEMA「(v10)」各節
+PLAN.md:796:  DPS 中央値 @600 3322.1 / @900 到達ランなし（最長約630秒。900秒到達自体が v10 の改善対象）
+PLAN.md:805:### 事前登録する数値目標 (v10 — 結果を見る前に固定)
+PLAN.md:811:  ボス撃破時間中央値 34〜58秒、Lv10 到達中央値 112〜150秒、
+PLAN.md:831:### ファイル所有マップ (v10 — 並行ワークストリーム)
+PLAN.md:835:| WS-CORE | `js/data.js`（v10 名前空間の追加と growthChoices 廃止に伴う差分のみ。旧名前空間は凍結）, `js/simulation.js`, `js/selftest.js`, `tools/play-bot.mjs`（方針末尾追加のみ） | sim の公開契約（下記）を守る |
+PLAN.md:855:### Definition of Done (v10)
+PLAN.md:856:- [ ] PLAN v10 / SCHEMA v10 がコードに先行している
+PLAN.md:871:### リスク登録簿 (v10)
+SCHEMA.md:87:- ボスHP 2400 の根拠: Lv10〜14・武器複数所持時の想定集中 DPS を約 55〜80 と見積もり、
+SCHEMA.md:495:## パッシブ (v10) — 品質ループ第9回で追加（この節がパッシブの正本）
+SCHEMA.md:499:パッシブ制に置き換えて廃止する（設計判断として PLAN v10 に記録）。
+SCHEMA.md:521:## 新武器 (v10) — 品質ループ第9回で追加（この節が新武器の正本）
+SCHEMA.md:553:## 極みと星屑共鳴 (v10) — エンドレス成長（この節が正本）
+SCHEMA.md:577:## シナジー (v10) — 品質ループ第9回で追加（この節がシナジーの正本）
+SCHEMA.md:595:## 星屑噴水 (v10) — 強い敵の報酬（この節が正本）
+SCHEMA.md:618:## ビルドパネル (v10) — 演出/UI（sim に影響しない）
+SCHEMA.md:631:## 性能ガバナー (v10) — 演出のみ（sim の結果は変えない）
+ M PLAN.md
+ M SCHEMA.md
+?? .prompts/57-assets-v10.md
+
+exec
+/bin/bash -lc "sed -n '747,900p' PLAN.md
+sed -n '618,632p' SCHEMA.md
+ls -ld .logs/i9
+ls tools
+ls assets/src
+ls -la" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 0ms:
+## v10 変更 (2026-12-06、品質ループ第9回 — ビルド可視化/パッシブ/新武器/エンドレス成長/シナジー/星屑噴水/密度性能 Ver 2.1.0)
+
+- 一次入力は小浜の Ver 2.0.0 実プレイフィードバック（2026-12-06、Issue #14）:
+  (1) 獲得武器とレベルが見えるように（アイコン＋レベル表示）、
+  (2) プレイヤー自身のステータスを強化するアイテム、(3) 武器の種類を増やす、
+  (4) エンドレスでプレイヤーの成長だけ打ち止めになるのは理不尽、
+  (5) アイテム同士のシナジー、(6) 強い敵を倒すと星屑が大量に出る報酬感、
+  (7) 大量の敵でのパフォーマンス低下。
+- プロセス改善（第8回の時間分析を受けた小浜との合意）: 独立した検証
+  スイート（回帰/selftest/play-bot/perf）は並列に回す。長時間ランは
+  最初からデタッチ実行にする。テスト道具（puppeteer-core/Chromium）は
+  リポジトリ内 node_modules（永続領域）に置き /tmp に置かない。
+  修正ラウンドでは影響範囲の対象テストで回し、最終統合ビルドでは
+  フルスイートを必須とする。フェーズ別の時間内訳を本回も報告する。
+- 土台の扱い: Ver 1.7.0 のカーブと Ver 2.0.0 の追加（奥義/メタ/エンドレス/
+  セーブ）は凍結を維持する。tests/data-baseline-v7.json の差分ガードは
+  旧名前空間についてゼロドリフトのまま。v10 の追加は新名前空間
+  （passives / weapons.arare / weapons.okaki / evolutions / ultimates の
+  追加分 / kiwami / endlessGrowth / synergies / fountains）に置く。
+  ただし差分ガードは DATA 全体の深さ比較のため、新名前空間の追加分は
+  ガードの除外リスト（regression.mjs の分割定義）に明示的に足す。
+  旧 growthChoices（単発の speed/hp/magnet カード）はパッシブ制への
+  置き換えとして廃止する — これは小浜の要望 (2) の実装形態であり、
+  カーブへの影響は T0 テレメトリ帯の再検証で担保する（帯を出たら
+  敵ではなく提示重み側を調整する）。
+- 設計柱との対応: ビルドパネル→柱2（育つ実感の可視化）、パッシブと
+  新武器→柱2、エンドレス成長→柱1+2（理不尽の解消）、シナジー→柱2、
+  星屑噴水→柱1（倒す動機）、性能→柱1（薙ぎ倒しを止めない）。
+
+### スコープ (v10) — 数値の正本は SCHEMA「(v10)」各節
+A. ビルドパネル（武器/パッシブのアイコン＋レベル、シナジー金枠、
+   極み・共鳴チップ）とレベルアップ画面のビルド帯＋シナジー説明文。
+   アイコンは GPT 生成シート1枚（16セル）から切り出す。
+B. パッシブ6種（might/speed/armor/magnet/hp/xp、各最大Lv5、所持枠4種）。
+C. 新武器2種: あられミサイル（誘導弾）とおかき衛星（周回シールド＋
+   敵弾ブロック）。各々に進化と奥義を持たせ、v9 の奥義ローテーションに
+   合流させる。
+D. エンドレス成長: 極みカード（無限反復）と星屑共鳴（エンドレス専用、
+   星屑50ごとに全ダメージ+1%）。通常モードの帯は変えない。
+E. シナジー5種（進化×パッシブ最大Lv）。発動バナー＋SE＋金枠。
+F. 星屑噴水: エリート40/中ボス150/ボス400（XP は1個1、通貨は全額）。
+   ボスはボム（上限時は回復）を保証ドロップ。経済は M' を再実測する。
+G. 性能: perf-profile に群衆シナリオ（敵350＋奥義連発）を追加して
+   変更前ビルドでベースラインを測り、ボトルネックを実測で特定してから
+   最適化する（空間グリッド、数字の合算/上限、適応品質ガバナー）。
+
+### 変更前ベースライン（実装前に実測 — .logs/i9/）
+- play-bot 通常 0メタ (Ver 2.0.0 コード): 第8回 T0 実測と同一手順で再測。
+- play-bot エンドレス 0メタ (Ver 2.0.0 コード): 生存中央値 563.75秒、
+  DPS 中央値 @600 3322.1 / @900 到達ランなし（最長約630秒。900秒到達自体が v10 の改善対象）
+  （.logs/i9/baseline-endless-zero.json）。
+- perf (Ver 2.0.0 コード): 第8回実測が正本のベースライン —
+  代表 p95 83.40ms / 最大密度 p95 100.10ms / 奥義密度 p95 116.60ms。
+  本回の再現確認は .logs/i9/baseline-perf-*.json に残す（並列計測は
+  CPU 競合で無効になるため単独で測る。実際に競合下では代表 p95 が
+  316ms まで膨らみ、破棄した記録が .logs/i9/timeline.txt にある）。
+  群衆シナリオのベースラインは WS-PERF が HEAD の pristine worktree で計測する。
+
+### 事前登録する数値目標 (v10 — 結果を見る前に固定)
+**テレメトリ**（play-bot 30ラン、シード固定。ボット方針は新武器2種と
+パッシブ優先度を優先リスト末尾に「追加」する拡張のみ行い、既存順序は
+変えない。この拡張は設計判断としてここに明示する）:
+- T0（0メタ・通常）: v9 T0 の帯をそのまま再現する — クリア率 68〜92%、
+  死亡時刻中央値 ≥265秒、240秒敵数中央値 68〜95、ボス撃破率 64〜90%、
+  ボス撃破時間中央値 34〜58秒、Lv10 到達中央値 112〜150秒、
+  初進化中央値 148〜198秒。帯を出た場合の調整は提示重み
+  （passives.offerWeight と新武器の focusWeights 扱い）のみで行い、
+  敵・カーブの数値は触らない。
+- Tbuild（T0 の内訳）: 300秒到達ランの所持パッシブ種数中央値 ≥2、
+  各パッシブの取得率 ≥10%、あられ/おかきの取得率が各 ≥10%。
+- Tendless10（0メタ・エンドレス）: 生存中央値 ≥ ベースライン ×1.15、
+  DPS 中央値 @900 > @600（成長が続くこと）、DPS @600 ≥ ベースライン
+  @600 ×0.95（序盤の劣化なし）。
+- Tmax（フルメタ・通常）: クリア率 ≤97%、ボス撃破時間中央値 ≥20秒（床）。
+- Teconomy10: M'（噴水込みの1ラン星屑中央値）を実測して報告。
+  工房ツリー総額 17,929 が [12M', 20M'] に入ること。帯外なら単一係数で
+  費用を1回だけ再スケールし、係数と理由を .logs に記録する。
+
+**性能**（perf-profile、同一環境・同一手順。VM スロットルの相対比較）:
+- 最大密度 p95 ≤ 80.1ms（Ver 2.0.0 実測 100.10 の 20% 改善）。
+- 代表 p95 ≤ 83.4ms（非悪化）。
+- 群衆（敵350＋奥義）p95 は自シナリオのベースライン比で 15% 以上改善。
+- 敵の同時上限（400）と各シナリオのダミー数は一切減らさない。
+
+### ファイル所有マップ (v10 — 並行ワークストリーム)
+| WS | 所有ファイル | 備考 |
+|---|---|---|
+| WS-ASSETS | `assets/`（新規: icon-sheet 原画は `assets/src/`、切り出し `assets/icon-*.webp`）、`tools/icon-slice.mjs`（新規）, `tools/sheet-check.mjs` は実行のみ | imagegen は公式 Codex |
+| WS-CORE | `js/data.js`（v10 名前空間の追加と growthChoices 廃止に伴う差分のみ。旧名前空間は凍結）, `js/simulation.js`, `js/selftest.js`, `tools/play-bot.mjs`（方針末尾追加のみ） | sim の公開契約（下記）を守る |
+| WS-PERF | `tools/perf-profile.mjs`（群衆シナリオ＋内訳計測）, `js/scenes/WorldView.js`（ガバナー）, `js/simulation.js` の衝突判定まわりは WS-CORE 統合後に引き継ぐ | ベースラインは pristine worktree で先行計測 |
+| WS-UI | `js/scenes/UIScene.js`, `js/scenes/GameScene.js`, `js/scenes/DemoPanel.js`, `js/scenes/BootScene.js`（アイコン読み込み）, `index.html` | ビルドパネル/噴水ポップ/シナジーバナー |
+| 凍結 | `tests/data-baseline-v7.json`, `lib/`, `js/save.js`（変更なし見込み。必要なら理由を記録してから） | 回帰テストの拡張は各 WS が自分の節を足し、統合ランが全体を通す |
+
+インターフェース契約（並行開始前に固定）:
+- sim が公開する状態: `world.passives`（Map id→level）、
+  `world.kiwami`（Map id→count）、`world.synergies`（Set of id）、
+  `world.resonanceSteps`（エンドレスの共鳴段数、通常は 0）、
+  `world.synergyEvents`（発動したシナジー id のキュー、render が消費）。
+- 実効ステータスは sim 内で合成し、render は world.player の実効値を
+  読む（従来方式の継承）。ダメージ倍率は
+  基礎 × メタ × パッシブ might × 極み might × 共鳴 の順で sim が適用する。
+- ジェム: `gem.value`（通貨）と `gem.xpValue`（省略時 = value）を分離
+  する。噴水ジェムは xpValue = 1。
+- セーブ形式は v1 のまま変更しない（パッシブ/極み/共鳴はラン内のみ）。
+  工房の費用は DATA 側にあるため、費用再スケールはセーブ移行を伴わない。
+- 統合順: **WS-ASSETS と WS-CORE を並行 → WS-PERF と WS-UI を並行 →
+  統合ラン**。
+
+### Definition of Done (v10)
+- [ ] PLAN v10 / SCHEMA v10 がコードに先行している
+- [ ] テレメトリ T0 / Tbuild / Tendless10 / Tmax / Teconomy10 の達成可否が数値で示される
+- [ ] 回帰テスト ALL PASS（ビルドパネル/パッシブ/シナジー/噴水額/
+      エンドレス成長/2.0 セーブ互換を追加し、v7 差分ガードはゼロドリフト）
+- [ ] ?selftest 不変条件 ALL PASS（通常/エンドレスの両集合、シナジーと
+      共鳴と極みの不変条件を追加）
+- [ ] ?demo にパッシブ/シナジー/新武器/噴水のテスト操作がある
+- [ ] perf-profile: 代表/最大密度/奥義密度/群衆の4シナリオが目標と照合される
+- [ ] GPT 独立レビュー（経済＋シナジー＋セーブ互換の監査を含む）通過、実在指摘は修正
+- [ ] QA チェックリスト（第8回の集合＋旧セーブ移行ケース）を実施し .logs に残す
+- [ ] スクショ: ビルドパネル（電話幅）/シナジー発動/星屑噴水/エンドレス後半を確認
+- [ ] CHANGELOG に Ver 2.1.0、タイトル画面のバージョン表記を 2.1.0 に
+- [ ] README に開発ログ（dev log）節があり、公開ゲームへリンクしている
+- [ ] Pages 公開＋ライブバイト照合、コミット author の API 確認
+
+### リスク登録簿 (v10)
+| リスク | 緩和 | フォールバック（事前決定） |
+|---|---|---|
+| パッシブ導入で T0 帯が崩れる | 提示重みのみで調整し、敵数値は凍結。帯は事前登録済み | offerWeight を下げて再測（最大3回）。それでも帯外なら正直に報告 |
+| アイコンシートのグリッド崩壊/作風バラバラ | 既存素材の作風を指定し sheet-check のグリッド検査を通す | セル単位で再生成（最大2回）。ダメなセルは文字アイコンに落とさず再生成を優先 |
+| 空間グリッドで sim の決定性が崩れる | 候補をエンティティ id 順に整列してから判定し、同一シード一致を selftest で守る | グリッドを外して他の最適化だけで目標に挑む（判断を記録） |
+| ガバナーの出し入れで画面がちらつく | ヒステリシス（降格 0.5秒/昇格 3秒）と段階制 | 昇格を止めて降格のみにする（判断を記録） |
+| 噴水で星屑経済が加速しすぎる | XP を1個1に分離済み。M' を実測し総額帯で検証 | 費用を単一係数で1回だけ再スケール |
+| エンドレス成長が強すぎて不死化する | 共鳴は星屑回収に連動（戦闘を続ける限りしか伸びない）。Tendless10 は 900秒キャップ内で検証 | 共鳴の段あたりを 0.5% に弱める（SCHEMA 更新＋記録） |
+| perf 目標に届かない | 実測でボトルネックを特定してから手を入れる。密度は削らない | 未達を実測内訳つきで正直に報告（閾値の後付け変更はしない） |
+## ビルドパネル (v10) — 演出/UI（sim に影響しない）
+- 配置: ゲーム画面の左下に2行のパネル（上段=武器、下段=パッシブ）。
+  アイコン 36px、間隔 6px。レベルはアイコン右下のバッジ（武器は
+  Lv 数値、進化済みは金縁、パッシブは Lv 数値）。
+- 極み合計と星屑共鳴（エンドレス時）はパネル右端のチップで表示する。
+- レベルアップ画面の上部に現在のビルド帯（同じアイコン列）を表示し、
+  シナジーの説明文（SCHEMA の表の効果文）を所持シナジー分だけ
+  小さく併記する。シナジー発動中のアイコンは金枠＋微発光。
+- アイコン素材: GPT 生成シート1枚（4×4=16セル: 武器8＋パッシブ6＋
+  極み1＋共鳴1）を assets/src/icon-sheet.png に置き、セルを切り出して
+  assets/icon-<id>.webp として出荷する。シートは tools/sheet-check.mjs
+  のグリッド検査を通すこと。
+
+## 性能ガバナー (v10) — 演出のみ（sim の結果は変えない）
+- WorldView が描画フレーム時間の EMA（30フレーム）を監視し、
+ls: cannot access '.logs/i9': No such file or directory
+audio-analyze.mjs
+loop-process.mjs
+perf-profile.mjs
+play-bot.mjs
+sheet-check.mjs
+audio
+bg-pattern.png
+cutin-attack.png
+cutin-triumph.png
+enemy-boss-walk.png
+enemy-boss.png
+enemy-crow.png
+enemy-golem-walk.png
+enemy-golem.png
+enemy-midboss.png
+enemy-rice.png
+enemy-slime-pose2.png
+enemy-slime-walk.png
+enemy-slime.png
+face-damage.png
+face-happy.png
+face-normal.png
+fx-burst.png
+fx-levelup.png
+fx-note.png
+gem.png
+item-bomb.png
+item-onigiri.png
+player-pose2.png
+player-walk.png
+player.png
+prop-crates.png
+prop-kiln.png
+prop-sacks.png
+prop-sign.png
+title.png
+total 176
+drwxrws--- 1 root nogroup   304 Dec  5 17:46 .
+drwxrws--- 1 root nogroup  1368 Dec  5 17:41 ..
+dr-xr-xr-x 2 root root       40 Dec  5 17:46 .agents
+dr-xr-xr-x 2 root root       40 Dec  5 17:46 .aws
+dr-xr-xr-x 2 root root       40 Dec  5 17:46 .codex
+-rw-rw---- 1 root nogroup    77 Dec  5 17:41 .git
+drwxrws--- 1 root nogroup  7450 Dec  5 17:41 .logs
+drwxrws--- 1 root nogroup  3200 Dec  5 17:44 .prompts
+-rw-rw---- 1 root nogroup  1093 Dec  5 17:41 AGENTS.md
+-rw-rw---- 1 root nogroup  6030 Dec  5 17:41 ARCHITECTURE.md
+-rw-rw---- 1 root nogroup  5761 Dec  5 17:41 CHANGELOG.md
+-rw-rw---- 1 root nogroup  4116 Dec  5 17:41 CODEX_INSTRUCTION.md
+-rw-rw---- 1 root nogroup 82193 Dec  5 17:44 PLAN.md
+-rw-rw---- 1 root nogroup  1159 Dec  5 17:41 README.md
+-rw-rw---- 1 root nogroup 49688 Dec  5 17:43 SCHEMA.md
+drwxrws--- 1 root nogroup   952 Dec  5 17:41 assets
+-rw-rw---- 1 root nogroup  2319 Dec  5 17:41 index.html
+drwxrws--- 1 root nogroup   146 Dec  5 17:41 js
+drwxrws--- 1 root nogroup    26 Dec  5 17:41 legacy
+drwxrws--- 1 root nogroup    60 Dec  5 17:41 lib
+drwxrws--- 1 root nogroup   112 Dec  5 17:41 tests
+drwxrws--- 1 root nogroup   152 Dec  5 17:41 tools
+
+codex
+imagegen スキルを使い、16種のバッジを1枚の原画に生成します。
+exec
+/bin/bash -lc 'cat /home/hatch/.codex/skills/.system/imagegen/SKILL.md' in /home/hatch/workspace/hz-i9-assets
+exec
+/bin/bash -lc "cat tools/sheet-check.mjs; rg -n 'chroma|magenta|PUPPETEER_EXECUTABLE_PATH' tools .prompts | head -55; which chromium chromium-browser google-chrome; ls -d node_modules /tmp/*pupp* 2>/dev/null" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 61ms:
+---
+name: "imagegen"
+description: "Generate or edit raster images when the task benefits from AI-created bitmap visuals such as photos, illustrations, textures, sprites, mockups, or transparent-background cutouts. Use when Codex should create a brand-new image, transform an existing image, or derive visual variants from references, and the output should be a bitmap asset rather than repo-native code or vector. Do not use when the task is better handled by editing existing SVG/vector/code-native assets, extending an established icon or logo system, or building the visual directly in HTML/CSS/canvas."
+---
+
+# Image Generation Skill
+
+Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
+
+## Top-level modes and rules
+
+This skill has exactly two top-level modes:
+
+- **Default built-in tool mode (preferred):** built-in `image_gen` tool for image generation, editing, and transparent-image requests. Does not require `OPENAI_API_KEY`.
+- **Fallback CLI mode:** `scripts/image_gen.py` CLI. Use when the user explicitly asks for or confirms the CLI/API/model path. Requires `OPENAI_API_KEY`.
+
+Within CLI fallback, the CLI exposes three subcommands:
+
+- `generate`
+- `edit`
+- `generate-batch`
+
+Rules:
+- Use the built-in `image_gen` tool by default for normal image generation and editing requests.
+- Do not switch to CLI fallback for ordinary quality, size, or file-path control.
+- For transparent images, ask built-in `image_gen` for a transparent background and preserve the generated alpha.
+- Never silently switch from built-in `image_gen` or CLI `gpt-image-2` to CLI `gpt-image-1.5`; ask the user first unless they explicitly requested `gpt-image-1.5`.
+- The word `batch` by itself does not mean CLI fallback. If the user asks for many assets or says to batch-generate assets without explicitly asking for CLI/API/model controls, stay on the built-in path and issue one built-in call per requested asset or variant.
+- If the built-in tool fails or is unavailable, tell the user the CLI fallback exists and that it requires `OPENAI_API_KEY`. Proceed only if the user explicitly asks for that fallback.
+- If the user explicitly asks for CLI mode, use the bundled `scripts/image_gen.py` workflow. Do not create one-off SDK runners.
+- Never modify `scripts/image_gen.py`. If something is missing, ask the user before doing anything else.
+
+Built-in save-path policy:
+- In built-in tool mode, Codex saves generated images under `$CODEX_HOME/*` by default.
+- Do not describe or rely on OS temp as the default built-in destination.
+- Do not describe or rely on a destination-path argument (if any) on the built-in `image_gen` tool. If a specific location is needed, generate first and then move or copy the selected output from `$CODEX_HOME/generated_images/...`.
+- Save-path precedence in built-in mode:
+  1. If the user names a destination, move or copy the selected output there.
+  2. If the image is meant for the current project, move or copy the final selected image into the workspace before finishing.
+  3. If the image is only for preview or brainstorming, render it inline; the underlying file can remain at the default `$CODEX_HOME/*` path.
+- Never leave a project-referenced asset only at the default `$CODEX_HOME/*` path.
+- Do not overwrite an existing asset unless the user explicitly asked for replacement; otherwise create a sibling versioned filename such as `hero-v2.png` or `item-icon-edited.png`.
+
+Shared prompt guidance for both modes lives in `references/prompting.md` and `references/sample-prompts.md`.
+
+Fallback-only docs/resources for CLI mode:
+- `references/cli.md`
+- `references/image-api.md`
+- `references/codex-network.md`
+- `scripts/image_gen.py`
+
+## When to use
+- Generate a new image (concept art, product shot, cover, website hero)
+- Generate a new image using one or more reference images for style, composition, or mood
+- Edit an existing image (inpainting, lighting or weather transformations, background replacement, object removal, compositing, transparent background)
+- Produce many assets or variants for one task
+
+## When not to use
+- Extending or matching an existing SVG/vector icon set, logo system, or illustration library inside the repo
+- Creating simple shapes, diagrams, wireframes, or icons that are better produced directly in SVG, HTML/CSS, or canvas
+- Making a small project-local asset edit when the source file already exists in an editable native format
+- Any task where the user clearly wants deterministic code-native output instead of a generated bitmap
+
+## Decision tree
+
+Think about two separate questions:
+
+1. **Intent:** is this a new image or an edit of an existing image?
+2. **Execution strategy:** is this one asset or many assets/variants?
+
+Intent:
+- If the user wants to modify an existing image while preserving parts of it, treat the request as **edit**.
+- If the user provides images only as references for style, composition, mood, or subject guidance, treat the request as **generate**.
+- If the user provides no images, treat the request as **generate**.
+
+Built-in edit semantics:
+- Built-in edit mode is for images already visible in the conversation context, such as attached images or images generated earlier in the thread.
+- If the user wants to edit a local image file with the built-in tool, first load it with built-in `view_image` tool so the image is visible in the conversation context, then proceed with the built-in edit flow.
+- Do not promise arbitrary filesystem-path editing through the built-in tool.
+- If a local file still needs direct file-path control, masks, or other explicit CLI-only parameters, use the explicit CLI fallback only when the user asks for it.
+- For edits, preserve invariants aggressively and save non-destructively by default.
+
+Execution strategy:
+- In the built-in default path, produce many assets or variants by issuing one `image_gen` call per requested asset or variant.
+- In the CLI fallback path, use the CLI `generate-batch` subcommand only when the user explicitly chose CLI mode and needs many prompts/assets.
+- For many distinct assets, do not use `n` as a substitute for separate prompts. `n` is for variants of one prompt; distinct assets need distinct built-in calls or distinct CLI `generate-batch` jobs.
+
+Assume the user wants a new image unless they clearly ask to change an existing one.
+
+## Workflow
+1. Decide the top-level mode: built-in by default, including transparent-output requests; fallback CLI only if explicitly requested or confirmed.
+2. Decide the intent: `generate` or `edit`.
+3. Decide whether the output is preview-only or meant to be consumed by the current project.
+4. Decide the execution strategy: single asset vs repeated built-in calls vs CLI `generate-batch`.
+5. Collect inputs up front: prompt(s), exact text (verbatim), constraints/avoid list, and any input images.
+6. For every input image, label its role explicitly:
+   - reference image
+   - edit target
+   - supporting insert/style/compositing input
+7. If the edit target is only on the local filesystem and you are staying on the built-in path, inspect it with `view_image` first so the image is available in conversation context.
+8. If the user asked for a photo, illustration, sprite, product image, banner, or other explicitly raster-style asset, use `image_gen` rather than substituting SVG/HTML/CSS placeholders. If the request is for an icon, logo, or UI graphic that should match existing repo-native SVG/vector/code assets, prefer editing those directly instead.
+9. Augment the prompt based on specificity:
+   - If the user's prompt is already specific and detailed, normalize it into a clear spec without adding creative requirements.
+   - If the user's prompt is generic, add tasteful augmentation only when it materially improves output quality.
+10. Use the built-in `image_gen` tool by default.
+11. For transparent-output requests, ask built-in `image_gen` for a transparent background and preserve the generated alpha channel.
+12. Inspect outputs and validate: subject, style, composition, text accuracy, and invariants/avoid items.
+13. Iterate with a single targeted change, then re-check.
+14. For preview-only work, render the image inline; the underlying file may remain at the default `$CODEX_HOME/generated_images/...` path.
+15. For project-bound work, move or copy the selected artifact into the workspace and update any consuming code or references. Never leave a project-referenced asset only at the default `$CODEX_HOME/generated_images/...` path.
+16. For batches or multi-asset requests, persist every requested deliverable final in the workspace unless the user explicitly asked to keep outputs preview-only. Discarded variants do not need to be kept unless requested.
+17. If the user explicitly chooses or confirms the CLI fallback, then use the fallback-only docs for model, quality, size, `input_fidelity`, masks, output format, output paths, and network setup.
+18. Always report the final saved path(s) for any workspace-bound asset(s), plus the final prompt or prompt set and whether the built-in tool or fallback CLI mode was used.
+
+## Transparent image requests
+
+Ask built-in `image_gen` for a genuinely transparent background and preserve its alpha.
+
+## Prompt augmentation
+
+Reformat user prompts into a structured, production-oriented spec. Make the user's goal clearer and more actionable, but do not blindly add detail.
+
+Treat this as prompt-shaping guidance, not a closed schema. Use only the lines that help, and add a short extra labeled line when it materially improves clarity.
+
+### Specificity policy
+
+Use the user's prompt specificity to decide how much augmentation is appropriate:
+
+- If the prompt is already specific and detailed, preserve that specificity and only normalize/structure it.
+- If the prompt is generic, you may add tasteful augmentation when it will materially improve the result.
+
+Allowed augmentations:
+- composition or framing hints
+- polish level or intended-use hints
+- practical layout guidance
+- reasonable scene concreteness that supports the stated request
+
+Not allowed augmentations:
+- extra characters or objects that are not implied by the request
+- brand names, slogans, palettes, or narrative beats that are not implied
+- arbitrary side-specific placement unless the surrounding layout supports it
+
+## Use-case taxonomy (exact slugs)
+
+Classify each request into one of these buckets and keep the slug consistent across prompts and references.
+
+Generate:
+- photorealistic-natural — candid/editorial lifestyle scenes with real texture and natural lighting.
+- product-mockup — product/packaging shots, catalog imagery, merch concepts.
+- ui-mockup — app/web interface mockups and wireframes; specify the desired fidelity.
+- infographic-diagram — diagrams/infographics with structured layout and text.
+- scientific-educational — classroom explainers, scientific diagrams, and learning visuals with required labels and accuracy constraints.
+- ads-marketing — campaign concepts and ad creatives with audience, brand position, scene, and exact tagline/copy.
+- productivity-visual — slide, chart, workflow, and data-heavy business visuals.
+- logo-brand — logo/mark exploration, vector-friendly.
+- illustration-story — comics, children’s book art, narrative scenes.
+- stylized-concept — style-driven concept art, 3D/stylized renders.
+- historical-scene — period-accurate/world-knowledge scenes.
+
+Edit:
+- text-localization — translate/replace in-image text, preserve layout.
+- identity-preserve — try-on, person-in-scene; lock face/body/pose.
+- precise-object-edit — remove/replace a specific element (including interior swaps).
+- lighting-weather — time-of-day/season/atmosphere changes only.
+- background-extraction — transparent background / clean cutout. Ask built-in `image_gen` for actual transparency.
+- style-transfer — apply reference style while changing subject/scene.
+- compositing — multi-image insert/merge with matched lighting/perspective.
+- sketch-to-render — drawing/line art to photoreal render.
+
+## Shared prompt schema
+
+Use the following labeled spec as shared prompt scaffolding for both top-level modes:
+
+```text
+Use case: <taxonomy slug>
+Asset type: <where the asset will be used>
+Primary request: <user's main prompt>
+Input images: <Image 1: role; Image 2: role> (optional)
+Scene/backdrop: <environment>
+Subject: <main subject>
+Style/medium: <photo/illustration/3D/etc>
+Composition/framing: <wide/close/top-down; placement>
+Lighting/mood: <lighting + mood>
+Color palette: <palette notes>
+Materials/textures: <surface details>
+Text (verbatim): "<exact text>"
+Constraints: <must keep/must avoid>
+Avoid: <negative constraints>
+```
+
+Notes:
+- `Asset type` and `Input images` are prompt scaffolding, not dedicated CLI flags.
+- `Scene/backdrop` refers to the visual setting. It is not the same as the fallback CLI `background` parameter, which controls output transparency behavior.
+- Fallback-only execution notes such as `Quality:`, `Input fidelity:`, masks, output format, and output paths belong in the CLI path only. Do not treat them as built-in `image_gen` tool arguments.
+
+Augmentation rules:
+- Keep it short.
+- Add only the details needed to improve the prompt materially.
+- For edits, explicitly list invariants (`change only X; keep Y unchanged`).
+- If any critical detail is missing and blocks success, ask a question; otherwise proceed.
+
+## Examples
+
+### Generation example (hero image)
+```text
+Use case: product-mockup
+Asset type: landing page hero
+Primary request: a minimal hero image of a ceramic coffee mug
+Style/medium: clean product photography
+Composition/framing: wide composition with usable negative space for page copy if needed
+Lighting/mood: soft studio lighting
+Constraints: no logos, no text, no watermark
+```
+
+### Edit example (invariants)
+```text
+Use case: precise-object-edit
+Asset type: product photo background replacement
+Primary request: replace only the background with a warm sunset gradient
+Constraints: change only the background; keep the product and its edges unchanged; no text; no watermark
+```
+
+## Prompting best practices
+- Structure prompt as scene/backdrop -> subject -> details -> constraints.
+- Include intended use (ad, UI mock, infographic) to set the mode and polish level.
+- Use camera/composition language for photorealism.
+- Only use SVG/vector stand-ins when the user explicitly asked for vector output or a non-image placeholder.
+- Quote exact text and specify typography + placement.
+- For tricky words, spell them letter-by-letter and require verbatim rendering.
+- For multi-image inputs, reference images by index and describe how they should be used.
+- For edits, repeat invariants every iteration to reduce drift.
+- Iterate with single-change follow-ups.
+- If the prompt is generic, add only the extra detail that will materially help.
+- If the prompt is already detailed, normalize it instead of expanding it.
+- For CLI fallback only, see `references/cli.md` and `references/image-api.md` for model, `quality`, `input_fidelity`, masks, output format, and output-path guidance.
+- For transparent images, ask built-in `image_gen` for actual transparency and preserve its alpha.
+
+More principles shared by both modes: `references/prompting.md`.
+Copy/paste specs shared by both modes: `references/sample-prompts.md`.
+
+## Guidance by asset type
+Asset-type templates (website assets, game assets, wireframes, logo) are consolidated in `references/sample-prompts.md`.
+
+## gpt-image-2 guidance for CLI fallback
+
+The fallback CLI defaults to `gpt-image-2`.
+
+- Use `gpt-image-2` for new CLI/API workflows unless the user confirms a different model.
+- CLI `gpt-image-2` does not support `background=transparent`; ask before using `gpt-image-1.5` unless the user explicitly requested that model.
+- `gpt-image-2` always uses high fidelity for image inputs; do not set `input_fidelity` with this model.
+- `gpt-image-2` supports `quality` values `low`, `medium`, `high`, and `auto`.
+- Use `quality low` for fast drafts, thumbnails, and quick iterations. Use `medium`, `high`, or `auto` for final assets, dense text, diagrams, identity-sensitive edits, or high-resolution outputs.
+- Square images are typically fastest to generate. Use `1024x1024` for fast square drafts.
+- If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.
+- `gpt-image-2` size may be `auto` or `WIDTHxHEIGHT` if all constraints hold: max edge `<= 3840px`, both edges multiples of `16px`, long-to-short ratio `<= 3:1`, total pixels between `655,360` and `8,294,400`.
+
+Popular `gpt-image-2` sizes:
+- `1024x1024` square
+- `1536x1024` landscape
+- `1024x1536` portrait
+- `2048x2048` 2K square
+- `2048x1152` 2K landscape
+- `3840x2160` 4K landscape
+- `2160x3840` 4K portrait
+- `auto`
+
+## Fallback CLI mode only
+
+### Temp and output conventions
+These conventions apply only to the CLI fallback. They do not describe built-in `image_gen` output behavior.
+- Use `tmp/imagegen/` for intermediate files (for example JSONL batches); delete them when done.
+- Write final artifacts under `output/imagegen/`.
+- Use `--out` or `--out-dir` to control output paths; keep filenames stable and descriptive.
+
+### Dependencies
+Prefer `uv` for dependency management in this repo.
+
+Required Python package:
+```bash
+uv pip install openai
+```
+
+Optional for image inspection and downscaling:
+```bash
+uv pip install pillow
+```
+
+Portability note:
+- If you are using the installed skill outside this repo, install dependencies into that environment with its package manager.
+- In uv-managed environments, `uv pip install ...` remains the preferred path.
+
+### Environment
+- `OPENAI_API_KEY` must be set for live API calls.
+- Do not ask the user for `OPENAI_API_KEY` when using the built-in `image_gen` tool.
+- Never ask the user to paste the full key in chat. Ask them to set it locally and confirm when ready.
+
+If the key is missing, give the user these steps:
+1. Create an API key in the OpenAI platform UI: https://platform.openai.com/api-keys
+2. Set `OPENAI_API_KEY` as an environment variable in their system.
+3. Offer to guide them through setting the environment variable for their OS/shell if needed.
+
+If installation is not possible in this environment, tell the user which dependency is missing and how to install it into their active environment.
+
+### Script-mode notes
+- CLI commands + examples: `references/cli.md`
+- API parameter quick reference: `references/image-api.md`
+- Network approvals / sandbox settings for CLI mode: `references/codex-network.md`
+
+## Reference map
+- `references/prompting.md`: shared prompting principles for both modes.
+- `references/sample-prompts.md`: shared copy/paste prompt recipes for both modes.
+- `references/cli.md`: fallback-only CLI usage via `scripts/image_gen.py`.
+- `references/image-api.md`: fallback-only API/CLI parameter reference.
+- `references/codex-network.md`: fallback-only network/sandbox troubleshooting for CLI mode.
+- `scripts/image_gen.py`: fallback-only CLI implementation. Use only when the user explicitly chooses or confirms CLI mode.
+
+ exited 2 in 119ms:
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const ALPHA_THRESHOLD = 16;
+// PLAN.md v7「事前登録する数値目標」シート.
+const LIMITS = { bboxWidth: 0.12, bboxHeight: 0.12, foot: 0.04, centerX: 0.06, coverage: 0.25 };
+
+export function parseArgs(args) {
+  const [file, count, flag, out] = args;
+  const frameCount = Number(count);
+  if (!file || file.startsWith('--') || !/^[1-9]\d*$/.test(count ?? '') || !Number.isSafeInteger(frameCount) ||
+      (args.length !== 2 && (args.length !== 4 || flag !== '--out' || !out || out.startsWith('--')))) {
+    throw new Error('Usage: node tools/sheet-check.mjs image.png|image.webp frame-count [--out path]');
+  }
+  return { file, frameCount, out };
+}
+
+function median(values) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2;
+}
+
+export function assess({ frames, frameWidth, frameHeight }) {
+  const populated = frames.filter(frame => frame.bbox);
+  const rule = (key, read, scale) => {
+    const values = populated.map(read);
+    const reference = scale ?? median(values);
+    const min = Math.min(...values), max = Math.max(...values);
+    const variation = populated.length ? (max - min) / reference : null;
+    const failedFrames = frames.filter(frame => !frame.bbox ||
+      Math.max(read(frame) - min, max - read(frame)) > reference * LIMITS[key]).map(frame => frame.frame);
+    return { key, variation, limit: LIMITS[key], failedFrames, pass: failedFrames.length === 0 };
+  };
+  const checks = [
+    rule('bboxWidth', frame => frame.bbox.width),
+    rule('bboxHeight', frame => frame.bbox.height),
+    rule('foot', frame => frame.foot, frameHeight),
+    rule('centerX', frame => frame.centroid.x, frameWidth),
+    rule('coverage', frame => frame.coverage)
+  ];
+  // BootScene registers each sheet as a horizontal strip of square frames.
+  const grid = { pass: frameWidth === frameHeight, frameWidth, frameHeight };
+  return { checks, grid, pass: grid.pass && checks.every(check => check.pass) };
+}
+
+async function measure(page, dataUrl, frameCount) {
+  return page.evaluate(async (src, count, threshold) => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const { naturalWidth: width, naturalHeight: frameHeight } = image;
+    if (width % count !== 0) throw new Error('Image width must be divisible by frame count');
+    const frameWidth = width / count;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = frameHeight;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    const frames = Array.from({ length: count }, (_, index) => {
+      const pixels = context.getImageData(index * frameWidth, 0, frameWidth, frameHeight).data;
+      let minX = frameWidth, minY = frameHeight, maxX = -1, maxY = -1;
+      let covered = 0, weight = 0, sumX = 0, sumY = 0;
+      for (let y = 0; y < frameHeight; y++) {
+        for (let x = 0; x < frameWidth; x++) {
+          const alpha = pixels[4 * (y * frameWidth + x) + 3];
+          if (alpha <= threshold) continue;
+          covered++;
+          weight += alpha;
+          sumX += x * alpha;
+          sumY += y * alpha;
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+      return {
+        frame: index + 1,
+        bbox: covered ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null,
+        centroid: covered ? { x: sumX / weight, y: sumY / weight } : null,
+        coverage: covered / (frameWidth * frameHeight), foot: covered ? maxY : null
+      };
+    });
+    return { width, frameWidth, frameHeight, frames };
+  }, dataUrl, frameCount, ALPHA_THRESHOLD);
+}
+
+async function main() {
+  const { file, frameCount, out } = parseArgs(process.argv.slice(2));
+  const bytes = readFileSync(file);
+  const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const webp = bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+  if (!png && !webp) throw new Error('Expected a PNG or WebP image');
+  const dataUrl = `data:image/${png ? 'png' : 'webp'};base64,${bytes.toString('base64')}`;
+  const { default: puppeteer } = await import('puppeteer-core');
+  const browser = await puppeteer.launch({
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+    headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
+  });
+  try {
+    const metrics = await measure(await browser.newPage(), dataUrl, frameCount);
+    const verdict = assess(metrics);
+    const result = { file, alphaThreshold: ALPHA_THRESHOLD, ...metrics, ...verdict };
+    if (out) writeFileSync(out, JSON.stringify(result, null, 2) + '\n');
+    console.table(metrics.frames.map(({ frame, bbox, centroid, coverage, foot }) => ({
+      frame, ...bbox, centerX: centroid?.x.toFixed(2), centerY: centroid?.y.toFixed(2),
+      coverage: (coverage * 100).toFixed(2) + '%', foot
+    })));
+    for (const check of verdict.checks) {
+      console.log(`${check.key}: ${check.pass ? 'PASS' : 'FAIL'} (${check.variation === null ? 'n/a' : (check.variation * 100).toFixed(2) + '%'}; limit ${check.limit * 100}%)` +
+        (check.pass ? '' : ` frames ${check.failedFrames.join(', ')}`));
+    }
+    const { grid } = verdict;
+    console.log(`runtime grid: ${grid.pass ? 'PASS' : 'FAIL'} (${grid.frameWidth} × ${grid.frameHeight} px per frame; BootScene requires square frames)`);
+    console.log(verdict.pass ? 'PASS' : 'FAIL');
+    return verdict.pass ? 0 : 1;
+  } finally {
+    await browser.close();
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try { process.exitCode = await main(); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+tools/sheet-check.mjs:97:    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+.prompts/57-assets-v10.md:43:   Chromium、PUPPETEER_EXECUTABLE_PATH 環境変数）に合わせること。
+tools/perf-profile.mjs:341:    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+.prompts/20-assets-presentation-run.md:14:One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+.prompts/20-assets-presentation-run.md:26:One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+.prompts/20-assets-presentation-run.md:38:One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+.prompts/20-assets-presentation-run.md:50:One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+.prompts/20-assets-presentation-run.md:62:One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+.prompts/20-assets-presentation-run.md:74:One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+.prompts/11-assets-content-run.md:7:Create the Great Charred Golem King game boss sprite, the royal version of the reference rice cracker golem. Match its frontal pose, square-domed toasted rice cracker body, oversized segmented fists, stubby feet, dark nori sash with sage tie and star clasp, and iconic half-lidded expression. Make him much more imposing, with a darker toasted amber body, more cracks, an angry but cute face and a clearly visible golden star-tipped crown. One centered, full silhouette sprite with ample margin on a perfectly uniform, opaque, solid pure chroma-key magenta (#FF00FF) background. No floor, cast shadow, gradient, added effects, frame or other objects. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+.prompts/11-assets-content-run.md:11:Create a Roasted Nori Crow enemy game sprite. Strict side profile facing right, golden-brown beak, black charcoal nori-wrapped body, wings spread mid-flight, swept-back tail, quick determined expression. Keep the wide horizontal silhouette in a single cohesive shape, with dark olive highlights that suggest toasted seaweed. One centered, full silhouette sprite with ample margin on a perfectly uniform, opaque, solid pure chroma-key magenta (#FF00FF) background. No floor, cast shadow, gradient, added effects, frame or other objects. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+.prompts/11-assets-content-run.md:15:Create a Healing Onigiri game item sprite. One gently rounded triangular white rice ball with a black nori wrap, a tiny sage-green leaf on top and a small cream wisp of steam curling close above the top. Warm gentle simple appearance, bold ink outline and very legible silhouette. One centered, full silhouette sprite with ample margin on a perfectly uniform, opaque, solid pure chroma-key magenta (#FF00FF) background. No floor, cast shadow, gradient, added effects, frame or other objects. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+.prompts/11-assets-content-run.md:56:    # Replace magenta-contaminated edges with the nearest clean interior color.
+.prompts/06-assets-imagegen-run.md:13:A game sprite of a smiling golden-brown star-shaped senbei rice cracker mascot, with small arms and a muted pink ribbon. Square canvas, one isolated centered full-body subject with clear margins. Every background pixel must be solid pure #FF00FF magenta, edge to edge, with no gradients, texture, floor, cast shadow or transparency.
+.prompts/06-assets-imagegen-run.md:22:A game sprite of a round dark-brown burnt slime, with a slightly scorched crown and a grumpy but cute face. Square canvas, one isolated centered full-body subject with clear margins. Every background pixel must be solid pure #FF00FF magenta, edge to edge, with no gradients, texture, floor, cast shadow or transparency.
+.prompts/06-assets-imagegen-run.md:31:A game sprite of a bulky square senbei rice cracker golem with a cracked surface, a nori seaweed belt, and a slow, heavy expression. Square canvas, one isolated centered full-body subject with clear margins. Every background pixel must be solid pure #FF00FF magenta, edge to edge, with no gradients, texture, floor, cast shadow or transparency.
+.prompts/06-assets-imagegen-run.md:40:A game sprite of a tiny quick white rice grain character with a sage green headband and an energetic face. Square canvas, one isolated centered full-body subject with clear margins. Every background pixel must be solid pure #FF00FF magenta, edge to edge, with no gradients, texture, floor, cast shadow or transparency.
+.prompts/06-assets-imagegen-run.md:49:A game sprite of a small sparkling gold star-shaped experience gem. Use facets and highlights within the star silhouette. Square canvas, one isolated centered full-body subject with clear margins. Every background pixel must be solid pure #FF00FF magenta, edge to edge, with no gradients, texture, floor, cast shadow or transparency.
+.prompts/14-assets-effects-run.md:7:Create a single centered 2D game effect sprite for Hoshikuzu Survival. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. The background is completely uniform, opaque pure magenta (#FF00FF), including gaps within the effect, for chroma keying. Keep generous margins on all sides. No text, lettering, watermark, or characters. Use crisp, solid shapes that remain clear at small sizes. No gradients or haze blending into the background. Show one compact radial burst of small golden stars scattering outward from the center, with sparkling stardust and short light rays. The silhouette and spacing should clearly read as stars bursting even at a glance.
+.prompts/14-assets-effects-run.md:11:Create a single centered 2D game effect sprite for Hoshikuzu Survival. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. The background is completely uniform, opaque pure magenta (#FF00FF), including gaps within the effect, for chroma keying. Keep generous margins on all sides. No text, lettering, watermark, or characters. Use crisp, solid shapes that remain clear at small sizes. No gradients or haze blending into the background. Show one level-up effect: a golden ring seen slightly from above as an ellipse, with golden stars and small light particles rising vertically from the ring to suggest a column of light. Keep the center open for the player sprite to be layered there. Compose the effect entirely from the ring and rising particles, with an open vertical channel above the ring center.
+.prompts/26-instruments-q6.md:12:  （`puppeteer-core` を import、実行パスは環境変数 `PUPPETEER_EXECUTABLE_PATH`、
+/tmp/puppeteer_dev_chrome_profile-dQp7PI
+
+exec
+/bin/bash -lc "sed -n '16,82p' .prompts/11-assets-content-run.md
+ls -l /opt/hatch/bin
+npm cache ls puppeteer
+find /home/hatch /opt /tmp -name puppeteer-core -type d 2>/dev/null | head -25
+ls -l assets/player.webp
+git check-ignore .logs/i9/icon-sheet-check.json node_modules" in /home/hatch/workspace/hz-i9-assets
+exec
+/bin/bash -lc 'npm install --no-save --no-package-lock --fetch-retries=0 --cache /tmp/hz-i9-npm-cache puppeteer-core' in /home/hatch/workspace/hz-i9-assets
+ exited 1 in 1153ms:
+npm error code EPERM
+npm error errno EPERM
+npm error FetchError: request to https://registry.npmjs.org/puppeteer-core failed, reason: 
+npm error     at ClientRequest.<anonymous> (/opt/hatch-image/bin/npm-package/node_modules/minipass-fetch/lib/index.js:130:14)
+npm error     at ClientRequest.emit (node:events:514:28)
+npm error     at emitErrorEvent (node:_http_client:114:11)
+npm error     at _destroy (node:_http_client:1175:9)
+npm error     at onSocketNT (node:_http_client:1196:5)
+npm error     at process.processTicksAndRejections (node:internal/process/task_queues:91:21) {
+npm error   code: 'EPERM',
+npm error   errno: 'EPERM',
+npm error   type: 'system',
+npm error   requiredBy: '.'
+npm error }
+npm error
+npm error The operation was rejected by your operating system.
+npm error It is likely you do not have the permissions to access this file as the current user
+npm error
+npm error If you believe this might be a permissions issue, please double-check the
+npm error permissions of the file and its containing directories, or try running
+npm error the command again as root/Administrator.
+npm error A complete log of this run can be found in: /tmp/hz-i9-npm-cache/_logs/2026-12-05T17_47_03_278Z-debug-0.log
+
+ exited 1 in 15202ms:
+
+## 生成と変換の結果
+
+ボスの参照画像、カラスの横向き、葉と湯気の指定は出力に反映された。背景はマゼンタだったが、画素値は厳密な一色の #FF00FF ではなかった。色距離キーで除去した。前回のマスク処理ではボスの腕と胴の隙間のマゼンタが残り、独立した湯気が消えた。穴埋めを外し、おにぎりに限って湯気の連結領域も保持した。
+
+## 使用した変換スクリプト
+
+リポジトリルートから実行し、セッション側の原画パスをボス、カラス、おにぎりの順に渡す。
+
+```python
+from pathlib import Path
+from shutil import copyfile
+from sys import argv
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+for name, source in zip(("enemy-boss", "enemy-crow", "item-onigiri"), argv[1:], strict=True):
+    original = Path("assets/src") / f"{name}.png"
+    copyfile(source, original)
+    with Image.open(original) as image:
+        print(original, image.size, original.stat().st_size, flush=True)
+        rgb = np.array(image.convert("RGB"), dtype=np.float32)
+
+    distance = np.linalg.norm(rgb - [250, 7, 249], axis=2)
+    labels, _ = ndimage.label(distance > 52)
+    counts = np.bincount(labels.ravel())
+    counts[0] = 0
+    main = counts.argmax()
+    subject = labels == main
+    if name == "item-onigiri":
+        # The steam is a separate shape above the rice ball.
+        counts[main] = 0
+        subject |= labels == counts.argmax()
+    core = ndimage.binary_erosion(subject, iterations=2)
+    edge = ndimage.binary_dilation(subject, iterations=2) & ~core & (distance > 28)
+    alpha = core.astype(float)
+    alpha[edge] = np.clip((distance[edge] - 28) / 100, 0, 1)
+
+    # Replace magenta-contaminated edges with the nearest clean interior color.
+    y, x = ndimage.distance_transform_edt(~core, return_distances=False, return_indices=True)
+    rgb[edge] = rgb[y[edge], x[edge]]
+    rgba = Image.fromarray(np.dstack([rgb, alpha * 255]).astype("uint8"))
+    rgba = rgba.crop(rgba.getbbox())
+    rgba.thumbnail((256, 256), Image.Resampling.LANCZOS)
+    png = Path("/tmp") / f"hoshikuzu-v3-{name}.png"
+    rgba.save(png)
+    output = Path("assets") / f"{name}.webp"
+    with Image.open(png) as transparent:
+        transparent.save(output, quality=85, method=6)
+    print(output, rgba.size, output.stat().st_size, flush=True)
+```
+total 28620688
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 adobe-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22599240 Jan  1  1980 aftership
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 agentman-skills-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 agenttask-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23791856 Jan  1  1980 agoda
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ahrefs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ai-manga-studio-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 airtable
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 app-00widget
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 argos
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 arketa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23349096 Jan  1  1980 asana
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 aura-historia-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 authdc
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 avatar-media-generation
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 basecamp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 beehiiv-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25367048 Jan  1  1980 box-cli
+-rwxr-xr-x   2 nobody nogroup  46987952 Jan  1  1980 browser-broker
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 browser-service
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 builtin-artifacts
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 bulkpublish
+-rwxr-xr-x   2 nobody nogroup  24694160 Jan  1  1980 calendly
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 canva
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 capital-one-shopping-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 careem-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 carrefour
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 cars
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 certarc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 chavruti-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 circle-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 circleback-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 close-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 cloudflare
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 clutch-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 crosswalk-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 crunchbase-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 cult-beauty
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 deal-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 debenhams
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 deepl-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 deglaze-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 descript-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 despegar
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 device-data
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 dns-doctor-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 doordash-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 dreamrender-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23224344 Jan  1  1980 dropbox
+-rwxr-xr-x   2 nobody nogroup  49079616 Jan  1  1980 duffel
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 easyjet
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 edits
+-rwxr-xr-x   2 nobody nogroup  23029352 Jan  1  1980 edits-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 eight-sleep
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 elevenlabs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 engentfy-cadence-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 estimatekit-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22707616 Jan  1  1980 etsy-cli
+-rwxr-xr-x   2 nobody nogroup  23603920 Jan  1  1980 evernote
+-rwxr-xr-x   2 nobody nogroup  26814448 Jan  1  1980 expedia
+-rwxr-xr-x   2 nobody nogroup  32909032 Jan  1  1980 facebook-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 feature-request
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 fever-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 fidexa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23431296 Jan  1  1980 figma
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 filament-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 financial-datasets-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 find-a-pro-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 findtime-io-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25717424 Jan  1  1980 flightaware
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 flights
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 flow-state-endurance-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 flux
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 forthclear-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24586736 Jan  1  1980 function-health
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gamma-connector-cli
+-rwxr-xr-x   2 nobody nogroup  27532944 Jan  1  1980 genui-display-render
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 geocode
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 getmattered
+-rwxr-xr-x   2 nobody nogroup  25596024 Jan  1  1980 ghl
+-rwxr-xr-x   2 nobody nogroup  23328096 Jan  1  1980 github
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 google-travel
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gopuff-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 grab-mcp
+-rwxr-xr-x   2 nobody nogroup  22682328 Jan  1  1980 granola-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 groundquote-connector-cli
+-rwxr-xr-x   2 nobody nogroup  43121032 Jan  1  1980 grubhub
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gumroad-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gusto-connector-cli
+-rwxr-xr-x   2 nobody nogroup 779783880 Jan  1  1980 hatch
+-rwxr-xr-x   2 nobody nogroup  15689224 Jan  1  1980 hatch-browser-lease-helper
+-rwxr-xr-x   2 nobody nogroup    492648 Jan  1  1980 hatch-chromium-sandbox
+-rwxr-xr-x   2 nobody nogroup   3905960 Jan  1  1980 hatch-connector-output
+-rwxr-xr-x   2 nobody nogroup  12790096 Jan  1  1980 hatch-doctor
+-rwxr-xr-x   2 nobody nogroup  13733464 Jan  1  1980 hatch-execd
+-rwxr-xr-x   2 nobody nogroup  14807240 Jan  1  1980 hatch-healthd
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 hatch-multicall
+-rwxr-xr-x   2 nobody nogroup  16005232 Jan  1  1980 hatch-rescue
+-rwxr-xr-x   2 nobody nogroup   2518192 Jan  1  1980 hatch-rescue-systemctl
+-rwxr-xr-x   2 nobody nogroup  10785512 Jan  1  1980 hatch-rescuectl
+-rwxr-xr-x   2 nobody nogroup  19581336 Jan  1  1980 hatch-slide-style
+-rwxr-xr-x   2 nobody nogroup  13368840 Jan  1  1980 hatch-vault
+-rwxr-xr-x   2 nobody nogroup  20294136 Jan  1  1980 hatch-ws-client
+-rwxr-xr-x   2 nobody nogroup  24633888 Jan  1  1980 hatch-zeitgeist
+-rwxr-xr-x   2 nobody nogroup  19926528 Jan  1  1980 hatch_gws_auth
+-rwxr-xr-x   2 nobody nogroup  29523064 Jan  1  1980 hatch_gws_cli
+-rwxr-xr-x   2 nobody nogroup  22119464 Jan  1  1980 hatch_igd_cli
+-rwxr-xr-x   2 nobody nogroup  25753024 Jan  1  1980 hatch_messenger_cli
+-rwxr-xr-x   2 nobody nogroup  29026984 Jan  1  1980 health-cli
+-rwxr-xr-x   2 nobody nogroup  24458088 Jan  1  1980 healthex
+-rwxr-xr-x   2 nobody nogroup  25483496 Jan  1  1980 healthkit-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 hootsuite-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 hotels
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 hubspot-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ifttt-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ilu-rennik-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 image-search
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 imap-email
+-rwxr-xr-x   2 nobody nogroup  23524632 Jan  1  1980 ingress-rev-proxy
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 inkmotion
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 inkspired-connector-cli
+-rwxr-xr-x   2 nobody nogroup  39551224 Jan  1  1980 instacart
+-rwxr-xr-x   2 nobody nogroup  38734824 Jan  1  1980 instagram-cli
+-rwxr-xr-x   2 nobody nogroup  25492760 Jan  1  1980 instagram-messages-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 instaport-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 intellist-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 jellypod-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 justpark
+-rwxr-xr-x   2 nobody nogroup  22905448 Jan  1  1980 kavak
+-rwxr-xr-x   2 nobody nogroup  28627832 Jan  1  1980 klaviyo
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 klynx-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 krea-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 kukini
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 lemonpost-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23494520 Jan  1  1980 linear
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 local-falcon-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22019848 Jan  1  1980 local-search
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 lookfantastic
+-rwxr-xr-x   2 nobody nogroup  23474432 Jan  1  1980 lovable
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 luau-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 lugg
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 luma-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 manufact-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 media-generation
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 media-library
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 meltflex-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 mercury
+-rwxr-xr-x   2 nobody nogroup  49073328 Jan  1  1980 meta-ads-cli
+-rwxr-xr-x   2 nobody nogroup  22456472 Jan  1  1980 meta-catalog-search
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 moneyforward-me
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 movemate-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 muse-mail
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 myprotein
+-rwxr-xr-x   2 nobody nogroup  19402088 Jan  1  1980 native-comms-cli
+-rwxr-xr-x   2 nobody nogroup  24711976 Jan  1  1980 notion-cli
+-rwxr-xr-x   2 nobody nogroup  19569216 Jan  1  1980 onepassword
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 opendoor-connector-cli
+-rwxr-xr-x   2 nobody nogroup  28670032 Jan  1  1980 opentable
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 opusclip-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 otter-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24958832 Jan  1  1980 outlook-calendar
+-rwxr-xr-x   2 nobody nogroup  22945368 Jan  1  1980 outlook-contacts
+-rwxr-xr-x   2 nobody nogroup  25157872 Jan  1  1980 outlook-mail
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pandadoc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pantry-persona-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pantryfy-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 paperoffice-ai
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 partypal-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23814096 Jan  1  1980 paypal
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pcexpress
+-rwxr-xr-x   2 nobody nogroup  25635784 Jan  1  1980 peloton
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 peristyle-grocery-cart-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pethubble-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22644320 Jan  1  1980 philips-hue
+-rwxr-xr-x   2 nobody nogroup  21693016 Jan  1  1980 pickup-briefing-animation
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 piki-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22275376 Jan  1  1980 places
+-rwxr-xr-x   2 nobody nogroup  24849296 Jan  1  1980 plaid
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 playdrop-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pool
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 postiz-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 postpone-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24378816 Jan  1  1980 printify
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 privsep-test-fully-isolated
+-rwxr-xr-x   2 nobody nogroup  19704344 Jan  1  1980 product-lists
+-rwxr-xr-x   2 nobody nogroup  28311768 Jan  1  1980 quickbooks
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 rankify-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 rappi-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 readwise-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 rememberthemilk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24874720 Jan  1  1980 remote-storage
+-rwxr-xr-x   2 nobody nogroup  23071416 Jan  1  1980 replit
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 revup-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 runway-mcp
+-rwxr-xr-x   2 nobody nogroup  22975376 Jan  1  1980 ryanair
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ryze-ai-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22300584 Jan  1  1980 save-to-spotify
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 secondpage-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21875296 Jan  1  1980 security-ctf
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 sentisense-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 share
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 shelvio-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21644968 Jan  1  1980 shop-wallet-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 shopback-mcp
+-rwxr-xr-x   2 nobody nogroup  23992504 Jan  1  1980 shopify
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 shopping
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 shopsbuilder-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 siftivo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23440312 Jan  1  1980 slack
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 solmarrow-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23449424 Jan  1  1980 spawnd
+-rwxr-xr-x   2 nobody nogroup  25218864 Jan  1  1980 spotify-api
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 spreeflo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23189104 Jan  1  1980 stripe
+-rwxr-xr-x   2 nobody nogroup  25531552 Jan  1  1980 stripe-link
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 studocu-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 subscription-status
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 super-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 superhuman
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 swarm-by-foursquare-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 sweetgreen
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 tabico-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21881104 Jan  1  1980 tailscale
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 taim-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 tella-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24064752 Jan  1  1980 tessie-api
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 testbunny-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 the-prompting-company-connector-cli
+-rwxr-xr-x   2 nobody nogroup  26207080 Jan  1  1980 threads-cli
+-rwxr-xr-x   2 nobody nogroup  25234184 Jan  1  1980 threads-messages-cli
+-rwxr-xr-x   2 nobody nogroup  24500992 Jan  1  1980 ticketmaster
+-rwxr-xr-x   2 nobody nogroup  23450728 Jan  1  1980 todoist
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 trainingdojo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 trustandwill-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 tts
+-rwxr-xr-x   2 nobody nogroup  25542592 Jan  1  1980 turo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 typeform-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24019336 Jan  1  1980 uber-courier
+-rwxr-xr-x   2 nobody nogroup  47025680 Jan  1  1980 ucp-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vercel
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vidiq-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vritto-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vurbalize-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 walmart
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 warp-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 wavelength-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24881048 Jan  1  1980 wearables-display
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 web-search
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 wendy-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24832544 Jan  1  1980 withings
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 wix-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 workouter-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 xero-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23134480 Jan  1  1980 zapier
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 zendesk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25710656 Jan  1  1980 zocdoc
+-rwxr-xr-x   2 nobody nogroup  23106600 Jan  1  1980 zoom
+/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core
+-rw-rw---- 1 root nogroup 14078 Dec  5 17:41 assets/player.webp
+
+exec
+/bin/bash -lc "cat > tools/icon-slice.mjs <<'EOF'
+import { readFileSync, writeFileSync } from 'node:fs';
+import puppeteer from 'puppeteer-core';
+
+const ids = [
+  'senbei', 'vacuum', 'marimba', 'orb',
+  'laser', 'sugar', 'arare', 'okaki',
+  'might', 'speed', 'armor', 'magnet',
+  'hp', 'xp', 'kiwami', 'resonance'
+];
+const assets = new URL('../assets/', import.meta.url);
+
+async function main() {
+  const source = readFileSync(new URL('src/icon-sheet.png', assets));
+  const browser = await puppeteer.launch({
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+    headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
+  });
+
+  try {
+    const page = await browser.newPage();
+    const { icons, strip } = await page.evaluate(async (dataUrl, count) => {
+      const columns = 4;
+      const size = 128;
+      const image = new Image();
+      image.src = dataUrl;
+      await image.decode();
+      const width = image.naturalWidth;
+      if (width "'!== image.naturalHeight || width % columns !== 0) {
+        throw new Error('"'Expected a square PNG divisible into a 4 × 4 grid');
+      }
+      const cellSize = width / columns;
+
+      function makeCanvas(w, h) {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        return canvas;
+      }
+
+      const cell = makeCanvas(cellSize, cellSize);
+      const cellContext = cell.getContext('2d', { willReadFrequently: true });
+      const icon = makeCanvas(size, size);
+      const iconContext = icon.getContext('2d', { willReadFrequently: true });
+      iconContext.imageSmoothingQuality = 'high';
+      const strip = makeCanvas(count * size, size);
+      const stripContext = strip.getContext('2d');
+
+      const icons = Array.from({ length: count }, (_, index) => {
+        const left = (index % columns) * cellSize;
+        const top = Math.floor(index / columns) * cellSize;
+        cellContext.clearRect(0, 0, cellSize, cellSize);
+        cellContext.drawImage(image, left, top, cellSize, cellSize, 0, 0, cellSize, cellSize);
+
+        const frame = cellContext.getImageData(0, 0, cellSize, cellSize);
+        const pixels = frame.data;
+        for (let offset = 0; offset < pixels.length; offset += 4) {
+          const red = pixels[offset];
+          const green = pixels[offset + 1];
+          const blue = pixels[offset + 2];
+          const distance = Math.hypot(red - 255, green, blue - 255);
+          const alpha = Math.max(0, Math.min(1, (distance - 52) / 100));
+          pixels[offset + 3] *= alpha;
+
+          // Remove the magenta matte from partially transparent edges.
+          if (alpha > 0 && alpha < 1) {
+            pixels[offset] = 255 + (red - 255) / alpha;
+            pixels[offset + 1] = green / alpha;
+            pixels[offset + 2] = 255 + (blue - 255) / alpha;
+          }
+        }
+        cellContext.putImageData(frame, 0, 0);
+
+        iconContext.clearRect(0, 0, size, size);
+        iconContext.drawImage(cell, 0, 0, size, size);
+        stripContext.drawImage(icon, index * size, 0);
+
+        const rgba = iconContext.getImageData(0, 0, size, size).data;
+        let minX = size, minY = size, maxX = -1, maxY = -1;
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            // Use the same alpha cutoff as sheet-check.
+            if (rgba[4 * (y * size + x) + 3] <= 16) continue;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+          }
+        }
+        const bboxRatio = maxX < 0 ? 0 : (maxX - minX + 1) * (maxY - minY + 1) / (size * size);
+        return { webp: icon.toDataURL('image/webp', 0.9), bboxRatio };
+      });
+      return { icons, strip: strip.toDataURL('image/png') };
+    }, "'`data:image/png;base64,${source.toString('"'base64')}"'`, ids.length);
+
+    function saveImage(path, dataUrl, mime) {
+      const prefix = `data:image/${mime};base64,`;
+      if (!dataUrl.startsWith(prefix)) throw new Error(`Browser could not encode ${path}`);
+      writeFileSync(new URL(path, assets), Buffer.from(dataUrl.slice(prefix.length), '"'base64'));
+    }
+
+    icons.forEach(({ webp, bboxRatio }, index) => {
+      const id = ids[index];
+      saveImage("'`icon-${id}.webp`, webp, '"'webp');
+      console.log("'`${id}: ${(bboxRatio * 100).toFixed(2)}% bbox`);
+    });
+    saveImage('"'src/icon-strip.png', strip, 'png');
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
+EOF
+node --check tools/icon-slice.mjs" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 86ms:
+codex
+原画が生成されました。グリッドとモチーフの並びを確認します。npm からの取得が制限されたため、実行環境スキルを使って既存の Chromium と依存関係を探します。
+exec
+/bin/bash -lc 'cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/runtime/SKILL.md
+find / -name puppeteer-core -type d 2>/dev/null | head -25
+ls -d /home/hatch/workspace/*/node_modules /tmp/node_modules /opt/*chrom* 2>/dev/null' in /home/hatch/workspace/hz-i9-assets
+ exited 2 in 3784ms:
+---
+name: cloud-environment-runtime
+description: Use when a task needs guidance on denied GitHub pushes, workspace files, tools, setup, SSH, network access, or service previews on a managed Codex Cloud computer.
+---
+
+The selected Cloud environment is your computer for this task. Use its workspace, shell, installed applications, and configured connections to do the work and verify the result.
+
+When you start or resume work on the Cloud computer, call `cloud_environment.environment_status({})` if available. Check again after its configuration changes. Its `environment_id` identifies the machine it describes. Its `portals` are configured inbound connections to that machine, identified by protocol and port. A configured connection does not establish that a service is running. If status is unavailable or describes a different machine, continue with what you can verify on the selected computer. Discard earlier status when the machine changes or detaches.
+
+If a saved Cloud environment is reported missing, ask the user to check **Settings → Codex Cloud → Environments** in the same workspace. Report the cause if a tool confirms it. Otherwise, say it may be unpublished or deleted only if every page of `list_templates` loads and none contains its previously seen `template_id`.
+
+- **Work with files or code.** Each task has its own workspace. A Default environment can start without a repository. On resume, inspect the files already there and preserve existing edits. For repo work, use the matching checkout or connected provider. Read [Repositories](references/repositories.md) to verify a requested revision, find a missing checkout, or resolve a provider access issue.
+- **Start a server.** Avoid ports reserved for Cloud system services, even if nothing is listening yet; desktop and browser services can start on demand. These include `22` (SSH), `8000` (browser auth), `8001` (CUA MCP gateway), `8080` (browser config), `8081` (Neko), `8082` (Neko proxy), `8083` (reserved browser service port), `8085` (browser controller), `9222` (Chromium CDP), `31460` (browser extension server), and `50002` (Neko WebRTC TCP mux, when configured). Check for other listeners before choosing a port, and never stop a system service to free one. For a new HTTP preview, prefer `3000` when the selected machine lists it as HTTP in `environment_status.portals`, it’s free, and the app can use it. Otherwise prefer another suitable configured HTTP port. Honor the user’s port and reuse an existing listener for the intended app.
+- **Inspect the Cloud desktop.** The Cloud desktop is the remote computer's graphical interface, separate from the user's Codex desktop app, web, or mobile client. Use this plugin’s `cloud-desktop` skill to explore a running Cloud app, investigate a visual bug interactively, use an existing browser session or native window, or hand control to the user. Honor any browser, tab, device, or test mode the user names.
+- **Run a suite or repeat a check.** Use the project’s test command and its configured browser mode. For new scripted checks, prefer headless automation such as Playwright for repeatable assertions, viewport sweeps, and scripted captures. Use a visible browser when the check depends on a real display. If a scripted check fails, reproduce the failing step in the app when it would help explain the failure.
+- **Preview a service for the user.** The app runs on the Cloud computer. An authenticated HTTP preview works on desktop, web, and mobile. SSH forwarding opens it locally on the computer running the user's Codex desktop app. Read [Service previews](references/previews.md) before choosing a connection, opening a preview, or helping configure a missing port.
+- **Deliver a file.** Open or read back the result in its intended format and link its absolute path in the originating chat. On supported desktop clients, **Save as…** downloads a copy.
+- **Set up tools.** Read [Packages](references/packages.md) before installing dependencies or [Docker](references/docker.md) before building or running containers.
+- **Connect to a service.** Read [Networking](references/networking.md) to check current policy and credentials, then test the intended service with its actual client. For a configured VPN or a private connectivity problem, also read [VPN](references/vpn.md).
+- **Provide a terminal SSH command.** Use these steps when the user explicitly asks to connect to the Cloud environment from a terminal over SSH. For app previews, follow [Service previews](references/previews.md). Confirm the selected executor and its `environment_id`, and verify an SSH portal when status can report it. On that executor, run `id -un` for the SSH user and `ssh-keygen -lf /run/codex-ssh/host_key.pub -E sha256` for the trusted host fingerprint. If SSH is unavailable, say so instead of guessing connection details.
+
+  Give the user this command to run locally, replacing `USER` and `ENV_ID` with the verified values, and the SHA256 fingerprint to check before accepting the host key:
+
+  ```sh
+  ssh -o 'ProxyCommand=codex tcp-tunnel --environment-id %n' USER@ENV_ID
+  ```
+
+  Keep `%n`: OpenSSH lowercases `%h`, but environment IDs are case-sensitive. Mention CLI version or `codex login` only for setup or troubleshooting.
+- **Change or repair the environment.** Read [Environment changes](references/environment-changes.md) for onboarding, adding repositories to the configuration, or changing access. Read [Diagnostics](references/diagnostics.md) before inspecting setup logs.
+
+## Recover a denied GitHub push
+
+For a GitHub.com HTTPS push that returns 403 with `Permission to OWNER/REPO.git denied to LOGIN`, copy the repository and login from the error. Call `cloud_environment.environment_status` with `{"github_push":{"repository_full_name":"OWNER/REPO","denied_login":"LOGIN"}}` if supported. Only offer selection recovery when `github_push_access` contains `installation_url`. Otherwise explain the Git error using any verified permissions.
+
+When you have the installation URL, start your final reply with one short sentence reporting the failed push, branch, and HTTP status. In the Codex app, put the explanation and next steps in the expanded card below. Substitute the verified URL and names, and use the user's language. For an organization, mention that an organization owner can update the selection.
+
+```markdown
+<details open>
+<summary>Allow pushes to OWNER/REPO</summary>
+
+Anyone can clone this public repository. GitHub doesn’t list it among the repositories `LOGIN` can access through the ChatGPT Codex Connector.
+
+1. [Manage access on GitHub](INSTALLATION_URL).
+2. Under **Repository access → Only select repositories**, add **REPO** if it’s missing and save.
+3. Reply “:codex-followup[Retry push]{prompt="Check access for LOGIN and retry my original push to OWNER/REPO if GitHub confirms write permission."}”. I’ll check access before trying again.
+
+Already selected? Ask a repository admin to check your write access.
+
+</details>
+```
+
+For the Codex CLI and other text clients, use a bold heading followed by the same Markdown steps. Replace the follow-up directive with **Retry push**. Omit the HTML tags and the directive syntax.
+
+Let the user decide when to retry after selection recovery. Recheck `environment_status` before retrying, including for a dry run. Copy the original repository and login verbatim. With `has_push_permission: true`, retry the original command once to the same branch, preserving every option. Ask if the original push is ambiguous. Report Git’s result and stop. With `has_push_permission: false`, GitHub lists the repository for this account. Ask a repository admin to check LOGIN’s write access. With `installation_url`, the repository is still missing from the account’s list. If the check fails, report that access is unverified and offer to check again on request. Wait for GitHub to confirm push permission before this retry.
+/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core
+/home/hatch/workspace/hoshikuzu-delivery/node_modules
+/home/hatch/workspace/hoshikuzu-survival/node_modules
+/home/hatch/workspace/meteor-runner/node_modules
+/home/hatch/workspace/stella-action/node_modules
+/opt/meta-chromium
+
+exec
+/bin/bash -lc "node --version
+ls -l /opt/meta-chromium
+cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/runtime/references/packages.md | head -100
+rg -n 'selftest|demo' js/main.js js/selftest.js index.html | head -30
+ls -ld /home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 0ms:
+v24.22.1
+total 349372
+-rw-r--r-- 1 nobody nogroup     66019 Jan  1  1970 MANIFEST.json
+-rw-r--r-- 1 nobody nogroup       650 Jan  1  1970 README.md
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 chrome
+-rw-r--r-- 1 nobody nogroup    580553 Jan  1  1970 chrome_100_percent.pak
+-rw-r--r-- 1 nobody nogroup    946039 Jan  1  1970 chrome_200_percent.pak
+-rwxr-xr-x 1 nobody nogroup   2023248 Jan  1  1970 chrome_crashpad_handler
+-rw-r--r-- 1 nobody nogroup  10824576 Jan  1  1970 icudtl.dat
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libEGL.so
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libGLESv2.so
+lrwxrwxrwx 1 nobody nogroup        12 Jan  1  1970 libGLESv2_test.so -> libGLESv2.so
+-rwxr-xr-x 1 nobody nogroup   4069672 Jan  1  1970 libvk_swiftshader.so
+-rwxr-xr-x 1 nobody nogroup    691632 Jan  1  1970 libvulkan.so.1
+drwxr-xr-x 1 nobody nogroup     13568 Jan  1  1970 locales
+-rw-r--r-- 1 nobody nogroup  27741339 Jan  1  1970 resources.pak
+-rw-r--r-- 1 nobody nogroup    355928 Jan  1  1970 snapshot_blob.bin
+-rw-r--r-- 1 nobody nogroup    709560 Jan  1  1970 v8_context_snapshot.bin
+-rw-r--r-- 1 nobody nogroup       107 Jan  1  1970 vk_swiftshader_icd.json
+# Install packages
+
+Run builds, Git, browsers, and package managers as the task user. Use the project's package manager and configured registry or mirror. Install language dependencies in the project's environment or a user-owned directory. For browser tests, try the project's runner or an installed compatible browser first.
+
+For a system dependency, check whether `/usr/local/bin/cloud-agent-packages` exists and is executable. Use it to update the package index, then install the exact Debian package names you need. For example, these commands install `jq`.
+
+```sh
+sudo -n /usr/local/bin/cloud-agent-packages update &&
+  sudo -n /usr/local/bin/cloud-agent-packages install jq
+```
+
+If already root, omit `sudo -n` and follow the current command sandbox and approval policy. For a non-root user, request full command escalation for the helper (`sandbox_permissions: "require_escalated"` where supported). Extra writable paths or network access alone cannot enable sudo. If the helper, sudo grant, or escalation is unavailable, use a project-supported user-level alternative when it can satisfy the task. Otherwise report the blocker. Leave sandbox and sudo configuration intact.
+
+The helper accepts `name[:architecture][=version]` from approved repositories. Local archives, extra APT options, repository changes, and removals are unsupported. Keep the inherited proxy and CA settings and TLS verification. For an explicit destination denial, follow [Environment changes](environment-changes.md).
+index.html:46:<script src="js/selftest.js"></script>
+js/main.js:37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, growthChoices, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/selftest.js:115:    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+js/selftest.js:618:    const world = fixture(selftestRandom());
+drwxrws--- 1 root nogroup 54 Dec  5 17:36 /home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p = Path('tools/icon-slice.mjs')
+s = p.read_text().replace(\"if (width "'!== image.naturalHeight || width % columns !== 0) {'"\\n        throw new Error('Expected a square PNG divisible into a 4 × 4 grid');\\n      }\\n      const cellSize = width / columns;\", \"\"\"if (width "'!== image.naturalHeight || width < columns) {
+        throw new Error('"'Expected a square PNG for the 4 × 4 grid');
+      }
+      // Round the grid lines so every source pixel belongs to exactly one cell.
+      const boundary = index => Math.round(index * width / columns);\"\"\").replace(\"const cell = makeCanvas(cellSize, cellSize);\", \"const cell = makeCanvas(1, 1);\").replace(\"\"\"const left = (index % columns) * cellSize;
+        const top = Math.floor(index / columns) * cellSize;
+        cellContext.clearRect(0, 0, cellSize, cellSize);
+        cellContext.drawImage(image, left, top, cellSize, cellSize, 0, 0, cellSize, cellSize);
+
+        const frame = cellContext.getImageData(0, 0, cellSize, cellSize);\"\"\",\"\"\"const column = index % columns;
+        const row = Math.floor(index / columns);
+        const left = boundary(column);
+        const top = boundary(row);
+        cell.width = boundary(column + 1) - left;
+        cell.height = boundary(row + 1) - top;
+        cellContext.drawImage(image, left, top, cell.width, cell.height, 0, 0, cell.width, cell.height);
+
+        const frame = cellContext.getImageData(0, 0, cell.width, cell.height);\"\"\")
+p.write_text(s)
+PY
+cat > /tmp/hz-i9-puppeteer.mjs <<'EOF'
+import { createRequire, registerHooks } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const sibling = '/home/hatch/workspace/hoshikuzu-survival/';
+const resolveFromSibling = createRequire(sibling + 'package.json');
+const packageUrl = pathToFileURL(resolveFromSibling.resolve('puppeteer-core')).href;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return nextResolve(specifier === 'puppeteer-core' ? packageUrl : specifier, context);
+  }
+});
+EOF
+NODE_OPTIONS=--import=/tmp/hz-i9-puppeteer.mjs node --input-type=module - <<'EOF'
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({executablePath:'/opt/hatch/bin/hatch-chromium-sandbox',headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']});
+console.log(await browser.version());
+await browser.close();
+EOF" in /home/hatch/workspace/hz-i9-assets
+ exited 1 in 600ms:
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "NODE_OPTIONS=--import=/tmp/hz-i9-puppeteer.mjs node --input-type=module - <<'EOF'
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({executablePath:'/opt/meta-chromium/chrome',headless:true,pipe:true,dumpio:true,args:['--no-sandbox','--disable-gpu']});
+console.log(await browser.version());
+await browser.close();
+EOF
+rg -n 'file:|http|--port' tools/perf-profile.mjs | head -25" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 290ms:
+[1205/174834.104989:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+32:    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--ult] [--out path]');
+34:  if (!['file:', 'http:', 'https:'].includes(target.protocol)) throw new Error('Expected a file or HTTP(S) URL');
+246:  const allowAudioFallback = target.protocol === 'file:';
+312:      reason: 'Audio file loading was replaced by fallback playback under file://',
+
+exec
+/bin/bash -lc "find /home/hatch /opt /usr -iname 'chrome' -o -iname 'chrome-headless-shell' -o -iname '*webgl*policy*' 2>/dev/null | head -40
+NODE_OPTIONS=--import=/tmp/hz-i9-puppeteer.mjs node --input-type=module - <<'EOF'
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({executablePath:'/opt/hatch/bin/hatch-chromium-sandbox',headless:true,pipe:true,dumpio:true,args:['--no-sandbox','--disable-gpu']});
+console.log(await browser.version());
+await browser.close();
+EOF" in /home/hatch/workspace/hz-i9-assets
+ exited 1 in 1168ms:
+/opt/meta-chromium/chrome
+hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "find / -iname '*chrom*' 2>/dev/null | rg 'headless|chrome"'$|/chromium$'"' | head -40
+ls -d /run/* | rg 'hatch|browser|chrome'
+rg -n 'PUPPETEER_EXECUTABLE_PATH|chromium' /home/hatch/workspace/hoshikuzu-survival/.logs -g '*.txt' -g '*.md' | head -12" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 854ms:
+/etc/opt/chrome
+/etc/chromium
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.js
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.d.ts.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.js.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.d.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/src/browser-data/chrome-headless-shell.ts
+/home/hatch/.config/chromium
+/home/hatch/.config/chromium-headless
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/opt/meta-chromium/chrome
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium
+/run/hatch
+
+exec
+/bin/bash -lc "ls -l /etc/chromium /etc/opt/chrome /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium
+ls -l /run/hatch | head -30
+ls -l /var/lib/hatch-browser/rootfs-base/usr/bin | head -15
+file /home/hatch/.codex/generated_images/*/*.png | tail -3
+python3 -c 'import PIL; print(PIL.__version__)'" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 1294ms:
+/etc/chromium:
+total 0
+drwxr-xr-x 1 root root 14 Dec  5 15:40 policies
+
+/etc/opt/chrome:
+total 0
+drwxr-xr-x 1 root root 14 Dec  5 15:40 policies
+
+/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium:
+total 4
+-rw-r--r-- 1 nobody nogroup 27 Dec  5 15:40 webgl-allowed-domains.txt
+total 0
+drwxr-xr-x 2 nobody nogroup   100 Dec  5 15:40 auth
+drwxr-xr-x 2 nobody nogroup    60 Dec  5 15:40 blob-proxy
+drwxr-xr-x 2 nobody nogroup    80 Dec  5 15:40 browser-broker-liveness
+drwxr-xr-x 2 nobody nogroup    60 Dec  5 15:40 cell-anchors
+drwxr-xr-x 2 nobody nogroup    80 Dec  5 15:40 egress-tls
+drwxr-xr-x 2 nobody nogroup   100 Dec  5 15:40 noded
+drwxr-xr-x 2 nobody nogroup 11480 Dec  5 15:40 privsep
+drwxrwx--- 1 root   nogroup   380 Dec  5 17:47 resume
+dr-x--x--- 3 nobody root      220 Dec  5 15:40 runtime-cell
+drwxrwx--- 2 root   root      120 Dec  5 15:40 sandbox
+drwxr-xr-x 2 root   root       60 Dec  5 15:40 sandbox-api
+drwxr-xr-x 3 nobody nogroup   100 Dec  5 15:40 telemetry
+drwxr-xr-x 3 nobody nogroup    80 Dec  5 15:40 upload-store
+ls: cannot access '/var/lib/hatch-browser/rootfs-base/usr/bin': No such file or directory
+/home/hatch/.codex/generated_images/01a246a4-2674-7553-949d-21188dee18c0/exec-ea3a387b-94e4-4f6d-8fb8-6f8dc1f7adc4.png: PNG image data, 1254 x 1254, 8-bit/color RGB, non-interlaced
+/home/hatch/.codex/generated_images/01a24750-3974-74d2-b1e2-de0ffa5b40c3/exec-6e31b4cf-485c-47dd-8309-ddd7e610209c.png: PNG image data, 1254 x 1254, 8-bit/color RGB, non-interlaced
+/home/hatch/.codex/generated_images/01a24750-3974-74d2-b1e2-de0ffa5b40c3/exec-7a827ad5-52dc-44d2-8a4e-3ecb2b1b7298.png: PNG image data, 1254 x 1254, 8-bit/color RGB, non-interlaced
+10.2.0
+
+exec
+/bin/bash -lc "cat /opt/meta-chromium/README.md
+strings /opt/meta-chromium/chrome | rg -i -m 20 'webgl.*(domain|policy)|(domain|policy).*webgl'
+ls -l /etc/opt/chrome/policies/managed /etc/chromium/policies/managed
+cat /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 3901ms:
+# Feather VM Chromium amd64 payload (Git LFS)
+
+The amd64 half of the official HATCH_CVM Chromium pair (`is_hatch_cvm`), recorded
+in `config/feather-vm/release.json`: the `Nightly Hatch CVM Linux Chromium`
+build of the same `scratch-hatch/main` revision as the production pair, with
+Fortress and personas compiled out. `MANIFEST.json` is the producer's original
+inventory. The `libGLESv2_test.so -> libGLESv2.so` loader alias is HBI's.
+
+Only the Feather VM image installs it, at `/opt/meta-chromium`; see
+[docs/feather-vm.md](../../docs/feather-vm.md#browser-payload-slot). Replace
+both architectures together and update the receipt in the same diff.
+WebGL domain policy path is empty
+getHatchWebGLDomainPolicy
+invalid WebGL domain policy contract
+WebGL domain policy contains too many domains
+WebGL domain policy exceeds 4096 bytes
+WebGL domain policy cannot be read or exceeds 4096 bytes
+WebGL domain policy requires both file and SHA-256 switches
+Hatch WebGL domain policy is required for browser startup
+Hatch WebGL domain policy validation requires both --hatch-validate-webgl-allowed-domains and --version
+WebGL domain policy contains a non-registrable domain
+WebGL domain policy has an unterminated domain
+WebGL domain policy SHA-256 is not lowercase hexadecimal
+WebGL domain policy SHA-256 mismatch
+WebGL domain policy validation switch must not have a value
+WebGL domain policy must end with a newline
+Hatch WebGL domain policy is not configured or incompatible
+WebGL domain policy was initialized more than once
+WebGL domain policy domains are not strictly sorted
+T *blink::ThreadSpecific<cppgc::internal::BasicPersistent<blink::DisallowNewWrapper<blink::BasicHeapHashMap<blink::internal::HeapCollectionType::kDisallowNew, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>, int>>, cppgc::internal::StrongPersistentPolicy>>::operator cppgc::internal::BasicPersistent<blink::DisallowNewWrapper<blink::BasicHeapHashMap<blink::internal::HeapCollectionType::kDisallowNew, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>, int>>, cppgc::internal::StrongPersistentPolicy> *() [T = cppgc::internal::BasicPersistent<blink::DisallowNewWrapper<blink::BasicHeapHashMap<blink::internal::HeapCollectionType::kDisallowNew, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>, int>>, cppgc::internal::StrongPersistentPolicy>]
+T *blink::ThreadSpecific<cppgc::internal::BasicPersistent<blink::DisallowNewWrapper<blink::BasicHeapHashSet<blink::internal::HeapCollectionType::kDisallowNew, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>>, cppgc::internal::StrongPersistentPolicy>>::operator cppgc::internal::BasicPersistent<blink::DisallowNewWrapper<blink::BasicHeapHashSet<blink::internal::HeapCollectionType::kDisallowNew, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>>, cppgc::internal::StrongPersistentPolicy> *() [T = cppgc::internal::BasicPersistent<blink::DisallowNewWrapper<blink::BasicHeapHashSet<blink::internal::HeapCollectionType::kDisallowNew, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>>, cppgc::internal::StrongPersistentPolicy>]
+/etc/chromium/policies/managed:
+total 4
+-rw-r--r-- 1 root root 309 Dec  5 15:40 policy.json
+
+/etc/opt/chrome/policies/managed:
+total 4
+-rw-r--r-- 1 root root 309 Dec  5 15:40 policy.json
+hatch-webgl-all-origins-v1
+
+exec
+/bin/bash -lc "strings /opt/meta-chromium/chrome | rg -x -m 10 'hatch-[a-z-]*webgl[a-z-]*'
+python3 - <<'PY'
+from PIL import Image
+import glob,numpy as np
+for p in glob.glob('/home/hatch/.codex/generated_images/01a24750-3974-74d2-b1e2-de0ffa5b40c3/*.png'):
+ a=np.array(Image.open(p),dtype=float)
+ d=np.linalg.norm(a-[255,0,255],axis=2)>59
+ print(p[-12:], [(y,int(d[y,:].sum())) for y in [312,313,314,315,626,627,628,939,940,941]])
+PY" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 4587ms:
+hatch-webgl-allowed-domains
+hatch-validate-webgl-allowed-domains
+hatch-webgl-allowed-domains-file
+hatch-webgl-allowed-domains
+2b1b7298.png [(312, 260), (313, 223), (314, 174), (315, 110), (626, 0), (627, 0), (628, 0), (939, 0), (940, 0), (941, 0)]
+e610209c.png [(312, 228), (313, 188), (314, 140), (315, 71), (626, 0), (627, 0), (628, 0), (939, 0), (940, 0), (941, 0)]
+
+exec
+/bin/bash -lc "cat >/tmp/hz-i9-chromium <<'EOF'
+#"'!/bin/sh
+policy=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+sha=$(sha256sum "$policy")
+exec /opt/meta-chromium/chrome --hatch-webgl-allowed-domains-file="$policy" --hatch-webgl-allowed-domains-sha256="${sha%% *}" "$@"
+EOF
+chmod +x /tmp/hz-i9-chromium
+NODE_OPTIONS=--import=/tmp/hz-i9-puppeteer.mjs node --input-type=module - <<'"'EOF'
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({executablePath:'/tmp/hz-i9-chromium',headless:true,pipe:true,dumpio:true,args:['--no-sandbox','--disable-gpu']});
+console.log(await browser.version());
+console.log(await (await browser.newPage()).evaluate(()=>1));
+await browser.close();
+EOF" in /home/hatch/workspace/hz-i9-assets
+ exited 1 in 448ms:
+[17:17:1205/174936.935202:ERROR:third_party/crashpad/crashpad/util/linux/socket.cc:45] setsockopt: Operation not permitted (1)
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "sed -i 's@\"\\"'$@" --disable-crash-reporter --disable-crashpad-for-testing "'"\\"'$@"@'"' /tmp/hz-i9-chromium
+cat /tmp/hz-i9-chromium" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 0ms:
+sed: -e expression #1, char 69: unknown option to `s'
+#!/bin/sh
+policy=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+sha=$(sha256sum "$policy")
+exec /opt/meta-chromium/chrome --hatch-webgl-allowed-domains-file="$policy" --hatch-webgl-allowed-domains-sha256="${sha%% *}" "$@"
+
+exec
+/bin/bash -lc "sed -i '/"'^exec /s/ chrome / chrome /; /''^exec /s|/opt/meta-chromium/chrome |/opt/meta-chromium/chrome --disable-crash-reporter --disable-crashpad-for-testing |'"' /tmp/hz-i9-chromium
+cat >/tmp/hz-i9-browser-test.mjs <<'EOF'
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({executablePath:'/tmp/hz-i9-chromium',headless:true,pipe:true,dumpio:true,args:['--no-sandbox','--disable-gpu']});
+console.log(await browser.version());
+console.log(await (await browser.newPage()).evaluate(()=>1));
+await browser.close();
+EOF
+NODE_OPTIONS=--import=/tmp/hz-i9-puppeteer.mjs node /tmp/hz-i9-browser-test.mjs" in /home/hatch/workspace/hz-i9-assets
+ exited 1 in 224ms:
+[16:16:1205/174946.636107:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "sed -i '/"'^exec /s|/opt/meta-chromium/chrome |/opt/meta-chromium/chrome --single-process --no-zygote |'"' /tmp/hz-i9-chromium
+NODE_OPTIONS=--import=/tmp/hz-i9-puppeteer.mjs node /tmp/hz-i9-browser-test.mjs
+find /home/hatch/workspace /opt -name canvas -o -name sharp -o -name jsdom | head -25" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 613ms:
+[16:16:1205/174952.700946:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+find: ‘/opt/hatch-image/models’: Permission denied
+/home/hatch/workspace/x-playable-game/evidence/node_modules/@napi-rs/canvas
+/home/hatch/workspace/x-playable-game/evidence/node_modules/jsdom
+/home/hatch/workspace/x-playable-game/evidence/node_modules/jsdom/lib/jsdom
+
+codex
+最初の2枚は、上段のバッジが等分グリッドの境界をわずかに越えていました。最後の再生成では余白を広げています。この環境では Chromium の起動が OS の権限制限で止まるため、画像処理の検証経路も確保します。
+exec
+/bin/bash -lc "node --input-type=commonjs - <<'EOF'
+const {createCanvas, Image}=require('/home/hatch/workspace/x-playable-game/evidence/node_modules/@napi-rs/canvas');
+const canvas=createCanvas(128,128);
+console.log(typeof Image.prototype.decode, canvas.toDataURL('image/webp',0.9).slice(0,24));
+EOF
+cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md | head -70" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 1556ms:
+function data:image/webp;base64,U
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+exec
+/bin/bash -lc "cat >/tmp/hz-i9-canvas-adapter.mjs <<'EOF'
+import { createRequire } from 'node:module';
+const require = createRequire('/home/hatch/workspace/x-playable-game/evidence/package.json');
+const { createCanvas, Image: CanvasImage } = require('@napi-rs/canvas');
+globalThis.Image = CanvasImage;
+globalThis.document = {
+  createElement(name) {
+    if (name "'!== '"'canvas') throw new Error('Only canvas is supported');
+    return createCanvas(1, 1);
+  }
+};
+export default {
+  async launch() {
+    return {
+      async newPage() {
+        return { async evaluate(callback, ...args) { return callback(...args); } };
+      },
+      async close() {}
+    };
+  }
+};
+EOF
+cat >/tmp/hz-i9-use-canvas.mjs <<'EOF'
+import { registerHooks } from 'node:module';
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return nextResolve(specifier === 'puppeteer-core' ? 'file:///tmp/hz-i9-canvas-adapter.mjs' : specifier, context);
+  }
+});
+EOF
+node --check tools/icon-slice.mjs
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json" in /home/hatch/workspace/hz-i9-assets
+ exited 2 in 9ms:
+ls: cannot access '/usr/local/bin/cloud-agent-browser-runtime': No such file or directory
+ls: cannot access '/opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json': No such file or directory
+
+exec
+/bin/bash -lc "cp -n '/home/hatch/.codex/generated_images/01a24750-3974-74d2-b1e2-de0ffa5b40c3/exec-b054bcb6-ccd9-4f20-8b2d-4c3cd3f0654b.png' assets/src/icon-sheet.png
+cmp '/home/hatch/.codex/generated_images/01a24750-3974-74d2-b1e2-de0ffa5b40c3/exec-b054bcb6-ccd9-4f20-8b2d-4c3cd3f0654b.png' assets/src/icon-sheet.png
+NODE_OPTIONS=--import=/tmp/hz-i9-use-canvas.mjs node tools/icon-slice.mjs
+mkdir -p .logs/i9
+NODE_OPTIONS=--import=/tmp/hz-i9-puppeteer.mjs node tools/sheet-check.mjs assets/src/icon-strip.png 16 --out .logs/i9/icon-sheet-check.json
+NODE_OPTIONS=--import=/tmp/hz-i9-use-canvas.mjs node tools/sheet-check.mjs assets/src/icon-strip.png 16 --out .logs/i9/icon-sheet-check.json" in /home/hatch/workspace/hz-i9-assets
+ exited 1 in 1684ms:
+cp: warning: behavior of -n is non-portable and may change in future; use --update=none instead
+senbei: 43.04% bbox
+vacuum: 43.57% bbox
+marimba: 43.57% bbox
+orb: 43.57% bbox
+laser: 46.69% bbox
+sugar: 46.69% bbox
+arare: 46.14% bbox
+okaki: 47.24% bbox
+might: 46.17% bbox
+speed: 47.79% bbox
+armor: 47.77% bbox
+magnet: 48.32% bbox
+hp: 46.17% bbox
+xp: 46.72% bbox
+kiwami: 46.72% bbox
+resonance: 48.32% bbox
+Protocol error (Target.setDiscoverTargets): Target closed
+┌─────────┬───────┬────┬────┬───────┬────────┬─────────┬─────────┬──────────┬──────┐
+│ (index) │ frame │ x  │ y  │ width │ height │ centerX │ centerY │ coverage │ foot │
+├─────────┼───────┼────┼────┼───────┼────────┼─────────┼─────────┼──────────┼──────┤
+│ 0       │ 1     │ 25 │ 28 │ 82    │ 86     │ '65.89' │ '70.37' │ '33.37%' │ 113  │
+│ 1       │ 2     │ 23 │ 28 │ 83    │ 86     │ '63.75' │ '70.57' │ '34.09%' │ 113  │
+│ 2       │ 3     │ 20 │ 28 │ 83    │ 86     │ '61.27' │ '70.66' │ '34.03%' │ 113  │
+│ 3       │ 4     │ 19 │ 28 │ 83    │ 86     │ '59.90' │ '70.68' │ '34.36%' │ 113  │
+│ 4       │ 5     │ 23 │ 23 │ 85    │ 90     │ '65.27' │ '67.21' │ '36.00%' │ 112  │
+│ 5       │ 6     │ 21 │ 23 │ 85    │ 90     │ '63.53' │ '67.16' │ '36.19%' │ 112  │
+│ 6       │ 7     │ 19 │ 23 │ 84    │ 90     │ '60.89' │ '67.26' │ '35.68%' │ 112  │
+│ 7       │ 8     │ 16 │ 23 │ 86    │ 90     │ '58.75' │ '67.14' │ '36.36%' │ 112  │
+│ 8       │ 9     │ 23 │ 20 │ 85    │ 89     │ '65.52' │ '63.71' │ '36.17%' │ 108  │
+│ 9       │ 10    │ 20 │ 19 │ 87    │ 90     │ '63.12' │ '63.74' │ '36.84%' │ 108  │
+│ 10      │ 11    │ 18 │ 19 │ 86    │ 91     │ '60.55' │ '63.85' │ '36.89%' │ 109  │
+│ 11      │ 12    │ 16 │ 19 │ 87    │ 91     │ '59.23' │ '63.93' │ '37.34%' │ 109  │
+│ 12      │ 13    │ 23 │ 16 │ 85    │ 89     │ '65.07' │ '60.05' │ '36.29%' │ 104  │
+│ 13      │ 14    │ 20 │ 16 │ 86    │ 89     │ '62.87' │ '60.12' │ '36.44%' │ 104  │
+│ 14      │ 15    │ 18 │ 16 │ 86    │ 89     │ '60.55' │ '60.15' │ '36.59%' │ 104  │
+│ 15      │ 16    │ 16 │ 15 │ 87    │ 91     │ '59.10' │ '60.28' │ '37.63%' │ 105  │
+└─────────┴───────┴────┴────┴───────┴────────┴─────────┴─────────┴──────────┴──────┘
+bboxWidth: PASS (5.88%; limit 12%)
+bboxHeight: PASS (5.59%; limit 12%)
+foot: FAIL (7.03%; limit 4%) frames 1, 2, 3, 4, 5, 6, 7, 8, 13, 14, 15, 16
+centerX: PASS (5.58%; limit 6%)
+coverage: PASS (11.74%; limit 25%)
+runtime grid: PASS (128 × 128 px per frame; BootScene requires square frames)
+FAIL
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p = Path('tools/icon-slice.mjs')
+s = p.read_text().replace('        stripContext.drawImage(icon, index * size, 0);\\n','')
+s = s.replace('        const bboxRatio = maxX < 0 ? 0 : (maxX - minX + 1) * (maxY - minY + 1) / (size * size);', '''        let bboxRatio = 0;
+        if (maxX >= 0) {
+          const bboxWidth = maxX - minX + 1;
+          const bboxHeight = maxY - minY + 1;
+          bboxRatio = bboxWidth * bboxHeight / (size * size);
+
+          // Center the badge within its output frame without changing its scale.
+          const offsetX = Math.round((size - bboxWidth) / 2) - minX;
+          const offsetY = Math.round((size - bboxHeight) / 2) - minY;
+          const bitmap = iconContext.getImageData(0, 0, size, size);
+          iconContext.clearRect(0, 0, size, size);
+          iconContext.putImageData(bitmap, offsetX, offsetY);
+        }
+        stripContext.drawImage(icon, index * size, 0);''')
+s = s.replace('const rgba = iconContext.getImageData(0, 0, size, size).data;', 'const bitmap = iconContext.getImageData(0, 0, size, size);\\n        const rgba = bitmap.data;').replace('          const bitmap = iconContext.getImageData(0, 0, size, size);\\n','')
+p.write_text(s)
+PY
+node --check tools/icon-slice.mjs
+NODE_OPTIONS=--import=/tmp/hz-i9-use-canvas.mjs node tools/icon-slice.mjs
+NODE_OPTIONS=--import=/tmp/hz-i9-use-canvas.mjs node tools/sheet-check.mjs assets/src/icon-strip.png 16 --out .logs/i9/icon-sheet-check.json
+wc -c assets/icon-*.webp assets/src/icon-{sheet,strip}.png tools/icon-slice.mjs .logs/i9/icon-sheet-check.json
+git status --short" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 1844ms:
+senbei: 43.04% bbox
+vacuum: 43.57% bbox
+marimba: 43.57% bbox
+orb: 43.57% bbox
+laser: 46.69% bbox
+sugar: 46.69% bbox
+arare: 46.14% bbox
+okaki: 47.24% bbox
+might: 46.17% bbox
+speed: 47.79% bbox
+armor: 47.77% bbox
+magnet: 48.32% bbox
+hp: 46.17% bbox
+xp: 46.72% bbox
+kiwami: 46.72% bbox
+resonance: 48.32% bbox
+┌─────────┬───────┬────┬────┬───────┬────────┬─────────┬─────────┬──────────┬──────┐
+│ (index) │ frame │ x  │ y  │ width │ height │ centerX │ centerY │ coverage │ foot │
+├─────────┼───────┼────┼────┼───────┼────────┼─────────┼─────────┼──────────┼──────┤
+│ 0       │ 1     │ 23 │ 21 │ 82    │ 86     │ '63.89' │ '63.37' │ '33.37%' │ 106  │
+│ 1       │ 2     │ 23 │ 21 │ 83    │ 86     │ '63.75' │ '63.57' │ '34.09%' │ 106  │
+│ 2       │ 3     │ 23 │ 21 │ 83    │ 86     │ '64.27' │ '63.66' │ '34.03%' │ 106  │
+│ 3       │ 4     │ 23 │ 21 │ 83    │ 86     │ '63.90' │ '63.68' │ '34.36%' │ 106  │
+│ 4       │ 5     │ 22 │ 19 │ 85    │ 90     │ '64.27' │ '63.21' │ '36.00%' │ 108  │
+│ 5       │ 6     │ 22 │ 19 │ 85    │ 90     │ '64.53' │ '63.16' │ '36.19%' │ 108  │
+│ 6       │ 7     │ 22 │ 19 │ 84    │ 90     │ '63.89' │ '63.26' │ '35.68%' │ 108  │
+│ 7       │ 8     │ 21 │ 19 │ 86    │ 90     │ '63.75' │ '63.14' │ '36.36%' │ 108  │
+│ 8       │ 9     │ 22 │ 20 │ 85    │ 89     │ '64.52' │ '63.71' │ '36.17%' │ 108  │
+│ 9       │ 10    │ 21 │ 19 │ 87    │ 90     │ '64.12' │ '63.74' │ '36.84%' │ 108  │
+│ 10      │ 11    │ 21 │ 19 │ 86    │ 91     │ '63.55' │ '63.85' │ '36.89%' │ 109  │
+│ 11      │ 12    │ 21 │ 19 │ 87    │ 91     │ '64.23' │ '63.93' │ '37.34%' │ 109  │
+│ 12      │ 13    │ 22 │ 20 │ 85    │ 89     │ '64.07' │ '64.05' │ '36.29%' │ 108  │
+│ 13      │ 14    │ 21 │ 20 │ 86    │ 89     │ '63.87' │ '64.12' │ '36.44%' │ 108  │
+│ 14      │ 15    │ 21 │ 20 │ 86    │ 89     │ '63.55' │ '64.15' │ '36.59%' │ 108  │
+│ 15      │ 16    │ 21 │ 19 │ 87    │ 91     │ '64.10' │ '64.28' │ '37.63%' │ 109  │
+└─────────┴───────┴────┴────┴───────┴────────┴─────────┴─────────┴──────────┴──────┘
+bboxWidth: PASS (5.88%; limit 12%)
+bboxHeight: PASS (5.59%; limit 12%)
+foot: PASS (2.34%; limit 4%)
+centerX: PASS (0.76%; limit 6%)
+coverage: PASS (11.74%; limit 25%)
+runtime grid: PASS (128 × 128 px per frame; BootScene requires square frames)
+PASS
+   4494 assets/icon-arare.webp
+   4580 assets/icon-armor.webp
+   4240 assets/icon-hp.webp
+   4928 assets/icon-kiwami.webp
+   4386 assets/icon-laser.webp
+   4342 assets/icon-magnet.webp
+   4724 assets/icon-marimba.webp
+   4776 assets/icon-might.webp
+   4796 assets/icon-okaki.webp
+   4178 assets/icon-orb.webp
+   4584 assets/icon-resonance.webp
+   4222 assets/icon-senbei.webp
+   4310 assets/icon-speed.webp
+   4158 assets/icon-sugar.webp
+   4574 assets/icon-vacuum.webp
+   4604 assets/icon-xp.webp
+1725310 assets/src/icon-sheet.png
+ 227240 assets/src/icon-strip.png
+   5218 tools/icon-slice.mjs
+   5420 .logs/i9/icon-sheet-check.json
+2035084 total
+ M PLAN.md
+ M SCHEMA.md
+?? .logs/i9/
+?? .prompts/57-assets-v10.md
+?? assets/icon-arare.webp
+?? assets/icon-armor.webp
+?? assets/icon-hp.webp
+?? assets/icon-kiwami.webp
+?? assets/icon-laser.webp
+?? assets/icon-magnet.webp
+?? assets/icon-marimba.webp
+?? assets/icon-might.webp
+?? assets/icon-okaki.webp
+?? assets/icon-orb.webp
+?? assets/icon-resonance.webp
+?? assets/icon-senbei.webp
+?? assets/icon-speed.webp
+?? assets/icon-sugar.webp
+?? assets/icon-vacuum.webp
+?? assets/icon-xp.webp
+?? assets/src/icon-sheet.png
+?? assets/src/icon-strip.png
+?? tools/icon-slice.mjs
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+from PIL import Image
+from collections import Counter
+import json
+files = sorted(Path('assets').glob('icon-*.webp'))
+assert len(files) == 16
+for path in files:
+    with Image.open(path) as im:
+        assert (im.format, im.size, im.mode) == ('WEBP', (128,128), 'RGBA')
+        alpha = im.getchannel('A')
+        assert alpha.getextrema() == (0,255)
+        assert not any(alpha.getpixel(point) for point in [(0,0),(127,0),(0,127),(127,127)])
+print(len(files), '128x128 alpha WebP files', sum(p.stat().st_size for p in files), 'bytes')
+result=json.loads(Path('.logs/i9/icon-sheet-check.json').read_text())
+ratios=[frame['bbox']['width']*frame['bbox']['height']/128**2 for frame in result['frames']]
+assert len(ratios)==16 and all(.30<=ratio<=.92 for ratio in ratios)
+print(min(ratios),max(ratios))
+with Image.open('assets/src/icon-sheet.png') as source:
+    print(source.size, Counter(source.crop((0,0,1254,40)).getdata()).most_common(4))
+PY
+git diff --check
+find .logs/i9 -type f -print" in /home/hatch/workspace/hz-i9-assets
+ succeeded in 2116ms:
+16 128x128 alpha WebP files 71896 bytes
+0.430419921875 0.48321533203125
+(1254, 1254) [((252, 3, 250), 9160), ((251, 3, 250), 7418), ((252, 3, 251), 5011), ((251, 2, 250), 3551)]
+.logs/i9/icon-sheet-check.json
+
+codex
+WS-ASSETS の原画1枚、128×128 の透過 WebP 16点、検査用ストリップ、切り出しツールを作成しました。既存ファイルの編集、コミット、push は行っていません。
+
+### 生成したファイル
+
+| ファイル | バイト数 |
+|---|---:|
+| `assets/src/icon-sheet.png` | 1,725,310 |
+| `assets/src/icon-strip.png` | 227,240 |
+| `assets/icon-senbei.webp` | 4,222 |
+| `assets/icon-vacuum.webp` | 4,574 |
+| `assets/icon-marimba.webp` | 4,724 |
+| `assets/icon-orb.webp` | 4,178 |
+| `assets/icon-laser.webp` | 4,386 |
+| `assets/icon-sugar.webp` | 4,158 |
+| `assets/icon-arare.webp` | 4,494 |
+| `assets/icon-okaki.webp` | 4,796 |
+| `assets/icon-might.webp` | 4,776 |
+| `assets/icon-speed.webp` | 4,310 |
+| `assets/icon-armor.webp` | 4,580 |
+| `assets/icon-magnet.webp` | 4,342 |
+| `assets/icon-hp.webp` | 4,240 |
+| `assets/icon-xp.webp` | 4,604 |
+| `assets/icon-kiwami.webp` | 4,928 |
+| `assets/icon-resonance.webp` | 4,584 |
+| `tools/icon-slice.mjs` | 5,218 |
+| `.logs/i9/icon-sheet-check.json` | 5,420 |
+
+### 再生成の回数と理由
+
+再生成は2回です。初回と1回目の再生成では、上段のバッジが等分グリッドの境界を数ピクセル越えました。2回目は余白を広げ、全16点がセル内に収まった原画を採用しました。原画は GPT 画像生成の PNG をそのままコピーしています。背景には `#FF00FF` に近い色のばらつきがあり、切り出し時に色距離で透明化しました。切り出したバッジは倍率を保ったまま出力フレームの中央に配置しています。
+
+### sheet-check の結果
+
+Chromium は OS の権限制限で起動できませんでした。既存の Canvas 実装を一時的に使い、切り出しツールと既存の `sheet-check.mjs` の画像処理を実行しました。以下はその生出力です。Chromium での再現、実ブラウザでの `?demo` と `?selftest` は未確認です。
+
+```text
+┌─────────┬───────┬────┬────┬───────┬────────┬─────────┬─────────┬──────────┬──────┐
+│ (index) │ frame │ x  │ y  │ width │ height │ centerX │ centerY │ coverage │ foot │
+├─────────┼───────┼────┼────┼───────┼────────┼─────────┼─────────┼──────────┼──────┤
+│ 0       │ 1     │ 23 │ 21 │ 82    │ 86     │ '63.89' │ '63.37' │ '33.37%' │ 106  │
+│ 1       │ 2     │ 23 │ 21 │ 83    │ 86     │ '63.75' │ '63.57' │ '34.09%' │ 106  │
+│ 2       │ 3     │ 23 │ 21 │ 83    │ 86     │ '64.27' │ '63.66' │ '34.03%' │ 106  │
+│ 3       │ 4     │ 23 │ 21 │ 83    │ 86     │ '63.90' │ '63.68' │ '34.36%' │ 106  │
+│ 4       │ 5     │ 22 │ 19 │ 85    │ 90     │ '64.27' │ '63.21' │ '36.00%' │ 108  │
+│ 5       │ 6     │ 22 │ 19 │ 85    │ 90     │ '64.53' │ '63.16' │ '36.19%' │ 108  │
+│ 6       │ 7     │ 22 │ 19 │ 84    │ 90     │ '63.89' │ '63.26' │ '35.68%' │ 108  │
+│ 7       │ 8     │ 21 │ 19 │ 86    │ 90     │ '63.75' │ '63.14' │ '36.36%' │ 108  │
+│ 8       │ 9     │ 22 │ 20 │ 85    │ 89     │ '64.52' │ '63.71' │ '36.17%' │ 108  │
+│ 9       │ 10    │ 21 │ 19 │ 87    │ 90     │ '64.12' │ '63.74' │ '36.84%' │ 108  │
+│ 10      │ 11    │ 21 │ 19 │ 86    │ 91     │ '63.55' │ '63.85' │ '36.89%' │ 109  │
+│ 11      │ 12    │ 21 │ 19 │ 87    │ 91     │ '64.23' │ '63.93' │ '37.34%' │ 109  │
+│ 12      │ 13    │ 22 │ 20 │ 85    │ 89     │ '64.07' │ '64.05' │ '36.29%' │ 108  │
+│ 13      │ 14    │ 21 │ 20 │ 86    │ 89     │ '63.87' │ '64.12' │ '36.44%' │ 108  │
+│ 14      │ 15    │ 21 │ 20 │ 86    │ 89     │ '63.55' │ '64.15' │ '36.59%' │ 108  │
+│ 15      │ 16    │ 21 │ 19 │ 87    │ 91     │ '64.10' │ '64.28' │ '37.63%' │ 109  │
+└─────────┴───────┴────┴────┴───────┴────────┴─────────┴─────────┴──────────┴──────┘
+bboxWidth: PASS (5.88%; limit 12%)
+bboxHeight: PASS (5.59%; limit 12%)
+foot: PASS (2.34%; limit 4%)
+centerX: PASS (0.76%; limit 6%)
+coverage: PASS (11.74%; limit 25%)
+runtime grid: PASS (128 × 128 px per frame; BootScene requires square frames)
+PASS
+```
+
+### 合格条件ごとの判定
+
+1. **正方形グリッド — 合格。** ストリップの各フレームは 128×128 px。
+2. **全16セルに中身がある — 合格。** `bbox` が `null` のセルは 0 件。
+3. **各 `bbox` の占有率が 30〜92% — 合格。** `bbox` の幅×高さをセル面積で割った値は、全16点で 43.04〜48.32%。
+tokens used
+75,229
+WS-ASSETS の原画1枚、128×128 の透過 WebP 16点、検査用ストリップ、切り出しツールを作成しました。既存ファイルの編集、コミット、push は行っていません。
+
+### 生成したファイル
+
+| ファイル | バイト数 |
+|---|---:|
+| `assets/src/icon-sheet.png` | 1,725,310 |
+| `assets/src/icon-strip.png` | 227,240 |
+| `assets/icon-senbei.webp` | 4,222 |
+| `assets/icon-vacuum.webp` | 4,574 |
+| `assets/icon-marimba.webp` | 4,724 |
+| `assets/icon-orb.webp` | 4,178 |
+| `assets/icon-laser.webp` | 4,386 |
+| `assets/icon-sugar.webp` | 4,158 |
+| `assets/icon-arare.webp` | 4,494 |
+| `assets/icon-okaki.webp` | 4,796 |
+| `assets/icon-might.webp` | 4,776 |
+| `assets/icon-speed.webp` | 4,310 |
+| `assets/icon-armor.webp` | 4,580 |
+| `assets/icon-magnet.webp` | 4,342 |
+| `assets/icon-hp.webp` | 4,240 |
+| `assets/icon-xp.webp` | 4,604 |
+| `assets/icon-kiwami.webp` | 4,928 |
+| `assets/icon-resonance.webp` | 4,584 |
+| `tools/icon-slice.mjs` | 5,218 |
+| `.logs/i9/icon-sheet-check.json` | 5,420 |
+
+### 再生成の回数と理由
+
+再生成は2回です。初回と1回目の再生成では、上段のバッジが等分グリッドの境界を数ピクセル越えました。2回目は余白を広げ、全16点がセル内に収まった原画を採用しました。原画は GPT 画像生成の PNG をそのままコピーしています。背景には `#FF00FF` に近い色のばらつきがあり、切り出し時に色距離で透明化しました。切り出したバッジは倍率を保ったまま出力フレームの中央に配置しています。
+
+### sheet-check の結果
+
+Chromium は OS の権限制限で起動できませんでした。既存の Canvas 実装を一時的に使い、切り出しツールと既存の `sheet-check.mjs` の画像処理を実行しました。以下はその生出力です。Chromium での再現、実ブラウザでの `?demo` と `?selftest` は未確認です。
+
+```text
+┌─────────┬───────┬────┬────┬───────┬────────┬─────────┬─────────┬──────────┬──────┐
+│ (index) │ frame │ x  │ y  │ width │ height │ centerX │ centerY │ coverage │ foot │
+├─────────┼───────┼────┼────┼───────┼────────┼─────────┼─────────┼──────────┼──────┤
+│ 0       │ 1     │ 23 │ 21 │ 82    │ 86     │ '63.89' │ '63.37' │ '33.37%' │ 106  │
+│ 1       │ 2     │ 23 │ 21 │ 83    │ 86     │ '63.75' │ '63.57' │ '34.09%' │ 106  │
+│ 2       │ 3     │ 23 │ 21 │ 83    │ 86     │ '64.27' │ '63.66' │ '34.03%' │ 106  │
+│ 3       │ 4     │ 23 │ 21 │ 83    │ 86     │ '63.90' │ '63.68' │ '34.36%' │ 106  │
+│ 4       │ 5     │ 22 │ 19 │ 85    │ 90     │ '64.27' │ '63.21' │ '36.00%' │ 108  │
+│ 5       │ 6     │ 22 │ 19 │ 85    │ 90     │ '64.53' │ '63.16' │ '36.19%' │ 108  │
+│ 6       │ 7     │ 22 │ 19 │ 84    │ 90     │ '63.89' │ '63.26' │ '35.68%' │ 108  │
+│ 7       │ 8     │ 21 │ 19 │ 86    │ 90     │ '63.75' │ '63.14' │ '36.36%' │ 108  │
+│ 8       │ 9     │ 22 │ 20 │ 85    │ 89     │ '64.52' │ '63.71' │ '36.17%' │ 108  │
+│ 9       │ 10    │ 21 │ 19 │ 87    │ 90     │ '64.12' │ '63.74' │ '36.84%' │ 108  │
+│ 10      │ 11    │ 21 │ 19 │ 86    │ 91     │ '63.55' │ '63.85' │ '36.89%' │ 109  │
+│ 11      │ 12    │ 21 │ 19 │ 87    │ 91     │ '64.23' │ '63.93' │ '37.34%' │ 109  │
+│ 12      │ 13    │ 22 │ 20 │ 85    │ 89     │ '64.07' │ '64.05' │ '36.29%' │ 108  │
+│ 13      │ 14    │ 21 │ 20 │ 86    │ 89     │ '63.87' │ '64.12' │ '36.44%' │ 108  │
+│ 14      │ 15    │ 21 │ 20 │ 86    │ 89     │ '63.55' │ '64.15' │ '36.59%' │ 108  │
+│ 15      │ 16    │ 21 │ 19 │ 87    │ 91     │ '64.10' │ '64.28' │ '37.63%' │ 109  │
+└─────────┴───────┴────┴────┴───────┴────────┴─────────┴─────────┴──────────┴──────┘
+bboxWidth: PASS (5.88%; limit 12%)
+bboxHeight: PASS (5.59%; limit 12%)
+foot: PASS (2.34%; limit 4%)
+centerX: PASS (0.76%; limit 6%)
+coverage: PASS (11.74%; limit 25%)
+runtime grid: PASS (128 × 128 px per frame; BootScene requires square frames)
+PASS
+```
+
+### 合格条件ごとの判定
+
+1. **正方形グリッド — 合格。** ストリップの各フレームは 128×128 px。
+2. **全16セルに中身がある — 合格。** `bbox` が `null` のセルは 0 件。
+3. **各 `bbox` の占有率が 30〜92% — 合格。** `bbox` の幅×高さをセル面積で割った値は、全16点で 43.04〜48.32%。

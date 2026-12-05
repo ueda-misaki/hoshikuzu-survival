@@ -1,0 +1,3129 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i9-ui
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2475b-ee85-74f1-863a-549a0bba6043
+--------
+user
+Read .prompts/60-ui-v10.md in this repository and carry it out exactly as written. PLAN.md (v10 section) and SCHEMA.md are the source of truth; SCHEMA wins on any conflict. Work only within the file ownership stated in the instruction. Do not commit or push. When finished, produce the completion report in the format the instruction requires.
+codex
+作業指示と PLAN.md・SCHEMA.md を確認し、指定されたファイルの範囲で実装と検証を進めます。
+exec
+/bin/bash -lc "cat .prompts/60-ui-v10.md; git status --short; rg -n 'v10' PLAN.md SCHEMA.md; ls -a" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 0ms:
+# Codex 指示書 60 — ビルドUI実装 (Issue #14、品質ループ第9回・WS-UI)
+
+あなたはこのリポジトリの実装者です。まず `PLAN.md` の **v10 節**
+（A. ビルドパネル、ファイル所有マップ、インターフェース契約）と
+`SCHEMA.md` の **「ビルドパネル (v10)」「シナジー (v10)」「星屑噴水 (v10)」**
+各節を読んでください。数値と仕様は SCHEMA が正本です。
+
+このランは WS-CORE 統合済みのツリー（Ver 2.1.0 開発中）で作業します。
+sim の公開契約（PLAN v10）: `world.passives` (Map id→level)、
+`world.kiwami` (Map id→count)、`world.synergies` (Set)、
+`world.resonanceSteps`、`world.synergyEvents`（発動キュ－）、
+`world.fxEvents`（{type:'fountain', x, y, total} のキュー）。
+変更してよいファイル: `js/scenes/UIScene.js`, `js/scenes/GameScene.js`,
+`js/scenes/DemoPanel.js`, `js/scenes/BootScene.js`, `js/scenes/TitleScene.js`,
+`index.html`。それ以外（特に `js/simulation.js`, `js/data.js`,
+`js/scenes/WorldView.js`）は変更しないこと。
+
+## 実装内容
+
+### 1. アイコンの読み込み (BootScene)
+- `assets/icon-<id>.webp`（16種: senbei/vacuum/marimba/orb/laser/sugar/
+  arare/okaki/might/speed/armor/magnet/hp/xp/kiwami/resonance）を
+  テクスチャキー `icon-<id>` で読み込む。読み込み失敗時は従来素材と
+  同じ流儀でフォールバック（色付きの丸＋頭文字）し、エラーは記録のみ
+  （バナーを出さない）。
+
+### 2. ビルドパネル (UIScene) — SCHEMA「ビルドパネル (v10)」通り
+- ゲーム画面の左下に2行のパネル: 上段=武器（所持分のみ、取得順）、
+  下段=パッシブ（所持分のみ）。アイコン 36px、間隔 6px。
+  パッシブの未使用枠は最大4枠まで薄い枠だけ表示する。
+- レベルバッジ: アイコン右下に Lv 数値。進化済み武器は金縁にする。
+  シナジー発動中の武器/パッシブのアイコンは金枠＋微発光にする。
+- パネル右端にチップ: 極み合計回数（`✦ 極み ×N`、0回なら非表示）と、
+  エンドレス時の星屑共鳴（`共鳴 +N%`、resonance アイコン付き）。
+- 390×844 で既存 HUD（HP/XP バー、タイマー、ミニマップ、顔アイコン）と
+  重ならないこと。ドラッグ操作の邪魔にならないこと（パネルは入力を
+  受けない表示専用）。
+- 更新は既存 HUD と同じ流儀（毎フレーム world 状態を読む。
+  アイコンの生成/破棄は所持状態が変わった時だけ）。
+
+### 3. レベルアップ画面 (UIScene の upgrade 表示)
+- 上部に現在のビルド帯（ビルドパネルと同じアイコン列、28px）を表示する。
+- 発動中のシナジーについて、DATA.synergies の説明文を小さく併記する
+  （例: 「炎のドリル: 投射数+1、帰還ダメージ+50%」）。
+- 3択カードには対象のアイコンを表示する（武器/パッシブ/進化/極み）。
+  極みカードは kiwami アイコン＋現在の累積回数を出す。
+
+### 4. シナジー発動バナー (UIScene)
+- `world.synergyEvents` を自分のカーソルで読み（配列を破壊しない）、
+  新規発動を検知したら画面上部中央にバナー
+  「シナジー発動！ <シナジー名>」を 1.6秒表示する。
+- SE は既存のレベルアップ SE と同じ経路で鳴らす（専用 SE が無い場合は
+  レベルアップ SE を流用し、その旨を報告に書く）。
+
+### 5. 星屑噴水ポップ (UIScene)
+- `world.fxEvents` を自分のカーソルで読み、fountain イベントの
+  合計値を「+<total>」のポップとして星屑カウンタ付近に表示し、
+  カウンタを一度だけ脈動させる（presentation の既存流儀に合わせる）。
+
+### 6. デモパネル (DemoPanel)
+以下のテスト操作を追加する:
+- パッシブ付与（6種セレクト＋Lv指定）とシナジー条件の即時確認表示
+- 新武器（arare/okaki）の付与・レベル・進化ボタン
+- 極みカードの付与、共鳴段数の表示と加算ボタン（エンドレス）
+- 噴水の発火（エリート/中ボス/ボス相当のダミーを出して倒す、または
+  直接 fountain イベントを積む。実装方式は報告に明記する）
+
+### 7. バージョン表記
+- TitleScene のバージョン表記を **Ver 2.1.0** に更新する。
+
+## 禁止事項
+- 数値・仕様の変更。git commit / push。sim/render 分離を崩す変更
+  （UI から sim の状態を書き換えるのは DemoPanel のテスト操作のみ可、
+  既存の流儀に合わせる）。
+
+## 完了報告の形式
+変更ファイル一覧と、実装項目（アイコン読込/ビルドパネル/レベルアップ
+画面/バナー/ポップ/デモ操作/バージョン）ごとに「どう実装し、自分で
+どう確認したか」。スクリーンショットを撮った場合はそのパス。
+確認していない項目は「未確認」と正直に書くこと。
+SCHEMA.md:87:- ボスHP 2400 の根拠: Lv10〜14・武器複数所持時の想定集中 DPS を約 55〜80 と見積もり、
+SCHEMA.md:495:## パッシブ (v10) — 品質ループ第9回で追加（この節がパッシブの正本）
+SCHEMA.md:499:パッシブ制に置き換えて廃止する（設計判断として PLAN v10 に記録）。
+SCHEMA.md:521:## 新武器 (v10) — 品質ループ第9回で追加（この節が新武器の正本）
+SCHEMA.md:553:## 極みと星屑共鳴 (v10) — エンドレス成長（この節が正本）
+SCHEMA.md:577:## シナジー (v10) — 品質ループ第9回で追加（この節がシナジーの正本）
+SCHEMA.md:595:## 星屑噴水 (v10) — 強い敵の報酬（この節が正本）
+SCHEMA.md:618:## ビルドパネル (v10) — 演出/UI（sim に影響しない）
+SCHEMA.md:631:## 性能ガバナー (v10) — 演出のみ（sim の結果は変えない）
+PLAN.md:442:- レベル中央値: 150秒 7、300秒 14。Lv10 到達は約215秒。
+PLAN.md:470:- G5: レベル — Lv10 到達中央値が 120〜175秒の窓内、300秒レベル中央値 ≥ 16。
+PLAN.md:674:  （44.6）、Lv10 到達中央値 112〜150秒（129.6）、初進化中央値 148〜198秒
+PLAN.md:747:## v10 変更 (2026-12-06、品質ループ第9回 — ビルド可視化/パッシブ/新武器/エンドレス成長/シナジー/星屑噴水/密度性能 Ver 2.1.0)
+PLAN.md:763:  旧名前空間についてゼロドリフトのまま。v10 の追加は新名前空間
+PLAN.md:776:### スコープ (v10) — 数値の正本は SCHEMA「(v10)」各節
+PLAN.md:796:  DPS 中央値 @600 3322.1 / @900 到達ランなし（最長約630秒。900秒到達自体が v10 の改善対象）
+PLAN.md:805:### 事前登録する数値目標 (v10 — 結果を見る前に固定)
+PLAN.md:811:  ボス撃破時間中央値 34〜58秒、Lv10 到達中央値 112〜150秒、
+PLAN.md:831:### ファイル所有マップ (v10 — 並行ワークストリーム)
+PLAN.md:835:| WS-CORE | `js/data.js`（v10 名前空間の追加と growthChoices 廃止に伴う差分のみ。旧名前空間は凍結）, `js/simulation.js`, `js/selftest.js`, `tools/play-bot.mjs`（方針末尾追加のみ） | sim の公開契約（下記）を守る |
+PLAN.md:855:### Definition of Done (v10)
+PLAN.md:856:- [ ] PLAN v10 / SCHEMA v10 がコードに先行している
+PLAN.md:871:### リスク登録簿 (v10)
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "sed -n '1,180p;220,317p;390,450p;475,525p' js/scenes/UIScene.js
+sed -n '1,163p' js/scenes/DemoPanel.js
+sed -n '80,115p' js/data.js
+sed -n '1725,1775p' js/simulation.js
+rg -n 'levelup|\\.sfx' js/scenes/GameScene.js js/*js
+ls -a /tmp; ls -a /home/hatch/.cache" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 0ms:
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, presentation:P, clamp, tau} = H;
+const {viewWidth:W,viewHeight:V,mapInterval} = DATA.WORLD;
+const ink = 0x3a2f2a;
+const cream = 0xfff6e6;
+const gold = 0xd9a441;
+const pink = 0xb75066;
+const dashRed = 0xf33951;
+const tintTransition = 2;
+// Sim numbers the edges clockwise from the top.
+const lineEdges = [
+  {x:W/2,y:12,dx:0,dy:1},{x:W-12,y:V/2,dx:-1,dy:0},
+  {x:W/2,y:V-12,dx:0,dy:-1},{x:12,y:V/2,dx:1,dy:0}
+];
+
+function label(scene,x,y,words,size = 24,color = "#3a2f2a",bold = false) {
+  return scene.add.text(x,y,words,{
+    fontFamily:'"Hiragino Sans","Noto Sans CJK JP",sans-serif',
+    fontSize:size,color,fontStyle:bold ? "bold" : ""
+  });
+}
+
+function button(scene,parent,id,x,y,w,h,words,action,options = {}) {
+  const background = scene.add.rectangle(0,0,w,h,options.color ?? 0xe9c675)
+    .setStrokeStyle(2,0x694935,0.7).setInteractive({useHandCursor:true});
+  const name = label(scene,0,0,words,options.size ?? 26,options.textColor ?? "#3a2f2a",true).setOrigin(0.5);
+  const group = scene.add.container(x,y,[background,name]);
+  parent.add(group);
+  let pressed = null, downX = 0, downY = 0;
+  background.on("pointerdown",pointer => {
+    pressed = pointer.id;
+    downX = pointer.x;
+    downY = pointer.y;
+    background.setAlpha(0.77);
+  });
+  background.on("pointerout",() => {
+    pressed = null;
+    background.setAlpha(1);
+  });
+  background.on("pointerup",pointer => {
+    const threshold = DATA.tuning.dragThreshold*W/scene.scale.displaySize.width;
+    const activate = pressed === pointer.id && Math.hypot(pointer.x-downX,pointer.y-downY) < threshold;
+    pressed = null;
+    background.setAlpha(1);
+    if (!activate) return;
+    try { action(); } catch (error) { H.recordError("input",error); }
+  });
+  const info = {x,y,w,h,group,background,name,enabled:true};
+  scene.buttons.set(id,info);
+  return info;
+}
+
+function bar(graphics,x,y,w,h,fraction,color,ghost = fraction,ghostColor = 0xe8b282) {
+  graphics.fillStyle(0x4c332b).fillRoundedRect(x,y,w,h,h/2);
+  if (ghost > 0) graphics.fillStyle(ghostColor).fillRoundedRect(x+2,y+2,(w-4)*ghost,h-4,Math.min((w-4)*ghost/2,(h-4)/2));
+  if (fraction > 0) graphics.fillStyle(color).fillRoundedRect(x+2,y+2,(w-4)*fraction,h-4,Math.min((w-4)*fraction/2,(h-4)/2));
+}
+
+function bossBar(graphics,hp,max,ghost,color) {
+  bar(graphics,68,181,584,22,hp/max,color,Math.max(hp,ghost)/max,0xfff1dc);
+}
+
+function arrow(graphics,x,y,dx,dy) {
+  graphics.fillStyle(0xa53e50).lineStyle(2,0xf7f0e1).beginPath().moveTo(x+dx*8,y+dy*8)
+    .lineTo(x-dx*6+dy*7,y-dy*6-dx*7).lineTo(x-dx*6-dy*7,y-dy*6+dx*7)
+    .closePath().fillPath().strokePath();
+}
+
+function mixColor(from,to,progress) {
+  let color = 0;
+  for (let shift = 0; shift <= 16; shift += 8) {
+    const start = (from >> shift) & 255, end = (to >> shift) & 255;
+    color |= Math.round(start+(end-start)*progress) << shift;
+  }
+  return color;
+}
+
+function makeVignette(scene) {
+  const texture = scene.textures.createCanvas("vignette",360,640);
+  const ctx = texture.context;
+  const radius = Math.hypot(360,640)/2;
+  const tint = ctx.createRadialGradient(180,320,radius*P.vignetteInner,180,320,radius);
+  tint.addColorStop(0,"rgba(148,25,49,0)");
+  tint.addColorStop(0.62,"rgba(148,25,49,0.35)");
+  tint.addColorStop(1,"rgba(148,25,49,1)");
+  ctx.fillStyle = tint;
+  ctx.fillRect(0,0,360,640);
+  texture.refresh();
+  return scene.add.image(W/2,V/2,"vignette").setDisplaySize(W,V).setAlpha(0);
+}
+
+class UIScene extends Phaser.Scene {
+  constructor() { super("UIScene"); }
+
+  create({gameplay}) {
+    try {
+      this.gameplay = gameplay;
+      gameplay.hud = this;
+      this.buttons = new Map();
+      this.encounter = {};
+      this.phaseTint = this.add.rectangle(W/2,V/2,W,V,0,0).setScrollFactor(0).setDepth(-1);
+      this.vignette = makeVignette(this);
+      this.edge = this.add.graphics();
+      this.dashEdge = this.add.rectangle(0,0,1,1,dashRed).setVisible(false);
+      this.hud = this.add.container(0,0);
+      this.hud.add(this.add.rectangle(360,81,680,124,cream,0.96).setStrokeStyle(2,0x987452,0.65));
+      this.ultBar = this.add.graphics();
+      this.ultLabel = label(this,108,124,"",16,"#513326",true);
+      this.bars = this.add.graphics();
+      this.hud.add(this.bars);
+      this.hp = label(this,107,33,"",26,"#3a2f2a",true);
+      this.level = label(this,107,98,"",21);
+      this.clock = label(this,473,32,"",32,"#3a2f2a",true).setOrigin(0.5,0);
+      this.kills = label(this,678,101,"",24).setOrigin(1,0);
+      this.combo = label(this,680,295,"",37,"#a53e50",true).setOrigin(1,0).setStroke("#fff6e6",4);
+      this.face = this.add.image(66,79,"face-normal").setDisplaySize(65,65);
+      const mute = button(this,this.hud,"mute",630,62,126,56,"ミュート",() => {
+        const muted = gameplay.sound?.toggle();
+        if (!muted && gameplay.world.phase === "playing") gameplay.sound?.start(gameplay.world.game);
+        mute.name.setText(muted ? "ミュート解除" : "ミュート");
+      },{size:17});
+      this.hud.add([this.hp,this.level,this.clock,this.kills,this.combo,this.face,this.ultBar,this.ultLabel]);
+      this.boss = label(this,360,158,DATA.enemies.boss.name,27,"#fff6e6",true).setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
+      this.bossBar = this.add.graphics();
+      this.midboss = label(this,360,158,DATA.enemies.midboss.name,27,"#fff6e6",true)
+        .setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
+      this.midbossBar = this.add.graphics();
+      this.midbossHistory = new Float64Array(Math.round(P.bossGhostDelay/DATA.simulation.step)+1);
+      this.dashWarning = label(this,652,208,"突進！",32,"#fff6e6",true).setOrigin(1,0)
+        .setBackgroundColor("#9b263a").setPadding(12,4).setVisible(false);
+      this.crowWarnings = this.add.graphics();
+      this.warning = label(this,360,197,"警告：大焦げゴーレム王が近づいている！",28,"#fff6e6",true)
+        .setOrigin(0.5).setBackgroundColor("#963f50").setPadding(17,10);
+      this.rush = label(this,360,252,"米粒ラッシュ！",26,"#fff6e6",true).setOrigin(0.5)
+        .setBackgroundColor("#775039").setPadding(15,8);
+      this.linesWarning = this.eventBanner("ラッシュライン 接近！");
+      this.ringWarning = this.eventBanner("包囲リング 接近！");
+      this.midbossWarning = this.eventBanner("窯番ゴーレム あらわる！");
+      this.milestone = this.eventBanner(`${DATA.difficulty.duration}秒突破！まだまだいけるよ`).setDepth(12);
+      this.cutin = this.add.container(W,465).setDepth(14).setVisible(false);
+      this.cutinImage = this.add.image(0,0,"face-normal").setOrigin(0,0.5);
+      this.cutinLabel = label(this,W*P.cutin.widthRatio/2,0,"",19,"#fff6e6",true)
+        .setOrigin(0.5).setAlign("center").setWordWrapWidth(W*P.cutin.widthRatio-22)
+        .setBackgroundColor("#6e3944").setPadding(9,5);
+      this.cutin.add([this.cutinImage,this.cutinLabel]);
+      this.minimap = this.add.graphics();
+      this.mapLabel = label(this,532,0,"マップ",20,"#fff6e6",true);
+      this.mapBoss = this.add.circle(0,0,5,0xfa5464).setVisible(false);
+      this.nextMap = 0;
+      this.comment = label(this,33,1234,"",22,"#fff6e6",true)
+        .setBackgroundColor("#533b30").setPadding(10,6).setWordWrapWidth(640);
+      this.root = this.add.container(0,0).setDepth(20);
+      this.overlay = this.add.container(0,0);
+      this.root.add(this.overlay);
+      if (gameplay.demo) this.demoPanel = new H.DemoPanel(this);
+      if (gameplay.selftest) {
+        this.report = label(this,30,309,"",18,"#fff6e6").setBackgroundColor("#49362e")
+          .setPadding(10).setWordWrapWidth(640).setDepth(30).setLineSpacing(2);
+        this.report.setVisible(!gameplay.demo);
+      }
+      this.sync(gameplay.world,0,0);
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  eventBanner(words) {
+    return label(this,W/2,252,words,26,"#fff6e6",true).setOrigin(0.5)
+      .setBackgroundColor("#775039").setPadding(15,8).setVisible(false);
+  }
+
+  syncEventWarnings(world,warnings,rush) {
+    const lines = world.linesWarnAt !== null, ring = world.ringWarnAt !== null;
+    const entering = world.midboss?.active && H.bossEntering(world,world.midboss);
+    let y = rush ? 302 : 252;
+    this.linesWarning.setVisible(lines).setY(y);
+    if (lines) {
+    const history = this.midbossHistory;
+    const tick = Math.round(world.time/DATA.simulation.step);
+    if (this.midbossWorld !== world || this.midbossTracked !== midboss ||
+        this.midbossSpawnedAt !== world.midbossSpawnedAt || tick < this.midbossTick) {
+      history.fill(midboss.maxHp ?? stats.hp);
+      this.midbossWorld = world;
+      this.midbossTracked = midboss;
+      this.midbossSpawnedAt = world.midbossSpawnedAt;
+      this.midbossTick = tick;
+    }
+    // Use the boss bar's fixed-step delay. Hold the last sample across skipped render frames.
+    const lastHp = history[this.midbossTick%history.length];
+    for (let at = Math.max(this.midbossTick+1,tick-history.length+1); at < tick; at++) {
+      history[at%history.length] = lastHp;
+    }
+    history[tick%history.length] = midboss.hp;
+    this.midbossTick = tick;
+    if (visible) {
+      bossBar(this.midbossBar,midboss.hp,midboss.maxHp ?? stats.hp,history[(tick+1)%history.length],pink);
+    }
+  }
+
+  blocksPointer(x,y) {
+    if (this.demoPanel?.expanded && y >= 674) return true;
+    if (this.demoPanel?.logOpen && y >= 300) return true;
+    for (const info of this.buttons.values()) {
+      if (!info.enabled || !info.group.visible || !info.group.parentContainer?.visible) continue;
+      if (Math.abs(x-info.x) <= info.w/2 && Math.abs(y-info.y) <= info.h/2) return true;
+    }
+    return false;
+  }
+
+  upgradeKey(key,shift) {
+    if (this.gameplay.selftest) return false;
+    const {choices} = this.gameplay.world;
+    if (/^[123]$/.test(key)) {
+      this.gameplay.choose(choices[Number(key)-1]);
+    } else if (key === "enter" || key === " ") {
+      this.gameplay.choose(choices[this.selectedChoice ?? 0]);
+    } else if (key === "tab" || key === "arrowup" || key === "arrowdown") {
+      const previous = this.selectedChoice ?? 0;
+      this.buttons.get(`choice-${previous}`)?.background.setStrokeStyle(2,0x694935,0.7);
+      const direction = key === "arrowup" || shift ? -1 : 1;
+      this.selectedChoice = (previous+direction+choices.length)%choices.length;
+      this.buttons.get(`choice-${this.selectedChoice}`)?.background.setStrokeStyle(4,0x8e3f52);
+    } else return false;
+    return true;
+  }
+
+  panel(y,h) {
+    this.overlay.add(this.add.rectangle(W/2,V/2,W,V,ink,0.61));
+    this.overlay.add(this.add.rectangle(W/2,y,654,h,cream,0.98).setStrokeStyle(3,0xb88857));
+  }
+
+  centered(y,words,size,color,bold) {
+    const text = label(this,W/2,y,words,size,color,bold).setOrigin(0.5);
+    text.setAlign("center").setWordWrapWidth(600);
+    this.overlay.add(text);
+    return text;
+  }
+
+  phase(world) {
+    this.overlay.removeAll(true);
+    for (const [id,info] of this.buttons) if (!info.group.scene) this.buttons.delete(id);
+    this.resultText = null;
+    this.rank = null;
+    this.resultAge = 0;
+    this.selectedChoice = 0;
+    const phase = world.phase;
+    this.overlay.setVisible(phase !== "title" && phase !== "playing" && !(this.gameplay.selftest && phase === "upgrade"));
+    if (phase === "title") {
+      this.scene.launch("TitleScene",{gameplay:this.gameplay});
+    } else if (phase === "upgrade" && !this.gameplay.selftest) {
+      this.panel(654,535);
+      this.centered(437,`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
+      this.centered(500,world.line,24);
+      world.choices.forEach((id,i) => {
+        const level = world.enabled.get(id)?.level ?? 0;
+        const evolution = id.startsWith("evolve-") ? DATA.evolutions[id.slice(7)] : null;
+        const text = evolution ? evolution.name : DATA.weapons[id]
+          ? `${DATA.weapons[id].name} ${level ? `Lv ${level+1} に強化` : "を取得"}`
+          : H.growthChoices[id].label();
+        const choice = button(this,this.overlay,`choice-${i}`,360,598+i*104,575,86,text,
+          () => this.gameplay.choose(id),{size:25});
+        if (evolution) {
+          choice.name.setX(-16);
+          const icon = label(this,-246,0,"★",29,evolution.color,true).setOrigin(0.5);
+          const badge = label(this,236,0,"進化",18,"#513326",true).setBackgroundColor("#ffdf88")
+            .setPadding(11,5).setOrigin(0.5);
+          choice.group.add([icon,badge]);
+        }
+      });
+    } else if (phase === "clear" || phase === "defeat") {
+      this.gameplay.sound?.stopMusic();
+      this.panel(663,451);
+      const endless = world.mode === "endless";
+      this.centered(482,endless ? "エンドレス 結果" : phase === "clear" ? "工房防衛クリア！" :
+        "ゲームオーバー",43,"#513326",true);
+    for (const id of ["boss","midboss"]) {
+      const defeated = world[`${id}Defeated`];
+      if (!world[id] && defeated && (!this.defeatedBosses[id] || this.lastBosses[id]?.hp <= 0)) {
+        this.showCutin("cutin-triumph",`${DATA.enemies[id].name} 撃破！`,time);
+      }
+      this.lastBosses[id] = world[id];
+      this.defeatedBosses[id] = defeated;
+    }
+    const cast = world.ult.lastFired;
+    if (cast && this.lastCast !== cast) {
+      this.showCutin("cutin-attack",DATA.ultimates[cast.weapon].name,time);
+      sound?.playVoice("ult");
+      this.lastCast = cast;
+    }
+    const age = (time-this.cutinAt)/1000;
+    this.cutin.setVisible(H.presentationFlags.cutin && age < P.cutin.life);
+    if (this.cutin.visible) {
+      const progress = age/P.cutin.life;
+      const slide = Math.min(1,progress*5,(1-progress)*5);
+      this.cutin.setX(W-W*P.cutin.widthRatio*Phaser.Math.Easing.Cubic.Out(slide));
+    }
+    if (world.mode === "endless" && world.endlessPassed300 && !this.passed300) {
+      this.passed300 = true;
+      this.milestoneUntil = time+DATA.v4.bossEntry*1000;
+    }
+    this.milestone.setVisible(time < this.milestoneUntil);
+  }
+
+  sync(world,time,elapsed) {
+    if (this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
+      this.shownPhase = world.phase;
+      this.choiceVersion = world.choiceVersion;
+      this.shownWorld = world;
+      this.phase(world);
+    }
+    const {visual,player} = world;
+    const remaining = Math.ceil(DATA.difficulty.duration-world.time);
+    const endless = world.mode === "endless";
+    const urgent = !endless && !this.gameplay.demo && remaining <= P.countdown;
+    const seconds = Math.floor(world.time);
+    const clock = endless ? [Math.floor(seconds/60),seconds%60].map(value =>
+      String(value).padStart(2,"0")).join(":") : this.gameplay.demo ? `${seconds}秒`
+      : urgent ? `あと${remaining}秒` : `${seconds} / ${DATA.difficulty.duration}秒`;
+    this.demoPanel?.root.setVisible(!world.game || world.phase === "playing");
+    if (urgent && remaining !== this.remaining) this.clockPop = P.popLife;
+    this.remaining = remaining;
+    this.clockPop = Math.max(0,(this.clockPop ?? 0)-elapsed);
+    this.clock.setText(clock)
+      .setColor(urgent ? "#a53e50" : "#3a2f2a")
+      .setScale(urgent ? 1+P.popScale*Math.sin(Math.PI*this.clockPop/P.popLife) : 1);
+    visual.displayHp = player.hp === 0 ? 0 : visual.displayHp+(player.hp-visual.displayHp)*P.hpFollow;
+    const needed = H.xpNeeded(world.level), fraction = clamp(world.xp/needed,0,1);
+    visual.displayXp += (fraction-visual.displayXp)*P.xpFollow;
+    this.hp.setText(`HP ${player.hp}/${player.maxHp}`);
+    this.level.setText(`Lv ${world.level} ・ 星屑 ${world.xp}/${needed}`);
+    this.kills.setText(`撃破 ${world.kills}`);
+    this.bars.clear();
+    if (this.hpWorld !== world || player.hp === 0) {
+      this.hpWorld = world;
+      this.hpGhost = player.hp;
+    }
+    this.bossBar.clear().setVisible(status.boss);
+    const boss = world.boss, bossData = DATA.enemies.boss;
+    const dashWarning = world.phase === "playing" && status.boss &&
+      world.time >= boss.dashStart-bossData.warning && world.time < boss.dashStart;
+    const dashBright = dashWarning && Math.floor(world.time*bossData.blinkHz*2)%2 === 0;
+    this.dashEdge.setVisible(dashWarning);
+    this.dashWarning.setVisible(dashWarning);
+    if (dashWarning) {
+      const dx = (boss.x-player.x)/W, dy = (boss.y-player.y)/V;
+      const thickness = 20;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        this.dashEdge.setPosition(dx < 0 ? thickness/2 : W-thickness/2,V/2).setDisplaySize(thickness,V);
+      } else {
+        this.dashEdge.setPosition(W/2,dy < 0 ? thickness/2 : V-thickness/2).setDisplaySize(W,thickness);
+      }
+      this.dashEdge.setAlpha(dashBright ? 0.88 : 0.23);
+    }
+    if (status.boss) {
+      bossBar(this.bossBar,boss.hp,boss.maxHp ?? bossData.hp,visual.bossGhost,dashBright ? dashRed : pink);
+    }
+    const warnings = this.crowWarnings.clear();
+    for (const warning of world.crowWarnings.items) if (warning.active) {
+      const dx = Math.cos(warning.angle), dy = Math.sin(warning.angle);
+      const x = dx > 0.5 ? 12 : dx < -0.5 ? W-12 : clamp(warning.x-warning.flightLeft,12,W-12);
+      const y = dy > 0.5 ? 12 : dy < -0.5 ? V-12 : clamp(warning.y-warning.flightTop,12,V-12);
+      arrow(warnings,x,y,dx,dy);
+    }
+    this.syncEventWarnings(world,warnings,status.rush);
+    this.syncRunPresentation(world,time,status.warning);
+    const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
+    this.vignette.setAlpha(low ? (1+Math.cos(world.time*tau/P.vignettePeriod))/2*P.vignetteAlpha : 0);
+    this.edge.clear();
+    if (!visual.reduced && visual.hpFlash > 0) this.edge.lineStyle(22,0xbd3148,
+      0.62*visual.hpFlash/P.hpFlash).strokeRect(0,0,W,V);
+    if (!visual.reduced && visual.levelFlash > 0) {
+      const fade = visual.levelFlash/P.levelLife;
+      this.edge.lineStyle(P.levelRingWidth*fade,0xfff3c2,fade*P.levelRingAlpha).strokeRect(0,0,W,V);
+    }
+    this.comment.setText(H.commentaryLine(world));
+    this.comment.setVisible(Boolean(this.comment.text) && !this.gameplay.demo && world.phase === "playing");
+    this.map(world,time);
+    this.mapBoss.setVisible(Boolean(boss?.active && this.mappedBoss === boss)).setAlpha(dashWarning && !dashBright ? 0.25 : 1);
+    this.demoPanel?.sync(world,time);
+    if (this.resultText) {
+      this.resultAge += elapsed;
+      const progress = clamp(this.resultAge/P.resultLife,0,1);
+      this.resultText.setText(H.gameRecord(world,progress));
+      this.rank.setScale(1+0.42*Math.max(0,1-progress*4)).setAlpha(Math.min(1,progress*8));
+    }
+    if (this.report && (!this.reportAt || time >= this.reportAt || this.reportPhase !== world.phase)) {
+      this.reportAt = time+250;
+"use strict";
+
+{
+const save = window.HoshikuzuSave;
+const H = Hoshikuzu, {DATA, weaponIds, label, button} = H;
+
+class DemoPanel {
+  constructor(scene) {
+    this.scene = scene;
+    this.gameplay = scene.gameplay;
+    this.enemyIndex = 0;
+    this.enemyIds = ["slime","golem","rice","crow","boss"];
+    this.expanded = true;
+    this.logOpen = false;
+    this.selected = "weapons";
+    this.lastLogCount = -1;
+    this.root = scene.add.container(0,0).setDepth(24);
+    this.tabs = scene.add.container(0,0);
+    this.content = scene.add.container(0,0);
+    this.log = scene.add.container(0,0).setVisible(false);
+    this.root.add([this.tabs,this.content,this.log]);
+    this.root.add(label(scene,30,155,"星煎餅工房の武器調整室",21,"#6e5037",true));
+    this.stats = label(scene,37,1208,"",19,"#fff6e6").setBackgroundColor("#4d372a").setPadding(7);
+    this.root.add(this.stats);
+    button(scene,this.tabs,"demo-toggle",95,1166,140,56,"操作を隠す",() => {
+      this.expanded = !this.expanded;
+      this.content.setVisible(this.expanded);
+      for (const [id,info] of scene.buttons) {
+        if (id.startsWith("tab-")) this.show(info,this.expanded);
+      }
+      scene.buttons.get("demo-toggle").name.setText(this.expanded ? "操作を隠す" : "操作を表示");
+    },{size:18});
+    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","演出"],[3,"v9","奥義・ほか"]]) {
+      button(scene,this.tabs,`tab-${id}`,228+i*106,1166,100,56,title,() => this.open(id),{size:17});
+    }
+    button(scene,this.tabs,"demo-log",639,1166,114,56,"デバッグログ",() => {
+      this.logOpen = !this.logOpen;
+      this.log.setVisible(this.logOpen);
+      this.open(this.selected);
+      if (this.scene.report) this.scene.report.setVisible(false);
+    },{size:17});
+    this.log.add(scene.add.rectangle(360,728,680,822,0x403028,0.98).setStrokeStyle(2,0xd9a441));
+    this.logText = label(scene,32,330,"",17,"#fff6e6").setLineSpacing(6);
+    this.log.add(this.logText);
+    if (scene.gameplay.selftest) button(scene,this.tabs,"demo-test",106,320,156,49,"自己検証",() => {
+      scene.report.setVisible(!scene.report.visible);
+    },{size:19});
+    this.open("weapons");
+  }
+
+  get world() { return this.gameplay.world; }
+
+  show(info,visible) {
+    info.enabled = visible;
+    info.group.setVisible(visible);
+    if (visible) info.background.setInteractive({useHandCursor:true});
+    else info.background.disableInteractive();
+  }
+
+  addAt(x,y) {
+    const type = this.enemyIds[this.enemyIndex];
+    this.world.commands.push(() => H.addDummy(this.world,type,x,y));
+  }
+
+  open(tab) {
+    const scene = this.scene, group = this.content;
+    this.selected = tab;
+    group.removeAll(true);
+    for (const [id,info] of scene.buttons) if (!info.group.scene) scene.buttons.delete(id);
+    this.content.setVisible(this.expanded && !this.logOpen);
+    if (this.logOpen) return;
+    group.add(scene.add.rectangle(360,910,685,490,0xfff6e6,0.98).setStrokeStyle(2,0x987452));
+    this.feedback = label(scene,32,1064,"",20).setWordWrapWidth(655);
+    group.add(this.feedback);
+    const add = (id,x,y,w,words,action,options = {}) =>
+      button(scene,group,id,x,y,w,49,words,action,{size:19,...options});
+    if (tab === "weapons") {
+      this.levels ??= new Map(weaponIds.map(id => [id,1]));
+      weaponIds.forEach((id,i) => {
+        const y = 712+i*55, weapon = DATA.weapons[id], evolution = DATA.evolutions[id];
+        group.add(label(scene,34,y,weapon.name,21,"#3a2f2a",true).setOrigin(0,0.5));
+        const level = add(`demo-lv-${id}`,347,y,108,`Lv ${this.levels.get(id)}`,() => {
+          const next = this.levels.get(id)%DATA.maxLevel+1;
+          this.levels.set(id,next);
+          level.name.setText(`Lv ${next}`);
+        });
+        add(`weapon-${id}`,456,y,95,"発動",() => this.fire(id,this.levels.get(id),false));
+        add(`evolve-${id}`,594,y,161,"進化を発動",() => this.fire(id,DATA.maxLevel,true),
+          {color:Number.parseInt(evolution.color.slice(1),16),textColor:"#fff6e6"});
+      });
+      add("stop",567,1116,220,"全武器を停止",() => {
+        const world = this.world;
+        world.commands.push(() => { world.enabled.clear(); world.shots.clear(); world.secondWaves.clear(); });
+        this.feedback.setText("全武器を停止しました、先輩！");
+      });
+      this.feedback.setText("先輩、武器と Lv を選んで試してみましょう！");
+    } else if (tab === "events") {
+      const events = [
+        ["boss","ボス召喚",world => {
+          if (!world.boss) { world.bossSpawnedAt = null; world.bossDefeated = false; }
+          return H.spawnBoss(world);
+        }],
+        ["rush","米粒ラッシュ発火",world => {
+          if (world.time >= world.rushEnd) world.rushStartedAt = null;
+          return H.startRush(world);
+        }],
+        ["elite","エリート出現",world => {
+          if (!world.enemies.items.some(enemy => enemy.active && enemy.elite)) world.eliteSpawnedAt = null;
+          return H.spawnElite(world);
+        }],
+        ["crow","カラス出現",world => H.spawnEnemy(world,"crow")],
+        ["heal","おにぎり出現",world => {
+          const {player} = world, {demoMissingHp,demoOffset} = DATA.events.heal;
+          const direction = player.x < world.width/2 ? 1 : -1;
+          const item = H.addHeal(world,player.x+direction*demoOffset,player.y);
+          if (item) player.hp = player.maxHp-demoMissingHp;
+          return item;
+        }],
+        ["midboss","中ボス召喚",world => {
+          if (!world.midboss) { world.midbossSpawnedAt = null; world.midbossDefeated = false; }
+          return H.spawnMidboss(world);
+        }],
+        ["lines","ラッシュライン",world => {
+          if (!world.linesWavesLeft) { world.linesStartedAt = null; world.linesSide = null; }
+          return H.startLines(world);
+        }],
+        ["ring","包囲リング",world => {
+          world.ringStartedAt = null;
+          return H.startRing(world);
+        }],
+        ["bomb","ボム設置",world => {
+          const {player} = world;
+          const direction = player.x < world.width/2 ? 1 : -1;
+          return H.addBomb(world,player.x+direction*DATA.items.bomb.dropOffset,player.y);
+        }]
+      ];
+      events.forEach(([id,words,action],i) => add(`demo-${id}`,180+i%2*340,702+Math.floor(i/2)*55,288,words,() => {
+        const world = this.world;
+        this.gameplay.sound?.start(false);
+        world.commands.push(() => {
+          const message = action(world) ? words+"！" : "出現中、または上限です。";
+          if (this.selected === "events" && !this.logOpen) this.feedback.setText(message);
+        });
+      }));
+      const enemy = add("enemy-type",178,980,275,DATA.enemies[this.enemyIds[this.enemyIndex]].name,() => {
+        this.enemyIndex = (this.enemyIndex+1)%this.enemyIds.length;
+        enemy.name.setText(DATA.enemies[this.enemyIds[this.enemyIndex]].name);
+      });
+      add("dummy-add",392,980,118,"追加",() => {
+        const {player} = this.world;
+        this.addAt(player.x+64,player.y);
+      });
+      const moving = add("moving",530,980,134,this.world.moving ? "移動中" : "静止中",() => {
+        this.world.moving = !this.world.moving;
+        moving.name.setText(this.world.moving ? "移動中" : "静止中");
+      });
+      add("clear",177,1035,275,"全削除",() => {
+        const world = this.world;
+        world.commands.push(() => {
+          world.enemies.clear();
+          world.crowWarnings.clear();
+          world.boss = world.midboss = null;
+          world.enemyShots.clear();
+  passives:{
+    slots:4, offerWeight:2,
+    might:{name:"窯の火力",max:5,per:0.08},
+    speed:{name:"軽い足取り",max:5,per:0.04},
+    armor:{name:"厚手エプロン",max:5,per:0.93},
+    magnet:{name:"星屑ポケット",max:5,per:18},
+    hp:{name:"丈夫な体",max:5,per:20},
+    xp:{name:"星屑の目利き",max:5,per:0.06}
+  },
+  kiwami:{
+    might:{name:"火力の極み",per:1.03},
+    speed:{name:"疾走の極み",per:1.02},
+    hp:{name:"頑健の極み",per:15},
+    magnet:{name:"吸引の極み",per:10},
+    xp:{name:"目利きの極み",per:1.03},
+    ult:{name:"奥義の極み",per:1.06}
+  },
+  endlessGrowth:{dustPerStep:50,mightPerStep:0.01},
+  synergies:{
+    drillFlame:{weapon:"senbei",passive:"might",level:5,name:"炎のドリル",
+      effect:"星煎餅ブーメランの投射数 +1、帰還ヒットのダメージ +50%",extraCount:1,returnDamageMul:1.5},
+    bigSuction:{weapon:"vacuum",passive:"magnet",level:5,name:"大吸引",
+      effect:"真空ドラムの範囲 +30、パルス時に星屑を自機へ最大120px引き寄せる",rangeAdd:30,dustPull:120},
+    noteEye:{weapon:"marimba",passive:"xp",level:5,name:"音色の目利き",
+      effect:"音符で撃破時、12%の確率で値1の星屑を追加",dropChance:0.12,dust:1},
+    ironWall:{weapon:"okaki",passive:"armor",level:5,name:"鉄壁の衛星",
+      effect:"衛星サイズ +25%、6秒に1回まで接触ダメージを無効化",sizeMul:1.25,guardInterval:6},
+    sonicArare:{weapon:"arare",passive:"speed",level:5,name:"音速あられ",
+      effect:"ミサイル速度 +35%、撃破時に50%ダメージの子弾が別の敵へ1回分裂",speedMul:1.35,childScale:0.5}
+  },
+  fountains:{
+    elite:{total:40,gems:[[5,4],[1,20]]},
+    midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+    boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
+  },
+  enemies: {
+    particle.y = world.player.y+Math.sin(angle)*presentation.levelStarRadius;
+    particle.life = presentation.levelLife;
+  }
+  world.levelup.x = world.player.x;
+  world.levelup.y = world.player.y;
+  world.levelup.life = DATA.v4.levelupLife;
+  attractDust(world);
+  world.soundEvents.add("level");
+  setPhase(world,"upgrade");
+}
+
+function chooseUpgrade(world, id) {
+  if (world.phase !== "upgrade" || !world.choices.includes(id)) return;
+  if (id.startsWith("evolve-")) {
+    const state = world.enabled.get(id.slice("evolve-".length));
+    if (!canEvolve(state)) return;
+    state.evolved = true;
+    state.next = world.time;
+  } else if (DATA.weapons[id]) {
+    const level = (world.enabled.get(id)?.level ?? 0)+1;
+    const state = world.weaponStates[id];
+    state.level = level;
+    state.next = world.time;
+    state.evolved = false;
+    world.enabled.set(id,state);
+  } else {
+    const [levels,key] = id.startsWith("kiwami-") ? [world.kiwami,id.slice(7)] : [world.passives,id];
+    levels.set(key,(levels.get(key) ?? 0)+1);
+    recalculatePlayer(world);
+  }
+  for (const [key,{weapon,passive,level}] of Object.entries(DATA.synergies)) {
+    if (world.synergies.has(key) || !world.enabled.get(weapon)?.evolved || world.passives.get(passive) !== level) continue;
+    world.synergies.add(key);
+    world.synergyEvents.push(key);
+    world.soundEvents.add("synergy");
+  }
+  world.choices.length = 0;
+  if (world.draftPending > 0 && --world.draftPending > 0) {
+    offerUpgrade(world);
+    return;
+  }
+  setPhase(world,"playing");
+  checkLevel(world);
+}
+
+function selftestRandom(seed = DATA.selftest.seed) {
+  return () => {
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+    return seed/0x100000000;
+  };
+}
+js/data.js:55:    levelup:{cooldown:10},ult:{cooldown:0},bosswarn:{cooldown:0},midbosswarn:{cooldown:0},
+js/data.js:69:  v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
+js/simulation.js:135:    levelup:{life:0,x:0,y:0},
+js/simulation.js:443:  world.levelup.life = Math.max(0,world.levelup.life-elapsed);
+js/simulation.js:1728:  world.levelup.x = world.player.x;
+js/simulation.js:1729:  world.levelup.y = world.player.y;
+js/simulation.js:1730:  world.levelup.life = DATA.v4.levelupLife;
+js/scenes/GameScene.js:89:    if (this.world.phase === "upgrade") this.sound?.playVoice("levelup");
+js/scenes/GameScene.js:211:    if (this.world.choiceVersion !== version) this.sound?.playVoice("levelup");
+js/scenes/GameScene.js:256:        if (world.level !== level) this.sound?.playVoice("levelup");
+.
+..
+.ICE-unix
+.X11-unix
+.XIM-unix
+.agents
+.aws
+.codex
+.font-unix
+.git
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+.
+..
+Microsoft
+bun
+hatch-thumbnails
+huggingface
+pip
+share-snapshots
+thumbnails
+
+exec
+/bin/bash -lc "cat js/scenes/GameScene.js
+sed -n '410,445p;1587,1608p' js/simulation.js
+rg -n 'soundEvents|level:' js
+cat index.html | tail -100
+ls /opt; find / -iname '*chrom*' -type f 2>/dev/null | head -30" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 11342ms:
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, clamp} = H;
+const size = DATA.WORLD;
+const save = window.HoshikuzuSave;
+
+function localDate() {
+  const date = new Date();
+  return [date.getFullYear(),date.getMonth()+1,date.getDate()]
+    .map((part,index) => String(part).padStart(index === 0 ? 4 : 2,"0")).join("-");
+}
+const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
+const INTENSITY_ENEMY_CAP = 18;
+const directions = {
+  a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+  w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+};
+
+class GameScene extends Phaser.Scene {
+  constructor() { super("GameScene"); }
+
+  create() {
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      save.load();
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.sound?.setVoiceEnabled(save.data.settings.voice);
+      this.nextIntensityUpdate = -Infinity;
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+      this.camera = this.renderWorld.camera;
+      this.syncView();
+      this.setupControls();
+      H.gameplay = this;
+      this.scene.launch("UIScene",{gameplay:this});
+      if (this.selftest) {
+        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+        if (!this.demo) this.begin();
+      }
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  newWorld(mode) {
+    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+    const sandbox = this.demo && !mode;
+    const world = sandbox ? H.createWorld(size.width,size.height,random)
+      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,mods:mode && !this.selftest ? save.mods() : undefined});
+    world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
+    if (sandbox) {
+      world.enabled = new Map();
+      world.phase = "playing";
+      world.level = 1;
+      world.kills = 0;
+    }
+    return world;
+  }
+
+  syncView() {
+    const view = this.world.view;
+    view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
+    view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
+  }
+
+  begin(mode = this.world.mode, restartDemo = false) {
+    if (this.world.phase === "playing" && !(this.demo && restartDemo)) return;
+    if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+    this.resetDrag();
+    this.world = this.newWorld(mode);
+    this.runRecorded = false;
+    if (this.world.phase === "title") {
+      H.setPhase(this.world,"playing");
+      H.speak(this.world,"playing");
+    }
+    this.accumulator = 0;
+    this.nextIntensityUpdate = -Infinity;
+    this.updateSoundIntensity(this.time.now);
+    this.renderWorld.reset(this.world);
+    this.syncView();
+    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+    this.sound?.stopVoice();
+    this.sound?.start(true);
+    if (this.world.phase === "upgrade") this.sound?.playVoice("levelup");
+    if (mode === "endless") this.sound?.playVoice("endless");
+  }
+
+  showTitle() {
+    this.resetDrag();
+    this.world = this.newWorld();
+    this.renderWorld.reset(this.world);
+    this.syncView();
+  }
+
+  toggleVoice() {
+    save.settings = {voice:!save.data.settings.voice};
+    const {voice} = save.data.settings;
+    this.sound?.setVoiceEnabled(voice);
+    return voice;
+  }
+
+  finishRun(world) {
+    const cleared = world.phase === "clear", died = world.phase === "defeat";
+    if (this.runRecorded || !world.game || (!cleared && !died)) return;
+    this.runRecorded = true;
+    if (!this.selftest) {
+      const endlessRecord = world.mode === "endless" && died
+        ? {seconds:Math.floor(world.time),kills:world.kills,level:world.level,date:localDate()}
+        : undefined;
+      save.earn({dust:world.dustCollected,cleared,died,time:world.time,endlessRecord});
+    }
+    this.sound?.playVoice(cleared ? "clear" : "death");
+  }
+
+  setupControls() {
+    const canvas = this.game.canvas;
+    const held = new Set(), move = {x:0,y:0};
+    let pointer = null;
+    this.resetDrag = () => {
+      const id = pointer?.id;
+      pointer = null;
+      move.x = 0;
+      move.y = 0;
+      if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    };
+    const abort = new AbortController();
+    const listen = (target,type,handler) => target.addEventListener(type,handler,{signal:abort.signal});
+    this.events.once("shutdown",() => {
+      abort.abort();
+      this.sound?.stopMusic();
+      this.sound?.stopVoice();
+    });
+    canvas.setAttribute("aria-label","星煎餅工房のフィールド");
+    listen(window,"keydown",event => {
+      const key = event.key.toLowerCase();
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      if (this.scene.isActive("TitleScene") && this.world.phase === "title" && !event.repeat &&
+          (key.length === 1 || key === "enter" || Object.prototype.hasOwnProperty.call(directions,key))) {
+        this.begin();
+      }
+      if (!event.repeat && (this.world.phase === "clear" || this.world.phase === "defeat") &&
+          !this.selftest && (key === "enter" || key === " ")) {
+        event.preventDefault();
+        this.begin();
+        return;
+      }
+      if (this.world.phase === "upgrade" && this.hud?.upgradeKey(key,event.shiftKey)) {
+        event.preventDefault();
+        return;
+      }
+      if (!Object.prototype.hasOwnProperty.call(directions,key)) return;
+      event.preventDefault();
+      held.add(key);
+    });
+    listen(window,"keyup",event => held.delete(event.key.toLowerCase()));
+    listen(window,"blur",() => { held.clear(); pointer = null; });
+    listen(canvas,"pointerdown",event => {
+      if (pointer || event.button !== 0) return;
+      window.getSelection()?.removeAllRanges();
+      if (this.world.phase !== "playing") return;
+      const rect = canvas.getBoundingClientRect();
+      const x = (event.clientX-rect.left)*size.viewWidth/rect.width;
+      const y = (event.clientY-rect.top)*size.viewHeight/rect.height;
+      if (this.hud?.blocksPointer(x,y)) return;
+      pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+      this.sound?.start(this.world.game);
+      try { canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic or inactive pointer. */ }
+    });
+    listen(window,"pointermove",event => {
+      if (pointer?.id !== event.pointerId) return;
+      pointer.dx = event.clientX-pointer.x;
+      pointer.dy = event.clientY-pointer.y;
+      pointer.dragged ||= Math.hypot(pointer.dx,pointer.dy) >= DATA.tuning.dragThreshold;
+    });
+    listen(window,"pointerup",event => {
+      if (pointer?.id !== event.pointerId) return;
+      if (this.demo && !this.world.game && !pointer.dragged) {
+        const rect = canvas.getBoundingClientRect(), {view} = this.world;
+        this.hud.demoPanel.addAt(view.x+(event.clientX-rect.left)*view.width/rect.width,
+          view.y+(event.clientY-rect.top)*view.height/rect.height);
+      }
+      pointer = null;
+    });
+    for (const type of ["pointercancel","lostpointercapture"]) listen(window,type,event => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    });
+    this.readMove = () => {
+      move.x = 0;
+      move.y = 0;
+      for (const key of held) {
+        move.x += directions[key][0];
+        move.y += directions[key][1];
+      }
+      if (pointer?.dragged) {
+        move.x = pointer.dx;
+        move.y = pointer.dy;
+      }
+      return move;
+    };
+  }
+
+  choose(id) {
+    if (!id) return;
+    const version = this.world.choiceVersion;
+    H.chooseUpgrade(this.world,id);
+    if (this.world.choiceVersion !== version) this.sound?.playVoice("levelup");
+    this.accumulator = 0;
+  }
+
+  updateSoundIntensity(time) {
+    if (!this.sound || time < this.nextIntensityUpdate) return;
+    this.nextIntensityUpdate = time+INTENSITY_INTERVAL_MS;
+    try {
+      const {player,enemies,boss} = this.world;
+      let nearby = 0;
+      for (const enemy of enemies.items) {
+        if (!enemy.active || enemy.hp <= 0) continue;
+        const dx = enemy.x-player.x, dy = enemy.y-player.y;
+        if (dx*dx+dy*dy > INTENSITY_RADIUS_SQUARED) continue;
+        nearby++;
+        if (nearby === INTENSITY_ENEMY_CAP) break;
+      }
+      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active),this.world.time);
+    } catch (error) {
+      H.recordError("audio.setIntensity",error);
+    }
+  }
+
+  update(time,delta) {
+    if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+    try {
+      if (H.failNextFrame) {
+        H.failNextFrame = false;
+        throw new Error("診断用メインループエラー");
+      }
+      const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+      this.previousTime = time;
+      const world = this.world;
+      this.syncView();
+      H.updateVisualFrame(world,elapsed);
+      if (world.phase === "playing") {
+        const {level,reviveAt} = world;
+        const previousWarning = world.midboss?.burstWarnUntil;
+        this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+          this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+        const warning = world.midboss?.burstWarnUntil;
+        // The audio cue is reserved for the midboss; visual warnings are independent.
+        world.soundEvents.delete("warn");
+        if (warning > world.time && warning !== previousWarning) world.soundEvents.add("warn");
+        this.updateSoundIntensity(time);
+        if (world.level !== level) this.sound?.playVoice("levelup");
+        if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
+      }
+      if (this.sound) {
+        try { this.sound.play(world.soundEvents); } catch (error) {
+          world.soundEvents.clear();
+          H.recordError("audio.play",error);
+        }
+      } else world.soundEvents.clear();
+      this.renderWorld.render(world);
+      this.hud.sync(world,time,elapsed);
+      this.finishRun(world);
+    } catch (error) {
+      this.sound?.stopMusic();
+      H.recordError("frame",error,true);
+    }
+  }
+}
+
+H.GameScene = GameScene;
+}
+  while (remaining > 1e-9 && (!world.game || world.phase === "playing")) {
+    const slow = visual.slowEnabled && visual.slowRemaining > 1e-9;
+    const rate = frameRate*(slow ? presentation.slowRate : 1);
+    const slice = slow ? Math.min(remaining,visual.slowRemaining) : remaining;
+    if (world.hitStop > 0) {
+      const paused = Math.min(slice,world.hitStop/frameRate);
+      consumeHitStop(world,paused*frameRate);
+      remaining -= paused;
+      if (slow) visual.slowRemaining -= paused;
+      continue;
+    }
+    const used = Math.min(slice,Math.max(0,step-accumulator)/rate);
+    remaining -= used;
+    if (slow) visual.slowRemaining -= used;
+    accumulator += used*rate;
+    if (accumulator+1e-9 < step) continue;
+    accumulator = 0;
+    simulate(world,step,move(world),enabled);
+    while (accelerated && world.phase === "upgrade") {
+      chooseUpgrade(world,autopilotUpgrade(world));
+    }
+  }
+  return !world.game || world.phase === "playing" ? accumulator : 0;
+}
+
+function updateVisualFrame(world, elapsed) {
+  const visual = world.visual;
+  visual.bombLife = Math.max(0,visual.bombLife-elapsed);
+  visual.comboPop = Math.max(0,visual.comboPop-elapsed);
+  visual.levelFlash = Math.max(0,visual.levelFlash-elapsed);
+  visual.happy = Math.max(0,visual.happy-elapsed);
+  visual.damage = Math.max(0,visual.damage-elapsed);
+  visual.hpFlash = Math.max(0,visual.hpFlash-elapsed);
+  world.levelup.life = Math.max(0,world.levelup.life-elapsed);
+  for (const particle of visual.levelStars.items) {
+    if (!particle.active) continue;
+      player.hp = Math.min(player.maxHp,player.hp+amount);
+      world.healEffect = effectLife;
+      world.soundEvents.add("pickup");
+      speak(world,"heal");
+    }
+  }
+}
+
+function gainXp(world, value, xpValue = value) {
+  const adjusted = xpValue*world.mods.xpMul*(1+passiveBonus(world,"xp"))*kiwamiMultiplier(world,"xp")+world.xpCarry;
+  const whole = Math.floor(adjusted);
+  world.xp += whole;
+  world.xpCarry = adjusted-whole;
+  world.dustCollected += value;
+  world.resonanceSteps = world.mode === "endless" ? Math.floor(world.dustCollected/DATA.endlessGrowth.dustPerStep) : 0;
+}
+
+function dropDust(world, enemy, value = dustValue(enemy),
+    x = enemy.x, y = enemy.y, xpValue = value, merge = false) {
+  let dust = world.dust.take();
+  if (!dust) {
+    dust = world.dust.items[0];
+js/simulation.js:147:    shake:0, shakeAmplitude:DATA.feel.shake.amplitude, fireFlash:0, soundEvents:new Set()
+js/simulation.js:278:    world.soundEvents.add("hit");
+js/simulation.js:281:  world.soundEvents.add("kill");
+js/simulation.js:354:  world.soundEvents.add("split");
+js/simulation.js:1181:  world.soundEvents.add("hurt");
+js/simulation.js:1212:    world.soundEvents.add("warn");
+js/simulation.js:1296:    game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
+js/simulation.js:1299:  world.weaponStates = Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}]));
+js/simulation.js:1468:      world.soundEvents.add("warn");
+js/simulation.js:1475:      world.soundEvents.add("warn");
+js/simulation.js:1551:  world.soundEvents.add("bomb");
+js/simulation.js:1589:      world.soundEvents.add("pickup");
+js/simulation.js:1616:    world.soundEvents.add("pickup");
+js/simulation.js:1653:      world.soundEvents.add("pickup");
+js/simulation.js:1732:  world.soundEvents.add("level");
+js/simulation.js:1759:    world.soundEvents.add("synergy");
+js/selftest.js:171:    for (const id of ids) world.enabled.set(id,{level:5,next:Infinity,evolved:true});
+js/selftest.js:181:    const state = {level:4,next:Infinity,evolved:false};
+js/selftest.js:209:    world.enabled.set("orb",{level:1,next:0});
+js/selftest.js:554:    assert(!shot.active && player.hp === 90 && world.visual.hpFlash > 0 && world.soundEvents.has("hurt"),"被弾経路が不一致");
+js/selftest.js:576:      world.soundEvents.has("kill"),"通常の撃破経路または対象範囲が不一致");
+js/selftest.js:581:      world.shakeAmplitude === bomb.shake && world.soundEvents.has("bomb"),"ボムの吸引・演出が不一致");
+js/selftest.js:616:    world.enabled.set("vacuum",{level:3,next:Infinity,evolved:false});
+js/selftest.js:617:    world.enabled.set("orb",{level:5,next:Infinity,evolved:false});
+js/selftest.js:819:    world.enabled.set("senbei",{level:5,evolved:true,next:Infinity});
+js/selftest.js:827:    for (const id of weaponIds) world.enabled.set(id,{level:5,evolved:true});
+js/selftest.js:836:    world.enabled.set("senbei",{level:5,evolved:false});
+js/selftest.js:851:    for (const id of weaponIds) normal.enabled.set(id,{level:5,evolved:true});
+js/selftest.js:908:    vacuum.enabled.set("vacuum",{level:5,evolved:false});
+js/selftest.js:919:    notes.enabled.set("marimba",{level:5,evolved:false});
+js/selftest.js:929:    shield.enabled.set("okaki",{level:5,evolved:false});
+js/selftest.js:944:    world.enabled.set("arare",{level:5,evolved:false});
+js/selftest.js:968:    world.enabled.set("vacuum",{level:5,evolved:true,next:Infinity});
+js/scenes/GameScene.js:113:        ? {seconds:Math.floor(world.time),kills:world.kills,level:world.level,date:localDate()}
+js/scenes/GameScene.js:253:        world.soundEvents.delete("warn");
+js/scenes/GameScene.js:254:        if (warning > world.time && warning !== previousWarning) world.soundEvents.add("warn");
+js/scenes/GameScene.js:260:        try { this.sound.play(world.soundEvents); } catch (error) {
+js/scenes/GameScene.js:261:          world.soundEvents.clear();
+js/scenes/GameScene.js:264:      } else world.soundEvents.clear();
+js/scenes/DemoPanel.js:313:      Object.assign(state,{level:DATA.maxLevel,evolved:true});
+js/save.js:43:    const record = {seconds:Math.floor(rec.seconds), kills:rec.kills, level:rec.level, date:rec.date};
+js/main.js:21:      level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
+js/main.js:27:        level:Boolean(hud.level?.visible),kills:Boolean(hud.kills?.visible),combo:Boolean(hud.combo?.visible),
+js/main.js:35:      weapons:Array.from(world.enabled,([id,state]) => ({id,level:state.level,evolved:state.evolved})),
+js/data.js:99:    drillFlame:{weapon:"senbei",passive:"might",level:5,name:"炎のドリル",
+js/data.js:101:    bigSuction:{weapon:"vacuum",passive:"magnet",level:5,name:"大吸引",
+js/data.js:103:    noteEye:{weapon:"marimba",passive:"xp",level:5,name:"音色の目利き",
+js/data.js:105:    ironWall:{weapon:"okaki",passive:"armor",level:5,name:"鉄壁の衛星",
+js/data.js:107:    sonicArare:{weapon:"arare",passive:"speed",level:5,name:"音速あられ",
+js/audio.js:5:  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25,
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>星屑サバイバル</title>
+<style>
+html,body,#game{position:fixed;inset:0;width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none;touch-action:none}
+*{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+body{
+  --game-width:min(100vw,100vh * var(--game-aspect));
+  background:linear-gradient(#49362e99,#49362e99),#96766a url("assets/bg-pattern.webp") repeat center / calc(var(--game-width) * var(--tile-fraction));
+  color:#f7f0e1;font:18px sans-serif
+}
+canvas{display:block;outline:none}
+#game::after{
+  content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:var(--game-width);aspect-ratio:var(--game-aspect);pointer-events:none;
+  box-shadow:inset 0 0 20px #3a2f2a65
+}
+#error{position:fixed;z-index:2;inset:1rem 1rem auto;padding:1rem;background:#852c3e;border-radius:8px}
+</style>
+<script>
+window.addEventListener("error", event => {
+  if (window.Hoshikuzu?.recordError) return;
+  const script = event.target instanceof HTMLScriptElement;
+  if (!script && event.target !== window) return;
+  const banner = document.getElementById("error");
+  if (!banner?.hidden) return;
+  banner.textContent = "エラーが発生しました。 " +
+    (event.message || event.target.getAttribute?.("src") || "読み込みエラー");
+  banner.hidden = false;
+}, true);
+</script>
+</head>
+<body>
+<div id="game"></div>
+<p id="error" role="alert" hidden></p>
+<noscript>遊ぶには JavaScript を有効にしてください。</noscript>
+<script src="js/data.js"></script>
+<script src="js/save.js"></script>
+<script src="js/diagnostics.js"></script>
+<script src="lib/phaser.min.js"></script>
+<script src="js/simulation.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/selftest.js"></script>
+<script src="js/scenes/BootScene.js"></script>
+<script src="js/scenes/WorldView.js"></script>
+<script src="js/scenes/GameScene.js"></script>
+<script src="js/scenes/UIScene.js"></script>
+<script src="js/scenes/TitleScene.js"></script>
+<script src="js/scenes/WorkshopScene.js"></script>
+<script src="js/scenes/DemoPanel.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
+hatch
+hatch-image
+hatch-private
+meta-chromium
+muse
+/etc/environment.d/90-meta-chromium.conf
+/home/hatch/workspace/hoshikuzu-delivery/node_modules/vite/bin/openChrome.applescript
+/home/hatch/workspace/meteor-runner/node_modules/vite/bin/openChrome.applescript
+/home/hatch/workspace/stella-action/node_modules/three/examples/jsm/tsl/display/ChromaticAberrationNode.js
+/home/hatch/workspace/stella-action/node_modules/vite/bin/openChrome.js
+/home/hatch/workspace/misaki-github/dot-e-koubou/node_modules/vite/bin/openChrome.js
+/home/hatch/workspace/misaki-github/loop-koubou/node_modules/vite/bin/openChrome.js
+/home/hatch/workspace/misaki-github/neon-dodge/node_modules/vite/bin/openChrome.js
+/home/hatch/workspace/misaki-github/hoshi-senbei-tower/node_modules/vite/bin/openChrome.applescript
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.js
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome.js
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chromedriver.js
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chromium.js
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.d.ts.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.js.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome.d.ts.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome.js.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chromedriver.d.ts.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chromedriver.js.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chromium.d.ts.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chromium.js.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome-headless-shell.d.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chrome.d.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chromedriver.d.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/chromium.d.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/src/browser-data/chrome-headless-shell.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/src/browser-data/chrome.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/src/browser-data/chromedriver.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/src/browser-data/chromium.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/chromium-bidi/out/Default/gen/src/protocol/chromium-bidi.js
+
+exec
+/bin/bash -lc "sed -n '95,155p;1278,1296p;1680,1728p' js/simulation.js
+rg -n 'function play|soundEffects|SFX' js/audio.js
+rg -n 'fountain|fxEvents' js/scenes/WorldView.js
+sed -n '100,150p' js/scenes/BootScene.js
+ls -R /opt/meta-chromium | head -35; cat .agents/* 2>/dev/null | head -20
+rg -n 'browser|executable' tools/perf-profile.mjs" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 0ms:
+    (1+DATA.endlessGrowth.mightPerStep*world.resonanceSteps);
+}
+
+function createWorld(width, height, random = Math.random, options = {}) {
+  if (width && typeof width === "object") {
+    options = width;
+    ({width,height} = DATA.WORLD);
+  }
+  const mode = options.mode ?? "normal";
+  const mods = {speedMul:1,magnetAdd:0,hpAdd:0,xpMul:1,armorMul:1,startLevel:0,revive:false,ultRateMul:1,
+    ...options.mods};
+  const hp = DATA.player.hp+mods.hpAdd;
+  return {
+    mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
+    passives:new Map(), kiwami:new Map(), kiwamiCursor:0, resonanceSteps:0,
+    synergies:new Set(), synergyEvents:[], fxEvents:[], guardReadyAt:0, guardFlashAt:-Infinity,
+    okaki:{satellites:[],damage:0,evolution:null},
+    ult:{charge:0,max:DATA.ultimates.gauge.max,firedCount:0,lastFired:null,active:null,
+      robin:0,capUsed:0,pendingNotes:0,noteTimer:0,starfalls:[],casts:[]},
+    endless:{bossCycle:0,midbossCycle:0}, endlessPassed300:false, draftPending:0,
+    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[], enemyOrder:0,
+    player:{x:width/2, y:height/2, angle:0, hp, maxHp:hp, speed:DATA.player.speed*mods.speedMul, magnet:DATA.player.magnet+mods.magnetAdd, hurtAt:-Infinity, invulnerableUntil:0},
+    visual:{
+      combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
+      bombLife:0, bombX:0, bombY:0, slowRemaining:0, attackAt:-Infinity, tilt:0, trailAt:0, laserCharge:0,
+      levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:hp, displayXp:0,
+      bossHistory:new Float64Array(Math.round(presentation.bossGhostDelay/DATA.simulation.step)+1),
+      bossHistoryIndex:0, bossGhost:DATA.enemies.boss.hp,
+      dissolves:new Pool(DATA.limits.enemies), trails:new Pool(presentation.trailCapacity),
+      notes:new Pool(presentation.noteCapacity), levelStars:new Pool(presentation.levelStars)
+    },
+    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+    midboss:null, midbossSpawnedAt:null, midbossDefeated:false,
+    linesWarnAt:null, linesStartedAt:null, linesSide:null, linesNextWave:Infinity, linesWavesLeft:0,
+    ringWarnAt:null, ringStartedAt:null,
+    enemyShots:new Pool(DATA.limits.enemyShots), bombs:new Pool(DATA.items.bomb.capacity),
+    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
+    lineCounts:{}, line:"", rushLine:"", healEffect:0,
+    crowWarnings:new Pool(DATA.limits.enemies),
+    bursts:new Pool(DATA.v4.burstCapacity),
+    levelup:{life:0,x:0,y:0},
+    secondWaves:new Pool(DATA.limits.shots),
+    heals:new Pool(DATA.limits.enemies),
+    enemies:new Pool(DATA.limits.enemies),
+    shots:new Pool(DATA.limits.shots, () => ({
+      hit:new Uint8Array(DATA.limits.enemies),
+      ghosts:Array.from({length:presentation.senbeiGhosts},() => ({x:0,y:0,angle:0}))
+    })),
+    dust:new Pool(DATA.limits.dust),
+    stars:new Pool(DATA.feel.stars.capacity),
+    numbers:new Pool(DATA.feel.numbers.capacity),
+    showNumbers:true, hitStopEnabled:true, hitStop:0, pausedTime:0,
+    shake:0, shakeAmplitude:DATA.feel.shake.amplitude, fireFlash:0, soundEvents:new Set()
+  };
+}
+
+function addEnemy(world, type, x, y, options) {
+  const elite = options?.elite ?? false, dummy = options?.dummy ?? false;
+  if (world.enemies.used+world.crowWarnings.used >= DATA.limits.enemies) return false;
+  const enemy = world.enemies.take();
+  if (!enemy) return false;
+}
+
+function commentaryLine(world) {
+  return world.rushStartedAt !== null && world.time < world.rushStartedAt+DATA.events.rush.dialogueTime
+    ? world.rushLine : world.line;
+}
+
+function setPhase(world, phase) {
+  world.phase = phase;
+  if (phase !== "playing") {
+    if (phase !== "upgrade") world.visual.slowRemaining = 0;
+    speak(world,phase);
+  }
+}
+
+function createGame(width, height, random, lineCounts, options) {
+  const world = createWorld(width,height,random,options);
+  Object.assign(world, {
+    game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
+  for (const id of weaponIds) {
+    const state = world.enabled.get(id);
+    if (state?.evolved || state?.level >= DATA.maxLevel) continue;
+    const weight = DATA.growth.focusWeights[state?.level] ?? 1;
+    for (let i = 0; i < weight; i++) candidates.push(id);
+  }
+  const evolutionStart = candidates.length;
+  for (let i = 0; i < weaponIds.length; i++) {
+    if (canEvolve(world.enabled.get(weaponIds[i]))) candidates.push(evolutionChoices[i]);
+  }
+  const evolutionCount = candidates.length-evolutionStart;
+  for (const id of passiveIds) {
+    const level = world.passives.get(id) ?? 0;
+    if (level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
+    for (let i = 0; i < DATA.passives.offerWeight; i++) candidates.push(id);
+  }
+  const kiwamiCount = !candidates.length ? DATA.growth.choices :
+    Number(world.mode === "endless" && world.level >= 20);
+  world.choices.length = 0;
+  world.choiceVersion++;
+  for (let i = 0; i < DATA.growth.choices-kiwamiCount && candidates.length; i++) {
+    const roll = world.random();
+    const index = i === 0 && evolutionCount
+      ? evolutionStart+Math.floor(roll*evolutionCount)
+      : Math.floor(roll*candidates.length);
+    const id = candidates[index];
+    world.choices.push(id);
+    let remaining = 0;
+    for (const candidate of candidates) {
+      if (candidate !== id) candidates[remaining++] = candidate;
+    }
+    candidates.length = remaining;
+  }
+  for (let i = 0; i < kiwamiCount; i++) {
+    world.choices.push(`kiwami-${kiwamiIds[world.kiwamiCursor]}`);
+    world.kiwamiCursor = (world.kiwamiCursor+1)%kiwamiIds.length;
+  }
+  const visual = world.visual;
+  visual.happy = presentation.faceHappy;
+  visual.levelFlash = presentation.levelLife;
+  visual.levelStars.clear();
+  for (let i = 0; i < presentation.levelStars; i++) {
+    const particle = visual.levelStars.take();
+    const angle = i*tau/presentation.levelStars;
+    particle.x = world.player.x+Math.cos(angle)*presentation.levelStarRadius;
+    particle.y = world.player.y+Math.sin(angle)*presentation.levelStarRadius;
+    particle.life = presentation.levelLife;
+  }
+  world.levelup.x = world.player.x;
+66:  function playSource(source, bus, active, time, life, volume, attack = 0.008, filter) {
+239:  async function playVoice(name) {
+291:  function playNoise(layer,time,pitch,volume) {
+305:  function playEffect(effect,time) {
+      g.fillStyle(0x795382).fillEllipse(34,70,31,22).fillRect(44,16,7,51).fillRect(48,16,20,9);
+    } else if (name === "fx-levelup") {
+      g.lineStyle(3,gold).strokeEllipse(48,78,72,20);
+      g.fillStyle(0xedc566,0.44).fillRect(36,12,24,66);
+    } else if (name.startsWith("enemy-")) {
+      const colors = {slime:0x8d715f,golem:0xb48160,rice:0xede0aa,crow:0x353124,boss:0x543527};
+      const type = name.slice(6);
+      const block = type === "golem" || type === "boss";
+      g.fillStyle(colors[type]).lineStyle(3,ink);
+      if (block) g.fillRoundedRect(8,8,80,80,11).strokeRoundedRect(8,8,80,80,11);
+      else g.fillEllipse(48,48,80,type === "rice" ? 88 : 64);
+      g.fillStyle(0xfff6e6).fillCircle(32,46,4).fillCircle(64,46,4);
+    } else if (name.startsWith("face-")) {
+      g.fillStyle(name === "face-damage" ? 0xd98a9e : 0xffebc3).fillCircle(48,48,43);
+      g.fillStyle(ink).fillCircle(33,42,4).fillCircle(63,42,4);
+      g.lineStyle(4,ink).beginPath();
+      if (name === "face-happy") g.arc(48,52,13,0,Math.PI);
+      else if (name === "face-damage") g.arc(48,68,13,Math.PI,2*Math.PI);
+      else g.moveTo(38,61).lineTo(58,61);
+      g.strokePath();
+    } else {
+      star(43,gold);
+      if (name === "player") g.fillStyle(ink).fillCircle(36,46,4).fillCircle(60,46,4);
+    }
+    g.generateTexture(name,96,96);
+    if (name.startsWith("enemy-")) {
+      const canvas = this.textures.get(name).getSourceImage();
+      this.variant(name,canvas,"#fff","-flash");
+      if (name === "enemy-golem") this.variant(name,canvas,Hoshikuzu.DATA.events.elite.tint,"-elite");
+    }
+    g.destroy();
+  }
+
+  registerEnemyShot() {
+    const g = this.make.graphics({add:false});
+    // Layer translucent discs to bake a soft orange halo around the bright core.
+    for (let radius = 16; radius > 4; radius--) {
+      g.fillStyle(0xff6930,0.065).fillCircle(16,16,radius);
+    }
+    g.fillStyle(0xffa346,0.94).fillCircle(16,16,6);
+    g.fillStyle(0xffebbb).fillCircle(16,16,3);
+    g.generateTexture("enemy-shot",32,32);
+    g.destroy();
+  }
+
+  registerLightTextures() {
+    const size = 128, center = size/2;
+    const glow = this.textures.createCanvas("glow-dot",size,size);
+    const gradient = glow.context.createRadialGradient(center,center,0,center,center,center);
+    gradient.addColorStop(0,"#fff");
+    gradient.addColorStop(1,"rgba(255,255,255,0)");
+/opt/meta-chromium:
+MANIFEST.json
+README.md
+chrome
+chrome_100_percent.pak
+chrome_200_percent.pak
+chrome_crashpad_handler
+icudtl.dat
+libEGL.so
+libGLESv2.so
+libGLESv2_test.so
+libvk_swiftshader.so
+libvulkan.so.1
+locales
+resources.pak
+snapshot_blob.bin
+v8_context_snapshot.bin
+vk_swiftshader_icd.json
+
+/opt/meta-chromium/locales:
+af.pak
+af.pak.info
+af_FEMININE.pak
+af_FEMININE.pak.info
+af_MASCULINE.pak
+af_MASCULINE.pak.info
+af_NEUTER.pak
+af_NEUTER.pak.info
+am.pak
+am.pak.info
+am_FEMININE.pak
+am_FEMININE.pak.info
+am_MASCULINE.pak
+am_MASCULINE.pak.info
+am_NEUTER.pak
+ls: write error: Broken pipe
+62:      // Check once per browser frame after the game callback has updated the HUD.
+340:  const browser = await puppeteer.launch({
+341:    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+345:    const report = await profile(await browser.newPage(), target, settings, density, ult);
+352:    await browser.close();
+
+exec
+/bin/bash -lc "rg -A14 '"'^function checkLevel'"' js/simulation.js; sed -n '335,380p' js/audio.js; rg -n 'WORLD|popLife' js/data.js; ls /opt/hatch/bin/*chrom*" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 0ms:
+function checkLevel(world) {
+  const needed = xpNeeded(world.level);
+  if (world.xp < needed) return;
+  world.xp -= needed;
+  offerUpgrade(world);
+}
+
+function offerUpgrade(world) {
+  world.level++;
+  const candidates = world.upgradeCandidates;
+  candidates.length = 0;
+  for (const id of weaponIds) {
+    const state = world.enabled.get(id);
+    if (state?.evolved || state?.level >= DATA.maxLevel) continue;
+    const weight = DATA.growth.focusWeights[state?.level] ?? 1;
+            return;
+          }
+          audio = new Context();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
+          if (voiceConfig) {
+            voiceBus = audio.createGain();
+            voiceBus.gain.value = voiceConfig.gain;
+            voiceBus.connect(master);
+          }
+          for (const name of LAYERS) {
+            const node = audio.createGain(), target = layerTarget(name);
+            node.label = name;
+            node.gain.value = target;
+            node.connect(music);
+            layers[name] = {node,from:target,target,start:audio.currentTime};
+          }
+        }
+        if (!voiceLoads.size && typeof fetch === "function" && audio.decodeAudioData) {
+          for (const id of voiceIds) {
+            voiceLoads.set(id,loadBuffer("voice-"+id).then(buffer => {
+              voiceBuffers.set(id,buffer);
+              return buffer;
+            },error => { recordError("audio.voice."+id,error); }));
+          }
+        }
+        if (!bombLoad && typeof fetch === "function" && audio.decodeAudioData) {
+          bombLoad = loadBuffer("sfx-bomb").then(buffer => { bombBuffer = buffer; },
+            error => recordError("audio.sample",error));
+        }
+        if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+          resumePending = true;
+          resume = audio.resume().then(
+            () => { resumePending = false; },
+            error => { resumePending = false; recordError("audio.resume",error); }
+          );
+        }
+        if (withMusic && musicTimer === undefined) {
+          musicRequested = true;
+          if (!fileLoad && typeof fetch === "function" && audio.decodeAudioData) {
+            fileLoad = Promise.all(PHASES.map(async phase => [phase,await loadBuffer("bgm-"+phase)]))
+              .then(entries => {
+5:  WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+11:    comboWindow:2, comboMilestone:10, popLife:0.24, popScale:0.22,
+/opt/hatch/bin/hatch-chromium-sandbox
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/BootScene.js')
+s=p.read_text().replace('    const names =', '''    const icons = [\"senbei\",\"vacuum\",\"marimba\",\"orb\",\"laser\",\"sugar\",\"arare\",\"okaki\",
+      \"might\",\"speed\",\"armor\",\"magnet\",\"hp\",\"xp\",\"kiwami\",\"resonance\"];
+    const names =''').replace('\"face-happy\",\"title\"];','\"face-happy\",\"title\",...icons.map(id => "'`icon-${id}`)];'"').replace('    if (name === \"enemy-midboss\") {','''    if (name.startsWith(\"icon-\")) {
+      const id = name.slice(5);
+      const texture = this.textures.createCanvas(name,96,96);
+      const ctx = texture.context;
+      ctx.fillStyle = id in Hoshikuzu.DATA.weapons ? \"#884356\" :
+        id in Hoshikuzu.DATA.passives ? \"#39665a\" : \"#795726\";
+      ctx.beginPath();
+      ctx.arc(48,48,44,0,2*Math.PI);
+      ctx.fill();
+      ctx.fillStyle = \"#fff6e6\";
+      ctx.font = \"bold 46px sans-serif\";
+      ctx.textAlign = \"center\";
+      ctx.textBaseline = \"middle\";
+      ctx.fillText(id[0].toUpperCase(),48,48);
+      texture.refresh();
+      return;
+    }
+    if (name === \"enemy-midboss\") {''')
+p.write_text(s)
+p=Path('js/scenes/TitleScene.js'); p.write_text(p.read_text().replace('Ver 2.0.0','Ver 2.1.0'))
+p=Path('js/scenes/GameScene.js')
+s=p.read_text().replace('        try { this.sound.play(world.soundEvents); } catch (error) {','''        try {
+          if (world.soundEvents.delete(\"synergy\")) world.soundEvents.add(\"level\");
+          this.sound.play(world.soundEvents);
+        } catch (error) {''')
+p.write_text(s)
+PY
+python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text()
+pos=s.index('class UIScene')
+s=s[:pos]+'''function makeBuild(scene,x,y,size) {
+  const root = scene.add.container(x,y);
+  const rows = [scene.add.container(),scene.add.container(0,size+6)];
+  root.add(rows);
+  return {root,rows,icons:[[],[]],size};
+}
+
+function syncBuild(scene,build,world) {
+  const {rows,icons,size} = build;
+  const slots = Math.max(0,DATA.passives.slots-world.passives.size);
+  const signature = [Array.from(world.enabled.keys()).join(\",\"),Array.from(world.passives.keys()).join(\",\"),slots].join(\"/\");
+  if (build.signature "'!== signature) {
+    build.signature = signature;
+    for (const row of rows) row.removeAll(true);
+    const ids = [Array.from(world.enabled.keys()),[...world.passives.keys(),...Array(slots).fill(null)]];
+    ids.forEach((row,index) => {
+      icons[index] = row.map((id,i) => {
+        const x = i*(size+6)+size/2;
+        const frame = scene.add.rectangle(x,0,size,size,ink,id ? 0.9 : 0.28)
+          .setStrokeStyle(1,cream,0.42);
+        if (!id) {
+          rows[index].add(frame);
+          return null;
+        }
+        const glow = scene.add.image(x,0,"glow-dot").setDisplaySize(size+20,size+20)
+          .setTint(0xffd478).setAlpha(0.65).setVisible(false);
+        const image = scene.add.image(x,0,`icon-${id}`).setDisplaySize(size-4,size-4);
+        const border = scene.add.rectangle(x,0,size,size,0,0);
+        const badge = label(scene,x+size/2, size/2,"",size === 36 ? 15 : 12,"#fff6e6",true)
+          .setOrigin(1,1).setBackgroundColor("#49362e").setPadding(2,0);
+        rows[index].add([glow,frame,image,border,badge]);
+        return {id,border,glow,badge};
+      });
+    });
+  }
+  const active = Array.from(world.synergies,id => DATA.synergies[id]);
+  for (let row = 0; row < rows.length; row++) {
+    for (const icon of icons[row]) {
+      if (!icon) continue;
+      const state = row === 0 ? world.enabled.get(icon.id) : null;
+      const synergized = active.some(entry => icon.id === (row === 0 ? entry.weapon : entry.passive));
+      icon.glow.setVisible(synergized);
+      icon.border.setStrokeStyle(synergized ? 3 : state?.evolved ? 2 : 0,synergized ? 0xffdc77 : gold);
+      icon.badge.setText(`Lv ${state?.level ?? world.passives.get(icon.id)}`);
+    }
+  }
+}
+
+'"'''+s[pos:]
+s=s.replace('      this.root = this.add.container(0,0).setDepth(20);','''      this.build = makeBuild(this,24,1110,36);
+      this.kiwamiChip = label(this,507,0,\"\",19,\"#ffe3a6\",true).setOrigin(1,0.5)
+        .setBackgroundColor(\"#49362e\").setPadding(8,4);
+      this.resonanceChip = this.add.container(507,42);
+      this.resonanceLabel = label(this,0,0,\"\",19,\"#ffe3a6\",true).setOrigin(1,0.5)
+        .setBackgroundColor(\"#49362e\").setPadding(33,4,8,4);
+      this.resonanceIcon = this.add.image(0,0,\"icon-resonance\").setDisplaySize(24,24);
+      this.resonanceChip.add([this.resonanceLabel,this.resonanceIcon]);
+      this.buildChips = this.add.container(0,1110,[this.kiwamiChip,this.resonanceChip]);
+      this.synergyBanner = this.eventBanner(\"\").setY(223).setDepth(22);
+      this.fountainPop = label(this,0,0,\"\",26,\"#ffdf88\",true).setStroke(\"#49362e\",5)
+        .setOrigin(0,0.5).setDepth(22).setVisible(false);
+      this.root = this.add.container(0,0).setDepth(20);''')
+a=s.index('      this.panel(654,535);')
+b=s.index('    } else if (phase === \"clear\"',a)
+s=s[:a]+'''      this.panel(654,860);
+      this.centered(280,"'`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
+      this.centered(333,world.line,24);
+      const build = makeBuild(this,67,381,28);
+      this.overlay.add(build.root);
+      syncBuild(this,build,world);
+      let descriptionY = 436;
+      for (const key of world.synergies) {
+        const {name,effect} = DATA.synergies[key];
+        const description = label(this,67,descriptionY,`${name}: ${effect}`,18).setWordWrapWidth(586);
+        this.overlay.add(description);
+        descriptionY += description.height+5;
+      }
+      world.choices.forEach((id,i) => {
+        const evolved = id.startsWith("evolve-"), kiwami = id.startsWith("kiwami-");
+        const key = evolved || kiwami ? id.slice(7) : id;
+        const config = evolved ? DATA.evolutions[key] : kiwami ? DATA.kiwami[key] :
+          DATA.weapons[key] ?? DATA.passives[key];
+        const level = world.enabled.get(key)?.level ?? world.passives.get(key) ?? 0;
+        const text = evolved ? config.name : kiwami ? `${config.name}（累積 ×${world.kiwami.get(key) ?? 0}）` :
+          `${config.name} ${level ? `Lv ${level+1} に強化` : "を取得"}`;
+        const choice = button(this,this.overlay,`choice-${i}`,360,777+i*104,575,86,text,
+          () => this.gameplay.choose(id),{size:25});
+        choice.name.setX(10);
+        choice.group.add(this.add.image(-245,0,`icon-${kiwami ? "kiwami" : key}`).setDisplaySize(48,48));
+        if (evolved) {
+          choice.group.add(label(this,236,0,"進化",18,"#513326",true).setBackgroundColor("#ffdf88")
+            .setPadding(11,5).setOrigin(0.5));
+        }
+      });
+'"'''+s[b:]
+pos=s.index('  sync(world,time,elapsed)')
+s=s[:pos]+'''  syncBuildHud(world) {
+    const visible = world.phase === \"playing\";
+    const y = this.demoPanel?.expanded ? 577 : 1110;
+    this.build.root.setVisible(visible).setY(y);
+    this.buildChips.setVisible(visible).setY(y);
+    if ("'!visible) return;
+    syncBuild(this,this.build,world);
+    let kiwami = 0;
+    for (const count of world.kiwami.values()) kiwami += count;
+    this.kiwamiChip.setText(`✦ 極み ×${kiwami}`).setVisible(kiwami > 0);
+    this.resonanceChip.setVisible(world.mode === "endless");
+    const bonus = world.resonanceSteps*DATA.endlessGrowth.mightPerStep*100;
+    this.resonanceLabel.setText(`共鳴 +${Math.round(bonus)}%`);
+    this.resonanceIcon.setX(14-this.resonanceLabel.width);
+  }
+
+  syncBuildEvents(world,time) {
+    if (this.eventWorld !== world) {
+      this.eventWorld = world;
+      this.synergyCursor = this.fountainCursor = 0;
+      this.synergyUntil = this.fountainAt = -Infinity;
+    }
+    if (time >= this.synergyUntil && this.synergyCursor < world.synergyEvents.length) {
+      const id = world.synergyEvents[this.synergyCursor++];
+      this.synergyBanner.setText(`シナジー発動！ ${DATA.synergies[id].name}`);
+      this.synergyUntil = time+1600;
+    }
+    this.synergyBanner.setVisible(time < this.synergyUntil);
+    if (time-this.fountainAt >= P.fountain.life*1000) {
+      while (this.fountainCursor < world.fxEvents.length) {
+        const event = world.fxEvents[this.fountainCursor++];
+        if (event.type !== "fountain") continue;
+        this.fountainAt = time;
+        this.fountainPop.setText(`+${event.total}`);
+        break;
+      }
+    }
+    const age = (time-this.fountainAt)/1000;
+    const progress = Math.min(1,age/P.fountain.life);
+    this.fountainPop.setVisible(progress < 1).setAlpha(1-progress)
+      .setPosition(this.level.x+this.level.width+12,this.level.y+12-24*progress);
+    const pulse = Math.min(1,age/P.popLife);
+    this.level.setScale(pulse < 1 ? 1+P.popScale*Math.sin(Math.PI*pulse) : 1);
+  }
+
+'"'''+s[pos:]
+s=s.replace('    this.kills.setText("'`撃破 ${world.kills}`);'"','''    this.kills.setText("'`撃破 ${world.kills}`);
+    this.syncBuildHud(world);
+    this.syncBuildEvents(world,time);'"''')
+p.write_text(s)
+PY
+rg -n 'fountain' js/{data,simulation}.js" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 86ms:
+js/data.js:26:    fountain:{life:0.7,rise:260},
+js/data.js:110:  fountains:{
+js/simulation.js:299:    const fountain = DATA.fountains[enemy.elite ? "elite" : enemy.type];
+js/simulation.js:306:        const earnedDust = fountain?.total ?? dustValue(enemy);
+js/simulation.js:312:    if (fountain) dropFountain(world,enemy,fountain);
+js/simulation.js:1629:  world.fxEvents.push({type:"fountain",x,y,total});
+
+exec
+/bin/bash -lc "rg -n 'checkLevel\\(|commands|function recalculatePlayer|function canEvolve|function fire\\(' js/simulation.js; rg -n 'openV9|this.feedback' js/scenes/DemoPanel.js; sed -n '1,30p' js/audio.js; rg -A15 'play\\(events' js/audio.js; rg -n 'report|selftest' js/main.js js/scenes/UIScene.js" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 0ms:
+84:function recalculatePlayer(world) {
+115:    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[], enemyOrder:0,
+649:function fire(world, id, level, evolved = false) {
+1138:  for (const command of world.commands) command();
+1139:  world.commands.length = 0;
+1163:  if (world.game) checkLevel(world);
+1669:function checkLevel(world) {
+1767:  checkLevel(world);
+73:    this.feedback = label(scene,32,1064,"",20).setWordWrapWidth(655);
+74:    group.add(this.feedback);
+94:        this.feedback.setText("全武器を停止しました、先輩！");
+96:      this.feedback.setText("先輩、武器と Lv を選んで試してみましょう！");
+142:          if (this.selected === "events" && !this.logOpen) this.feedback.setText(message);
+169:      this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");
+171:      this.openV9(add);
+250:  openV9(add) {
+258:      this.feedback.setText(evolved ? "奥義ゲージ満タン" : "先に武器を進化させてください");
+267:        this.feedback.setText("セーブデータは読み取り専用です");
+271:      this.feedback.setText(save.save()
+293:    this.feedback.setY(1103);
+318:    this.feedback.setText(DATA.ultimates[id].name);
+334:    this.feedback.setText(evolved ? `${evolution.name} 発動！ ダメージ ${evolution.damage}` :
+"use strict";
+
+{
+const SOUND_EFFECTS = {
+  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25,
+    noise:{from:2400,to:3600,life:0.09},sub:{from:130,to:165,life:0.14}},
+  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25,
+    noise:{from:1050,to:380,life:0.13},sub:{from:100,to:45,life:0.16}},
+  kill:{wave:"sine",from:392,to:784,life:0.13,volume:0.14,gap:0.075,
+    noise:{from:1900,to:1100,life:0.06},sub:{from:155,to:75,life:0.10}},
+  pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+  hit:{wave:"square",from:240,to:155,life:0.06,volume:0.035,gap:0.065},
+  bomb:{volume:0.15,gap:0.7,sample:true,
+    noise:{from:600,to:65,life:0.7},sub:{from:120,to:30,life:0.7}},
+  warn:{wave:"square",from:880,to:880,life:0.07,volume:0.035,gap:0.25,repeatAt:0.12},
+  split:{wave:"sine",from:300,to:500,life:0.06,volume:0.09,gap:0.075}
+};
+const soundEffectNames = ["bomb","warn",
+  ...Object.keys(SOUND_EFFECTS).filter(name => name !== "bomb" && name !== "warn")];
+const MUSIC = {
+  bpm:112, volume:0.11,
+  notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+    53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+};
+const MAX_SOURCES = 24, MAX_EFFECT_VOICES = 5;
+// Leave a slot for the melody when admitting any other sound.
+const RESERVED_MELODY_VOICES = 1;
+const SE_PITCH_JITTER = 0.03, SE_VOLUME_JITTER = 0.15;
+const MIX_FADE = 0.075;
+const PHASE_FADE = 2.5;
+    play(events) {
+      if (!muted && audio?.state === "running") {
+        const now = audio.currentTime;
+        for (const name of soundEffectNames) {
+          if (!effectRoom()) break;
+          const effect = SOUND_EFFECTS[name];
+          if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+          if (effect.repeatAt && !effectRoom(2)) continue;
+          playEffect(effect,now);
+          lastEffect.set(name,now);
+        }
+      }
+      events.clear();
+    }
+  };
+}
+js/scenes/UIScene.js:219:      if (gameplay.selftest) {
+js/scenes/UIScene.js:220:        this.report = label(this,30,309,"",18,"#fff6e6").setBackgroundColor("#49362e")
+js/scenes/UIScene.js:222:        this.report.setVisible(!gameplay.demo);
+js/scenes/UIScene.js:313:    if (this.gameplay.selftest) return false;
+js/scenes/UIScene.js:349:    this.overlay.setVisible(phase !== "title" && phase !== "playing" && !(this.gameplay.selftest && phase === "upgrade"));
+js/scenes/UIScene.js:352:    } else if (phase === "upgrade" && !this.gameplay.selftest) {
+js/scenes/UIScene.js:396:      if (!this.gameplay.selftest) {
+js/scenes/UIScene.js:642:    if (this.report && (!this.reportAt || time >= this.reportAt || this.reportPhase !== world.phase)) {
+js/scenes/UIScene.js:643:      this.reportAt = time+250;
+js/scenes/UIScene.js:644:      this.reportPhase = world.phase;
+js/scenes/UIScene.js:665:    this.reportResults = [...checks,...live];
+js/scenes/UIScene.js:667:    const failures = this.reportResults.filter(result => !result.passed);
+js/scenes/UIScene.js:669:    this.report.setText(`シード ${this.gameplay.seed} ／ ${mode}\n`+
+js/scenes/UIScene.js:672:      `不変条件 ${this.reportResults.length-failures.length}/${this.reportResults.length} PASS\n`+
+js/main.js:37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+
+codex
+WS-CORE の状態とイベント形式を確認しました。既存の武器デモには新武器も並ぶため、8種の操作が重ならないよう配置を調整し、パッシブ・極み・噴水は「ビルド」タブにまとめます。
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/DemoPanel.js'); s=p.read_text()
+s=s.replace('const H = Hoshikuzu, {DATA, weaponIds, label, button} = H;', '''const H = Hoshikuzu, {DATA, weaponIds, label, button} = H;
+const passiveIds = Object.keys(DATA.passives).filter(id => DATA.passives[id].max);
+const kiwamiIds = Object.keys(DATA.kiwami);''')
+s=s.replace('    this.lastLogCount = -1;', '''    this.lastLogCount = -1;
+    this.passiveIndex = this.kiwamiIndex = 0;
+    this.passiveLevel = 1;''')
+s=s.replace('[[0,\"weapons\",\"武器\"],[1,\"events\",\"イベント\"],[2,\"effects\",\"演出\"],[3,\"v9\",\"奥義・ほか\"]]', '[[0,\"weapons\",\"武器\"],[1,\"events\",\"イベント\"],[2,\"effects\",\"演出\"],[3,\"v9\",\"奥義\"],[4,\"build\",\"ビルド\"]]')
+s=s.replace('228+i*106,1166,100','210+i*85,1166,81').replace('95,1166,140','91,1166,140')
+s=s.replace('const y = 712+i*55','const y = 703+i*50').replace('add(\"stop\",567,1116,220','add(\"stop\",567,1111,220')
+s=s.replace('      this.feedback.setText(\"先輩、武器と Lv を選んで試してみましょう！\");','''      this.feedback.setY(1090).setWordWrapWidth(405);
+      this.feedback.setText(\"武器と Lv を選んで試してみましょう！\");''')
+s=s.replace('      this.openV9(add);','''      this.openV9(add);
+    } else if (tab === \"build\") {
+      this.openBuild(add);''')
+pos=s.index('  openV9(add)')
+s=s[:pos]+'''  openBuild(add) {
+    const passiveId = () => passiveIds[this.passiveIndex];
+    const kiwamiId = () => kiwamiIds[this.kiwamiIndex];
+    const passive = add(\"demo-passive-select\",171,705,276,DATA.passives[passiveId()].name,() => {
+      this.passiveIndex = (this.passiveIndex+1)%passiveIds.length;
+      passive.name.setText(DATA.passives[passiveId()].name);
+    });
+    const level = add(\"demo-passive-level\",389,705,134,"'`Lv ${this.passiveLevel}`,() => {
+      this.passiveLevel = this.passiveLevel%DATA.passives[passiveId()].max+1;
+      level.name.setText(`Lv ${this.passiveLevel}`);
+    });
+    add("demo-passive-grant",570,705,204,"指定 Lv まで付与",() => {
+      const world = this.world, id = passiveId(), targetLevel = this.passiveLevel;
+      this.gameplay.sound?.start(false);
+      world.commands.push(() => {
+        const current = world.passives.get(id) ?? 0;
+        if (!current && world.passives.size >= DATA.passives.slots) {
+          this.feedback.setText("パッシブ枠が満杯です");
+          return;
+        }
+        for (let n = current; n < targetLevel; n++) this.grant(world,id);
+        this.feedback.setText(`${DATA.passives[id].name} Lv ${world.passives.get(id)}`);
+      });
+    });
+    const kiwami = add("demo-kiwami-select",171,758,276,DATA.kiwami[kiwamiId()].name,() => {
+      this.kiwamiIndex = (this.kiwamiIndex+1)%kiwamiIds.length;
+      kiwami.name.setText(DATA.kiwami[kiwamiId()].name);
+    });
+    add("demo-kiwami-grant",389,758,134,"極み付与",() => {
+      const id = kiwamiId(), world = this.world;
+      world.commands.push(() => {
+        this.grant(world,`kiwami-${id}`);
+        this.feedback.setText(`${DATA.kiwami[id].name} ×${world.kiwami.get(id)}`);
+      });
+    });
+    add("demo-v10-endless",570,758,204,"エンドレス開始",() => this.gameplay.begin("endless",true));
+    add("demo-resonance",171,811,276,"共鳴 +1段（エンドレス）",() => {
+      const world = this.world;
+      if (world.mode !== "endless") {
+        this.feedback.setText("エンドレスを開始してください");
+        return;
+      }
+      world.commands.push(() => H.gainXp(world,DATA.endlessGrowth.dustPerStep,0));
+    });
+    this.resonance = label(this.scene,327,799,"",19);
+    this.synergyStatus = label(this.scene,32,904,"",19).setLineSpacing(4);
+    this.content.add([this.resonance,this.synergyStatus]);
+    Object.entries(DATA.fountains).forEach(([id,{total}],i) => {
+      const title = ["エリート","中ボス","ボス"][i];
+      add(`demo-fountain-${id}`,137+223*i,865,208,`${title}噴水 +${total}`,() => {
+        const world = this.world;
+        world.commands.push(() => {
+          const {x,y} = world.player;
+          world.fxEvents.push({type:"fountain",x,y,total});
+        });
+      },{size:17});
+    });
+    this.feedback.setY(1084);
+  }
+
+  grant(world,id) {
+    const {phase,choices,draftPending} = world;
+    world.phase = "upgrade";
+    world.choices = [id];
+    world.draftPending = 0;
+    H.chooseUpgrade(world,id);
+    if (world.phase !== "upgrade" || world.choices.length === 1 && world.choices[0] === id) {
+      world.phase = phase;
+      world.choices = choices;
+      world.draftPending = draftPending;
+    }
+  }
+
+'"'''+s[pos:]
+# The demo picks are applied at the start of a playing step. Normal XP is
+# checked by sim at the end of that step, so keep it outside the test choice.
+s=s.replace('const {phase,choices,draftPending} = world;', 'const {phase,choices,draftPending,xp} = world;')
+s=s.replace('    H.chooseUpgrade(world,id);\\n    if (world.phase "'!== "upgrade" || world.choices.length === 1 && world.choices[0] === id) {'"','    world.xp = 0;\\n    try {\\n      H.chooseUpgrade(world,id);\\n    } finally {\\n      world.xp = xp;')
+s=s.replace('126,862,220','126,913,220').replace('594,862,220','594,913,220').replace(' : 594,862,220',' : 594,913,220')
+s=s.replace('180,915,288','180,965,288').replace('520,915,288','520,965,288')
+s=s.replace('setY(1103)','setY(1127)').replace('970+Math.floor(i/4)*53','1018+Math.floor(i/4)*48')
+s=s.replace('      world.enabled.set(id,{level,evolved,next:world.time+(weapon.interval ?? Infinity)});','''      const state = world.weaponStates?.[id] ?? {};
+      Object.assign(state,{level,evolved:false,next:world.time+(weapon.interval ?? Infinity)});
+      world.enabled.set(id,state);
+      if (evolved) {
+        this.grant(world,"'`evolve-${id}`);
+        state.next = world.time+(weapon.interval ?? Infinity);
+      }'"''')
+s=s.replace('"'${evolution.name} 発動！ ダメージ ${evolution.damage}'"', '"'${evolution.name} 発動！'"')
+s=s.replace('  sync(world,time) {','''  sync(world,time) {
+    if (this.selected === \"build\" && "'!this.logOpen && this.expanded) {
+      this.resonance.setText(world.mode === "endless" ? `共鳴 ${world.resonanceSteps} 段` : "共鳴はエンドレス専用");
+      this.synergyStatus.setText(Object.entries(DATA.synergies).map(([id,config]) => {
+        const evolved = world.enabled.get(config.weapon)?.evolved;
+        const level = world.passives.get(config.passive) ?? 0;
+        return `${config.name} ／ 進化 ${evolved ? "済" : "未"} × ${DATA.passives[config.passive].name} ${level}/${config.level}${world.synergies.has(id) ? "  発動中" : ""}`;
+      }));
+    }'"''')
+p.write_text(s)
+PY
+sed -n '315,404p' js/scenes/DemoPanel.js
+git diff --check
+node --check js/scenes/UIScene.js
+node --check js/scenes/DemoPanel.js
+cat /opt/hatch/bin/hatch-chromium-sandbox | head -50" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 447ms:
+  }
+
+  grant(world,id) {
+    const {phase,choices,draftPending,xp} = world;
+    world.phase = "upgrade";
+    world.choices = [id];
+    world.draftPending = 0;
+    world.xp = 0;
+    try {
+      H.chooseUpgrade(world,id);
+    } finally {
+      world.xp = xp;
+      world.phase = phase;
+      world.choices = choices;
+      world.draftPending = draftPending;
+    }
+  }
+
+  openV9(add) {
+    add("demo-ult-fill",180,703,288,"ゲージ満タン",() => {
+      const world = this.world;
+      const evolved = Array.from(world.enabled.values()).some(state => state.evolved);
+      if (evolved) {
+        this.gameplay.sound?.start(false);
+        world.ult.charge = world.ult.max;
+      }
+      this.feedback.setText(evolved ? "奥義ゲージ満タン" : "先に武器を進化させてください");
+    });
+    add("demo-endless",520,703,288,"エンドレス開始",() => this.gameplay.begin("endless",true));
+    weaponIds.forEach((id,i) => {
+      add(`demo-ult-${id}`,126+i%3*234,756+Math.floor(i/3)*53,220,
+        `${DATA.weapons[id].name} 奥義発動`,() => this.castUltimate(id),{size:15});
+    });
+    const editMeta = (change,caption) => () => {
+      if (Object.isFrozen(save.data)) {
+        this.feedback.setText("セーブデータは読み取り専用です");
+        return;
+      }
+      change(save.data);
+      this.feedback.setText(save.save()
+        ? `${caption} ／ 星屑 ${save.data.dust.toLocaleString("ja-JP")}` : "保存できませんでした");
+    };
+    add("demo-dust",126,913,220,"星屑 +10000",editMeta(data => {
+      data.dust += 10000;
+      data.totalDust += 10000;
+    },"星屑を加算しました"));
+    for (const [id,title,full] of [["max","メタ全開",true],["zero","メタ全消し",false]]) {
+      add(`demo-meta-${id}`,full ? 360 : 594,913,220,title,editMeta(data => {
+        for (const [node,config] of Object.entries(DATA.meta.nodes)) {
+          data.nodes[node] = full ? config.max : 0;
+        }
+      },"次のランから反映します"));
+    }
+    const voiceCaption = on => `ボイス ${on ? "ON" : "OFF"}`;
+    const voice = add("demo-voice-toggle",180,965,288,voiceCaption(save.data.settings.voice),
+      () => voice.name.setText(voiceCaption(this.gameplay.toggleVoice())));
+    const cutinCaption = () => `カットイン ${H.presentationFlags.cutin ? "ON" : "OFF"}`;
+    const cutin = add("demo-cutin",520,965,288,cutinCaption(),() => {
+      H.presentationFlags.cutin = !H.presentationFlags.cutin;
+      cutin.name.setText(cutinCaption());
+    });
+    this.feedback.setY(1127);
+    const sound = this.gameplay.sound;
+    Object.keys(DATA.voice.lines).forEach((id,i) => {
+      const control = add(`demo-voice-${id}`,100+i%4*173,1018+Math.floor(i/4)*48,164,`${id} 再生`,() => {
+        sound.start(false);
+        sound.playVoice(id);
+      },{size:16});
+      if (!sound) {
+        control.enabled = false;
+        control.background.disableInteractive();
+        control.group.setAlpha(0.5);
+      }
+    });
+  }
+
+  castUltimate(id) {
+    const world = this.world;
+    world.commands.push(() => {
+      for (const state of world.enabled.values()) state.evolved = false;
+      const state = world.weaponStates?.[id] ?? world.enabled.get(id) ?? {next:Infinity};
+      Object.assign(state,{level:DATA.maxLevel,evolved:true});
+      world.enabled.set(id,state);
+      world.ult.charge = world.ult.max;
+    });
+    this.gameplay.sound?.start(false);
+    this.feedback.setText(DATA.ultimates[id].name);
+  }
+
+  fire(id,level,evolved) {
+ELF          >    @�     @       �{         @ 8  @ " !       @       @       @       �      �                   �      �      �                                                         @�     @�                  @�     @�     @�      �      �                  @>     @^     @^     �1      �A                   p     �     �     �	      �
+                   @>     @^     @^             `                    d     �     �     �      �             R�td   @>     @^     @^     �1      �A             P�td   ��      ��      ��      �      �             Q�td                                                         �      �      �      D       D              /lib64/ld-linux-x86-64.so.2          GNU                        GNU >�p�o�~���*|�۴�)                                                                     "                       >                       X   "                   g                      n                      }                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                                           
+                                                                                    %                     *                     0                     6                     <                     E                     J                     R                     W                     \                     c                     k                     x                     �                     �                     �                     �                     �  "                   �                     �                     �                                                               "                     .                     C                     P                     [                     m                     �                     �                     �                     �                     �                     �                     �                     �                     �                     �                     �                     �                                          
+                                                                                     (                     /                     8  "                   >  "                   W                     j                     }                     �                     �                     �                     �                     �                     �                     �                     �                     �                     �                                          
+                                                                                    &                     -                     4                     F                     M                     ^                     k                     s                     �                     �                     �                     �                                                                       	               
+                                                    �              @       P&y   �     S&y   �     ``'	   �      ui	   
+     ii        ti	         ii   ,     ii   6     ���  
+ @     ���   K     ���   V     ���   a     ���   l     ���  	 w     ���   �     ���   �     ���   �             m                      __libc_start_main __gmon_start__ _ITM_deregisterTMCloneTable _ITM_registerTMCloneTable __cxa_finalize malloc posix_memalign free realloc memcpy calloc memset bcmp _Unwind_Resume strlen memmove close pthread_detach __errno_location write _exit realpath syscall fork pipe2 unshare signal prctl poll mount execv fcntl shutdown kill waitpid recv send socket connect pthread_join _Unwind_RaiseException _Unwind_DeleteException pthread_attr_destroy munmap read gettid _Unwind_GetIP dl_iterate_phdr _Unwind_GetTextRelBase _Unwind_GetDataRelBase getenv getaddrinfo gnu_get_libc_version gai_strerror __res_init pthread_attr_init pthread_attr_setstacksize sysconf pthread_create dlsym accept4 memcmp open64 dup abort pthread_self pthread_getattr_np pthread_attr_getstack sigaction pause getcwd environ stat64 fstat64 mmap64 readlink statx __cxa_thread_atexit_impl pthread_key_create pthread_key_delete pthread_setspecific getauxval sigaltstack pthread_attr_getguardsize mprotect pthread_setname_np setsockopt bind listen dup2 setgroups setgid setuid chroot chdir setpgid setsid execvp _Unwind_Backtrace writev __xpg_strerror_r freeaddrinfo lseek64 _Unwind_GetLanguageSpecificData _Unwind_GetIPInfo _Unwind_GetRegionStart _Unwind_SetGR _Unwind_SetIP libgcc_s.so.1 GCC_3.0 GCC_3.3 GCC_4.2.0 libc.so.6 GLIBC_2.2.5 GLIBC_2.3 GLIBC_2.3.4 GLIBC_2.4 GLIBC_2.9 GLIBC_2.10 GLIBC_2.14 GLIBC_2.16 GLIBC_2.18 GLIBC_2.28 GLIBC_2.30 GLIBC_2.32 GLIBC_2.33 GLIBC_2.34  `^            ��     h^             �     p^             �     x^            �|      �^            �|      �^            `�     �^            �t      �^             �     �^            ��      _            ��     _            ��     _            n      @_            �     H_            j      `_            j      x_            j      �_            t      �_            )y      �_            ��     �_            P�     �_            ��     �_            �w      `            �w       `            �w      8`            �w      P`            �w      h`            �{      �`            �{      �`            �l      �`            �l      �`            �p      �`            !|      �`            !|      a            �}      (a            �}      @a            �n      Xa            �n      pa            �h      �a            �h      �a            �h      �a            �h      �a            uy      �a            f       b            f      b            �h      0b            �h      Hb            �h      `b            �h      xb            f      �b            �      �b            4�      �b            ��      �b            @     �b            �     �b            �      c            `     c            p!     c            	k      (c            �      8c            �      Hc             �      Xc            `     pc             !     xc            �     �c            p!     �c            `�      �c            P�      �c            S�      �c            |�      �c            ��       d            e�      d            k�      0d            p�      Hd            ��      `d            ��      xd            �      �d            T�      �d            ��      �d            v�      �d            s      �d            ��     �d             x     e            Ђ     e            ��     e            p!      e            	k      8e             �     Pe            `�     Xe            �t      pe            �t      �e            qr      �e            ͞      �e            i      �e            �u      �e            �u      f            ��      f            p�     (f            p�     0f            ��     Hf            �     Pf            ��     Xf            `�     `f            i      xf            ��      �f            ��     �f            @�     �f            0�     �f            ��     �f            r      �f            r       g            |k      g            |k      Hg            0     Pg            ��     hg            �     pg            P     xg            p!     �g            	k      �g            kv      �g            kv      �g            kv      �g            �      �g            �      h            kv      (h            kv      @h            kv      Xh            kv      ph            kv      �h            kv      �h            kv      �h            kv      �h            kv      �h            kv       i            kv      i            kv      0i            kv      Hi            kv      `i            kv      xi            kv      �i            kv      �i            kv      �i            kv      �i            kv      �i            kv      j            kv       j            kv      8j            kv      Pj            kv      hj            kv      �j            kv      �j            kv      �j            kv      �j            kv      �j            kv      �j            �z      k            �z      (k            �z      @k                  pk            ��     xk            �w      �k            �w      �k            �w      �k                  �k                  �k                  l                   l                  8l            o|      Pl            o|      �l            5�     �l            J�     �l            Ո     �l            �     �l                   m                  m                  0m                  Hm                  `m                  xm                  �m                  �m                  �m                  �m                  �m            $q      n            $q       n            $q      8n            $q      Pn            $q      hn            $q      �n            $q      �n            $q      �n            $q      �n            $q      �n            $q      �n            $q      o            $q      (o            $q      @o            $q      Xo            $q      po            $q      �o            $q      �o            $q      �o            ��     �o            ߍ     �o            ��     �o            o|      p            @�      p            �w      8p            �w      Pp            �y      hp            �      pp            @�      xp            p�      �p            ?�      �p            �      �p            <�      �p            ,�      �p            '�      �p            7�      �p            !�      �p            1�      �p            ��      �p            0�      �p            ��      �p            �       q            .�      q            �      q            C�       q            $�      (q            4�      0q            B�      8q            ��      Pq            >u      �q            �J     �q            `�     �q            @K     �q            ��     �q            �h      �q            �h      �q            �o       r            Sq      r            �g      0r            Sq      Hr            �h      `r            �h      xr            |k      �r            �h      �r            �w      �r            �w      �r            �w      �r            ��      s            05      s            ��     (s            �=     0s            �>     8s            i      Ps            05     hs             �     ps            �>     xs            @@     �s            05     �s            �     �s            `@     �s            �B     �s            05     �s            ��     �s            �B     �s            PC     �s            ��      t            Ns      t            Sq      0t            Sq      Ht            ��      `t            �h      xt            /      �t            /      �t            i      �t            >u      �t            >u      �t            |k      u            'z       u            �~      8u            �~      Pu            P7     hu                  pu                 xu            �C     �u            ?~      �u            uy      �u            �~      �u            |k      �u            ��      v            ��     v            ��     v            ��     v            P6     0v            @�     8v            �%     @v            0%     Hv            pC     Pv            wn      hv            wn      �v            @9     �v            �     �v                  �v            p      �v            Pf      �v            Cm      w            Cm       w            ��      8w            �s      Pw            #�      hw            �f      �w            	�      �w            ?~      �w            ?~      �w            ?~      �w            �h      �w            �h      x            �h      (x            �h      @x            �h      Xx            �h      px            �m      �x            �m      �x            �m      �x            w      �x            uy      �x            i       y            �k      y            i      0y            $g      Hy            $g      `y            $g      xy            $g      �y            kw      �y            �h      �y            �h      �y            �~      �y            �~      z            ��       z            ^i      8z            �      Pz            �      hz            �h      �z            e      �z            $g      �z            �     �z            `     �z            �     �z            �     �z            @E     �z            �C     �z            �E      {            �&     {            0      {                  ({            �     0{                  8{            �     @{            �     H{            `:     P{            5l      h{            Ns      �{            ��      �{            P6     �{            `K     �{                   �{            �K     �{            @      �{            �z      |            �K      |            �D     (|            �D     H|             L     P|            �D     X|            �D     x|                 �|            A�      �|            ^i      �|            ��      �|            ��      �|            �w      �|            v      }            �e      (}            �e      @}            ��      X}            h      p}            ep      �}            ep      �}            ep      �}            ep      �}            ep      �}            ep       ~            ep      ~            ep      0~            ep      H~            ��      `~            qg      x~            �m      �~            P�     �~            �     �~            �q      �~            �s                  0                  P7     8            �1     X            `�     x            0�     �            �i      �            @�     �            �w      �            P7     �            @�     �            �@     �            p�     �            �@     (�            @�     0�            p�     8�            �     @�            G     H�            0G     P�             G     X�            G     `�             G     h�            $g      ��            $g      ��            $g      ��            $g      Ȁ            $g      ��            $g      ��            $g      �            $g      (�            Ns      @�            �w      X�            i      p�            ��      x�            p�      ��            u�      ��            ��      ��            ��      ��            ��      ��            ��      ��            ��      ��            ��      ��            ��      ��            ��      ȁ            ��      Ё            ��      ؁            ��      ��            ��      �            �      ��            �      ��            (�       �            :�      �            H�      �            ^�      �            j�       �            ��      (�            u�      0�            ~�      8�            ��      @�            ��      H�            ��      P�            ��      X�            ��      `�            ؋      h�            ��      p�            ��      x�            ��      ��            ��      ��            �      ��            �      ��            �      ��            *�      ��            5�      ��            ?�      ��            D�      ��            ��      Ȃ            ��      Ђ            ω      ؂            ��      ��             �      �            �      ��            �      ��            �       �            �      �            !�      �            6�      �            B�       �            M�      (�            b�      0�            w�      8�            ��      @�            ��      H�            ��      P�            ͊      X�            �      `�            �      h�            5�      p�            A�      x�            J�      ��            ��      ��            T�      ��            k�      ��            y�      ��            ��      ��            ��      ��            ��      ��             �      ��            �      ȃ            ��      Ѓ            )�      ؃            ?�      ��            T�      �            _�      ��            u�      ��            ��       �            ��      �            ��      0�            �     8�            �     @�            f�     P�            ;�     X�            ��     `�            ��     h�            o     p�            @�     x�            ��     ��             �     ��            ��     ��             �     ��            S�     ��             N     ��            ��     ��            p�     ��            ��     Ȇ            @�     І            `�     ؆            �     ��            �     �            ��     ��            %�     ��            `�      �            �     �            �     �            �     �            ��      �            ��     (�            `�     0�            ��     8�            ��     @�            ��     H�            ��     P�            `�     X�            п     `�             �     h�            �     p�            @�     x�             �     ��            �     ��            ��     ��            p�     ��            ��     ��            P�     ��            ��     ��            ��     ��            ��     ��            0�     ȇ             M     Ї            �     ؇             �     ��            0�     �            ��     ��            ��     ��            �      �            p�     �            ��     �            0�     �             �      �            ��     (�            ��     0�            @�     8�            @�     @�            ��     H�            ��     P�            ��     X�            @�     `�            ��     h�            i     p�            !�     x�            �     ��            ��     ��            ~�     ��            �     ��            u      ��            ��     ��            �     ��            �     ��            R
+     ��            �     Ȉ            �     Ј            �     ؈                 ��            �     �            �     ��            |     ��            Z      �            H     �            �     �            �      �                  (�            �     0�            �*     8�            �     @�            p     H�            �     P�            �!     X�                  `�            �     h�                 p�            @$     x�             "     ��             "     ��            ��     ��            `�     ��            `�     ��            P     ��            `�     ��            �k     ��            �7      �            �6     �            0     �            @�     �             �      �            �     (�            ��     x�            ��     ��            @�     ��            ��     ��            `�     Ȋ            @w     Њ                  ؊            ��     ��            p�     �             l     ��            �     ��             �      �            ��     �            �j     �            �3     �             �     (�             �     0�             �     8�            ?     @�            �     H�            �     P�             3     h�            @M     p�            `L     x�            4     ��            4�     ��            �G     ��            �t     ��            ��     ��            o�     ��            %�     ��            ��     ��            ��     ��            �     ȋ            @m     Ћ            0�     ؋            `�     ��            ��     �             �     ��            ��     ��             �      �            �}     �            ��     �            p�     �            �j      �            �l     (�            p�     8�            	B     @�            ��     H�            �g     X�            @R     `�            PR     h�            �~     p�            P�     x�            p�     ��            pk     ��            �     ��             �     ��            �     ��            ��     ��            ��     ��            @�     ��            ��     ،            `�     ��            �     �            +�     ��             �     ��            `�      �            �     �            �     �             �      �             �     (�            ��     0�            P�     P�             f     x�            L     ��            p�     ��            �S     ��            0m     ��            0e     ȍ            �&     Ѝ            Н     ؍            @�     ��            �     �            0�     ��            �      �            ��     �            ��      �            �     `�            �}     p�            Є     ��            ��     ��            	�     ��            p�     ��            ��     ��            ��     ��            ��     ��             /     ��            �     H�                 �            �     �            @H      �            �     p�            �     Щ             �     Ѕ                   ؅                   ��                   �                   ��                   ��                    �                   �                   �        	           �        
+            �                   (�                   H�                   ��                   �                   ��                   ��                   ȉ                   Љ                   ؉                   ��                   �                   ��                   0�                   8�                   @�                   H�                   P�                   X�                   `�                   h�                    p�        !           ��        "           ��        #           ��        $           ��        %           ��        &           ��        '            �        (           X�        )           `�        *           0�        +           P�        ,           ��        -           Ȍ        .           Ќ        /           �        0           8�        1           @�        2           H�        3           X�        4           `�        5           h�        6           p�        7           ��        8           ��        9           ��        :           ��        ;           ��        <           ��        =           �        >           �        ?           (�        @           0�        A           8�        B           @�        C           H�        D           P�        E           X�        F           h�        G           x�        H           ��        I           Ȏ        J           Ў        K           ؎        L           ��        M           �        N           ��        O           ��        P            �        Q           �        R           �        S           �        T            �        U           (�        V           0�        W           8�        X           @�        Y           P�        Z           X�        [           `�        \           h�        ]           p�        ^           x�        _           ��        `           ��        a           ��        b           ��        c           ��        d           ��        e           ��        f           ��        g           ��        h           ȏ        i           Џ        j           ؏        k           ��        l            �                   �                   �: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/rt.rs memory allocation of � bytes failed
+ /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/net/connection/socket/mod.rs assertion `left � right` failed: �	
+  left: �	
+ right: � /rust/deps/gimli-0.32.3/src/read/abbrev.rs /proc /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/symbolize/gimli/stash.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/symbolize/gimli.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/path.rs .�� /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/pal/unix/mod.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/num/wrapping.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/pal/unix/stack_overflow/thread_info.rs assertion `left � right` failed
+  left: �	
+ right: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/collections/btree/node.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/io/mod.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/symbolize/gimli/elf.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/fd/unix.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/net/parser.rs start byte index �& is not a char boundary; it is inside � (bytes � of string) end byte index �& is not a char boundary; it is inside � (bytes � of string) /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/string.rs 	
+thread '�' (�) panicked at �:
+�
+ /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/collections/btree/navigate.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/io/io_slice/iovec.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/symbolize/mod.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/unicode/printable.rs argument is not valid UTF-8: � / :� )failed to allocate an alternative stack: �  /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/sync/rwlock/futex.rs /rust/deps/addr2line-0.25.1/src/function.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/thread.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/fmt.rs � may be given once /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/env/unix.rs *extension cannot contain path separators: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/fmt/mod.rs byte range starts at � but ends at � &copy_from_slice: source slice length (�+) does not match destination slice length (�) proc /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/local.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/scoped.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/pal/unix/stack_overflow.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/slice/sort/shared/smallsort.rs /rust/deps/rustc-demangle-0.1.27/src/legacy.rs /rust/deps/gimli-0.32.3/src/read/line.rs byte index � is not an OsStr boundary /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/backtrace/libunwind.rs � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/lifecycle.rs open �: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/functions.rs failed to join thread: � � (os error �) slice index starts at � but ends at � hatch-engine/crates/hatch-chromium-sandbox/src/lib.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/io/stdio.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/process/unix/common/cstring_array.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/char/methods.rs  index out of bounds: the len is � but the index is � failed printing to �: � main /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/raw_vec/mod.rs hatch-engine/crates/hatch-chromium-sandbox/src/main.rs mount /proc /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sync/once.rs �8 must be an absolute path without `.` or `..` components cargo-registry/index.crates.io-1949cf8c6b5b557f/generic-array-0.14.7/src/hex.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/io/error/unix.rs /rust/deps/miniz_oxide-0.8.9/src/inflate/core.rs 9internal error: entered unreachable code: str::from_utf8(�) = �" was expected to have 1 char, but � chars were found /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sync/reentrant_lock.rs /rust/deps/gimli-0.32.3/src/read/index.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/thread_local/destructors/list.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/str/pattern.rs exec bubblewrap make mounts private 5fatal runtime error: failed to initiate panic, error �, aborting
+ memory allocation of �G bytes failed
+skipping backtrace printing to avoid potential recursion
+ __pthread_get_minstack /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/fmt/num.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/collections/btree/map/entry.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/ops/function.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/panicking.rs range end index �" out of range for slice of length � � is not strictly below one of � hatch-chromium-sandbox: �
+ /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/slice/index.rs       [... omitted � frame� ...]
+ Hcannot access a Thread Local Storage value during or after destruction: � &failed to lookup address information: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/panicking.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/str/lossy.rs /rust/deps/rustc-demangle-0.1.27/src/lib.rs aborting due to panic at �:
+�
+ /rust/deps/addr2line-0.25.1/src/line.rs start byte index �' is out of bounds for string of length � range start index �" out of range for slice of length � 	
+thread '�' (�) has overflowed its stack
+ /failed to set up alternative stack guard page: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/bstr/mod.rs � resolves to �%, which is not strictly below one of � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/thread/unix.rs /rust/deps/addr2line-0.25.1/src/unit.rs 
+malformed ��'; expected socks5:<path> or http:<path> � conflicts with � /rust/deps/rustc-demangle-0.1.27/src/v0.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/slice/sort/stable/quicksort.rs <string-with-nul> /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/symbolize/gimli/lru.rs panicked at �:
+�3
+thread panicked while processing panic. aborting.
+ end byte index �' is out of bounds for string of length � �=� /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/cell/once.rs �:�:� /rust/deps/miniz_oxide-0.8.9/src/inflate/output_buffer.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/ffi/os_str.rs ��://127.0.0.1:� /dev/null /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/id.rs       ch-sandbox-read=[�V9��Y��?��^�.gnu_debugaltlin�mM���&;86J�gee-debugging-port--remote-debuggi0123456789ABCDEF�9J��NOʜ[�o.hconnection resetq��q��q��q���/�B�D7q�����۵�invalid argumententity not found��$�օ5�p�jresolve launcher�迢Kf�p�K£Ql������lP������xq�k               host unreachable{invalid syntax}\��_�����pl�a�$.debug_types.dwo��l7LwH'���4toc�xxȄǌinvalid filename--hatch-sandbox-                                          at h-sandbox-proxy=																���[���1$�}URQ>�m�1��'��Y�.debug_macro.dwo��  ��  ��  ��  ���G���Qc�g))Ts
+e�
+jv.��,r�StripPrefixErrorPermissionDenied�i��G��Ɲ�̡$ 
+	�4
+�ӫSً�o���no storage space              ch-sandbox-innerAddrNotAvailable�
+�'8!.�m,M8S��              0123456789abcdef              t]�r��ހ�ܛt��o,�-��tJܩ�\ڈ�v--user-data-dir=capacity overflowa formatting trait implementation returned an error when the underlying stream did notError�& ' ' ' ' ' ' ' ' ( �' ' ' 	( ' ' ' ' ' ' ' ' ' ' ' ' ' ' ' ' ' ' ' ' ( ' ' ' ' �' r0 �/ v0 �/ �6 7 7 �6 �f �f �f �f  p  -H0e#[:			+;	* 7
+:	
+99:
+;	(7:9	
+HQb	I7$	f  @	-u"v	�:
+0.0
+&	 88��@ �! �`  i 
+ P �&,0$C/3*�    �� (� A MF1{6)
+1=$>4	_�9	CUQ�Uje 	�
+� 
+(	.��RzH 4   ; ?Q  . � 72 d� = �� m `��  { , :  {
+,
+((
+
+})]permission deniedconnection refusednetwork unreachableconnection abortednot connectedaddress in useaddress not availablenetwork downbroken pipeentity already existsoperation would blocknot a directoryis a directorydirectory not emptyread-only filesystem or storage mediumfilesystem loop or indirection limit (e.g. symlink loop)stale network file handleinvalid input parameterinvalid datatimed outwrite zeroseek on unseekable filequota exceededfile too largeresource busyexecutable file busyNotFoundTimedOutfd != -1/var/tmpextern "        Deadlockdeadlock�   h  --setenvNulErrorcross-device link or renametoo many linksargument list too longoperation interruptedunsupportedunexpected end of fileout of memoryin progressother erroruncategorized errorto_digit: invalid radix -- radix must be in the range 2 to 36 inclusive }called `Option::unwrap()` on a `None` valuepanic in a destructor during cleanup==!=matchespanic in a function that cannot unwind00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899[                                                                              	
+cat: write error: Broken pipe
+
+exec
+/bin/bash -lc 'node tests/regression.mjs' in /home/hatch/workspace/hz-i9-ui
+exec
+/bin/bash -lc "/opt/meta-chromium/chrome --version; rg -n 'canEvolve|world.game|function fire' js/simulation.js | tail -22; fc-list :lang=ja | head -3" in /home/hatch/workspace/hz-i9-ui
+exec
+/bin/bash -lc 'python3 -m http.server 8765 --bind 127.0.0.1' in /home/hatch/workspace/hz-i9-ui
+ exited 1 in 141ms:
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/usr/lib/python3.12/http/server.py", line 1314, in <module>
+    test(
+  File "/usr/lib/python3.12/http/server.py", line 1261, in test
+    with ServerClass(addr, HandlerClass) as httpd:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/socketserver.py", line 453, in __init__
+    self.socket = socket.socket(self.address_family,
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/socket.py", line 233, in __init__
+    _socket.socket.__init__(self, family, type, proto, fileno)
+PermissionError: [Errno 1] Operation not permitted
+
+ exited 1 in 210ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+node:internal/modules/package_json_reader:331
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+        ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'puppeteer-core' imported from /home/hatch/workspace/hz-i9-ui/tests/regression.mjs
+    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)
+    at packageResolve (node:internal/modules/esm/resolve:784:25)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+    at #resolve (node:internal/modules/esm/loader:687:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+    at node:internal/modules/esm/loader:636:32 {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v24.22.1
+
+ succeeded in 1624ms:
+Muse Browser 158.0.8127.123 
+300:    if (world.game) {
+410:  while (remaining > 1e-9 && (!world.game || world.phase === "playing")) {
+432:  return !world.game || world.phase === "playing" ? accumulator : 0;
+649:function fire(world, id, level, evolved = false) {
+829:function fireUltimate(world) {
+984:function fireDueWeapon(state, id) {
+991:  if (world.game && world.phase !== "playing") return;
+994:  if (world.game) {
+1163:  if (world.game) checkLevel(world);
+1168:  if (!world.game || world.time < player.invulnerableUntil) return false;
+1309:  if (world.game) {
+1667:const canEvolve = state => state?.level === DATA.maxLevel && !state.evolved;
+1688:    if (canEvolve(world.enabled.get(weaponIds[i]))) candidates.push(evolutionChoices[i]);
+1740:    if (!canEvolve(state)) return;
+Fontconfig error: No writable cache directories
+Fontconfig error: No writable cache directories
+Fontconfig error: No writable cache directories
+Fontconfig error: No writable cache directories
+Fontconfig error: No writable cache directories
+Fontconfig error: No writable cache directories
+Fontconfig error: No writable cache directories
+Fontconfig error: No writable cache directories
+Fontconfig error: No writable cache directories
+Fontconfig error: No writable cache directories
+/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc: Noto Serif CJK SC:style=Bold
+/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc: Noto Serif CJK TC:style=Bold
+/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc: Noto Serif CJK JP:style=Bold
+
+exec
+/bin/bash -lc "cat > /tmp/hz-v10-browser.cjs <<'EOF'
+const p = require('/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core');
+(async()=>{
+const browser=await p.launch({executablePath:'/opt/meta-chromium/chrome',pipe:true,args:['--no-sandbox','--allow-file-access-from-files','--disable-dev-shm-usage'],timeout:10000});
+try {
+const page=await browser.newPage();
+await page.setViewport({width:390,height:844});
+page.on('pageerror',e=>console.error(e));
+await page.goto('file:///home/hatch/workspace/hz-i9-ui/index.html?demo');
+await page.waitForFunction(()=>window.Hoshikuzu?.gameplay?.hud?.demoPanel?.stats.text,{timeout:10000});
+console.log(await page.evaluate(()=>({fatal:Hoshikuzu.errors.fatal,stats:Hoshikuzu.gameplay.hud.demoPanel.stats.text})));
+} finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});
+EOF
+node /tmp/hz-v10-browser.cjs" in /home/hatch/workspace/hz-i9-ui
+ exited 1 in 544ms:
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+exec
+/bin/bash -lc 'sed -i "s/pipe:true/pipe:true,dumpio:true/" /tmp/hz-v10-browser.cjs
+node /tmp/hz-v10-browser.cjs 2>&1 | head -32
+find /home/hatch/workspace /opt -name chrome -type f 2>/dev/null | head -12' in /home/hatch/workspace/hz-i9-ui
+ succeeded in 619ms:
+[1205/180150.263231:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+/opt/meta-chromium/chrome
+
+exec
+/bin/bash -lc "cat /opt/meta-chromium/README.md | head -100
+cat /etc/environment.d/90-meta-chromium.conf
+find / -iname '*firefox*' -o -iname '*headless_shell*' 2>/dev/null | head -35
+sed -n '329,347p' tools/perf-profile.mjs
+sed -n '649,676p' js/simulation.js
+cat js/main.js | tail -30" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 1350ms:
+# Feather VM Chromium amd64 payload (Git LFS)
+
+The amd64 half of the official HATCH_CVM Chromium pair (`is_hatch_cvm`), recorded
+in `config/feather-vm/release.json`: the `Nightly Hatch CVM Linux Chromium`
+build of the same `scratch-hatch/main` revision as the production pair, with
+Fortress and personas compiled out. `MANIFEST.json` is the producer's original
+inventory. The `libGLESv2_test.so -> libGLESv2.so` loader alias is HBI's.
+
+Only the Feather VM image installs it, at `/opt/meta-chromium`; see
+[docs/feather-vm.md](../../docs/feather-vm.md#browser-payload-slot). Replace
+both architectures together and update the receipt in the same diff.
+JARVIS_CHROMIUM_BINARY=/opt/meta-chromium/chrome
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/firefox.js
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/firefox.d.ts.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/firefox.js.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/lib/browser-data/firefox.d.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/@puppeteer/browsers/src/browser-data/firefox.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/FirefoxLauncher.js
+/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/FirefoxLauncher.d.ts.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/FirefoxLauncher.js.map
+/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/FirefoxLauncher.d.ts
+/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/src/node/FirefoxLauncher.ts
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiFirefox.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/third_party/firefoxPrefs.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox/firefox.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiFirefox.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/third_party/firefoxPrefs.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox/firefox.js
+/tmp/hz-i9-deps/node_modules/@puppeteer/browsers/src/browser-data/firefox.ts
+/tmp/hz-i9-deps/node_modules/@puppeteer/browsers/lib/esm/browser-data/firefox.d.ts
+/tmp/hz-i9-deps/node_modules/@puppeteer/browsers/lib/esm/browser-data/firefox.js.map
+/tmp/hz-i9-deps/node_modules/@puppeteer/browsers/lib/esm/browser-data/firefox.d.ts.map
+/tmp/hz-i9-deps/node_modules/@puppeteer/browsers/lib/esm/browser-data/firefox.js
+/tmp/hz-i9-deps/node_modules/@puppeteer/browsers/lib/cjs/browser-data/firefox.d.ts
+/tmp/hz-i9-deps/node_modules/@puppeteer/browsers/lib/cjs/browser-data/firefox.js.map
+/tmp/hz-i9-deps/node_modules/@puppeteer/browsers/lib/cjs/browser-data/firefox.d.ts.map
+/tmp/hz-i9-deps/node_modules/@puppeteer/browsers/lib/cjs/browser-data/firefox.js
+/tmp/hz-i9-deps/node_modules/puppeteer-core/src/node/FirefoxLauncher.ts
+/tmp/hz-i9-deps/node_modules/puppeteer-core/src/cdp/FirefoxTargetManager.ts
+/tmp/hz-i9-deps/node_modules/puppeteer-core/lib/esm/puppeteer/node/FirefoxLauncher.d.ts
+/tmp/hz-i9-deps/node_modules/puppeteer-core/lib/esm/puppeteer/node/FirefoxLauncher.js.map
+/tmp/hz-i9-deps/node_modules/puppeteer-core/lib/esm/puppeteer/node/FirefoxLauncher.d.ts.map
+/tmp/hz-i9-deps/node_modules/puppeteer-core/lib/esm/puppeteer/node/FirefoxLauncher.js
+/tmp/hz-i9-deps/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/FirefoxTargetManager.d.ts
+/tmp/hz-i9-deps/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/FirefoxTargetManager.js.map
+  };
+}
+
+function statusElapsed(status) {
+  return status?.elapsed ?? 0;
+}
+
+async function main() {
+  const { target, out, density, ult = false } = parseArgs(process.argv.slice(2));
+  const settings = ult ? ULT_DENSITY : density ? MAX_DENSITY : REPRESENTATIVE;
+  const { default: puppeteer } = await import('puppeteer-core');
+  const browser = await puppeteer.launch({
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+    headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
+  });
+  try {
+    const report = await profile(await browser.newPage(), target, settings, density, ult);
+    if (out) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
+    console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${settings.minNearby})`);
+function fire(world, id, level, evolved = false) {
+  world.visual.attackAt = world.time;
+  if (id === "senbei" || id === "marimba" || id === "laser") {
+    world.fireFlash = DATA.feel.fireFlash;
+  }
+  const evolution = evolved ? DATA.evolutions[id] : undefined;
+  if (evolution) {
+    for (const shot of world.shots.items) {
+      if (shot.active && shot.kind === id && !shot.evolution && !shot.ultCast) world.shots.release(shot);
+    }
+  }
+  attacks[id](world,level,evolution?.damage ?? damageAt(DATA.weapons[id],level),evolution);
+}
+
+function updateShots(world, dt) {
+  const player = world.player;
+  for (const shot of world.shots.items) {
+    if (!shot.active) continue;
+    const previousAge = shot.age;
+    shot.age += dt;
+    if (shot.age >= shot.life) {
+      world.shots.release(shot);
+      continue;
+    }
+    let radius;
+    let damage = shot.damage;
+    if (shot.kind === "senbei" || shot.kind === "ultdrill") {
+      const drill = shot.kind === "ultdrill" ? DATA.ultimates.senbei : null;
+        if (renderer === Phaser.AUTO && !this.renderer && (error.message === "WebGL unsupported" ||
+          error.message === "Cannot create WebGL context, aborting.")) {
+          if (this.canvas) Phaser.Display.Canvas.CanvasPool.remove(this.canvas);
+          this.events.off(Phaser.Core.Events.BOOT,this.scale.boot,this.scale);
+          this.config.renderType = Phaser.CANVAS;
+          try { super.boot(); } catch (fallbackError) { H.recordError("boot",fallbackError,true); }
+        } else H.recordError("boot",error,true);
+      }
+    }
+
+    step(time,delta) {
+      if (H.errors.fatal) return;
+      try { super.step(time,delta); } catch (error) {
+        H.gameplay?.sound?.stopMusic();
+        H.recordError(H.gameplay ? "frame" : "boot",error,true);
+      }
+    }
+  }
+
+  H.game = new Game({
+    type:renderer,parent:"game",width:WORLD.viewWidth,height:WORLD.viewHeight,
+    transparent:true,audio:{noAudio:true},
+    scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+    input:{touch:{capture:true},mouse:{preventDefaultWheel:true}},
+    scene:[H.BootScene,H.GameScene,H.UIScene,H.TitleScene,H.WorkshopScene]
+  });
+} catch (error) {
+  if (!H.errors.fatal) H.recordError("boot",error,true);
+}
+}
+
+exec
+/bin/bash -lc "ls -ad /tmp/hz*; find /tmp -type f \\( -name chrome -o -name chrome-headless-shell -o -name chromium \\) 2>/dev/null
+sed -i \"s@/opt/meta-chromium/chrome@/opt/hatch/bin/hatch-chromium-sandbox@\" /tmp/hz-v10-browser.cjs
+node /tmp/hz-v10-browser.cjs 2>&1 | head -18" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 396ms:
+/tmp/hz-i9-baseline-host
+/tmp/hz-i9-chrome-check
+/tmp/hz-i9-chromium
+/tmp/hz-i9-deps
+/tmp/hz-i9-npm
+/tmp/hz-i9-pristine
+/tmp/hz-puppeteer.tgz
+/tmp/hz-v10-browser.cjs
+hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+
+exec
+/bin/bash -lc "ls -la /tmp/hz-i9-chromium /tmp/hz-i9-chrome-check /tmp/hz-i9-baseline-host
+rg -n 'webgl.*policy|WebGL.*policy|PUPPETEER_EXECUTABLE|chromium' .logs/i9 .prompts/ | tail -25
+find /tmp -maxdepth 6 -iname '*chrom*' | head -45" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 0ms:
+-rwxrwx--- 1 root root 263 Dec  5 18:01 /tmp/hz-i9-chromium
+
+/tmp/hz-i9-baseline-host:
+total 0
+drwxrwx---  3 root root  60 Dec  5 17:59 .
+drwxrwxrwt 19 root root 440 Dec  5 18:02 ..
+drwxrwx---  9 root root 260 Dec  5 17:59 .git
+
+/tmp/hz-i9-chrome-check:
+total 0
+drwx------  2 root root  40 Dec  5 18:01 .
+drwxrwxrwt 19 root root 440 Dec  5 18:02 ..
+rg: .logs/i9: No such file or directory (os error 2)
+.prompts/57-assets-v10.md:43:   Chromium、PUPPETEER_EXECUTABLE_PATH 環境変数）に合わせること。
+.prompts/26-instruments-q6.md:12:  （`puppeteer-core` を import、実行パスは環境変数 `PUPPETEER_EXECUTABLE_PATH`、
+.prompts/26-instruments-q6.md:13:  既定 `/opt/hatch/bin/hatch-chromium-sandbox`）。
+find: ‘/tmp/codex-daemon-0’: Permission denied
+/tmp/hz-i9-chrome-check
+/tmp/puppeteer_dev_chrome_profile-vNdvJ3
+/tmp/hz-i9-chromium
+/tmp/hz-i9-deps/node_modules/chromium-bidi
+/tmp/hz-i9-deps/node_modules/puppeteer-core/src/node/ChromeLauncher.ts
+/tmp/hz-i9-deps/node_modules/puppeteer-core/src/cdp/ChromeTargetManager.ts
+
+exec
+/bin/bash -lc 'cat /tmp/hz-i9-chromium
+sed -i "s@/opt/hatch/bin/hatch-chromium-sandbox@/tmp/hz-i9-chromium@" /tmp/hz-v10-browser.cjs
+node /tmp/hz-v10-browser.cjs 2>&1 | head -22' in /home/hatch/workspace/hz-i9-ui
+ succeeded in 235ms:
+#!/bin/sh
+policy=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+hash=$(sha256sum "$policy")
+exec /opt/meta-chromium/chrome --hatch-webgl-allowed-domains-file="$policy" --hatch-webgl-allowed-domains-sha256="${hash%% *}" "$@"
+[18:18:1205/180210.878525:ERROR:third_party/crashpad/crashpad/util/linux/socket.cc:45] setsockopt: Operation not permitted (1)
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+exec
+/bin/bash -lc "sed -i \"s/'--disable-dev-shm-usage'/'--disable-dev-shm-usage','--disable-crashpad-for-testing','--disable-gpu','--no-zygote','--single-process'/\" /tmp/hz-v10-browser.cjs
+node /tmp/hz-v10-browser.cjs > /tmp/hz-v10-browser.log 2>&1" in /home/hatch/workspace/hz-i9-ui
+ exited 1 in 200ms:
+exec
+/bin/bash -lc "head -18 /tmp/hz-v10-browser.log; ls -la /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/
+sed -n '1,130p' tests/regression.mjs
+rg -n 'Canvas|query' js/main.js
+ls /opt/hatch/bin | head -75" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 0ms:
+[16:16:1205/180214.717296:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+total 4
+drwxr-xr-x 1 root   root    50 Dec  5 17:58 .
+drwxr-xr-x 1 root   root    16 Dec  5 17:58 ..
+-rw-r--r-- 1 nobody nogroup 27 Dec  5 17:58 webgl-allowed-domains.txt
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+// v10 additions. Keep all pre-v10 weapon and evolution data in the v7 comparison.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+assert.equal(passives.slots,4);
+assert.equal(passives.offerWeight,2);
+assert.deepStrictEqual(Object.entries(passives).filter(([,passive]) => passive.max)
+  .map(([id,{max,per}]) => [id,max,per]),[
+  ['might',5,0.08],['speed',5,0.04],['armor',5,0.93],['magnet',5,18],['hp',5,20],['xp',5,0.06]
+]);
+assert.deepStrictEqual(Object.values(kiwami).map(card => card.per),[1.03,1.02,15,10,1.03,1.06]);
+assert.deepStrictEqual(endlessGrowth,{dustPerStep:50,mightPerStep:0.01});
+assert.deepStrictEqual(Object.entries(synergies).map(([id,{weapon,passive,level}]) => [id,weapon,passive,level]),[
+  ['drillFlame','senbei','might',5],['bigSuction','vacuum','magnet',5],['noteEye','marimba','xp',5],
+  ['ironWall','okaki','armor',5],['sonicArare','arare','speed',5]
+]);
+assert.deepStrictEqual(fountains,{
+  elite:{total:40,gems:[[5,4],[1,20]]},
+  midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+  boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
+});
+assert.deepStrictEqual(presentation.fountain,{life:0.7,rise:260});
+console.log('PASS v10 schema snapshot');
+
+if (simulationOnly) {
+  for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {
+    let config;
+    const rendererContext = {
+      Hoshikuzu:{DATA:context.Hoshikuzu.DATA,errors:{}},
+      URLSearchParams,location:{protocol,search:''},
+      document:{documentElement:{style:{setProperty(){}}}},
+      Phaser:{
+        AUTO:0,CANVAS:1,Scale:{},
+        Game:class { constructor(options) { config = options; } }
+      }
+    };
+    rendererContext.window = rendererContext;
+    runInNewContext(load('js/main.js'),rendererContext,{filename:'main.js'});
+    assert.equal(config.type,expected,protocol);
+  }
+  console.log('PASS file selects CANVAS and HTTP(S) selects Phaser AUTO');
+
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const H = context.Hoshikuzu;
+  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+  assert.equal(results.filter(result => !result.passed).length,0,JSON.stringify(results));
+  assert.ok(H.checkWorldClamp());
+  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+
+  const step = H.DATA.simulation.step;
+  const stationary = {x:0,y:0}, enabled = new Map();
+  const tick = world => H.simulate(world,step,stationary,enabled);
+  for (let t = step; t <= H.DATA.difficulty.duration; t += step) {
+    assert.ok(H.spawnIntervalAt(t) <= H.spawnIntervalAt(t-step));
+    assert.ok(H.hpScaleAt(t) >= H.hpScaleAt(t-step));
+  }
+  const waveLayout = H.createWorld(WORLD.width,WORLD.height,() => 0.25);
+  waveLayout.view = {x:300,y:400,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  assert.ok(H.startLines(waveLayout));
+  tick(waveLayout);
+  const rice = waveLayout.enemies.items.filter(enemy => enemy.active);
+  assert.equal(rice.length,8);
+  assert.equal(waveLayout.linesSide,1);
+  assert.ok(rice.every(enemy => enemy.x > waveLayout.view.x+waveLayout.view.width));
+  for (let i = 1; i < rice.length; i++) {
+    // The first fixed step can shift adjacent enemies by at most one step of motion each.
+    assert.ok(Math.abs(rice[i].y-rice[i-1].y-64) <= 2*H.DATA.enemies.rice.speed*step);
+  }
+  const corner = H.createWorld(WORLD.width,WORLD.height);
+  corner.player.x = corner.player.y = H.DATA.simulation.playerRadius;
+  assert.ok(H.startRing(corner));
+  assert.equal(corner.enemies.used,22);
+  assert.ok(corner.enemies.items.filter(enemy => enemy.active).every(enemy =>
+    enemy.x >= 0 && enemy.y >= 0 && enemy.x <= corner.width && enemy.y <= corner.height &&
+    Math.hypot(enemy.x-corner.player.x,enemy.y-corner.player.y) >= 120));
+  console.log('PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp');
+
+  const landingWorld = H.createWorld(WORLD.width,WORLD.height);
+  landingWorld.view = {y:660,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  const landingBoss = H.spawnBoss(landingWorld);
+  const down = {x:0,y:1};
+  while (!landingBoss.entryLanded && landingWorld.time < H.DATA.v4.bossEntry+step) {
+    H.simulate(landingWorld,step,down,enabled);
+    const {player,view} = landingWorld;
+    view.y += (player.y-view.height/2-view.y)*WORLD.cameraLerp;
+  }
+  assert.ok(landingBoss.entryLanded);
+  assert.ok(landingBoss.y-landingWorld.view.y-H.DATA.enemies.boss.size/2 > 203);
+  console.log('PASS boss lands below the HP bar while the camera follows downward movement');
+
+  const drillWorld = H.createWorld(720,510);
+  const drillTarget = H.addDummy(drillWorld,'golem',drillWorld.player.x+64,drillWorld.player.y);
+  H.fire(drillWorld,'senbei',5,true);
+  const drill = drillWorld.shots.items.find(shot => shot.active && shot.angle === 0);
+  assert.ok(drill?.evolution);
+  for (const shot of drillWorld.shots.items) if (shot !== drill) drillWorld.shots.release(shot);
+5:H.query = new URLSearchParams(location.search);
+12:const diagnostics = H.query.has("diagnostics");
+71:          if (this.canvas) Phaser.Display.Canvas.CanvasPool.remove(this.canvas);
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+
+exec
+/bin/bash -lc '/opt/hatch/bin/browser-service --help; /opt/hatch/bin/browser-broker --help' in /home/hatch/workspace/hz-i9-ui
+ succeeded in 0ms:
+Browser open/find via MslBrowserService through Stefi.
+
+Usage: browser-service [OPTIONS] --operation <OPERATION>
+
+Options:
+      --operation <OPERATION>
+          Tool operation: "open", "find", or "lookup_citation_url"
+      --url <URL>
+          URL to fetch (for open with URL string)
+      --url-id <URL_ID>
+          Page ID from a prior browser.open or web.search result
+      --outlink-idx <OUTLINK_IDX>
+          Outlink index to follow on the referenced page (browser.open)
+      --outlink-indices <OUTLINK_INDICES>
+          Outlink indices for batch lookup (browser.lookup_citation_url). Repeat the flag to pass multiple indices: `--outlink-indices 0 --outlink-indices 2 --outlink-indices 5`. When absent or empty, returns all outlinks (capped at 30)
+      --line-start <LINE_START>
+          Line number to start viewing/searching from (0-indexed)
+      --pattern <PATTERN>
+          Text pattern to search for (case-insensitive)
+      --mode <MODE>
+          Caller-classified request mode (open only)
+      --conversation-id <CONVERSATION_ID>
+          Conversation id for the Stefi payload (default: generated UUID). Not the local page-cache scope -- that comes from JARVIS_SESSION_ID
+      --user-provided-urls <USER_PROVIDED_URLS>
+          JSON array of URLs explicitly provided by the user in conversation
+      --location-context <LOCATION_CONTEXT>
+          JSON location context from the daemon (client_ip, lat, lon, tz)
+      --request-id <REQUEST_ID>
+          Optional request id for correlation
+      --iteration-index <ITERATION_INDEX>
+          0-based iteration index within the current user turn
+      --url-endpoint <URL_ENDPOINT>
+          API endpoint URL override
+      --timeout-secs <TIMEOUT_SECS>
+          HTTP timeout in seconds [default: 30]
+      --retries <RETRIES>
+          Retries for transient request failures (network errors, 408/425, 5xx, and direct-provider 429 responses). CAGI 429 responses are terminal [default: 2]
+  -h, --help
+          Print help
+Long-running broker daemon that routes browser sessions to leased VMVM browsers
+
+Usage: browser-broker [OPTIONS] --browser-vm-image <BROWSER_VM_IMAGE>
+
+Options:
+      --socket <SOCKET>
+          UDS path to listen on. Default `/run/hatch/browser-broker/browser-broker.sock`, owned by `hatch-browser-broker`. The broker uses mode `0666` for reachability and authorizes peers with SO_PEERCRED after accept. Lives in a per-service subdir of the shared `/run/hatch/` tree, but that subdir is DELIBERATELY not bind-mounted into the runtime cell: the cell has NO path to the broker. The sole client is the host daemon, admitted by exact cgroup identity plus `--allowed-peer-uid`; the in-cell→broker bind remains absent to close the HiTL-consent bypass [default: /run/hatch/browser-broker/browser-broker.sock]
+      --instance <INSTANCE>
+          Fixed runtime owned by this process; never selected by an RPC caller [default: user]
+      --audit-log <AUDIT_LOG>
+          Optional audit-log file. Omitted in production: the broker writes its JSON audit trail to stdout, captured by the journal (`journalctl -u com.hatch.browser-broker`). A path selects a file sink instead (tests / ad-hoc local runs)
+      --allowed-peer-uid <UID>
+          One or more daemon uids allowed to connect after the PeerAcl cgroup check (SO_PEERCRED). Empty list rejects every connection fail-closed
+      --lease-helper-socket <LEASE_HELPER_SOCKET>
+          UDS of the privileged lease helper the on-demand lease router relays lease ops through (forwards to the stefi-proxy; performs the viewer bind-mount). The broker uid cannot reach the stefi-proxy directly [default: /run/hatch/browser-lease-helper/helper.sock]
+      --browser-vm-image <BROWSER_VM_IMAGE>
+          Immutable leased browser VM image ref
+      --retain-vmvm-for-debug
+          Development only: retain an already-active failed VMVM route and its broker-private Docker API socket until the 15-minute lease TTL or broker shutdown. Idle retained leases are not renewed; renewed demand extends the lease before reuse when its remaining runway is unsafe and restarts an exited retained browser container without recreating it. Has no effect on local-cell routes or VMVM admission
+  -h, --help
+          Print help
+
+exec
+/bin/bash -lc "node tests/regression.mjs --simulation; git diff --stat; rg -n 'growthChoices|ultimates:' js/{simulation,data}.js" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 13383ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 96 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+ js/scenes/BootScene.js  |  21 ++++++-
+ js/scenes/DemoPanel.js  | 125 +++++++++++++++++++++++++++++++++++-----
+ js/scenes/GameScene.js  |   5 +-
+ js/scenes/TitleScene.js |   2 +-
+ js/scenes/UIScene.js    | 148 +++++++++++++++++++++++++++++++++++++++++++-----
+ 5 files changed, 269 insertions(+), 32 deletions(-)
+js/simulation.js:1267:const growthChoices = Object.fromEntries([
+js/simulation.js:1845:Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+js/data.js:29:  ultimates: {
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js'); s=p.read_text().replace('ink,id ? 0.9 : 0.28','ink,id ? 0.9 : 0').replace('setDisplaySize(size-4,size-4)','setDisplaySize(size,size)').replace('x+size/2, size/2','x+size/2,size/2'); p.write_text(s)
+p=Path('js/scenes/DemoPanel.js'); s=p.read_text().replace('1018+Math.floor(i/4)*48','1018+Math.floor(i/4)*50').replace('    world.xp = 0;','    // The test pick should leave any pending XP for the regular simulation step.\\n    world.xp = 0;').replace('      H.fire(world,id,level,evolved);\\n      const state', '      const state').replace('      if (evolved) {\\n        this.grant(world,"'`evolve-${id}`);'"\\n        state.next = world.time+(weapon.interval ?? Infinity);\\n      }','      if (evolved) this.grant(world,"'`evolve-${id}`);'"\\n      H.fire(world,id,level,evolved);\\n      state.next = world.time+(weapon.interval ?? Infinity);'); p.write_text(s)
+PY
+cat > /tmp/hz-v10-ui-check.cjs <<'EOF'
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const ctx = {Phaser:{Scene:class{}}, console};
+ctx.window = ctx;
+function load(script) { vm.runInNewContext(readFileSync('js/'+script+'.js','utf8'),ctx,{filename:script}); }
+for (const path of ['data','simulation','scenes/UIScene','scenes/DemoPanel','scenes/BootScene']) load(path);
+const H = ctx.Hoshikuzu;
+function object(type,x=0,y=0,value='',size=20) {
+ const o={type,x,y,width:0,height:0,visible:true,scene:true,list:[],events:{}};
+ o.add=v=>{for(const u of [v].flat()){o.list.push(u);u.parentContainer=o;}return o;};
+ o.removeAll=()=>{for(const u of o.list)u.scene=false;o.list=[];return o;};
+ o.on=(key,handler)=>{o.events[key]=handler;return o;};
+ for(const field of ['Visible','Alpha','Scale','Y','X','StrokeStyle','DisplaySize','Interactive']) {
+  o['set'+field]=v=>{o[field[0].toLowerCase()+field.slice(1)]=v;return o;};
+ }
+ o.setText=v=>{o.text=String(v);o.width=o.text.length*size/2;o.height=size+4;return o;};
+ o.setPosition=(x,y)=>{Object.assign(o,{x,y});return o;};
+ o.setText(value);
+ return new Proxy(o,{get:(target,k)=>Reflect.has(target,k) ? target[k] :
+   typeof k==='string' && /"'^(set|disable)/.test(k) ? ()=>o.proxy : undefined});
+}
+function make(type,...args){const o=object(type,...args);o.proxy=o;return o;}
+function sandbox(){return Object.assign(H.createWorld(2600,2600),{enabled:new Map(),phase:'"'playing',level:1,kills:0});}
+const scene=new H.UIScene();
+const gameplay={world:sandbox(),sound:{start(){}},begin(mode){this.world=sandbox();this.world.mode=mode;},choose(id){H.chooseUpgrade(this.world,id);}};
+scene.add={
+ container:(x,y,items=[])=>make('container',x,y).add(items),
+ text:(x,y,v,{fontSize})=>make('text',x,y,v,fontSize),
+ rectangle:(x,y)=>make('rectangle',x,y),
+ image:(x,y,key)=>Object.assign(make('image',x,y),{key})
+};
+scene.scale={displaySize:{width:390}};
+scene.buttons=new Map();
+scene.gameplay=gameplay;
+scene.game={loop:{actualFps:60}};
+const panel=new H.DemoPanel(scene);
+const w=gameplay.world;
+function click(id) {
+ const button=scene.buttons.get(id);
+ assert.ok(button,id);
+ const p={id:1,x:button.x,y:button.y};
+ button.background.events.pointerdown(p);
+ button.background.events.pointerup(p);
+ for(const command of gameplay.world.commands.splice(0)) command();
+}
+for(const id of ['arare','okaki']){
+ click('demo-lv-'+id);click('weapon-'+id);
+ assert.equal(w.enabled.get(id).level,2);
+ click('evolve-'+id);
+ assert.ok(w.enabled.get(id).evolved);
+}
+click('evolve-senbei');
+click('tab-build');
+for(let i=0;i<4;i++)click('demo-passive-level');
+click('demo-passive-grant');
+assert.equal(w.passives.get('might'),5);
+assert.ok(w.synergies.has('drillFlame'));
+click('demo-kiwami-grant');
+assert.equal(w.kiwami.get('might'),1);
+for(const id of ['elite','midboss','boss'])click('demo-fountain-'+id);
+assert.deepEqual(Array.from(w.fxEvents,e=>e.total),[40,150,400]);
+click('demo-v10-endless');click('demo-resonance');
+assert.equal(gameplay.world.resonanceSteps,1);
+assert.equal(gameplay.world.xp,0);
+panel.sync(gameplay.world,0);
+assert.match(panel.resonance.text,/1 段/);
+scene.level=make('text',107,98,'星屑',21);
+scene.synergyBanner=make('text');
+scene.fountainPop=make('text');
+scene.syncBuildEvents(w,10);
+assert.equal(scene.synergyBanner.text,'シナジー発動！ 炎のドリル');
+assert.equal(scene.fountainPop.text,'+40');
+scene.syncBuildEvents(w,110);
+assert.ok(scene.level.scale>1);
+scene.syncBuildEvents(w,710);
+assert.equal(scene.fountainPop.text,'+150');
+scene.syncBuildEvents(w,1410);
+assert.equal(scene.fountainPop.text,'+400');
+scene.syncBuildEvents(w,1609);
+assert.equal(scene.synergyBanner.visible,true);
+scene.syncBuildEvents(w,1610);
+assert.equal(scene.synergyBanner.visible,false);
+assert.equal(w.synergyEvents.length,1);
+assert.equal(w.fxEvents.length,3);
+scene.overlay=make('container');
+w.phase='upgrade';
+w.choices=['evolve-arare','armor','kiwami-might'];
+scene.phase(w);
+assert.ok(scene.overlay.list.some(node=>node.text?.includes('炎のドリル')));
+assert.equal(scene.overlay.list.find(node=>node.list?.some(row=>row.list?.some(icon=>icon.key==='icon-senbei'))).list.length,2);
+assert.deepEqual([0,1,2].map(i=>scene.buttons.get('choice-'+i).group.list.find(x=>x.type==='image').key),
+ ['icon-arare','icon-armor','icon-kiwami']);
+assert.match(scene.buttons.get('choice-2').name.text,/累積 ×1/);
+let letter,refresh=false;
+const boot=new H.BootScene();
+boot.textures={createCanvas:(key,x,y)=>({context:{beginPath(){},arc(){},fill(){},fillText(t){letter=t;}},refresh(){refresh=true;}})};
+boot.fallback('icon-okaki');
+assert.equal(letter,'O');
+assert.ok(refresh);
+console.log('PASS demo weapon/passive/synergy/kiwami/resonance/fountain paths, event cursors/pulse, upgrade rendering objects, icon fallback (mock Phaser)');
+EOF
+node /tmp/hz-v10-ui-check.cjs
+git diff --check
+git diff --stat" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 325ms:
+scenes/DemoPanel:21
+    this.root = scene.add.container(0,0).setDepth(24);
+                                         ^
+
+TypeError: scene.add.container(...).setDepth is not a function
+    at new DemoPanel (scenes/DemoPanel:21:42)
+    at Object.<anonymous> (/tmp/hz-v10-ui-check.cjs:37:13)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v24.22.1
+ js/scenes/BootScene.js  |  21 ++++++-
+ js/scenes/DemoPanel.js  | 124 +++++++++++++++++++++++++++++++++++-----
+ js/scenes/GameScene.js  |   5 +-
+ js/scenes/TitleScene.js |   2 +-
+ js/scenes/UIScene.js    | 148 +++++++++++++++++++++++++++++++++++++++++++-----
+ 5 files changed, 268 insertions(+), 32 deletions(-)
+
+exec
+/bin/bash -lc "sed -i 's/return o;/return o.proxy ?? o;/g' /tmp/hz-v10-ui-check.cjs
+node /tmp/hz-v10-ui-check.cjs
+git status --short" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 114ms:
+PASS demo weapon/passive/synergy/kiwami/resonance/fountain paths, event cursors/pulse, upgrade rendering objects, icon fallback (mock Phaser)
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/TitleScene.js
+ M js/scenes/UIScene.js
+
+codex
+モックを使った検証で、デモ操作からシナジー発動、極み・共鳴の加算、3種の噴水ポップまで確認しました。実ブラウザは起動時に環境の権限制限で停止したため、画面表示とドラッグ操作は未確認です。
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+s=Path('lib/phaser.min.js').read_text()
+for phrase in ['setStrokeStyle:function','setPadding:function']:
+ i=s.find(phrase)
+ print(s[i:i+375])
+PY
+rg -n '"'^  map'"\\(|mapLabel' js/scenes/UIScene.js
+ls -l assets/icon* | awk '{sum += "'$5} END {print NR, sum}'"'
+git diff --check" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 14ms:
+setStrokeStyle:function(t,e,i){return void 0===i&&(i=1),void 0===t?this.isStroked=!1:(this.lineWidth=t,this.strokeColor=e,this.strokeAlpha=i,this.isStroked=!0),this},setClosePath:function(t){return this.closePath=t,this},setSize:function(t,e){return this.width=t,this.height=e,this},setDisplaySize:function(t,e){return this.displayWidth=t,this.displayHeight=e,this},preDestro
+setPadding:function(t){return void 0===t&&(t=0),this.padding=t,this.gameObject},onFXCopy:function(){},onFX:function(){},enable:function(t){if(!this.isPost){var e=this.gameObject.scene.sys.renderer;e&&e.pipelines?(this.gameObject.pipeline=e.pipelines.FX_PIPELINE,void 0!==t&&(this.padding=t),this.enabled=!0):this.enabled=!1}},clear:function(){if(this.isPost)this.gameObject.r
+198:      this.mapLabel = label(this,532,0,"マップ",20,"#fff6e6",true);
+404:  map(world,time) {
+412:    this.mapLabel.setY(y-29);
+16 71896
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text().replace('      icon.border.setStrokeStyle(synergized ? 3 : state?.evolved ? 2 : 0,synergized ? 0xffdc77 : gold);','''      icon.border.setVisible(synergized || Boolean(state?.evolved))
+        .setStrokeStyle(synergized ? 3 : 2,synergized ? 0xffdc77 : gold);''')
+p.write_text(s)
+PY
+for f in js/scenes/{BootScene,DemoPanel,GameScene,TitleScene,UIScene}.js; do node --check \""'$f" || exit; done
+node /tmp/hz-v10-ui-check.cjs
+git diff --check
+git diff --name-only' in /home/hatch/workspace/hz-i9-ui
+ succeeded in 696ms:
+PASS demo weapon/passive/synergy/kiwami/resonance/fountain paths, event cursors/pulse, upgrade rendering objects, icon fallback (mock Phaser)
+js/scenes/BootScene.js
+js/scenes/DemoPanel.js
+js/scenes/GameScene.js
+js/scenes/TitleScene.js
+js/scenes/UIScene.js
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('/tmp/hz-v10-ui-check.cjs')
+s=p.read_text().replace(\"const H = ctx.Hoshikuzu;\", \"\"\"vm.runInNewContext(readFileSync('js/scenes/UIScene.js','utf8').replace(/}\\\\s*"'$/, '"'H.testMakeBuild = makeBuild;\\\\n}'),ctx);
+const H = ctx.Hoshikuzu;\"\"\")
+pos=s.index('let letter')
+s=s[:pos]+'''scene.build=H.testMakeBuild(scene,24,1110,36);
+scene.buildChips=make('container');
+scene.kiwamiChip=make('text');
+scene.resonanceChip=make('container');
+scene.resonanceLabel=make('text');
+scene.resonanceIcon=make('image');
+w.phase='playing';
+scene.syncBuildHud(w);
+assert.deepEqual(Array.from(scene.build.icons[0],icon=>icon.id),['arare','okaki','senbei']);
+assert.equal(scene.build.icons[1].filter(icon=>icon===null).length,3);
+assert.equal(scene.build.icons[0][0].border.visible,true);
+assert.equal(scene.build.icons[0][2].glow.visible,true);
+assert.equal(scene.build.icons[1][0].badge.text,'Lv 5');
+assert.equal(scene.kiwamiChip.text,'✦ 極み ×1');
+assert.equal(scene.resonanceChip.visible,false);
+const chip=scene.build.icons[0][0];
+w.enabled.get('arare').level=4;
+scene.syncBuildHud(w);
+assert.equal(scene.build.icons[0][0],chip);
+assert.equal(chip.badge.text,'Lv 4');
+scene.syncBuildHud(gameplay.world);
+assert.equal(scene.resonanceLabel.text,'共鳴 +1%');
+assert.equal(scene.resonanceChip.visible,true);
+console.log('PASS HUD icon order, placeholder count, evolution and synergy styling state, chip labels, and icon reuse');
+'''+s[pos:]
+p.write_text(s)
+PY
+node /tmp/hz-v10-ui-check.cjs
+git status --short" in /home/hatch/workspace/hz-i9-ui
+ succeeded in 124ms:
+PASS HUD icon order, placeholder count, evolution and synergy styling state, chip labels, and icon reuse
+PASS demo weapon/passive/synergy/kiwami/resonance/fountain paths, event cursors/pulse, upgrade rendering objects, icon fallback (mock Phaser)
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/TitleScene.js
+ M js/scenes/UIScene.js
+
+codex
+Ver 2.1.0 のビルドUIを実装しました。コミット・プッシュは行っていません。
+
+### 変更ファイル
+
+- [BootScene.js](/home/hatch/workspace/hz-i9-ui/js/scenes/BootScene.js)
+- [UIScene.js](/home/hatch/workspace/hz-i9-ui/js/scenes/UIScene.js)
+- [GameScene.js](/home/hatch/workspace/hz-i9-ui/js/scenes/GameScene.js)
+- [DemoPanel.js](/home/hatch/workspace/hz-i9-ui/js/scenes/DemoPanel.js)
+- [TitleScene.js](/home/hatch/workspace/hz-i9-ui/js/scenes/TitleScene.js)
+
+### 実装と確認結果
+
+| 項目 | 実装と確認 |
+|---|---|
+| アイコン読込 | WebP 16種を `icon-<id>` で読み込み、失敗時はログを記録して色付きの丸と頭文字を生成します。16ファイルの存在と、モックでフォールバックの生成を確認しました。 |
+| ビルドパネル | 左下に武器とパッシブの2行を配置し、Lv・空き枠・進化の金縁・シナジーの発光・極み・共鳴を表示します。モックで取得順、枠数、表示状態、Lv更新時のアイコン再利用を確認しました。390×844での重なりとドラッグ操作は未確認です。 |
+| レベルアップ画面 | 28pxのビルド帯、発動中のシナジー説明、候補アイコン、極みの累積回数を表示します。モックで進化・パッシブ・極みのカードと説明文の生成を確認しました。 |
+| シナジーバナー | キューを保持したままカーソルで読み取り、発動名を1.6秒表示します。モックで表示時間とキューの保持を確認しました。SEは既存のレベルアップSEを流用しました。実際の再生音は未確認です。 |
+| 星屑噴水ポップ | 星屑カウンタ付近に合計値を表示し、イベントごとに一度だけ脈動させます。モックで `+40`、`+150`、`+400` の表示順とカウンタの拡大を確認しました。 |
+| デモ操作 | `?demo` 用にパッシブの選択・Lv指定、シナジー条件の表示、あられ・おかきの付与と進化、極み付与、エンドレス共鳴の加算を実装しました。噴水ボタンは `world.fxEvents` にイベントを直接積みます。モックで各操作後の状態を確認しました。 |
+| バージョン | タイトルの表記を `Ver 2.1.0` に更新し、ソースで確認しました。実画面は未確認です。 |
+
+`node tests/regression.mjs --simulation` は、96件のシミュレーション・武器・進化チェックと300秒の自動プレイを含めて通過しました。変更ファイルの構文チェックと `git diff --check` も通過しました。Chromiumは起動時に環境の権限制限で停止したため、実ブラウザでの `?demo` と `?selftest` は未確認です。スクリーンショットはありません。
+tokens used
+125,433
+Ver 2.1.0 のビルドUIを実装しました。コミット・プッシュは行っていません。
+
+### 変更ファイル
+
+- [BootScene.js](/home/hatch/workspace/hz-i9-ui/js/scenes/BootScene.js)
+- [UIScene.js](/home/hatch/workspace/hz-i9-ui/js/scenes/UIScene.js)
+- [GameScene.js](/home/hatch/workspace/hz-i9-ui/js/scenes/GameScene.js)
+- [DemoPanel.js](/home/hatch/workspace/hz-i9-ui/js/scenes/DemoPanel.js)
+- [TitleScene.js](/home/hatch/workspace/hz-i9-ui/js/scenes/TitleScene.js)
+
+### 実装と確認結果
+
+| 項目 | 実装と確認 |
+|---|---|
+| アイコン読込 | WebP 16種を `icon-<id>` で読み込み、失敗時はログを記録して色付きの丸と頭文字を生成します。16ファイルの存在と、モックでフォールバックの生成を確認しました。 |
+| ビルドパネル | 左下に武器とパッシブの2行を配置し、Lv・空き枠・進化の金縁・シナジーの発光・極み・共鳴を表示します。モックで取得順、枠数、表示状態、Lv更新時のアイコン再利用を確認しました。390×844での重なりとドラッグ操作は未確認です。 |
+| レベルアップ画面 | 28pxのビルド帯、発動中のシナジー説明、候補アイコン、極みの累積回数を表示します。モックで進化・パッシブ・極みのカードと説明文の生成を確認しました。 |
+| シナジーバナー | キューを保持したままカーソルで読み取り、発動名を1.6秒表示します。モックで表示時間とキューの保持を確認しました。SEは既存のレベルアップSEを流用しました。実際の再生音は未確認です。 |
+| 星屑噴水ポップ | 星屑カウンタ付近に合計値を表示し、イベントごとに一度だけ脈動させます。モックで `+40`、`+150`、`+400` の表示順とカウンタの拡大を確認しました。 |
+| デモ操作 | `?demo` 用にパッシブの選択・Lv指定、シナジー条件の表示、あられ・おかきの付与と進化、極み付与、エンドレス共鳴の加算を実装しました。噴水ボタンは `world.fxEvents` にイベントを直接積みます。モックで各操作後の状態を確認しました。 |
+| バージョン | タイトルの表記を `Ver 2.1.0` に更新し、ソースで確認しました。実画面は未確認です。 |
+
+`node tests/regression.mjs --simulation` は、96件のシミュレーション・武器・進化チェックと300秒の自動プレイを含めて通過しました。変更ファイルの構文チェックと `git diff --check` も通過しました。Chromiumは起動時に環境の権限制限で停止したため、実ブラウザでの `?demo` と `?selftest` は未確認です。スクリーンショットはありません。

@@ -1,0 +1,2515 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i9-fix2
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2478a-a5e8-7dd3-ba7e-ab2348b1d7aa
+--------
+user
+Read .prompts/62-fix2-v10.md in this repository and carry it out exactly as written. PLAN.md (v10 section) and SCHEMA.md are the source of truth. Work only within the file ownership stated in the instruction. Do not commit or push. When finished, produce the completion report in the format the instruction requires.
+codex
+指示ファイルと PLAN.md、SCHEMA.md を確認し、指定されたファイルの範囲で実装と検証を進めます。
+exec
+/bin/bash -lc "cat .prompts/62-fix2-v10.md; git status --short; rg -n 'v10' PLAN.md SCHEMA.md" in /home/hatch/workspace/hz-i9-fix2
+ succeeded in 233ms:
+# Codex 指示書 62 — GPT レビュー確定指摘の修正＋ドキュメント (Issue #14、品質ループ第9回)
+
+独立 GPT レビュー（gpt-6.2-sol）の指摘を調整側が実コードで検証し、
+確定したものだけを以下に挙げます。これ以外は変更しないでください。
+
+変更してよいファイル: `js/scenes/WorldView.js`、`js/simulation.js`、
+`js/selftest.js`、`SCHEMA.md`、`CHANGELOG.md`、`README.md`。
+
+## 修正1（最重要）: おかき衛星とあられミサイルが描画されていない
+現状 WorldView.js には衛星・ミサイルの描画が一切なく、おかき衛星は
+ゲーム画面で完全に見えず、あられミサイルは汎用の星描画に落ちています。
+SCHEMA v10 の武器仕様として以下を実装してください（全て演出のみ、
+sim の判定には触れない）:
+- `world.okaki.satellites` の各衛星を周回位置に描く。おかき（せんべい型の
+  盾）の見た目で、サイズは sim の size（鉄壁シナジーで ×1.25 済み）を
+  反映する。既存スプライト流用が難しければコード描画でよい。
+- おかき奥義の発動中は、拡大する防御リング（cast.radius）を描く。
+- あられミサイル（shot.kind === "arare"、子弾を含む）を専用描画にする:
+  白い小さなあられ玉＋向きに合わせた短い尾。既存の汎用星に落とさない。
+- 鉄壁シナジーのガード発動フィードバック: sim の `world.guardFlashAt`
+  を読み、発動直後 0.3 秒ほど衛星を点滅（明滅）させる
+  （SCHEMA の「衛星が点滅して知らせる」）。
+
+## 修正2: 大吸引の対象を画面内に限定（js/simulation.js）
+SCHEMA シナジー節は「パルス時に**画面内の**星屑が自機方向へ 120px」。
+現状 drumWave はマップ全域のジェムを引いている。引く対象を、自機を
+中心とする表示域（DATA.WORLD の viewWidth/viewHeight + 64px マージン）
+の中のジェムだけに限定する。範囲 +30 の拡大は従来通り。
+
+## 修正3: 音速あららの子弾の発射原点スナップショット（js/simulation.js）
+現状 updateShots のあられ処理は、撃破した敵オブジェクトへの参照を
+保持したまま範囲攻撃ループを回すため、その間にプールのスロットが
+再利用されると、子弾の発射位置と除外対象が別の敵に化けることがある。
+範囲攻撃ループの前に、発射原点の座標と世代（order）をスナップショット
+し、子弾はその座標から発射すること。除外対象はスナップショットした
+スロットが同じ世代の間だけ有効とする。決定性（同一シード再現）は維持。
+
+## 修正4: ドラフトの3択補充（js/simulation.js + SCHEMA.md）
+現状 offerUpgrade は、通常候補が残り少ない局面（例: エンドレス Lv20+
+で通常候補が1種だけ）で 2 択しか提示しない。ルールを変更する:
+通常候補の抽選後に提示数が 3 に満たない場合、不足分を極みカードで
+補充する（ローテーションは既存カーソルの続き）。これに合わせて
+SCHEMA.md の極み提示ルールに「通常候補だけでは3択に満たない場合は
+極みで補充する」と明記する。
+
+## 修正5: ガバナー Lv2 のパーティクル半減を sim 星屑バーストにも適用
+（js/scenes/WorldView.js）
+現状、半減は Phaser エミッタ側だけで、world.stars のバースト星は
+全数描画されている。品質レベル 2 以上では、描画する星を半分に
+間引く（演出のみ。sim の world.stars 自体は変えない）。
+
+## 明記6: 星屑共鳴の加算方式を SCHEMA に明記（SCHEMA.md のみ）
+共鳴は「段ごとに全ダメージ +1% の**加算**」が正本（PLAN v10 の定義と
+HUD の「共鳴 +N%」表示と一致）。SCHEMA の極みと星屑共鳴の節の
+「×1.01 の段」という曖昧な表現を、加算であることが明確な表現に
+書き換える。数値と実装は変更しない。
+
+## ドキュメント7: CHANGELOG と README
+- CHANGELOG.md に Ver 2.1.0 の節を追加する。内容は PLAN v10 の
+  変更点（ビルドパネル/パッシブ6種/新武器2種/極みと共鳴/シナジー5種/
+  星屑噴水/性能最適化）を、プレイヤー向けの言葉で簡潔に。
+- README.md に「開発ログ」節が無ければ追加し、公開ページ
+  https://ueda-misaki.github.io/hoshikuzu-survival/ へのリンクと、
+  開発の経緯が PLAN.md / .logs の品質ループ記録にある旨を書く。
+
+## 検証（このランで必須）
+- `node tests/regression.mjs --simulation` 全項目 PASS。
+- selftest に次の不変条件を追加し PASS を確認する:
+  (a) エンドレス Lv20+ で通常候補が1種だけの局面でも提示が3択になる。
+  (b) 大吸引のパルスで、表示域の外のジェムは移動しない。
+  (c) 音速あららの子弾が、範囲攻撃でスロットが再利用される局面でも
+      元の撃破位置から発射される（再現できる範囲で）。
+- 構文チェックと `git diff --check`。
+- 実ブラウザ確認は調整側が行う（Chromium が起動できない場合は
+  その旨を報告に明記）。
+
+## 禁止事項
+- 上記以外の仕様・数値の変更。git commit / push。
+- テストの期待値を甘くする変更。
+
+## 完了報告の形式
+修正1〜5・明記6・ドキュメント7 それぞれの変更内容、追加した
+selftest の結果、回帰の件数と成否。確認できていない項目は
+「未確認」と正直に書くこと。
+?? .prompts/62-fix2-v10.md
+SCHEMA.md:87:- ボスHP 2400 の根拠: Lv10〜14・武器複数所持時の想定集中 DPS を約 55〜80 と見積もり、
+SCHEMA.md:495:## パッシブ (v10) — 品質ループ第9回で追加（この節がパッシブの正本）
+SCHEMA.md:499:パッシブ制に置き換えて廃止する（設計判断として PLAN v10 に記録）。
+SCHEMA.md:521:## 新武器 (v10) — 品質ループ第9回で追加（この節が新武器の正本）
+SCHEMA.md:553:## 極みと星屑共鳴 (v10) — エンドレス成長（この節が正本）
+SCHEMA.md:577:## シナジー (v10) — 品質ループ第9回で追加（この節がシナジーの正本）
+SCHEMA.md:595:## 星屑噴水 (v10) — 強い敵の報酬（この節が正本）
+SCHEMA.md:618:## ビルドパネル (v10) — 演出/UI（sim に影響しない）
+SCHEMA.md:631:## 性能ガバナー (v10) — 演出のみ（sim の結果は変えない）
+PLAN.md:442:- レベル中央値: 150秒 7、300秒 14。Lv10 到達は約215秒。
+PLAN.md:470:- G5: レベル — Lv10 到達中央値が 120〜175秒の窓内、300秒レベル中央値 ≥ 16。
+PLAN.md:674:  （44.6）、Lv10 到達中央値 112〜150秒（129.6）、初進化中央値 148〜198秒
+PLAN.md:747:## v10 変更 (2026-12-06、品質ループ第9回 — ビルド可視化/パッシブ/新武器/エンドレス成長/シナジー/星屑噴水/密度性能 Ver 2.1.0)
+PLAN.md:763:  旧名前空間についてゼロドリフトのまま。v10 の追加は新名前空間
+PLAN.md:776:### スコープ (v10) — 数値の正本は SCHEMA「(v10)」各節
+PLAN.md:796:  DPS 中央値 @600 3322.1 / @900 到達ランなし（最長約630秒。900秒到達自体が v10 の改善対象）
+PLAN.md:805:### 事前登録する数値目標 (v10 — 結果を見る前に固定)
+PLAN.md:811:  ボス撃破時間中央値 34〜58秒、Lv10 到達中央値 112〜150秒、
+PLAN.md:831:### ファイル所有マップ (v10 — 並行ワークストリーム)
+PLAN.md:835:| WS-CORE | `js/data.js`（v10 名前空間の追加と growthChoices 廃止に伴う差分のみ。旧名前空間は凍結）, `js/simulation.js`, `js/selftest.js`, `tools/play-bot.mjs`（方針末尾追加のみ） | sim の公開契約（下記）を守る |
+PLAN.md:855:### Definition of Done (v10)
+PLAN.md:856:- [ ] PLAN v10 / SCHEMA v10 がコードに先行している
+PLAN.md:871:### リスク登録簿 (v10)
+
+exec
+/bin/bash -lc "sed -n '747,795p' PLAN.md
+sed -n '521,648p' SCHEMA.md
+rg -n 'arare|drumWave|offerUpgrade|guardFlash|okaki|world.stars|quality' js/{simulation,selftest}.js js/scenes/WorldView.js
+head -45 CHANGELOG.md
+tail -55 README.md
+ls -a" in /home/hatch/workspace/hz-i9-fix2
+ succeeded in 0ms:
+## v10 変更 (2026-12-06、品質ループ第9回 — ビルド可視化/パッシブ/新武器/エンドレス成長/シナジー/星屑噴水/密度性能 Ver 2.1.0)
+
+- 一次入力は小浜の Ver 2.0.0 実プレイフィードバック（2026-12-06、Issue #14）:
+  (1) 獲得武器とレベルが見えるように（アイコン＋レベル表示）、
+  (2) プレイヤー自身のステータスを強化するアイテム、(3) 武器の種類を増やす、
+  (4) エンドレスでプレイヤーの成長だけ打ち止めになるのは理不尽、
+  (5) アイテム同士のシナジー、(6) 強い敵を倒すと星屑が大量に出る報酬感、
+  (7) 大量の敵でのパフォーマンス低下。
+- プロセス改善（第8回の時間分析を受けた小浜との合意）: 独立した検証
+  スイート（回帰/selftest/play-bot/perf）は並列に回す。長時間ランは
+  最初からデタッチ実行にする。テスト道具（puppeteer-core/Chromium）は
+  リポジトリ内 node_modules（永続領域）に置き /tmp に置かない。
+  修正ラウンドでは影響範囲の対象テストで回し、最終統合ビルドでは
+  フルスイートを必須とする。フェーズ別の時間内訳を本回も報告する。
+- 土台の扱い: Ver 1.7.0 のカーブと Ver 2.0.0 の追加（奥義/メタ/エンドレス/
+  セーブ）は凍結を維持する。tests/data-baseline-v7.json の差分ガードは
+  旧名前空間についてゼロドリフトのまま。v10 の追加は新名前空間
+  （passives / weapons.arare / weapons.okaki / evolutions / ultimates の
+  追加分 / kiwami / endlessGrowth / synergies / fountains）に置く。
+  ただし差分ガードは DATA 全体の深さ比較のため、新名前空間の追加分は
+  ガードの除外リスト（regression.mjs の分割定義）に明示的に足す。
+  旧 growthChoices（単発の speed/hp/magnet カード）はパッシブ制への
+  置き換えとして廃止する — これは小浜の要望 (2) の実装形態であり、
+  カーブへの影響は T0 テレメトリ帯の再検証で担保する（帯を出たら
+  敵ではなく提示重み側を調整する）。
+- 設計柱との対応: ビルドパネル→柱2（育つ実感の可視化）、パッシブと
+  新武器→柱2、エンドレス成長→柱1+2（理不尽の解消）、シナジー→柱2、
+  星屑噴水→柱1（倒す動機）、性能→柱1（薙ぎ倒しを止めない）。
+
+### スコープ (v10) — 数値の正本は SCHEMA「(v10)」各節
+A. ビルドパネル（武器/パッシブのアイコン＋レベル、シナジー金枠、
+   極み・共鳴チップ）とレベルアップ画面のビルド帯＋シナジー説明文。
+   アイコンは GPT 生成シート1枚（16セル）から切り出す。
+B. パッシブ6種（might/speed/armor/magnet/hp/xp、各最大Lv5、所持枠4種）。
+C. 新武器2種: あられミサイル（誘導弾）とおかき衛星（周回シールド＋
+   敵弾ブロック）。各々に進化と奥義を持たせ、v9 の奥義ローテーションに
+   合流させる。
+D. エンドレス成長: 極みカード（無限反復）と星屑共鳴（エンドレス専用、
+   星屑50ごとに全ダメージ+1%）。通常モードの帯は変えない。
+E. シナジー5種（進化×パッシブ最大Lv）。発動バナー＋SE＋金枠。
+F. 星屑噴水: エリート40/中ボス150/ボス400（XP は1個1、通貨は全額）。
+   ボスはボム（上限時は回復）を保証ドロップ。経済は M' を再実測する。
+G. 性能: perf-profile に群衆シナリオ（敵350＋奥義連発）を追加して
+   変更前ビルドでベースラインを測り、ボトルネックを実測で特定してから
+   最適化する（空間グリッド、数字の合算/上限、適応品質ガバナー）。
+
+### 変更前ベースライン（実装前に実測 — .logs/i9/）
+- play-bot 通常 0メタ (Ver 2.0.0 コード): 第8回 T0 実測と同一手順で再測。
+- play-bot エンドレス 0メタ (Ver 2.0.0 コード): 生存中央値 563.75秒、
+## 新武器 (v10) — 品質ループ第9回で追加（この節が新武器の正本）
+
+### あられミサイル (weapons.arare) — 誘導弾
+| 項目 | 値 |
+|---|---|
+| ダメージ | 14（レベル倍率 1.25 は全局ルール） |
+| 発射間隔 | 1.6秒 |
+| 同時発射数 | 2 + floor((Lv-1)/2)（Lv1:2, Lv3:3, Lv5:4） |
+| 弾速 / 旋回 / 寿命 | 420 px/s / 3.2 rad/s / 2.2秒 |
+| 対象 | 発射時点で最も近い敵をロック、死亡したら再ロック |
+
+### おかき衛星 (weapons.okaki) — 周回シールド
+| 項目 | 値 |
+|---|---|
+| ダメージ | 10/ヒット（同一敵への再ヒット間隔 0.35秒、オーブと同方式） |
+| 個数 | 2（Lv4 で 3） |
+| 周回半径 / 速度 / サイズ | 78 px / 2.0 rad/s / 26 px |
+| 敵弾ブロック | 衛星に触れた敵弾は消滅する（ダメージなし） |
+| ノックバック | 小（60） |
+
+### 進化 (evolutions)
+| id | 名前 | 内容 |
+|---|---|---|
+| arare | あられバラージ | 発射数 +3、旋回 4.2 rad/s、命中時に半径 46 の爆風（範囲内の他敵に 50% ダメージ） |
+| okaki | おかき大艦隊 | 個数 5、半径 92、サイズ 32、ノックバック 120 |
+
+### 奥義 (ultimates) — v9 の共有ゲージ/ラウンドロビンに合流
+| id | 名前 | 内容 |
+|---|---|---|
+| arare | あられメテオ | 1.2秒かけて誘導ミサイル 24発を連射（ダメージ 30/発、爆風半径 40 で 50%） |
+| okaki | 衛星防衛ライン | 2.5秒間、衛星リングが半径 300 まで拡大し、触れた敵に 40/ヒット（間隔 0.35秒）＋全ての敵弾を消す。終了後に通常半径へ戻る |
+
+## 極みと星屑共鳴 (v10) — エンドレス成長（この節が正本）
+
+### 極みカード (kiwami.<id>) — 無限に引ける反復強化
+| id | 名前 | 効果/回 |
+|---|---|---|
+| might | 火力の極み | 全ダメージ ×1.03（乗算で累積） |
+| speed | 疾走の極み | 移動速度 ×1.02 |
+| hp | 頑健の極み | 最大HP +15、HP +15 回復 |
+| magnet | 吸引の極み | 吸引半径 +10 px |
+| xp | 目利きの極み | XP ×1.03 |
+| ult | 奥義の極み | 奥義ゲージ加算 ×1.06 |
+
+- 提示ルール: 通常モードでは、武器/進化/パッシブの候補が尽きた時だけ
+  3択全てが極みになる。エンドレスではプレイヤーレベル 20 以上で、
+  3択のうち1枠が極み（6種をローテーション）になる。
+- 取得回数は world.kiwami（Map: id → count）で保持し、ビルドパネルに
+  合計回数を表示する。効果はパッシブの後に合成する。
+
+### 星屑共鳴 (endlessGrowth) — エンドレス専用
+- エンドレスでのみ有効。そのランで拾った星屑 50 ごとに、全ダメージ
+  ×1.01 の段が1つ累積する（上限なし）。
+  段数 = floor(world.dustCollected / 50)。HUD に「共鳴 +N%」と表示する。
+- 通常モードでは一切効かない（星屑は従来通りメタ通貨として貯まる）。
+
+## シナジー (v10) — 品質ループ第9回で追加（この節がシナジーの正本）
+
+発動条件は全て「対象武器が進化済み かつ 対パッシブが最大Lv (5)」。
+発動はラン中永続。発動した瞬間にバナー＋SE を出し、ビルドパネルの
+対象アイコンが金枠になる。状態は world.synergies（Set）で sim が保持する。
+
+| id | 組み合わせ | 名前 | 効果 |
+|---|---|---|---|
+| drillFlame | senbei 進化 × might 5 | 炎のドリル | 星煎餅ブーメランの投射数 +1、帰還ヒットのダメージ +50% |
+| bigSuction | vacuum 進化 × magnet 5 | 大吸引 | 真空ドラムの範囲 +30、パルス時に画面内の星屑が自機方向へ 120px 引き寄せられる |
+| noteEye | marimba 進化 × xp 5 | 音色の目利き | 音符の撃破時に 12% の確率で星屑ジェム（値1）が追加で落ちる |
+| ironWall | okaki 進化 × armor 5 | 鉄壁の衛星 | 衛星サイズ +25%、6秒に1回まで接触ダメージを無効化する（衛星が点滅して知らせる） |
+| sonicArare | arare 進化 × speed 5 | 音速あられ | ミサイル速度 +35%、撃破時に 50% ダメージの子弾が別の敵へ分裂する（1回まで） |
+
+- 不変条件: 条件を満たさない間は効果が一切発動しない。発動判定は
+  進化/パッシブ取得のタイミングで行い、同一シナジーは1ランに1回だけ
+  発動イベント（バナー）を出す。
+
+## 星屑噴水 (v10) — 強い敵の報酬（この節が正本）
+
+エリート/中ボス/ボスの撃破時、その敵の星屑は「噴水」として出す:
+ジェムが上向きに噴き上がってから落ちる演出（presentation のみ）で、
+合計値が下表になるよう複数のジェムに分けて落とす。
+
+| 対象 | 噴水の合計星屑値 | 内訳の目安 | 追加ドロップ |
+|---|---|---|---|
+| エリート | 40 | 値5×4 + 値1×20 | なし |
+| 中ボス | 150 | 値25×2 + 値5×10 + 値1×50 | なし |
+| ボス | 400 | 値25×4 + 値5×20 + 値1×200 | ボム（所持が上限未満なら）— 上限なら回復おにぎり |
+
+- 噴水ジェムの XP は **1個につき1** と数える（星屑値＝通貨としては
+  全額を dustCollected に数える）。通常ジェムは従来通り XP = 星屑値。
+  これにより報酬の通貨価値だけが増え、XP カーブ（検証済み帯）は壊れない。
+- ジェム総数の上限（limits.dust = 500）は維持する。上限に達している
+  場合は既存ジェムへ値を合算する既存方式に従う。
+- ボスの従来ドロップ（dust 40 + gems 8）は噴水に置き換える。
+  エリート/中ボスの従来 dust 値も噴水の合計に置き換える。
+- 演出: 噴水は presentation.fountain = {life: 0.7, rise: 260}。
+  撃破時に UIScene が合計値を「+400」のポップで表示し、星屑カウンタが
+  一度だけ脈動する。
+
+## ビルドパネル (v10) — 演出/UI（sim に影響しない）
+- 配置: ゲーム画面の左下に2行のパネル（上段=武器、下段=パッシブ）。
+  アイコン 36px、間隔 6px。レベルはアイコン右下のバッジ（武器は
+  Lv 数値、進化済みは金縁、パッシブは Lv 数値）。
+- 極み合計と星屑共鳴（エンドレス時）はパネル右端のチップで表示する。
+- レベルアップ画面の上部に現在のビルド帯（同じアイコン列）を表示し、
+  シナジーの説明文（SCHEMA の表の効果文）を所持シナジー分だけ
+  小さく併記する。シナジー発動中のアイコンは金枠＋微発光。
+- アイコン素材: GPT 生成シート1枚（4×4=16セル: 武器8＋パッシブ6＋
+  極み1＋共鳴1）を assets/src/icon-sheet.png に置き、セルを切り出して
+  assets/icon-<id>.webp として出荷する。シートは tools/sheet-check.mjs
+  のグリッド検査を通すこと。
+
+## 性能ガバナー (v10) — 演出のみ（sim の結果は変えない）
+- WorldView が描画フレーム時間の EMA（30フレーム）を監視し、
+  品質レベル 0〜3 を持つ。降格は EMA が 19ms を 0.5秒超えたら1段、
+  昇格は EMA が 12ms 未満を 3秒保ったら1段（ヒステリシス）。
+- レベル別の削減（全て演出のみ）:
+  - Lv1: 敵の影を描かない
+  - Lv2: Lv1 + パーティクル上限を半分、移動トレイルを止める
+  - Lv3: Lv2 + ジェムのグローを止め、ダメージ数字の同時表示上限を
+    60 → 24 に下げ、同一敵の数字は 0.1秒で合算する
+- 衝突判定の空間グリッド（セル 96px）は sim 内部の最適化であり、
+  判定結果と処理順序（エンティティ id 順）を変えないこと。
+  selftest の不変条件で同一シードの結果一致を守る。
+js/scenes/WorldView.js:151:    this.qualityLocked = this.perfSplit !== null && params.has("lockQualityLevel0");
+js/scenes/WorldView.js:237:    this.qualityLevel = 0;
+js/scenes/WorldView.js:241:    if (this.perfSplit) this.perfSplit.qualityLevel = this.qualityLevel;
+js/scenes/WorldView.js:289:      if (this.qualityLevel === 0 && enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+js/scenes/WorldView.js:343:    if (this.glowsEnabled && !this.densityLod && this.qualityLevel < 3) {
+js/scenes/WorldView.js:375:    if (this.qualityLevel < 3 || !world.showNumbers) {
+js/scenes/WorldView.js:448:        if (!visual.reduced && this.qualityLevel < 2) {
+js/scenes/WorldView.js:577:    if (this.qualityLocked) return;
+js/scenes/WorldView.js:584:    const level = clamp(this.qualityLevel+(this.slowMs >= 500 ? 1 : this.fastMs >= 3000 ? -1 : 0),0,3);
+js/scenes/WorldView.js:585:    if (level !== this.qualityLevel) {
+js/scenes/WorldView.js:586:      this.qualityLevel = level;
+js/scenes/WorldView.js:589:      if (this.perfSplit) this.perfSplit.qualityLevel = level;
+js/scenes/WorldView.js:598:    const limit = this.qualityLevel >= 2 ? particleLimit/2 : particleLimit;
+js/scenes/WorldView.js:671:      if (this.qualityLevel < 2) {
+js/scenes/WorldView.js:694:    for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
+js/selftest.js:6:  const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11,arare:34,okaki:24};
+js/selftest.js:10:    const target = addDummy(world,"golem",x+(id === "orb" ? 84 : id === "okaki" ? 92 : 64),y);
+js/selftest.js:24:      if (id === "arare") behavior = shots.length === 7;
+js/selftest.js:25:      if (id === "okaki") behavior = world.okaki.satellites.length === 5;
+js/selftest.js:929:    shield.enabled.set("okaki",{level:5,evolved:false});
+js/selftest.js:931:    pick(shield,"evolve-okaki");
+js/selftest.js:932:    fire(shield,"okaki",5,true);
+js/selftest.js:933:    assert(shield.okaki.satellites[0].size === 40 && !hurtPlayer(shield,10) &&
+js/selftest.js:934:      shield.guardFlashAt === 0 && shield.guardReadyAt === 6 && shield.player.hp === 100,
+js/selftest.js:938:    assert(!hurtPlayer(shield,10) && shield.guardFlashAt === 6,"6秒後に再使用できません");
+js/selftest.js:944:    world.enabled.set("arare",{level:5,evolved:false});
+js/selftest.js:946:    pick(world,"evolve-arare");
+js/selftest.js:947:    world.enabled.get("arare").next = Infinity;
+js/selftest.js:952:    fire(world,"arare",5,true);
+js/selftest.js:982:    pick(world,"arare");
+js/selftest.js:991:    for (let i = 0; i < 4; i++) pick(world,"arare");
+js/selftest.js:992:    pick(world,"evolve-arare");
+js/selftest.js:1002:    assert(world.ult.lastFired.weapon === "arare" && cast.missilesFired === 24,"あられ奥義の発動数が不一致");
+js/selftest.js:1008:    pick(world,"okaki");
+js/selftest.js:1011:    assert(target.damage === 10 && world.okaki.satellites.length === 2,"通常衛星が命中しません");
+js/selftest.js:1016:    for (let i = 0; i < 4; i++) pick(world,"okaki");
+js/selftest.js:1017:    pick(world,"evolve-okaki");
+js/selftest.js:1022:    assert(world.okaki.satellites.length === 5 && !farShot.active && world.ult.lastFired.weapon === "okaki",
+js/selftest.js:1033:    arare:[14,18,22,27,34], okaki:[10,13,16,20,24]
+js/simulation.js:110:    synergies:new Set(), synergyEvents:[], fxEvents:[], guardReadyAt:0, guardFlashAt:-Infinity,
+js/simulation.js:111:    okaki:{satellites:[],damage:0,evolution:null},
+js/simulation.js:183:  enemy.damage = enemy.lastDamage = enemy.flash = enemy.orbReady = enemy.okakiReady = 0;
+js/simulation.js:209:    const star = world.stars.take();
+js/simulation.js:377:  for (const star of world.stars.items) {
+js/simulation.js:380:    if (star.life <= 0) world.stars.release(star);
+js/simulation.js:496:  const weapon = DATA.weapons.arare;
+js/simulation.js:500:  const shot = newShot(world,"arare",angle,damage,weapon.life,evolution);
+js/simulation.js:513:function drumWave(world, x, y, damage, range, evolution) {
+js/simulation.js:577:    drumWave(world,x,y,damage,range,evolution);
+js/simulation.js:618:  arare(world, level, damage, evolution) {
+js/simulation.js:619:    const weapon = DATA.weapons.arare;
+js/simulation.js:623:  okaki(world, level, damage, evolution) {
+js/simulation.js:624:    const weapon = DATA.weapons.okaki;
+js/simulation.js:626:    world.okaki.damage = damage;
+js/simulation.js:627:    world.okaki.evolution = evolution;
+js/simulation.js:628:    world.okaki.satellites = Array.from({length:count},(_,index) => ({index,angle:index*tau/count}));
+js/simulation.js:783:        const trail = world.stars.take();
+js/simulation.js:793:    } else if (shot.kind === "arare") {
+js/simulation.js:798:      const weapon = DATA.weapons.arare;
+js/simulation.js:840:      if (shot.kind === "arare") {
+js/simulation.js:841:        const config = shot.ultCast ? DATA.ultimates.arare : shot.evolution;
+js/simulation.js:881:  const {satellites,evolution} = world.okaki;
+js/simulation.js:882:  const weapon = DATA.weapons.okaki;
+js/simulation.js:894:  const {satellites,damage,evolution} = world.okaki;
+js/simulation.js:895:  if (!satellites.length || world.ult.casts.some(cast => cast.weapon === "okaki")) return;
+js/simulation.js:896:  const weapon = DATA.weapons.okaki;
+js/simulation.js:906:    if (!enemy.active || world.time < enemy.okakiReady || bossEntering(world,enemy)) continue;
+js/simulation.js:909:    enemy.okakiReady = world.time+weapon.hitInterval;
+js/simulation.js:961:  if (weapon === "arare") cast.missilesFired = 0;
+js/simulation.js:962:  if (weapon === "okaki") {
+js/simulation.js:963:    cast.radius = DATA.evolutions.okaki.range;
+js/simulation.js:1020:    } else if (cast.weapon === "arare") {
+js/simulation.js:1023:        launchMissile(world,config.damage,DATA.evolutions.arare,cast);
+js/simulation.js:1026:    } else if (cast.weapon === "okaki") {
+js/simulation.js:1027:      const initialRadius = DATA.evolutions.okaki.range;
+js/simulation.js:1031:        if (!enemy.active || enemy.order > lastTarget || world.time < enemy.okakiReady || bossEntering(world,enemy) ||
+js/simulation.js:1033:        enemy.okakiReady = world.time+config.hitInterval;
+js/simulation.js:1248:    drumWave(world,wave.x,wave.y,wave.damage,evolution.range,evolution);
+js/simulation.js:1271:    world.guardFlashAt = world.time;
+js/simulation.js:1332:  if (world.ult.casts.some(cast => cast.weapon === "okaki")) {
+js/simulation.js:1336:  const {satellites} = world.okaki;
+js/simulation.js:1411:  if (world.draftPending > 0) offerUpgrade(world);
+js/simulation.js:1781:  offerUpgrade(world);
+js/simulation.js:1784:function offerUpgrade(world) {
+js/simulation.js:1871:    offerUpgrade(world);
+js/simulation.js:1933:const upgradePriorities = ["orb","senbei","sugar","vacuum","laser","speed","magnet","marimba","hp","arare","okaki","might","armor","xp"];
+# 変更履歴 — 星屑サバイバル
+
+プレイヤー向けの言葉で、各バージョンの変更を記録します。
+バージョンはタイトル画面にも表示されています。
+
+## Ver 2.0.0 （2026-12-05）
+- 武器を進化させると、敵を倒して奥義ゲージをためられます。満タンになると武器ごとの奥義がカットインとともに発動します。
+- 工房で星屑を使って、美咲の体力や移動速度、星屑を引き寄せる範囲などを強化できます。強化は次の挑戦にも引き継がれます。
+- 通常モードをクリアすると、5分を超えても敵やボスが押し寄せるエンドレスモードが解放されます。
+- ボスに歩行アニメーションを追加し、攻撃や撃破の演出を強化しました。
+- 美咲の声が入りました。タイトル画面からボイスのオン・オフを切り替えられます。
+
+## Ver 1.7.0 （2026-12-05）
+- **後半に行くほど加速度的に盛り上がる**ようになりました。敵の数と強さが
+  終盤に向けて大きく伸び、こちらのレベルと進化も早めに届くので、
+  「強くなっていく快感」と「押し寄せる量」が両方とも育ちます。
+- **中ボス「窯番ゴーレム」が150秒に登場**します。窯の炎をためて
+  焦げ玉を放射してくるので、予告の点滅が見えたら距離を取ってください。
+  ほかにも、120秒の一方向ラッシュと200秒の包囲リングで、
+  5分間の中だるみをなくしました。
+- **新アイテム「窯の大爆発」**：中ボスやエリートが落とす星型ボム。
+  触れると画面内の敵を一掃し、星屑が一気に集まります。
+- **音楽が本物の楽曲になりました**。通常・緊迫・ボスの3曲が場面に
+  合わせて切り替わります。効果音も重ね録りで厚くなり、ボムには
+  専用の爆発音が付きました。
+- 分裂するスライムが登場し、レベルアップ時には落ちている星屑が
+  全部吸い寄せられるようになりました。時間帯で工房の空の色も
+  少しずつ夕方へ変わっていきます。
+- 敵が大群で押し寄せても重くならないよう、密度が高い場面では
+  影などの描画を自動で間引く最適化を入れました。
+
+## Ver 1.6.0 （2026-12-05）
+- **音楽が戦況に合わせて変化する**ようになりました。敵が集まってくると
+  ドラムとベースが入って盛り上がり、ボス戦ではさらに重低音が効きます。
+  静かな場面ではメロディだけの穏やかな演奏に戻ります。
+- **キャラクターが歩くアニメーション**になりました。先輩（星煎餅マスコット）は
+  4コマの歩行、焦げスライムはぷよぷよと揺れ、煎餅ゴーレムは踏み鳴らしながら
+  近づいてきます。
+- **ボスの突進が分かりやすく**なりました。突進の直前、ボスがいる側の画面端が
+  赤く点滅し、「突進！」の表示とボスのHPバー点滅で予告します。
+- **ミニマップが見やすく**なりました。枠と「マップ」の表示、明るい背景、
+  大きなドット（自分は金色、ボスは赤色）で、工房の小物と間違えません。
+- 画面の端の余白部分も、ゲーム画面の一部として額縁のように見えるよう
+  整えました。
+- 効果音にわずかなゆらぎを加え、同じ音の連打でも機械的に聞こえにくく
+# 星屑サバイバル (hoshikuzu-survival)
+
+星煎餅工房を守る、5分で終わるミニ・ヴァンパイアサバイバーズ系ブラウザゲーム。
+移動だけ、攻撃は自動。押し寄せる「焦げスライム」を「ありえない楽器」の武器で薙ぎ、
+星屑（経験値）を拾ってレベルアップ、3択アップグレードで育てる。300秒生き残ればクリア。
+
+- 設計の正本: [PLAN.md](PLAN.md) ／ 数値の正本: [SCHEMA.md](SCHEMA.md) ／ 構造の正本: [ARCHITECTURE.md](ARCHITECTURE.md) ／ 作業ルール: [AGENTS.md](AGENTS.md)
+- v6 (品質ループ第5回) で **Phaser 3.90.0** に移行。Phaser は `lib/` に同梱し、
+  外部リクエストゼロ・ビルド不要のまま GitHub Pages で公開。総重量 約1.74MB。
+  移行前の v4 は git タグ `v4-final` と `legacy/index-v4.html` に保全。
+- 調整ページ: 公開URLに `?demo` を付けると武器テスト用ハーネスが開く。
+- 自己検証: `?selftest` で自動プレイのスモークテスト結果を表示。
+
+作: 上田美咲（企画・設計・検証）／ 実装: Codex ／ レビュー: GPT
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "sed -n '485,565p;810,876p;881,894p;1784,1848p' js/simulation.js
+sed -n '1,60p;470,550p;635,710p' js/scenes/WorldView.js
+sed -n '1,8p;820,980p' js/selftest.js
+tail -40 js/selftest.js
+rg -n 'function nearest|function addDummy|function damageEnemy|viewWidth|class Pool' js/simulation.js
+command -v chromium chromium-browser google-chrome
+ls tools" in /home/hatch/workspace/hz-i9-fix2
+ succeeded in 0ms:
+  shot.evolution = evolution;
+  shot.offset = 0;
+  shot.ultCast = null;
+  shot.target = null;
+  shot.homing = false;
+  shot.tripsLeft = 0;
+  shot.ghostCount = 0;
+  return shot;
+}
+
+function launchMissile(world, damage, evolution, cast, origin = world.player, exclude) {
+  const weapon = DATA.weapons.arare;
+  const target = nearestEnemy(world,origin.x,origin.y,exclude);
+  if (exclude && !target) return;
+  const angle = target ? Math.atan2(target.y-origin.y,target.x-origin.x) : world.player.angle;
+  const shot = newShot(world,"arare",angle,damage,weapon.life,evolution);
+  if (!shot) return;
+  Object.assign(shot,{x:origin.x,y:origin.y,homing:true,target,targetOrder:target?.order,
+    missileChild:!!exclude,ultCast:cast});
+}
+
+function steerShot(shot, target, limit) {
+  const diff = Math.atan2(target.y-shot.y,target.x-shot.x)-shot.angle;
+  shot.angle += clamp(Math.atan2(Math.sin(diff),Math.cos(diff)),-limit,limit);
+}
+
+const isSugarShot = shot => shot.active && shot.kind === "sugar";
+
+function drumWave(world, x, y, damage, range, evolution) {
+  if (world.synergies.has("bigSuction")) {
+    const {rangeAdd,dustPull} = DATA.synergies.bigSuction;
+    range += rangeAdd;
+    for (const dust of world.dust.items) {
+      if (!dust.active) continue;
+      const dx = world.player.x-dust.x, dy = world.player.y-dust.y;
+      const distance = Math.hypot(dx,dy);
+      if (!distance) continue;
+      const fraction = Math.min(1,dustPull/distance);
+      dust.x += dx*fraction;
+      dust.y += dy*fraction;
+    }
+  }
+  const shot = newShot(world,"vacuum",0,damage,DATA.tuning.drumVisibleFor,evolution);
+  if (shot) {
+    shot.x = x;
+    shot.y = y;
+    shot.range = range;
+  }
+  for (const enemy of world.enemies.items) {
+    if (enemy.active && Math.hypot(enemy.x-x,enemy.y-y) <= range+enemy.radius) {
+      strike(world,enemy,damage,x,y,DATA.feel.drumKnockback);
+    }
+  }
+}
+
+function laserBeam(world, target, damage, evolution, offset = 0) {
+  const angle = aim(world,target);
+  const shot = newShot(world,"laser",angle,damage,DATA.weapons.laser.visibleFor,evolution);
+  if (!shot) return;
+  shot.offset = offset;
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  shot.length = Math.min(
+    dx === 0 ? Infinity : ((dx > 0 ? world.width : 0) - shot.x) / dx,
+    dy === 0 ? Infinity : ((dy > 0 ? world.height : 0) - shot.y) / dy
+  );
+  if (evolution) {
+    if (target) shot.length = Math.hypot(target.x-shot.x,target.y-shot.y);
+    if (target?.active) strike(world,target,damage);
+    return;
+  }
+  const reach = target ? Math.max(shot.length,Math.hypot(target.x-shot.x,target.y-shot.y)) : shot.length;
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const x = enemy.x-shot.x, y = enemy.y-shot.y;
+    const along = x*dx+y*dy;
+    if (along >= -enemy.radius && along <= reach + enemy.radius &&
+        Math.abs(x*dy-y*dx) <= enemy.radius + DATA.tuning.laserWidth) strike(world,enemy,damage);
+  }
+}
+
+const attacks = {
+      shot.x += Math.cos(shot.angle)*DATA.tuning.noteSpeed*dt;
+      shot.y += Math.sin(shot.angle)*DATA.tuning.noteSpeed*dt;
+      radius = 5;
+    } else if (shot.kind === "orb") {
+      shot.angle += DATA.weapons.orb.spin*dt;
+      const range = shot.evolution?.range ?? DATA.weapons.orb.range;
+      shot.x = player.x + Math.cos(shot.angle)*range;
+      shot.y = player.y + Math.sin(shot.angle)*range;
+      radius = DATA.tuning.orbSize;
+    } else {
+      continue;
+    }
+    if (useGrid && indexedOrder !== world.enemyOrder) {
+      grid = collisionGrid(world);
+      indexedOrder = world.enemyOrder;
+    }
+    let candidates = grid?.query(shot.x,shot.y,radius) ?? enemies.items;
+    let cursor = 0;
+    while (cursor < candidates.length) {
+      const enemy = candidates[cursor++];
+      if (!enemy.active || shot.hit[enemy.index] || bossEntering(world,enemy)) continue;
+      if (Math.hypot(enemy.x-shot.x,enemy.y-shot.y) > radius + enemy.radius) continue;
+      if (shot.kind === "orb") {
+        if (world.time < enemy.orbReady) continue;
+        enemy.orbReady = world.time + DATA.tuning.orbHitInterval;
+      } else {
+        shot.hit[enemy.index] = 1;
+      }
+      const lastTarget = world.enemyOrder;
+      const killed = shot.ultCast ? ultDamage(world,shot.ultCast,enemy,damage) : strike(world,enemy,damage);
+      if (shot.kind === "arare") {
+        const config = shot.ultCast ? DATA.ultimates.arare : shot.evolution;
+        const sonic = world.synergies.has("sonicArare") && !shot.missileChild;
+        let split = killed ? enemy : null;
+        if (config?.blastRadius) {
+          const {x,y} = enemy;
+          for (const other of world.enemies.items) {
+            if (!other.active || other === enemy || other.order > lastTarget ||
+                Math.hypot(other.x-x,other.y-y) > config.blastRadius) continue;
+            const splash = damage*config.blastScale;
+            const blastKill = shot.ultCast ? ultDamage(world,shot.ultCast,other,splash) : strike(world,other,splash);
+            if (blastKill && !split) split = other;
+          }
+        }
+        if (sonic && split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
+          shot.evolution,shot.ultCast,split,split);
+        world.shots.release(shot);
+        break;
+      }
+      if (shot.kind === "marimba") {
+        const {dropChance,dust} = DATA.synergies.noteEye;
+        if (killed && world.synergies.has("noteEye") && world.random() < dropChance) dropDust(world,enemy,dust);
+        const note = world.visual.notes.take();
+        if (note) {
+          note.x = enemy.x;
+          note.y = enemy.y;
+          note.life = presentation.noteLife;
+        }
+        world.shots.release(shot);
+        break;
+      }
+      // Splits can add targets in later slots during a piercing hit.
+      if (candidates !== enemies.items && indexedOrder !== world.enemyOrder) {
+        candidates = enemies.items;
+        cursor = enemy.index+1;
+      }
+    }
+  const {satellites,evolution} = world.okaki;
+  const weapon = DATA.weapons.okaki;
+  const range = evolution?.range ?? weapon.range;
+  const size = (evolution?.size ?? weapon.size)*(world.synergies.has("ironWall") ? DATA.synergies.ironWall.sizeMul : 1);
+  for (const satellite of satellites) {
+    satellite.angle += weapon.spin*dt;
+    satellite.x = world.player.x+Math.cos(satellite.angle)*range;
+    satellite.y = world.player.y+Math.sin(satellite.angle)*range;
+    satellite.size = size;
+  }
+}
+
+function updateSatellites(world) {
+  const {satellites,damage,evolution} = world.okaki;
+function offerUpgrade(world) {
+  world.level++;
+  const candidates = world.upgradeCandidates;
+  candidates.length = 0;
+  for (const id of weaponIds) {
+    const state = world.enabled.get(id);
+    if (state?.evolved || state?.level >= DATA.maxLevel) continue;
+    const weight = DATA.growth.focusWeights[state?.level] ?? 1;
+    for (let i = 0; i < weight; i++) candidates.push(id);
+  }
+  const evolutionStart = candidates.length;
+  for (let i = 0; i < weaponIds.length; i++) {
+    if (canEvolve(world.enabled.get(weaponIds[i]))) candidates.push(evolutionChoices[i]);
+  }
+  const evolutionCount = candidates.length-evolutionStart;
+  for (const id of passiveIds) {
+    const level = world.passives.get(id) ?? 0;
+    if (level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
+    for (let i = 0; i < DATA.passives.offerWeight; i++) candidates.push(id);
+  }
+  const kiwamiCount = !candidates.length ? DATA.growth.choices :
+    Number(world.mode === "endless" && world.level >= 20);
+  world.choices.length = 0;
+  world.choiceVersion++;
+  for (let i = 0; i < DATA.growth.choices-kiwamiCount && candidates.length; i++) {
+    const roll = world.random();
+    const index = i === 0 && evolutionCount
+      ? evolutionStart+Math.floor(roll*evolutionCount)
+      : Math.floor(roll*candidates.length);
+    const id = candidates[index];
+    world.choices.push(id);
+    let remaining = 0;
+    for (const candidate of candidates) {
+      if (candidate !== id) candidates[remaining++] = candidate;
+    }
+    candidates.length = remaining;
+  }
+  for (let i = 0; i < kiwamiCount; i++) {
+    world.choices.push(`kiwami-${kiwamiIds[world.kiwamiCursor]}`);
+    world.kiwamiCursor = (world.kiwamiCursor+1)%kiwamiIds.length;
+  }
+  const visual = world.visual;
+  visual.happy = presentation.faceHappy;
+  visual.levelFlash = presentation.levelLife;
+  visual.levelStars.clear();
+  for (let i = 0; i < presentation.levelStars; i++) {
+    const particle = visual.levelStars.take();
+    const angle = i*tau/presentation.levelStars;
+    particle.x = world.player.x+Math.cos(angle)*presentation.levelStarRadius;
+    particle.y = world.player.y+Math.sin(angle)*presentation.levelStarRadius;
+    particle.life = presentation.levelLife;
+  }
+  world.levelup.x = world.player.x;
+  world.levelup.y = world.player.y;
+  world.levelup.life = DATA.v4.levelupLife;
+  attractDust(world);
+  world.soundEvents.add("level");
+  setPhase(world,"upgrade");
+}
+
+function chooseUpgrade(world, id) {
+  if (world.phase !== "upgrade" || !world.choices.includes(id)) return;
+  if (id.startsWith("evolve-")) {
+    const state = world.enabled.get(id.slice("evolve-".length));
+    if (!canEvolve(state)) return;
+"use strict";
+
+{
+const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
+const GOLD = 0xd9a441;
+const INK = 0x3a2f2a;
+const slimeSize = 44;
+const particleLimit = 180;
+const numberLimit = 24;
+const numberWindow = 0.1;
+const frameWeight = 2/(30+1);
+const enemyArt = {
+  slime:{size:slimeSize,walk:"slime"},
+  split:{size:slimeSize*1.3,walk:"slime",tint:"rgba(75,36,20,0.42)"},
+  mini:{size:slimeSize*0.55,walk:"slime"},
+  golem:{size:84,walk:"golem"},
+  rice:{size:32},
+  crow:{size:DATA.enemies.crow.size},
+  midboss:{size:DATA.enemies.midboss.size},
+  boss:{size:DATA.enemies.boss.size}
+};
+
+function bakeSplitTint(textures,pose) {
+  if (!textures.exists(pose) || textures.exists(pose+"-split")) return;
+  const source = textures.get(pose), image = source.getSourceImage();
+  const texture = textures.createCanvas(pose+"-split",image.width,image.height);
+  const ctx = texture.context;
+  ctx.drawImage(image,0,0);
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = enemyArt.split.tint;
+  ctx.fillRect(0,0,image.width,image.height);
+  for (const name of source.getFrameNames()) {
+    const {cutX,cutY,cutWidth,cutHeight} = source.get(name);
+    texture.add(name,0,cutX,cutY,cutWidth,cutHeight);
+  }
+  texture.refresh();
+}
+
+function star(graphics,x,y,r,angle,color,alpha = 1,outline = false) {
+  graphics.fillStyle(color,alpha).beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = angle+i*Math.PI/5, size = i%2 ? r*0.56 : r;
+    graphics.lineTo(x+Math.cos(a)*size,y+Math.sin(a)*size);
+  }
+  graphics.closePath().fillPath();
+  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+}
+function wedge(graphics,x,y,r,angle,spread,color,alpha = 1,outline = false) {
+  graphics.fillStyle(color,alpha).beginPath().moveTo(x,y);
+  graphics.arc(x,y,r,angle-spread/2,angle+spread/2).closePath().fillPath();
+  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+}
+function ring(graphics,x,y,r,color,alpha,width) {
+  if (r > 0) graphics.lineStyle(width,color,alpha).strokeCircle(x,y,r);
+}
+
+function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx,frame) {
+  if (image.texture.key !== key) image.setTexture(key,frame);
+  else if (frame !== undefined && image.frame.name !== frame) image.setFrame(frame);
+  const scale = size/Math.max(image.width,image.height);
+
+  starfalls(world) {
+    const g = this.over, radius = DATA.ultimates.orb.radius;
+    for (const target of world.ult.starfalls) {
+      let free;
+      let tracked = false;
+      for (const fall of this.falls) {
+        if (fall.target === target) {
+          tracked = true;
+          break;
+        }
+        if (!fall.target) free ??= fall;
+      }
+      if (!tracked && free) free.target = target;
+    }
+    // Sim removes the entries at impact. Retain the previously seen position for the burst.
+    for (const fall of this.falls) {
+      if (!fall.target) continue;
+      const {x,y,at} = fall.target;
+      const age = world.time-at;
+      if (age < 0) {
+        ring(g,x,y,radius,0x9f608f,0.65,3);
+        star(g,x,y,radius*0.45,-Math.PI/2,0x6c416d,0.48);
+      } else if (age < DATA.v4.burstLife) {
+        const progress = age/DATA.v4.burstLife;
+        display(fall,"fx-burst",x,y,radius*(1+progress),1-progress);
+        this.ultimateGlow(x,y,P.glow.ultSize,1-progress);
+      } else {
+        fall.target = null;
+        fall.setVisible(false);
+      }
+    }
+  }
+
+  ultimateCast(cast,player) {
+    const {weapon,t,duration,angle} = cast;
+    const fade = 1-clamp(t/duration,0,1);
+    if (weapon === "vacuum") {
+      const x = cast.x ?? player.x, y = cast.y ?? player.y;
+      this.shockwave(x,y,DATA.ultimates.vacuum.range*(1-fade),fade);
+      this.ultimateGlow(x,y,P.glow.ultSize,fade);
+    } else if (weapon === "laser") {
+      const {length,width} = DATA.ultimates.laser;
+      const x = player.x+Math.cos(angle)*length, y = player.y+Math.sin(angle)*length;
+      this.over.lineStyle(width,0xc45680,0.85).lineBetween(player.x,player.y,x,y);
+      this.over.lineStyle(width/3,0xfff7df,0.95).lineBetween(player.x,player.y,x,y);
+      star(this.over,x,y,width,angle,0xfff7df,0.9);
+      this.ultimateGlow(player.x,player.y);
+      this.ultimateGlow(x,y);
+    } else if (weapon === "sugar") {
+      this.whiteout = true;
+    }
+  }
+
+  ultimates(world) {
+    const {ult,player} = world;
+    this.whiteout = false;
+    if (!ult) return;
+    if (ult.lastFired !== this.lastUltimate) {
+      this.lastUltimate = ult.lastFired;
+      if (ult.lastFired?.weapon === "marimba") {
+        this.marimbaX = player.x;
+        this.marimbaY = player.y;
+        const {count,perSecond} = DATA.ultimates.marimba;
+        this.marimbaUntil = ult.lastFired.at+count/perSecond;
+      }
+    }
+    if (ult.active) this.ultimateCast(ult.active,player);
+    // The newest cast is active; older casts can still be ticking in parallel.
+    if (ult.casts) for (const cast of ult.casts) {
+      if (cast !== ult.active) this.ultimateCast(cast,player);
+    }
+    if (world.time < this.marimbaUntil) this.ultimateGlow(this.marimbaX,this.marimbaY,P.glow.ultSize/2);
+    this.starfalls(world);
+  }
+
+  snowfall(time,enabled) {
+    const {width,height} = this.camera;
+    const visible = this.whiteout && enabled;
+    this.snowVignette.setVisible(visible);
+    if (!visible && !this.snowVisible) return;
+    this.densityLod = this.densityLod
+      ? world.enemies.used >= P.lodReleaseThreshold
+      : world.enemies.used > P.lodThreshold;
+    const {visual,player} = world;
+    const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+    this.midbossGlow.clear();
+    this.bombFlash.clear();
+    this.glowsEnabled = !visual.reduced;
+    const oldFrost = this.frostUsed, oldUltGlows = this.ultGlowUsed, oldGemGlows = this.gemGlowUsed;
+    this.frostUsed = this.ultGlowUsed = this.gemGlowUsed = 0;
+    this.ultimates(world);
+    this.revival(world);
+    this.snowfall(world.time,!visual.reduced);
+    this.animEnabled = Hoshikuzu.presentationFlags?.anim !== false;
+    if (world.time > this.playerMotionTime) {
+      this.playerWalkTime = world.movingPlayer
+        ? this.playerWalkTime+world.time-this.playerMotionTime : 0;
+      this.playerMotionTime = world.time;
+    }
+    this.target.setPosition(x,y);
+    this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+    const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
+    if (bossFlash) this.camera.flash(350,255,239,183,true);
+    if (world.level > this.level && !visual.reduced) {
+      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+      this.emitParticles(this.particles,32,x,y-18);
+    }
+    if (world.shake > this.shake && !visual.reduced) {
+      this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+    }
+    this.boss = world.boss;
+    this.killedBoss = world.bossDefeated;
+    this.level = world.level;
+    this.shake = world.shake;
+    if (!visual.reduced) {
+      if (this.qualityLevel < 2) {
+        if (world.movingPlayer && visual.trailAt > this.lastTrailAt) {
+          this.emitParticles(this.particles,1,x,y+P.footOffset);
+        }
+        for (const trail of visual.trails.items) if (trail.active) {
+          star(g,trail.x,trail.y,P.trailSize,world.time,GOLD,trail.life/P.trailLife);
+        }
+      }
+      if (visual.laserCharge > 0) {
+        const r = P.chargeRadius*visual.laserCharge;
+        g.fillStyle(0xff8bb1,visual.laserCharge*0.22).fillCircle(x,y,r*1.25);
+        g.fillStyle(0xfff5c8,visual.laserCharge*P.chargeAlpha).fillCircle(x,y,r);
+      }
+      for (const p of visual.levelStars.items) if (p.active) {
+        star(over,p.x,p.y-(P.levelLife-p.life)*P.levelStarSpeed,P.trailSize,world.time,GOLD,p.life/P.levelLife);
+      }
+    }
+    this.lastTrailAt = visual.trailAt;
+    this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
+    this.sync(this.notes,visual.notes.items,this.note);
+    this.shots(world);
+    this.sync(this.enemies,world.enemies.items,this.enemy);
+    this.sync(this.bursts,world.bursts.items,this.burst);
+    for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
+    this.sync(this.gems,world.dust.items,this.gem);
+    for (let i = this.gemGlowUsed; i < oldGemGlows; i++) this.gemGlows[i].setVisible(false);
+    for (let i = this.ultGlowUsed; i < oldUltGlows; i++) this.ultGlows[i].setVisible(false);
+    for (let i = this.frostUsed; i < oldFrost; i++) this.frost[i].setVisible(false);
+    this.sync(this.heals,world.heals.items,this.heal);
+    this.sync(this.bombs,world.bombs.items,this.bomb);
+    this.sync(this.enemyShots,world.enemyShots.items,this.enemyShot);
+    this.drawNumbers(world);
+    this.drawFountains(world);
+    const attackAge = world.time-visual.attackAt;
+    const attacking = attackAge < P.poseInterval;
+    const attackPose = attacking && this.scene.textures.exists("player-pose2");
+    const walk = this.animEnabled && this.playerWalkTime > 0 && !attackPose ? this.playerWalk : null;
+    const pose = walk?.key ?? (attackPose ? "player-pose2" : "player");
+    const frame = walk ? animationFrame(walk,this.playerWalkTime) : undefined;
+    const attackBob = this.animEnabled && this.playerWalk && attacking
+"use strict";
+
+{
+const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+function checkEvolutions() {
+  const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11,arare:34,okaki:24};
+  return weaponIds.map(id => {
+    const world = createWorld(720,510,() => 0);
+    const elite = addEnemy(world,"golem",100,100,eliteOptions);
+    strike(world,elite,elite.hp);
+    assert(near(world.ult.charge,40*0.7*1.12*1.06),"撃破時の奥義ゲージ加算が不一致");
+  });
+
+  check("v10: パッシブは4種まで、所持済みはLv5まで提示", () => {
+    const world = game();
+    for (const id of weaponIds) world.enabled.set(id,{level:5,evolved:true});
+    for (const id of ["might","speed","armor","magnet"]) pick(world,id);
+    const choices = offer(world);
+    assert(choices.length === 3 && choices.every(id => world.passives.has(id)) &&
+      world.upgradeCandidates.every(id => world.passives.has(id)),"未所持の5種目が候補に入りました");
+  });
+
+  check("v10: 炎のドリルは進化とLv5が揃った瞬間に一度だけ発動", () => {
+    const world = game();
+    world.enabled.set("senbei",{level:5,evolved:false});
+    for (let i = 0; i < 4; i++) pick(world,"might");
+    pick(world,"evolve-senbei");
+    fire(world,"senbei",5,true);
+    assert(world.shots.used === 3 && !world.synergyEvents.length,"条件達成前に効果が出ました");
+    world.shots.clear();
+    pick(world,"might");
+    fire(world,"senbei",5,true);
+    pick(world,"kiwami-might");
+    assert(world.shots.used === 4 && world.synergies.has("drillFlame") &&
+      world.synergyEvents.join() === "drillFlame","発動時の効果またはイベントが不一致");
+  });
+
+  check("v10: プール枯渇時は極み3択、エンドレスLv20から1枠をローテーション", () => {
+    const normal = game();
+    for (const id of weaponIds) normal.enabled.set(id,{level:5,evolved:true});
+    for (const id of ["might","speed","armor","magnet"]) normal.passives.set(id,5);
+    const choices = offer(normal);
+    assert(new Set(choices).size === 3 && choices.every(id => id.startsWith("kiwami-")),"枯渇時の提示が不一致");
+    const endless = game("endless");
+    endless.level = 18;
+    assert(offer(endless).every(id => !id.startsWith("kiwami-")),"Lv19で極みが出ました");
+    const rotation = [];
+    for (let i = 0; i < 7; i++) {
+      const cards = offer(endless).filter(id => id.startsWith("kiwami-"));
+      assert(cards.length === 1,"極みが1枠ではありません");
+      rotation.push(cards[0]);
+      chooseUpgrade(endless,cards[0]);
+    }
+    assert(new Set(rotation.slice(0,6)).size === 6 && rotation[6] === rotation[0] &&
+      endless.kiwami.get("might") === 2,"極みのローテーションまたは累積が不一致");
+  });
+
+  check("v10: 共鳴はエンドレスのみ50星屑ごとに増加", () => {
+    for (const mode of ["normal","endless"]) {
+      const world = game(mode);
+      for (const [dust,steps] of [[49,0],[1,1],[49,1],[1,2]]) {
+        gainXp(world,dust,0);
+        assert(world.resonanceSteps === (mode === "endless" ? steps : 0) && world.xp === 0,
+          "共鳴段数または通貨とXPの分離が不一致");
+      }
+      const target = addDummy(world,"golem",100,100);
+      strike(world,target,100);
+      assert(near(target.damage,mode === "endless" ? 102 : 100),"共鳴のダメージが不一致");
+    }
+  });
+
+  check("v10: 噴水の通貨・XP・ボムと満杯時の合算", () => {
+    for (const [type,elite,total,count] of [["golem",true,40,24],["midboss",false,150,62],["boss",false,400,224]]) {
+      const world = game();
+      const enemy = addEnemy(world,type,100,100,{elite});
+      strike(world,enemy,enemy.hp);
+      const gems = active(world.dust);
+      assert(gems.length === count && gems.reduce((sum,gem) => sum+gem.value,0) === total &&
+        gems.every(gem => gem.xpValue === 1) && world.fxEvents.length === 1 &&
+        world.fxEvents[0].type === "fountain" && world.fxEvents[0].total === total &&
+        world.bombs.used === Number(type === "boss"),"噴水の内訳またはボムが不一致");
+    }
+    const full = game();
+    while (full.bombs.used < DATA.items.bomb.capacity) addBomb(full,0,0);
+    while (full.dust.used < DATA.limits.dust) dropDust(full,{type:"slime",x:0,y:0});
+    const boss = addEnemy(full,"boss",100,100);
+    strike(full,boss,boss.hp);
+    const gems = active(full.dust);
+    assert(full.heals.used === 1 && gems.length === 500 && full.xp === 0 &&
+      gems.reduce((sum,gem) => sum+gem.value,0) === 900 &&
+      gems.reduce((sum,gem) => sum+gem.xpValue,0) === 724,"満杯時の回復・星屑合算が不一致");
+  });
+
+  check("v10: 大吸引・音色の目利き・鉄壁の衛星の発動効果", () => {
+    const vacuum = game();
+    const {x,y} = vacuum.player;
+    vacuum.enabled.set("vacuum",{level:5,evolved:false});
+    for (let i = 0; i < 5; i++) pick(vacuum,"magnet");
+    pick(vacuum,"evolve-vacuum");
+    dropDust(vacuum,{type:"slime",x:x+200,y});
+    dropDust(vacuum,{type:"slime",x:x+50,y});
+    const inRange = addDummy(vacuum,"slime",x+175,y);
+    fire(vacuum,"vacuum",5,true);
+    assert(inRange.damage === 26 && active(vacuum.dust)[0].x === x+80 &&
+      active(vacuum.dust)[1].x === x,"大吸引の範囲または引き寄せ距離が不一致");
+
+    const notes = game();
+    notes.enabled.set("marimba",{level:5,evolved:false});
+    for (let i = 0; i < 5; i++) pick(notes,"xp");
+    pick(notes,"evolve-marimba");
+    notes.player.magnet = 0;
+    addEnemy(notes,"slime",x+55,y);
+    for (let i = 0; i < 12; i++) tick(notes);
+    assert(notes.kills === 1 && active(notes.dust).filter(gem => gem.value === 1).length === 2,
+      "音符による追加の星屑がありません");
+
+    const shield = game();
+    shield.enabled.set("okaki",{level:5,evolved:false});
+    for (let i = 0; i < 5; i++) pick(shield,"armor");
+    pick(shield,"evolve-okaki");
+    fire(shield,"okaki",5,true);
+    assert(shield.okaki.satellites[0].size === 40 && !hurtPlayer(shield,10) &&
+      shield.guardFlashAt === 0 && shield.guardReadyAt === 6 && shield.player.hp === 100,
+      "衛星サイズまたは最初の接触無効化が不一致");
+    assert(hurtPlayer(shield,10) && near(shield.player.hp,100-10*0.93**5),"再使用待ち中に無効化されました");
+    shield.time = 6;
+    assert(!hurtPlayer(shield,10) && shield.guardFlashAt === 6,"6秒後に再使用できません");
+  });
+
+  check("v10: 音速あられは加速し、撃破から子弾を一度だけ生成", () => {
+    const world = game();
+    const {x,y} = world.player;
+    world.enabled.set("arare",{level:5,evolved:false});
+    for (let i = 0; i < 5; i++) pick(world,"speed");
+    pick(world,"evolve-arare");
+    world.enabled.get("arare").next = Infinity;
+    const first = addEnemy(world,"slime",x+55,y);
+    const second = addEnemy(world,"golem",x+150,y);
+    second.hp = 1;
+    addDummy(world,"golem",x+250,y);
+    fire(world,"arare",5,true);
+    const [missile,...otherShots] = active(world.shots);
+    for (const shot of otherShots) world.shots.release(shot);
+    tick(world);
+    assert(near(missile.x-x,420*1.35/60),"シナジーの弾速が不一致");
+    for (let i = 0; i < 5; i++) tick(world);
+    const [child] = active(world.shots);
+    assert(!first.active && world.shots.used === 1 && child.missileChild && child.target === second &&
+      child.damage === 17,"撃破後の子弾が不一致");
+    for (let i = 0; i < 20; i++) tick(world);
+    assert(!second.active && world.shots.used === 0,"子弾から再分裂しました");
+  });
+
+  check("v10: ダメージ倍率の適用後に奥義のボス級上限を判定", () => {
+    const world = game();
+    const {x,y} = world.player;
+    world.enabled.set("vacuum",{level:5,evolved:true,next:Infinity});
+    for (let i = 0; i < 5; i++) pick(world,"might");
+    pick(world,"kiwami-might");
+    const enemy = addDummy(world,"boss",x+100,y);
+    world.ult.charge = world.ult.max;
+    for (let i = 0; i < 43; i++) tick(world);
+    assert(enemy.damage === 700 && world.ult.capUsed === 700,"倍率適用後のボス級上限が不一致");
+  });
+
+  check("v10: あられは追尾を再取得し、進化で爆風、奥義で24発", () => {
+    const world = game();
+    const {x,y} = world.player;
+    const first = addEnemy(world,"slime",x+50,y);
+  const expectedDamage = {
+    senbei:[12,15,19,23,29], vacuum:[10,13,16,20,24], marimba:[7,9,11,14,17],
+    orb:[9,11,14,18,22], laser:[22,28,34,43,54], sugar:[4,5,6,8,10],
+    arare:[14,18,22,27,34], okaki:[10,13,16,20,24]
+  };
+  const results = [];
+  for (const [id,damage] of Object.entries(expectedDamage)) {
+    for (let level = 1; level <= 5; level++) {
+      const world = createWorld(720,510,() => 0);
+      const {x,y} = world.player;
+      addDummy(world,"slime",x+64,y);
+      fire(world,id,level);
+      const enabled = new Map();
+      for (let i = 0; i < 30; i++) simulate(world,DATA.simulation.step,{x:0,y:0},enabled);
+      const target = world.enemies.items[0];
+      results.push({name:`発動 ${id} Lv ${level}`,passed:world.enemies.used === 1 && target.active &&
+        world.hits >= 1 && target.lastDamage === damage[level-1]});
+    }
+  }
+  return results;
+}
+
+function checkWorldClamp() {
+  const {width,height} = DATA.WORLD;
+  const fixture = createWorld(width,height,() => 0), r = DATA.simulation.playerRadius;
+  fixture.player.x = width-r;
+  fixture.player.y = height-r;
+  const enabled = new Map();
+  simulate(fixture,DATA.simulation.step,{x:1,y:1},enabled);
+  if (fixture.player.x !== width-r || fixture.player.y !== height-r) return false;
+  fixture.player.x = fixture.player.y = r;
+  simulate(fixture,DATA.simulation.step,{x:-1,y:-1},enabled);
+  return fixture.player.x === r && fixture.player.y === r;
+}
+
+Hoshikuzu.checkWorldClamp = checkWorldClamp;
+Hoshikuzu.checkWeaponLevels = checkWeaponLevels;
+Hoshikuzu.runGameAssertions = runGameAssertions;
+Hoshikuzu.checkEvolutions = checkEvolutions;
+}
+5:class Pool {
+196:function addDummy(world, type, x, y) {
+453:function nearestEnemy(world, x = world.player.x, y = world.player.y, exclude) {
+audio-analyze.mjs
+icon-slice.mjs
+loop-process.mjs
+perf-profile.mjs
+play-bot.mjs
+sheet-check.mjs
+
+exec
+/bin/bash -lc "sed -n '1,58p;165,207p;445,477p' js/simulation.js
+rg -n 'function strike|splitEnemy|sh ots|shots\\(world\\)|function game|function offer' js/{simulation,selftest}.js js/scenes/WorldView.js
+sed -n '305,342p' js/scenes/WorldView.js
+sed -n '1,85p' tests/regression.mjs
+rg -n 'viewWidth|viewHeight' js/data.js
+rg -n 'split|release\\(enemy' js/simulation.js" in /home/hatch/workspace/hz-i9-fix2
+ succeeded in 0ms:
+"use strict";
+
+{
+const {DATA} = Hoshikuzu;
+class Pool {
+  constructor(capacity, makeItem = () => ({})) {
+    this.items = Array.from({length:capacity}, () => Object.assign(makeItem(), {active:false}));
+    this.used = 0;
+  }
+  take() {
+    for (const item of this.items) {
+      if (item.active) continue;
+      item.active = true;
+      this.used++;
+      return item;
+    }
+    return null;
+  }
+  release(item) {
+    if (!item.active) return;
+    item.active = false;
+    this.used--;
+  }
+  clear() {
+    for (const item of this.items) this.release(item);
+  }
+}
+
+const presentation = DATA.presentation;
+const effectPools = ["dissolves","trails","notes"];
+const weaponIds = Object.keys(DATA.weapons);
+const enemySpriteNames = {slime:"enemy-slime",golem:"enemy-golem",rice:"enemy-rice",crow:"enemy-crow",boss:"enemy-boss",
+  midboss:"enemy-midboss",split:"enemy-slime",mini:"enemy-slime"};
+const dummyOptions = {dummy:true}, eliteOptions = {elite:true};
+const enemyIds = ["slime","golem","rice"];
+const tau = 2 * Math.PI;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const damageAt = (weapon, level) => Math.round(weapon.damage * DATA.damageMultiplier ** (level - 1));
+
+function interpolate(points, time) {
+  if (time <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [end,value] = points[i];
+    if (time > end) continue;
+    const [start,previous] = points[i-1];
+    if (time === end) return value;
+    return previous+(value-previous)*(time-start)/(end-start);
+  }
+  return points[points.length-1][1];
+}
+
+function spawnIntervalAt(time) {
+  return Math.max(DATA.difficulty.spawnMin,interpolate(DATA.difficulty.spawnPoints,time));
+}
+
+function hpScaleAt(time) {
+  return interpolate(DATA.difficulty.hpPoints,time);
+}
+  enemy.type = type;
+  enemy.index = index;
+  enemy.order = ++world.enemyOrder;
+  enemy.radius = radius*(elite ? stats.scale : 1);
+  enemy.x = x;
+  enemy.y = y;
+  enemy.vx = enemy.vy = 0;
+  enemy.hp = enemy.maxHp = maxHp;
+  enemy.elite = elite;
+  enemy.dummy = dummy;
+  enemy.spriteName = enemySpriteNames[type];
+  enemy.spawnedAt = world.time;
+  enemy.moveX = enemy.moveY = 0;
+  enemy.flightLeft = enemy.flightTop = 0;
+  enemy.flightRight = world.width;
+  enemy.flightBottom = world.height;
+  enemy.headingX = Math.cos(angle);
+  enemy.headingY = Math.sin(angle);
+  enemy.damage = enemy.lastDamage = enemy.flash = enemy.orbReady = enemy.okakiReady = 0;
+  enemy.hurtAt = -Infinity;
+  enemy.nextDash = world.time+boss.dashEvery;
+  enemy.nextSummon = world.time+boss.summonEvery;
+  enemy.entryEnd = enemy.slowUntil = 0;
+  enemy.entryLanded = false;
+  enemy.burstWarnUntil = 0;
+  enemy.burstAt = enemy.nextBurst = Infinity;
+  enemy.dashStart = enemy.dashEnd = Infinity;
+  enemy.dashAimed = false;
+  return enemy;
+}
+
+function addDummy(world, type, x, y) {
+  const {radius} = DATA.enemies[type];
+  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius),dummyOptions);
+}
+
+function burst(world, enemy) {
+  const {min,max,lifeMin,lifeMax} = DATA.feel.stars;
+  const {capCombo,fastCombo,fastScale} = presentation.comboFx;
+  const combo = world.visual.combo;
+  const baseCount = min+Math.floor(Math.random()*(max-min+1));
+  const count = Math.floor(baseCount*(1+Math.min(combo,capCombo)/capCombo));
+  const speedScale = combo >= fastCombo ? fastScale : 1;
+  world.levelup.life = Math.max(0,world.levelup.life-elapsed);
+  for (const particle of visual.levelStars.items) {
+    if (!particle.active) continue;
+    particle.life -= elapsed;
+    if (particle.life <= 0) visual.levelStars.release(particle);
+  }
+}
+
+function nearestEnemy(world, x = world.player.x, y = world.player.y, exclude) {
+  let target;
+  let shortest = Infinity;
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active || enemy === exclude || bossEntering(world,enemy)) continue;
+    const dx = enemy.x-x, dy = enemy.y-y;
+    const distance = dx*dx + dy*dy;
+    if (distance < shortest) {
+      shortest = distance;
+      target = enemy;
+    }
+  }
+  return target;
+}
+
+function aim(world, target = nearestEnemy(world)) {
+  const player = world.player;
+  if (!target || (target.x === player.x && target.y === player.y)) return player.angle;
+  return Math.atan2(target.y-player.y,target.x-player.x);
+}
+
+function newShot(world, kind, angle, damage, life, evolution) {
+  const shot = world.shots.take();
+  if (!shot) return null;
+  shot.hit.fill(0);
+js/simulation.js:249:function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
+js/simulation.js:343:  if (enemy.type === "split") splitEnemy(world,enemy);
+js/simulation.js:348:function splitEnemy(world, enemy) {
+js/simulation.js:1784:function offerUpgrade(world) {
+js/simulation.js:1948:function gameRecord(world, progress = 1) {
+js/scenes/WorldView.js:418:  shots(world) {
+js/scenes/WorldView.js:691:    this.shots(world);
+      frame = dashWarning ? 2 : dashing ? 3 : moving ? animationFrame(this.bossWalk,world.time-enemy.spawnedAt) : 0;
+    }
+    const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+    if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
+      .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+    display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
+      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+    if (this.whiteout && !flash && this.scene.textures.exists(pose+"-flash")) {
+      const overlay = this.frost[this.frostUsed++];
+      display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
+        0.28,angle,sx,sy,frame);
+    }
+  }
+
+  dissolve(image,item) {
+    const fade = item.life/P.dissolveLife;
+    const art = enemyArt[item.type];
+    const pose = this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type];
+    display(image,this.texture(pose+(item.elite ? "-elite" : art.tint ? "-split" : "")),item.x,item.y,
+      art.size*(item.elite ? DATA.events.elite.scale : 1),fade,0,1+(1-fade)*(P.dissolveScale-1));
+  }
+
+  burst(image,item,index) {
+    const progress = 1-item.life/DATA.v4.burstLife;
+    display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
+    if (item.serial !== this.burstIds[index]) {
+      this.burstIds[index] = item.serial;
+      if (!this.world.visual.reduced && !this.densityLod) this.emitParticles(this.particles,8,item.x,item.y);
+    }
+  }
+
+  note(image,item) {
+    display(image,this.texture("fx-note"),item.x,item.y-(P.noteLife-item.life)*P.noteRise,
+      P.noteSize,item.life/P.noteLife);
+  }
+
+  gem(image,item) {
+    display(image,this.texture("gem"),item.x,item.y,item.size);
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+// v10 additions. Keep all pre-v10 weapon and evolution data in the v7 comparison.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+assert.equal(passives.slots,4);
+assert.equal(passives.offerWeight,2);
+assert.deepStrictEqual(Object.entries(passives).filter(([,passive]) => passive.max)
+  .map(([id,{max,per}]) => [id,max,per]),[
+  ['might',5,0.08],['speed',5,0.04],['armor',5,0.93],['magnet',5,18],['hp',5,20],['xp',5,0.06]
+]);
+assert.deepStrictEqual(Object.values(kiwami).map(card => card.per),[1.03,1.02,15,10,1.03,1.06]);
+assert.deepStrictEqual(endlessGrowth,{dustPerStep:50,mightPerStep:0.01});
+assert.deepStrictEqual(Object.entries(synergies).map(([id,{weapon,passive,level}]) => [id,weapon,passive,level]),[
+  ['drillFlame','senbei','might',5],['bigSuction','vacuum','magnet',5],['noteEye','marimba','xp',5],
+  ['ironWall','okaki','armor',5],['sonicArare','arare','speed',5]
+]);
+assert.deepStrictEqual(fountains,{
+  elite:{total:40,gems:[[5,4],[1,20]]},
+  midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+  boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
+});
+assert.deepStrictEqual(presentation.fountain,{life:0.7,rise:260});
+console.log('PASS v10 schema snapshot');
+
+if (simulationOnly) {
+  for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {
+    let config;
+    const rendererContext = {
+      Hoshikuzu:{DATA:context.Hoshikuzu.DATA,errors:{}},
+      URLSearchParams,location:{protocol,search:''},
+      document:{documentElement:{style:{setProperty(){}}}},
+      Phaser:{
+        AUTO:0,CANVAS:1,Scale:{},
+        Game:class { constructor(options) { config = options; } }
+      }
+    };
+    rendererContext.window = rendererContext;
+    runInNewContext(load('js/main.js'),rendererContext,{filename:'main.js'});
+    assert.equal(config.type,expected,protocol);
+  }
+  console.log('PASS file selects CANVAS and HTTP(S) selects Phaser AUTO');
+
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const H = context.Hoshikuzu;
+  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+  assert.equal(results.filter(result => !result.passed).length,0,JSON.stringify(results));
+  assert.ok(H.checkWorldClamp());
+  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+
+  const step = H.DATA.simulation.step;
+  const stationary = {x:0,y:0}, enabled = new Map();
+5:  WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+33:  midboss:"enemy-midboss",split:"enemy-slime",mini:"enemy-slime"};
+343:  if (enemy.type === "split") splitEnemy(world,enemy);
+344:  world.enemies.release(enemy);
+348:function splitEnemy(world, enemy) {
+351:  const {miniOffset,miniCount} = DATA.enemies.split;
+356:  world.soundEvents.add("split");
+843:        let split = killed ? enemy : null;
+851:            if (blastKill && !split) split = other;
+854:        if (sonic && split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
+855:          shot.evolution,shot.ultCast,split,split);
+1214:      world.enemies.release(enemy);
+1436:      const split = DATA.enemies.split;
+1437:      if (type === "slime" && world.time >= split.unlock && world.random() < split.chance) type = "split";
+
+exec
+/bin/bash -lc "sed -n '741,769p;1340,1387p' js/simulation.js
+sed -n '772,805p' js/selftest.js
+rg -n 'this.g =|this.over =|moveEnemy|updateShots\\(' js/scenes/WorldView.js js/simulation.js
+ls -l /opt/hatch/bin/*chrom* /opt/meta-chromium 2>/dev/null" in /home/hatch/workspace/hz-i9-fix2
+ succeeded in 0ms:
+    }
+    let radius;
+    let damage = shot.damage;
+    if (shot.kind === "senbei" || shot.kind === "ultdrill") {
+      const drill = shot.kind === "ultdrill" ? DATA.ultimates.senbei : null;
+      const returnScale = shot.evolution?.returnScale ?? 1;
+      const turnAfter = DATA.tuning.turnAfter/returnScale;
+      const returning = shot.age >= turnAfter;
+      const speed = DATA.tuning.senbeiSpeed*(drill?.speedScale ?? (returning ? returnScale : 1));
+      if (returning) {
+        if (!drill && world.synergies.has("drillFlame")) damage *= DATA.synergies.drillFlame.returnDamageMul;
+        if (!drill && previousAge < turnAfter) shot.hit.fill(0);
+        const dx = player.x-shot.x, dy = player.y-shot.y;
+        if (Math.hypot(dx,dy) <= speed*dt) {
+          if (!drill || --shot.tripsLeft === 0) {
+            world.shots.release(shot);
+          } else {
+            Object.assign(shot,{x:player.x,y:player.y,age:0,angle:aim(world)});
+            shot.hit.fill(0);
+          }
+          continue;
+        }
+        shot.angle = Math.atan2(dy,dx);
+      }
+      if (!world.visual.reduced && Math.floor(previousAge/presentation.senbeiGhostInterval) !==
+          Math.floor(shot.age/presentation.senbeiGhostInterval)) {
+        for (let i = Math.min(shot.ghostCount,shot.ghosts.length-1); i > 0; i--) {
+          const ghost = shot.ghosts[i], previous = shot.ghosts[i-1];
+          ghost.x = previous.x;
+    grid.build(satellites);
+  }
+  for (const shot of enemyShots.items) {
+    if (!shot.active) continue;
+    shot.x += shot.vx*dt;
+    shot.y += shot.vy*dt;
+    shot.life -= dt;
+    const margin = DATA.enemies.crow.exitMargin;
+    if (shot.life <= 0 || shot.x < -margin || shot.x > world.width+margin ||
+        shot.y < -margin || shot.y > world.height+margin) {
+      enemyShots.release(shot);
+    } else if ((grid?.query(shot.x,shot.y,shot.radius) ?? satellites)
+        .some(item => Math.hypot(item.x-shot.x,item.y-shot.y) <= item.size/2+shot.radius)) {
+      enemyShots.release(shot);
+    } else if (Math.hypot(player.x-shot.x,player.y-shot.y) <= DATA.simulation.playerRadius+shot.radius &&
+        hurtPlayer(world,shot.damage,false)) {
+      enemyShots.release(shot);
+      if (world.phase === "defeat") return;
+    }
+  }
+}
+
+const lines = {
+  playing:["先輩、工房の防衛は任せましたっ！","今度もこんがり守りきりましょう、先輩！"],
+  upgrade:["いい調子っ！ 次の強化、選んじゃいましょう！","星屑ゲットです、先輩！ どれでいきます？"],
+  midboss:["窯番ゴーレムです、先輩！ 焦げ玉に気をつけてっ！"],
+  lines:["先輩、米粒が列になって押し寄せますっ！"],
+  ring:["先輩、スライムに囲まれます！ 抜け道を探しましょうっ！"],
+  rush:["先輩、四方から米粒が来ますっ！"],
+  heal:["おにぎりで元気回復ですっ！"],
+  hit:["いたたっ、先輩、距離を取りましょう！","まだいけますっ！ 空いてる方へ！"],
+  clear:["やりましたね、先輩！ 工房は無事ですっ！","５分間、守りきりました！ お見事ですっ！"],
+  defeat:["先輩、次こそ守りきりましょう！","ここまで粘れましたよっ！ もう一勝負です！"]
+};
+// Card labels for the existing scene until it reads the v10 data directly.
+const growthChoices = Object.fromEntries([
+  ...passiveIds.map(id => [id,{label:() => DATA.passives[id].name}]),
+  ...kiwamiIds.map(id => [`kiwami-${id}`,{label:() => DATA.kiwami[id].name}])
+]);
+
+function speak(world, event) {
+  const index = world.lineCounts[event] ?? 0;
+  world.lineCounts[event] = index+1;
+  const line = lines[event][index % lines[event].length];
+  if (event === "rush") world.rushLine = line;
+  else world.line = line;
+}
+
+function checkV10(check, tick, assert) {
+  const {gainXp,hurtPlayer} = Hoshikuzu;
+  const near = (a,b) => Math.abs(a-b) < 1e-9;
+  const active = pool => pool.items.filter(item => item.active);
+  const game = (mode = "normal", mods) => {
+    const world = createGame(720,510,() => 0,{}, {mode,mods});
+    world.enabled.clear();
+    world.nextSpawn = Infinity;
+    setPhase(world,"playing");
+    return world;
+  };
+  const pick = (world,id) => {
+    setPhase(world,"upgrade");
+    world.choices = [id];
+    chooseUpgrade(world,id);
+  };
+  const offer = world => {
+    world.xp = xpNeeded(world.level);
+    checkLevel(world);
+    return world.choices;
+  };
+
+  check("v10: パッシブはメタと合成される", () => {
+    const world = game("normal",{hpAdd:10,magnetAdd:12,armorMul:0.94});
+    pick(world,"might");
+    pick(world,"armor");
+    pick(world,"magnet");
+    const target = addDummy(world,"golem",100,100);
+    strike(world,target,10);
+    hurtPlayer(world,10);
+    assert(near(target.damage,10.8) && near(world.player.hp,110-10*0.94*0.93) &&
+      world.player.magnet === 100,"火力・防御・吸引の合成が不一致");
+    const hp = world.player.hp;
+    pick(world,"hp");
+js/simulation.js:730:function updateShots(world, dt) {
+js/simulation.js:1251:  updateShots(world,dt);
+js/scenes/WorldView.js:159:    this.g = scene.add.graphics().setDepth(1);
+js/scenes/WorldView.js:161:    this.over = scene.add.graphics().setDepth(9);
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+
+/opt/meta-chromium:
+total 349372
+-rw-r--r-- 1 nobody nogroup     66019 Jan  1  1970 MANIFEST.json
+-rw-r--r-- 1 nobody nogroup       650 Jan  1  1970 README.md
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 chrome
+-rw-r--r-- 1 nobody nogroup    580553 Jan  1  1970 chrome_100_percent.pak
+-rw-r--r-- 1 nobody nogroup    946039 Jan  1  1970 chrome_200_percent.pak
+-rwxr-xr-x 1 nobody nogroup   2023248 Jan  1  1970 chrome_crashpad_handler
+-rw-r--r-- 1 nobody nogroup  10824576 Jan  1  1970 icudtl.dat
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libEGL.so
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libGLESv2.so
+lrwxrwxrwx 1 nobody nogroup        12 Jan  1  1970 libGLESv2_test.so -> libGLESv2.so
+-rwxr-xr-x 1 nobody nogroup   4069672 Jan  1  1970 libvk_swiftshader.so
+-rwxr-xr-x 1 nobody nogroup    691632 Jan  1  1970 libvulkan.so.1
+drwxr-xr-x 1 nobody nogroup     13568 Jan  1  1970 locales
+-rw-r--r-- 1 nobody nogroup  27741339 Jan  1  1970 resources.pak
+-rw-r--r-- 1 nobody nogroup    355928 Jan  1  1970 snapshot_blob.bin
+-rw-r--r-- 1 nobody nogroup    709560 Jan  1  1970 v8_context_snapshot.bin
+-rw-r--r-- 1 nobody nogroup       107 Jan  1  1970 vk_swiftshader_icd.json
+
+apply patch
+patch: completed
+/home/hatch/workspace/hz-i9-fix2/SCHEMA.md
+/home/hatch/workspace/hz-i9-fix2/js/simulation.js
+diff --git a/SCHEMA.md b/SCHEMA.md
+index 07ecd114954aab2b235074d32ad1f347ca86cfa0..1db54e46c710d25acc3c3dd2820dcac7f7f1816e
+--- a/SCHEMA.md
++++ b/SCHEMA.md
+@@ -562,15 +562,16 @@
+ | xp | 目利きの極み | XP ×1.03 |
+ | ult | 奥義の極み | 奥義ゲージ加算 ×1.06 |
+ 
+-- 提示ルール: 通常モードでは、武器/進化/パッシブの候補が尽きた時だけ
+-  3択全てが極みになる。エンドレスではプレイヤーレベル 20 以上で、
+-  3択のうち1枠が極み（6種をローテーション）になる。
++- 提示ルール: エンドレスではプレイヤーレベル 20 以上で、3択のうち
++  1枠を極みに割り当てる。通常候補だけでは3択に満たない場合は、
++  通常候補の抽選後に不足分を極みで補充する。候補が尽きた場合は
++  3択全てが極みになる。極みは既存カーソルの続きから6種をローテーションする。
+ - 取得回数は world.kiwami（Map: id → count）で保持し、ビルドパネルに
+   合計回数を表示する。効果はパッシブの後に合成する。
+ 
+ ### 星屑共鳴 (endlessGrowth) — エンドレス専用
+ - エンドレスでのみ有効。そのランで拾った星屑 50 ごとに、全ダメージ
+-  ×1.01 の段が1つ累積する（上限なし）。
++  +1% の段が1つ増え、段ごとの +1% は加算で累積する（上限なし）。
+   段数 = floor(world.dustCollected / 50)。HUD に「共鳴 +N%」と表示する。
+ - 通常モードでは一切効かない（星屑は従来通りメタ通貨として貯まる）。
+ 
+diff --git a/js/simulation.js b/js/simulation.js
+index 7a2ec79063e130c55e612b758f1aeb56f7cb4846..177b7698260d319339ee313bb0370c34f80b38a9
+--- a/js/simulation.js
++++ b/js/simulation.js
+@@ -492,15 +492,17 @@
+   return shot;
+ }
+ 
+-function launchMissile(world, damage, evolution, cast, origin = world.player, exclude) {
++function launchMissile(world, damage, evolution, cast, split) {
+   const weapon = DATA.weapons.arare;
++  const origin = split ?? world.player;
++  const exclude = split && split.enemy.order === split.order ? split.enemy : undefined;
+   const target = nearestEnemy(world,origin.x,origin.y,exclude);
+-  if (exclude && !target) return;
++  if (split && !target) return;
+   const angle = target ? Math.atan2(target.y-origin.y,target.x-origin.x) : world.player.angle;
+   const shot = newShot(world,"arare",angle,damage,weapon.life,evolution);
+   if (!shot) return;
+   Object.assign(shot,{x:origin.x,y:origin.y,homing:true,target,targetOrder:target?.order,
+-    missileChild:!!exclude,ultCast:cast});
++    missileChild:!!split,ultCast:cast});
+ }
+ 
+ function steerShot(shot, target, limit) {
+@@ -513,10 +515,13 @@
+ function drumWave(world, x, y, damage, range, evolution) {
+   if (world.synergies.has("bigSuction")) {
+     const {rangeAdd,dustPull} = DATA.synergies.bigSuction;
++    const {viewWidth,viewHeight} = DATA.WORLD;
++    const halfWidth = viewWidth/2+64, halfHeight = viewHeight/2+64;
+     range += rangeAdd;
+     for (const dust of world.dust.items) {
+       if (!dust.active) continue;
+       const dx = world.player.x-dust.x, dy = world.player.y-dust.y;
++      if (Math.abs(dx) > halfWidth || Math.abs(dy) > halfHeight) continue;
+       const distance = Math.hypot(dx,dy);
+       if (!distance) continue;
+       const fraction = Math.min(1,dustPull/distance);
+@@ -840,7 +845,7 @@
+       if (shot.kind === "arare") {
+         const config = shot.ultCast ? DATA.ultimates.arare : shot.evolution;
+         const sonic = world.synergies.has("sonicArare") && !shot.missileChild;
+-        let split = killed ? enemy : null;
++        let split = sonic && killed ? {x:enemy.x,y:enemy.y,order:enemy.order,enemy} : null;
+         if (config?.blastRadius) {
+           const {x,y} = enemy;
+           for (const other of world.enemies.items) {
+@@ -848,11 +853,11 @@
+                 Math.hypot(other.x-x,other.y-y) > config.blastRadius) continue;
+             const splash = damage*config.blastScale;
+             const blastKill = shot.ultCast ? ultDamage(world,shot.ultCast,other,splash) : strike(world,other,splash);
+-            if (blastKill && !split) split = other;
++            if (sonic && blastKill && !split) split = {x:other.x,y:other.y,order:other.order,enemy:other};
+           }
+         }
+-        if (sonic && split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
+-          shot.evolution,shot.ultCast,split,split);
++        if (split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
++          shot.evolution,shot.ultCast,split);
+         world.shots.release(shot);
+         break;
+       }
+@@ -1801,11 +1806,10 @@
+     if (level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
+     for (let i = 0; i < DATA.passives.offerWeight; i++) candidates.push(id);
+   }
+-  const kiwamiCount = !candidates.length ? DATA.growth.choices :
+-    Number(world.mode === "endless" && world.level >= 20);
++  const reservedKiwami = Number(world.mode === "endless" && world.level >= 20);
+   world.choices.length = 0;
+   world.choiceVersion++;
+-  for (let i = 0; i < DATA.growth.choices-kiwamiCount && candidates.length; i++) {
++  for (let i = 0; i < DATA.growth.choices-reservedKiwami && candidates.length; i++) {
+     const roll = world.random();
+     const index = i === 0 && evolutionCount
+       ? evolutionStart+Math.floor(roll*evolutionCount)
+@@ -1818,7 +1822,7 @@
+     }
+     candidates.length = remaining;
+   }
+-  for (let i = 0; i < kiwamiCount; i++) {
++  while (world.choices.length < DATA.growth.choices) {
+     world.choices.push(`kiwami-${kiwamiIds[world.kiwamiCursor]}`);
+     world.kiwamiCursor = (world.kiwamiCursor+1)%kiwamiIds.length;
+   }
+
+exec
+/bin/bash -lc "sed -n '730,745p;1230,1265p' js/simulation.js
+rg -n 'miniOffset|slime:|split:' js/data.js
+rg -n 'layoutSatellites|launchMissile' js/simulation.js
+sed -n '830,858p' PLAN.md" in /home/hatch/workspace/hz-i9-fix2
+ succeeded in 0ms:
+  if (!grid) enemyCollisionGrids.set(world,grid = new CollisionGrid());
+  grid.build(world.enemies.items);
+  return grid;
+}
+
+function updateShots(world, dt) {
+  const {player,enemies,shots} = world;
+  const useGrid = enemies.used*shots.used >= collisionGridMinPairs;
+  let grid, indexedOrder;
+  for (const shot of shots.items) {
+    if (!shot.active) continue;
+    const previousAge = shot.age;
+    shot.age += dt;
+    if (shot.age >= shot.life) {
+      world.shots.release(shot);
+      continue;
+          collisionCell(enemy.y) >= collisionCell(player.y-reach) &&
+          collisionCell(enemy.y) <= collisionCell(player.y+reach) &&
+          Math.hypot(player.x-enemy.x,player.y-enemy.y) <= reach) {
+        hurtPlayer(world,type.contact);
+        if (world.phase === "defeat") return;
+      }
+    }
+    enemy.vx *= friction;
+    enemy.vy *= friction;
+    enemy.flash = Math.max(0,enemy.flash-dt);
+  }
+  positionSatellites(world,dt);
+  updateEnemyShots(world,dt);
+  if (world.phase === "defeat") return;
+  for (const command of world.commands) command();
+  world.commands.length = 0;
+  enabled.forEach(fireDueWeapon,world);
+  const laser = enabled.get("laser");
+  visual.laserCharge = laser
+    ? clamp(1-(laser.next-world.time)/presentation.laserCharge,0,1) : 0;
+  for (const wave of world.secondWaves.items) {
+    if (!wave.active || world.time+1e-9 < wave.at) continue;
+    const evolution = DATA.evolutions.vacuum;
+    drumWave(world,wave.x,wave.y,wave.damage,evolution.range,evolution);
+    world.secondWaves.release(wave);
+  }
+  updateShots(world,dt);
+  updateSatellites(world);
+  updateUltimates(world,dt);
+  if (world.boss) {
+    const history = visual.bossHistory;
+    history[visual.bossHistoryIndex] = world.boss.hp;
+    visual.bossHistoryIndex = (visual.bossHistoryIndex+1)%history.length;
+    visual.bossGhost = history[visual.bossHistoryIndex];
+  }
+  collectHeals(world);
+116:    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},
+121:    split:{name:"二つ割りスライム", hp:26, speed:50, contact:8, dust:2,
+122:      unlock:100, chance:0.18, radius:15*1.3, miniOffset:14, miniCount:2},
+495:function launchMissile(world, damage, evolution, cast, split) {
+626:    for (let i = 0; i < count; i++) launchMissile(world,damage,evolution);
+859:        if (split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
+1028:        launchMissile(world,config.damage,DATA.evolutions.arare,cast);
+
+### ファイル所有マップ (v10 — 並行ワークストリーム)
+| WS | 所有ファイル | 備考 |
+|---|---|---|
+| WS-ASSETS | `assets/`（新規: icon-sheet 原画は `assets/src/`、切り出し `assets/icon-*.webp`）、`tools/icon-slice.mjs`（新規）, `tools/sheet-check.mjs` は実行のみ | imagegen は公式 Codex |
+| WS-CORE | `js/data.js`（v10 名前空間の追加と growthChoices 廃止に伴う差分のみ。旧名前空間は凍結）, `js/simulation.js`, `js/selftest.js`, `tools/play-bot.mjs`（方針末尾追加のみ） | sim の公開契約（下記）を守る |
+| WS-PERF | `tools/perf-profile.mjs`（群衆シナリオ＋内訳計測）, `js/scenes/WorldView.js`（ガバナー）, `js/simulation.js` の衝突判定まわりは WS-CORE 統合後に引き継ぐ | ベースラインは pristine worktree で先行計測 |
+| WS-UI | `js/scenes/UIScene.js`, `js/scenes/GameScene.js`, `js/scenes/DemoPanel.js`, `js/scenes/BootScene.js`（アイコン読み込み）, `index.html` | ビルドパネル/噴水ポップ/シナジーバナー |
+| 凍結 | `tests/data-baseline-v7.json`, `lib/`, `js/save.js`（変更なし見込み。必要なら理由を記録してから） | 回帰テストの拡張は各 WS が自分の節を足し、統合ランが全体を通す |
+
+インターフェース契約（並行開始前に固定）:
+- sim が公開する状態: `world.passives`（Map id→level）、
+  `world.kiwami`（Map id→count）、`world.synergies`（Set of id）、
+  `world.resonanceSteps`（エンドレスの共鳴段数、通常は 0）、
+  `world.synergyEvents`（発動したシナジー id のキュー、render が消費）。
+- 実効ステータスは sim 内で合成し、render は world.player の実効値を
+  読む（従来方式の継承）。ダメージ倍率は
+  基礎 × メタ × パッシブ might × 極み might × 共鳴 の順で sim が適用する。
+- ジェム: `gem.value`（通貨）と `gem.xpValue`（省略時 = value）を分離
+  する。噴水ジェムは xpValue = 1。
+- セーブ形式は v1 のまま変更しない（パッシブ/極み/共鳴はラン内のみ）。
+  工房の費用は DATA 側にあるため、費用再スケールはセーブ移行を伴わない。
+- 統合順: **WS-ASSETS と WS-CORE を並行 → WS-PERF と WS-UI を並行 →
+  統合ラン**。
+
+### Definition of Done (v10)
+- [ ] PLAN v10 / SCHEMA v10 がコードに先行している
+- [ ] テレメトリ T0 / Tbuild / Tendless10 / Tmax / Teconomy10 の達成可否が数値で示される
+- [ ] 回帰テスト ALL PASS（ビルドパネル/パッシブ/シナジー/噴水額/
+
+apply patch
+patch: completed
+/home/hatch/workspace/hz-i9-fix2/CHANGELOG.md
+/home/hatch/workspace/hz-i9-fix2/README.md
+/home/hatch/workspace/hz-i9-fix2/js/scenes/WorldView.js
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 0da9bcc51974b9985fa349ce0e3838736dc0f9cc..8d4f5ee37bcf9eeb12d40eff86d98432469f9ba9
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -3,6 +3,15 @@
+ プレイヤー向けの言葉で、各バージョンの変更を記録します。
+ バージョンはタイトル画面にも表示されています。
+ 
++## Ver 2.1.0 （2026-12-06）
++- 左下のビルドパネルとレベルアップ画面で、持っている武器やパッシブのレベルを確認できます。
++- 火力、移動速度、防御、吸引範囲、最大HP、経験値を強化する6種のパッシブを追加しました。
++- 誘導弾の「あられミサイル」と敵弾を防ぐ「おかき衛星」が登場します。どちらも進化と奥義を使えます。
++- エンドレスではLv20から繰り返し取れる「極み」が候補に入り、拾った星屑50個ごとに「星屑共鳴」で全ダメージが1%ずつ上がります。
++- 武器の進化と対応するパッシブの最大レベルをそろえると、5種のシナジーが発動します。
++- エリートやボスを倒すと星屑が噴水のように飛び散ります。ボスはボムを落とし、ボムが上限なら回復おにぎりを落とします。
++- 敵が多い場面での当たり判定を効率化し、描画が重くなると影や粒子などの演出を自動で減らします。
++
+ ## Ver 2.0.0 （2026-12-05）
+ - 武器を進化させると、敵を倒して奥義ゲージをためられます。満タンになると武器ごとの奥義がカットインとともに発動します。
+ - 工房で星屑を使って、美咲の体力や移動速度、星屑を引き寄せる範囲などを強化できます。強化は次の挑戦にも引き継がれます。
+diff --git a/README.md b/README.md
+index 5e6c308a198e9d8f4c2bdef7795706239f8012f3..fe9fe797cd96f76f4d5aaeaa5a439602ee04b84a
+--- a/README.md
++++ b/README.md
+@@ -12,3 +12,9 @@
+ - 自己検証: `?selftest` で自動プレイのスモークテスト結果を表示。
+ 
+ 作: 上田美咲（企画・設計・検証）／ 実装: Codex ／ レビュー: GPT
++
++## 開発ログ
++
++[公開ページで星屑サバイバルを遊ぶ](https://ueda-misaki.github.io/hoshikuzu-survival/)
++
++設計の変更と開発の経緯は [PLAN.md](PLAN.md) と [品質ループの記録（.logs）](.logs/) にあります。
+diff --git a/SCHEMA.md b/SCHEMA.md
+index 07ecd114954aab2b235074d32ad1f347ca86cfa0..1db54e46c710d25acc3c3dd2820dcac7f7f1816e
+--- a/SCHEMA.md
++++ b/SCHEMA.md
+@@ -562,15 +562,16 @@
+ | xp | 目利きの極み | XP ×1.03 |
+ | ult | 奥義の極み | 奥義ゲージ加算 ×1.06 |
+ 
+-- 提示ルール: 通常モードでは、武器/進化/パッシブの候補が尽きた時だけ
+-  3択全てが極みになる。エンドレスではプレイヤーレベル 20 以上で、
+-  3択のうち1枠が極み（6種をローテーション）になる。
++- 提示ルール: エンドレスではプレイヤーレベル 20 以上で、3択のうち
++  1枠を極みに割り当てる。通常候補だけでは3択に満たない場合は、
++  通常候補の抽選後に不足分を極みで補充する。候補が尽きた場合は
++  3択全てが極みになる。極みは既存カーソルの続きから6種をローテーションする。
+ - 取得回数は world.kiwami（Map: id → count）で保持し、ビルドパネルに
+   合計回数を表示する。効果はパッシブの後に合成する。
+ 
+ ### 星屑共鳴 (endlessGrowth) — エンドレス専用
+ - エンドレスでのみ有効。そのランで拾った星屑 50 ごとに、全ダメージ
+-  ×1.01 の段が1つ累積する（上限なし）。
++  +1% の段が1つ増え、段ごとの +1% は加算で累積する（上限なし）。
+   段数 = floor(world.dustCollected / 50)。HUD に「共鳴 +N%」と表示する。
+ - 通常モードでは一切効かない（星屑は従来通りメタ通貨として貯まる）。
+ 
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index e03d328de7d0e9383b814d0fda8302442a44027a..8d556820562562d77f68823bc5db06c06584e908
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -424,6 +424,12 @@
+       const {x,y,angle,age,life} = shot;
+       if (shot.kind === "marimba") {
+         display(note,this.texture("fx-note"),x,y,P.noteSize);
++      } else if (shot.kind === "arare") {
++        const radius = shot.missileChild ? 3 : 4;
++        const tail = radius*3;
++        g.lineStyle(2,0xe4b55e,0.85).lineBetween(x,y,x-Math.cos(angle)*tail,y-Math.sin(angle)*tail);
++        g.fillStyle(INK).fillCircle(x,y,radius+1);
++        g.fillStyle(0xfffdf5).fillCircle(x,y,radius);
+       } else if (shot.kind === "vacuum") {
+         ring(g,x,y,shot.range*age/life,0x697c54,1-age/life,5);
+       } else if (shot.kind === "laser") {
+@@ -458,6 +464,20 @@
+     }
+   }
+ 
++  satellites(world) {
++    const g = this.over;
++    const guardAge = world.time-world.guardFlashAt;
++    const bright = guardAge >= 0 && guardAge < 0.3 && Math.floor(guardAge*20)%2 === 0;
++    for (const {x,y,size} of world.okaki.satellites) {
++      const radius = size/2;
++      g.fillStyle(INK).fillCircle(x,y,radius);
++      g.fillStyle(bright ? 0xfff9df : 0xc2833d).fillCircle(x,y,radius*0.9);
++      ring(g,x,y,radius*0.7,0xf1c182,0.85,2);
++      g.fillStyle(0x925e32,0.85).fillCircle(x-radius*0.28,y-radius*0.18,radius*0.11)
++        .fillCircle(x+radius*0.26,y+radius*0.23,radius*0.09);
++    }
++  }
++
+   ultimateGlow(x,y,size = P.glow.ultSize,fade = 1) {
+     if (!this.glowsEnabled || this.ultGlowUsed === this.ultGlows.length) return;
+     display(this.ultGlows[this.ultGlowUsed++],"glow-dot",x,y,size,P.glow.alpha*fade);
+@@ -508,6 +528,9 @@
+       const x = cast.x ?? player.x, y = cast.y ?? player.y;
+       this.shockwave(x,y,DATA.ultimates.vacuum.range*(1-fade),fade);
+       this.ultimateGlow(x,y,P.glow.ultSize,fade);
++    } else if (weapon === "okaki") {
++      ring(this.over,player.x,player.y,cast.radius,0xd9a441,0.45+0.4*fade,6);
++      ring(this.over,player.x,player.y,cast.radius,0xfff6d2,0.85,2);
+     } else if (weapon === "laser") {
+       const {length,width} = DATA.ultimates.laser;
+       const x = player.x+Math.cos(angle)*length, y = player.y+Math.sin(angle)*length;
+@@ -689,9 +712,14 @@
+     this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
+     this.sync(this.notes,visual.notes.items,this.note);
+     this.shots(world);
++    this.satellites(world);
+     this.sync(this.enemies,world.enemies.items,this.enemy);
+     this.sync(this.bursts,world.bursts.items,this.burst);
+-    for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
++    let activeStars = 0;
++    for (const p of world.stars.items) {
++      if (!p.active || (this.qualityLevel >= 2 && activeStars++%2 !== 0)) continue;
++      star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
++    }
+     this.sync(this.gems,world.dust.items,this.gem);
+     for (let i = this.gemGlowUsed; i < oldGemGlows; i++) this.gemGlows[i].setVisible(false);
+     for (let i = this.ultGlowUsed; i < oldUltGlows; i++) this.ultGlows[i].setVisible(false);
+diff --git a/js/simulation.js b/js/simulation.js
+index 7a2ec79063e130c55e612b758f1aeb56f7cb4846..177b7698260d319339ee313bb0370c34f80b38a9
+--- a/js/simulation.js
++++ b/js/simulation.js
+@@ -492,15 +492,17 @@
+   return shot;
+ }
+ 
+-function launchMissile(world, damage, evolution, cast, origin = world.player, exclude) {
++function launchMissile(world, damage, evolution, cast, split) {
+   const weapon = DATA.weapons.arare;
++  const origin = split ?? world.player;
++  const exclude = split && split.enemy.order === split.order ? split.enemy : undefined;
+   const target = nearestEnemy(world,origin.x,origin.y,exclude);
+-  if (exclude && !target) return;
++  if (split && !target) return;
+   const angle = target ? Math.atan2(target.y-origin.y,target.x-origin.x) : world.player.angle;
+   const shot = newShot(world,"arare",angle,damage,weapon.life,evolution);
+   if (!shot) return;
+   Object.assign(shot,{x:origin.x,y:origin.y,homing:true,target,targetOrder:target?.order,
+-    missileChild:!!exclude,ultCast:cast});
++    missileChild:!!split,ultCast:cast});
+ }
+ 
+ function steerShot(shot, target, limit) {
+@@ -513,10 +515,13 @@
+ function drumWave(world, x, y, damage, range, evolution) {
+   if (world.synergies.has("bigSuction")) {
+     const {rangeAdd,dustPull} = DATA.synergies.bigSuction;
++    const {viewWidth,viewHeight} = DATA.WORLD;
++    const halfWidth = viewWidth/2+64, halfHeight = viewHeight/2+64;
+     range += rangeAdd;
+     for (const dust of world.dust.items) {
+       if (!dust.active) continue;
+       const dx = world.player.x-dust.x, dy = world.player.y-dust.y;
++      if (Math.abs(dx) > halfWidth || Math.abs(dy) > halfHeight) continue;
+       const distance = Math.hypot(dx,dy);
+       if (!distance) continue;
+       const fraction = Math.min(1,dustPull/distance);
+@@ -840,7 +845,7 @@
+       if (shot.kind === "arare") {
+         const config = shot.ultCast ? DATA.ultimates.arare : shot.evolution;
+         const sonic = world.synergies.has("sonicArare") && !shot.missileChild;
+-        let split = killed ? enemy : null;
++        let split = sonic && killed ? {x:enemy.x,y:enemy.y,order:enemy.order,enemy} : null;
+         if (config?.blastRadius) {
+           const {x,y} = enemy;
+           for (const other of world.enemies.items) {
+@@ -848,11 +853,11 @@
+                 Math.hypot(other.x-x,other.y-y) > config.blastRadius) continue;
+             const splash = damage*config.blastScale;
+             const blastKill = shot.ultCast ? ultDamage(world,shot.ultCast,other,splash) : strike(world,other,splash);
+-            if (blastKill && !split) split = other;
++            if (sonic && blastKill && !split) split = {x:other.x,y:other.y,order:other.order,enemy:other};
+           }
+         }
+-        if (sonic && split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
+-          shot.evolution,shot.ultCast,split,split);
++        if (split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
++          shot.evolution,shot.ultCast,split);
+         world.shots.release(shot);
+         break;
+       }
+@@ -1801,11 +1806,10 @@
+     if (level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
+     for (let i = 0; i < DATA.passives.offerWeight; i++) candidates.push(id);
+   }
+-  const kiwamiCount = !candidates.length ? DATA.growth.choices :
+-    Number(world.mode === "endless" && world.level >= 20);
++  const reservedKiwami = Number(world.mode === "endless" && world.level >= 20);
+   world.choices.length = 0;
+   world.choiceVersion++;
+-  for (let i = 0; i < DATA.growth.choices-kiwamiCount && candidates.length; i++) {
++  for (let i = 0; i < DATA.growth.choices-reservedKiwami && candidates.length; i++) {
+     const roll = world.random();
+     const index = i === 0 && evolutionCount
+       ? evolutionStart+Math.floor(roll*evolutionCount)
+@@ -1818,7 +1822,7 @@
+     }
+     candidates.length = remaining;
+   }
+-  for (let i = 0; i < kiwamiCount; i++) {
++  while (world.choices.length < DATA.growth.choices) {
+     world.choices.push(`kiwami-${kiwamiIds[world.kiwamiCursor]}`);
+     world.kiwamiCursor = (world.kiwamiCursor+1)%kiwamiIds.length;
+   }
+
+apply patch
+patch: completed
+/home/hatch/workspace/hz-i9-fix2/js/selftest.js
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 0da9bcc51974b9985fa349ce0e3838736dc0f9cc..8d4f5ee37bcf9eeb12d40eff86d98432469f9ba9
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -3,6 +3,15 @@
+ プレイヤー向けの言葉で、各バージョンの変更を記録します。
+ バージョンはタイトル画面にも表示されています。
+ 
++## Ver 2.1.0 （2026-12-06）
++- 左下のビルドパネルとレベルアップ画面で、持っている武器やパッシブのレベルを確認できます。
++- 火力、移動速度、防御、吸引範囲、最大HP、経験値を強化する6種のパッシブを追加しました。
++- 誘導弾の「あられミサイル」と敵弾を防ぐ「おかき衛星」が登場します。どちらも進化と奥義を使えます。
++- エンドレスではLv20から繰り返し取れる「極み」が候補に入り、拾った星屑50個ごとに「星屑共鳴」で全ダメージが1%ずつ上がります。
++- 武器の進化と対応するパッシブの最大レベルをそろえると、5種のシナジーが発動します。
++- エリートやボスを倒すと星屑が噴水のように飛び散ります。ボスはボムを落とし、ボムが上限なら回復おにぎりを落とします。
++- 敵が多い場面での当たり判定を効率化し、描画が重くなると影や粒子などの演出を自動で減らします。
++
+ ## Ver 2.0.0 （2026-12-05）
+ - 武器を進化させると、敵を倒して奥義ゲージをためられます。満タンになると武器ごとの奥義がカットインとともに発動します。
+ - 工房で星屑を使って、美咲の体力や移動速度、星屑を引き寄せる範囲などを強化できます。強化は次の挑戦にも引き継がれます。
+diff --git a/README.md b/README.md
+index 5e6c308a198e9d8f4c2bdef7795706239f8012f3..fe9fe797cd96f76f4d5aaeaa5a439602ee04b84a
+--- a/README.md
++++ b/README.md
+@@ -12,3 +12,9 @@
+ - 自己検証: `?selftest` で自動プレイのスモークテスト結果を表示。
+ 
+ 作: 上田美咲（企画・設計・検証）／ 実装: Codex ／ レビュー: GPT
++
++## 開発ログ
++
++[公開ページで星屑サバイバルを遊ぶ](https://ueda-misaki.github.io/hoshikuzu-survival/)
++
++設計の変更と開発の経緯は [PLAN.md](PLAN.md) と [品質ループの記録（.logs）](.logs/) にあります。
+diff --git a/SCHEMA.md b/SCHEMA.md
+index 07ecd114954aab2b235074d32ad1f347ca86cfa0..1db54e46c710d25acc3c3dd2820dcac7f7f1816e
+--- a/SCHEMA.md
++++ b/SCHEMA.md
+@@ -562,15 +562,16 @@
+ | xp | 目利きの極み | XP ×1.03 |
+ | ult | 奥義の極み | 奥義ゲージ加算 ×1.06 |
+ 
+-- 提示ルール: 通常モードでは、武器/進化/パッシブの候補が尽きた時だけ
+-  3択全てが極みになる。エンドレスではプレイヤーレベル 20 以上で、
+-  3択のうち1枠が極み（6種をローテーション）になる。
++- 提示ルール: エンドレスではプレイヤーレベル 20 以上で、3択のうち
++  1枠を極みに割り当てる。通常候補だけでは3択に満たない場合は、
++  通常候補の抽選後に不足分を極みで補充する。候補が尽きた場合は
++  3択全てが極みになる。極みは既存カーソルの続きから6種をローテーションする。
+ - 取得回数は world.kiwami（Map: id → count）で保持し、ビルドパネルに
+   合計回数を表示する。効果はパッシブの後に合成する。
+ 
+ ### 星屑共鳴 (endlessGrowth) — エンドレス専用
+ - エンドレスでのみ有効。そのランで拾った星屑 50 ごとに、全ダメージ
+-  ×1.01 の段が1つ累積する（上限なし）。
++  +1% の段が1つ増え、段ごとの +1% は加算で累積する（上限なし）。
+   段数 = floor(world.dustCollected / 50)。HUD に「共鳴 +N%」と表示する。
+ - 通常モードでは一切効かない（星屑は従来通りメタ通貨として貯まる）。
+ 
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index e03d328de7d0e9383b814d0fda8302442a44027a..8d556820562562d77f68823bc5db06c06584e908
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -424,6 +424,12 @@
+       const {x,y,angle,age,life} = shot;
+       if (shot.kind === "marimba") {
+         display(note,this.texture("fx-note"),x,y,P.noteSize);
++      } else if (shot.kind === "arare") {
++        const radius = shot.missileChild ? 3 : 4;
++        const tail = radius*3;
++        g.lineStyle(2,0xe4b55e,0.85).lineBetween(x,y,x-Math.cos(angle)*tail,y-Math.sin(angle)*tail);
++        g.fillStyle(INK).fillCircle(x,y,radius+1);
++        g.fillStyle(0xfffdf5).fillCircle(x,y,radius);
+       } else if (shot.kind === "vacuum") {
+         ring(g,x,y,shot.range*age/life,0x697c54,1-age/life,5);
+       } else if (shot.kind === "laser") {
+@@ -458,6 +464,20 @@
+     }
+   }
+ 
++  satellites(world) {
++    const g = this.over;
++    const guardAge = world.time-world.guardFlashAt;
++    const bright = guardAge >= 0 && guardAge < 0.3 && Math.floor(guardAge*20)%2 === 0;
++    for (const {x,y,size} of world.okaki.satellites) {
++      const radius = size/2;
++      g.fillStyle(INK).fillCircle(x,y,radius);
++      g.fillStyle(bright ? 0xfff9df : 0xc2833d).fillCircle(x,y,radius*0.9);
++      ring(g,x,y,radius*0.7,0xf1c182,0.85,2);
++      g.fillStyle(0x925e32,0.85).fillCircle(x-radius*0.28,y-radius*0.18,radius*0.11)
++        .fillCircle(x+radius*0.26,y+radius*0.23,radius*0.09);
++    }
++  }
++
+   ultimateGlow(x,y,size = P.glow.ultSize,fade = 1) {
+     if (!this.glowsEnabled || this.ultGlowUsed === this.ultGlows.length) return;
+     display(this.ultGlows[this.ultGlowUsed++],"glow-dot",x,y,size,P.glow.alpha*fade);
+@@ -508,6 +528,9 @@
+       const x = cast.x ?? player.x, y = cast.y ?? player.y;
+       this.shockwave(x,y,DATA.ultimates.vacuum.range*(1-fade),fade);
+       this.ultimateGlow(x,y,P.glow.ultSize,fade);
++    } else if (weapon === "okaki") {
++      ring(this.over,player.x,player.y,cast.radius,0xd9a441,0.45+0.4*fade,6);
++      ring(this.over,player.x,player.y,cast.radius,0xfff6d2,0.85,2);
+     } else if (weapon === "laser") {
+       const {length,width} = DATA.ultimates.laser;
+       const x = player.x+Math.cos(angle)*length, y = player.y+Math.sin(angle)*length;
+@@ -689,9 +712,14 @@
+     this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
+     this.sync(this.notes,visual.notes.items,this.note);
+     this.shots(world);
++    this.satellites(world);
+     this.sync(this.enemies,world.enemies.items,this.enemy);
+     this.sync(this.bursts,world.bursts.items,this.burst);
+-    for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
++    let activeStars = 0;
++    for (const p of world.stars.items) {
++      if (!p.active || (this.qualityLevel >= 2 && activeStars++%2 !== 0)) continue;
++      star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
++    }
+     this.sync(this.gems,world.dust.items,this.gem);
+     for (let i = this.gemGlowUsed; i < oldGemGlows; i++) this.gemGlows[i].setVisible(false);
+     for (let i = this.ultGlowUsed; i < oldUltGlows; i++) this.ultGlows[i].setVisible(false);
+diff --git a/js/selftest.js b/js/selftest.js
+index a7a175f1e74e4b080659f606e1c4c68a7588422a..3dfa8758a7b4dd93838cf445bd3e2976b43874a3
+--- a/js/selftest.js
++++ b/js/selftest.js
+@@ -866,6 +866,17 @@
+       endless.kiwami.get("might") === 2,"極みのローテーションまたは累積が不一致");
+   });
+ 
++  check("v10: エンドレスLv20で通常候補が1種なら極みで3択に補充", () => {
++    const world = game("endless");
++    world.level = 19;
++    for (const id of weaponIds) world.enabled.set(id,{level:5,evolved:true});
++    for (const id of ["might","speed","armor","magnet"]) world.passives.set(id,5);
++    world.passives.set("might",4);
++    world.kiwamiCursor = 5;
++    assert(offer(world).join() === "might,kiwami-ult,kiwami-might" && world.kiwamiCursor === 1,
++      "通常候補1種の補充または極みのローテーションが不一致");
++  });
++
+   check("v10: 共鳴はエンドレスのみ50星屑ごとに増加", () => {
+     for (const mode of ["normal","endless"]) {
+       const world = game(mode);
+@@ -938,6 +949,21 @@
+     assert(!hurtPlayer(shield,10) && shield.guardFlashAt === 6,"6秒後に再使用できません");
+   });
+ 
++  check("v10: 大吸引のパルスは表示域外の星屑を動かさない", () => {
++    const {width,height,viewWidth,viewHeight} = DATA.WORLD;
++    const world = createWorld(width,height,() => 0);
++    const {x,y} = world.player;
++    const edgeX = x+viewWidth/2+64, edgeY = y-viewHeight/2-64;
++    world.synergies.add("bigSuction");
++    dropDust(world,{type:"slime",x:edgeX,y});
++    dropDust(world,{type:"slime",x:edgeX+1,y});
++    dropDust(world,{type:"slime",x,y:edgeY-1});
++    fire(world,"vacuum",5,true);
++    const [edge,outsideX,outsideY] = active(world.dust);
++    assert(edge.x === edgeX-120 && outsideX.x === edgeX+1 && outsideX.y === y &&
++      outsideY.x === x && outsideY.y === edgeY-1,"大吸引の表示域またはマージンが不一致");
++  });
++
+   check("v10: 音速あられは加速し、撃破から子弾を一度だけ生成", () => {
+     const world = game();
+     const {x,y} = world.player;
+@@ -962,6 +988,30 @@
+     assert(!second.active && world.shots.used === 0,"子弾から再分裂しました");
+   });
+ 
++  check("v10: 爆風で敵スロットが再利用されても音速あられの子弾は撃破位置から発射", () => {
++    const world = game();
++    const {x,y} = world.player;
++    world.synergies.add("sonicArare");
++    const first = addEnemy(world,"slime",x+24,y);
++    const order = first.order;
++    const second = addEnemy(world,"split",x+50,y);
++    second.hp = 1;
++    // Reserve an earlier shot slot so the child stays at its origin on this tick.
++    const reserved = world.shots.take();
++    fire(world,"arare",5,true);
++    const [,missile,...otherShots] = active(world.shots);
++    for (const shot of [reserved,...otherShots]) world.shots.release(shot);
++    let origin;
++    world.commands.push(() => { origin = {x:first.x,y:first.y}; });
++    tick(world);
++    const [child] = active(world.shots);
++    assert(first.active && first.order !== order && first.type === "mini" && !second.active,
++      "爆風による撃破で最初の敵スロットが再利用されませんでした");
++    assert(!missile.active && world.shots.used === 1 && child.missileChild &&
++      child.x === origin.x && child.y === origin.y && child.target === first && child.targetOrder === first.order,
++      "子弾の発射位置または再利用されたスロットの追尾が不一致");
++  });
++
+   check("v10: ダメージ倍率の適用後に奥義のボス級上限を判定", () => {
+     const world = game();
+     const {x,y} = world.player;
+diff --git a/js/simulation.js b/js/simulation.js
+index 7a2ec79063e130c55e612b758f1aeb56f7cb4846..177b7698260d319339ee313bb0370c34f80b38a9
+--- a/js/simulation.js
++++ b/js/simulation.js
+@@ -492,15 +492,17 @@
+   return shot;
+ }
+ 
+-function launchMissile(world, damage, evolution, cast, origin = world.player, exclude) {
++function launchMissile(world, damage, evolution, cast, split) {
+   const weapon = DATA.weapons.arare;
++  const origin = split ?? world.player;
++  const exclude = split && split.enemy.order === split.order ? split.enemy : undefined;
+   const target = nearestEnemy(world,origin.x,origin.y,exclude);
+-  if (exclude && !target) return;
++  if (split && !target) return;
+   const angle = target ? Math.atan2(target.y-origin.y,target.x-origin.x) : world.player.angle;
+   const shot = newShot(world,"arare",angle,damage,weapon.life,evolution);
+   if (!shot) return;
+   Object.assign(shot,{x:origin.x,y:origin.y,homing:true,target,targetOrder:target?.order,
+-    missileChild:!!exclude,ultCast:cast});
++    missileChild:!!split,ultCast:cast});
+ }
+ 
+ function steerShot(shot, target, limit) {
+@@ -513,10 +515,13 @@
+ function drumWave(world, x, y, damage, range, evolution) {
+   if (world.synergies.has("bigSuction")) {
+     const {rangeAdd,dustPull} = DATA.synergies.bigSuction;
++    const {viewWidth,viewHeight} = DATA.WORLD;
++    const halfWidth = viewWidth/2+64, halfHeight = viewHeight/2+64;
+     range += rangeAdd;
+     for (const dust of world.dust.items) {
+       if (!dust.active) continue;
+       const dx = world.player.x-dust.x, dy = world.player.y-dust.y;
++      if (Math.abs(dx) > halfWidth || Math.abs(dy) > halfHeight) continue;
+       const distance = Math.hypot(dx,dy);
+       if (!distance) continue;
+       const fraction = Math.min(1,dustPull/distance);
+@@ -840,7 +845,7 @@
+       if (shot.kind === "arare") {
+         const config = shot.ultCast ? DATA.ultimates.arare : shot.evolution;
+         const sonic = world.synergies.has("sonicArare") && !shot.missileChild;
+-        let split = killed ? enemy : null;
++        let split = sonic && killed ? {x:enemy.x,y:enemy.y,order:enemy.order,enemy} : null;
+         if (config?.blastRadius) {
+           const {x,y} = enemy;
+           for (const other of world.enemies.items) {
+@@ -848,11 +853,11 @@
+                 Math.hypot(other.x-x,other.y-y) > config.blastRadius) continue;
+             const splash = damage*config.blastScale;
+             const blastKill = shot.ultCast ? ultDamage(world,shot.ultCast,other,splash) : strike(world,other,splash);
+-            if (blastKill && !split) split = other;
++            if (sonic && blastKill && !split) split = {x:other.x,y:other.y,order:other.order,enemy:other};
+           }
+         }
+-        if (sonic && split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
+-          shot.evolution,shot.ultCast,split,split);
++        if (split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
++          shot.evolution,shot.ultCast,split);
+         world.shots.release(shot);
+         break;
+       }
+@@ -1801,11 +1806,10 @@
+     if (level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
+     for (let i = 0; i < DATA.passives.offerWeight; i++) candidates.push(id);
+   }
+-  const kiwamiCount = !candidates.length ? DATA.growth.choices :
+-    Number(world.mode === "endless" && world.level >= 20);
++  const reservedKiwami = Number(world.mode === "endless" && world.level >= 20);
+   world.choices.length = 0;
+   world.choiceVersion++;
+-  for (let i = 0; i < DATA.growth.choices-kiwamiCount && candidates.length; i++) {
++  for (let i = 0; i < DATA.growth.choices-reservedKiwami && candidates.length; i++) {
+     const roll = world.random();
+     const index = i === 0 && evolutionCount
+       ? evolutionStart+Math.floor(roll*evolutionCount)
+@@ -1818,7 +1822,7 @@
+     }
+     candidates.length = remaining;
+   }
+-  for (let i = 0; i < kiwamiCount; i++) {
++  while (world.choices.length < DATA.growth.choices) {
+     world.choices.push(`kiwami-${kiwamiIds[world.kiwamiCursor]}`);
+     world.kiwamiCursor = (world.kiwamiCursor+1)%kiwamiIds.length;
+   }
+
+exec
+/bin/bash -lc 'git diff --check && node --check js/simulation.js && node --check js/selftest.js && node --check js/scenes/WorldView.js' in /home/hatch/workspace/hz-i9-fix2
+exec
+/bin/bash -lc 'node tests/regression.mjs --simulation' in /home/hatch/workspace/hz-i9-fix2
+ succeeded in 975ms:
+codex
+3件の追加 selftest はすべて PASS しました。子弾のテストでは、爆風で撃破済みの敵スロットが再利用される状況を再現し、発射位置と追尾先の両方を確認しました。300秒の自動プレイ回帰は実行中です。
+ succeeded in 16026ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 99 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+exec
+/bin/bash -lc 'git diff --stat && git status --short && git diff -- js/scenes/WorldView.js js/simulation.js' in /home/hatch/workspace/hz-i9-fix2
+ succeeded in 830ms:
+ CHANGELOG.md           |  9 +++++++++
+ README.md              |  6 ++++++
+ SCHEMA.md              |  9 +++++----
+ js/scenes/WorldView.js | 30 +++++++++++++++++++++++++++++-
+ js/selftest.js         | 50 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ js/simulation.js       | 26 +++++++++++++++-----------
+ 6 files changed, 114 insertions(+), 16 deletions(-)
+ M CHANGELOG.md
+ M README.md
+ M SCHEMA.md
+ M js/scenes/WorldView.js
+ M js/selftest.js
+ M js/simulation.js
+?? .prompts/62-fix2-v10.md
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index e03d328..8d55682 100644
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -424,6 +424,12 @@ class WorldView {
+       const {x,y,angle,age,life} = shot;
+       if (shot.kind === "marimba") {
+         display(note,this.texture("fx-note"),x,y,P.noteSize);
++      } else if (shot.kind === "arare") {
++        const radius = shot.missileChild ? 3 : 4;
++        const tail = radius*3;
++        g.lineStyle(2,0xe4b55e,0.85).lineBetween(x,y,x-Math.cos(angle)*tail,y-Math.sin(angle)*tail);
++        g.fillStyle(INK).fillCircle(x,y,radius+1);
++        g.fillStyle(0xfffdf5).fillCircle(x,y,radius);
+       } else if (shot.kind === "vacuum") {
+         ring(g,x,y,shot.range*age/life,0x697c54,1-age/life,5);
+       } else if (shot.kind === "laser") {
+@@ -458,6 +464,20 @@ class WorldView {
+     }
+   }
+ 
++  satellites(world) {
++    const g = this.over;
++    const guardAge = world.time-world.guardFlashAt;
++    const bright = guardAge >= 0 && guardAge < 0.3 && Math.floor(guardAge*20)%2 === 0;
++    for (const {x,y,size} of world.okaki.satellites) {
++      const radius = size/2;
++      g.fillStyle(INK).fillCircle(x,y,radius);
++      g.fillStyle(bright ? 0xfff9df : 0xc2833d).fillCircle(x,y,radius*0.9);
++      ring(g,x,y,radius*0.7,0xf1c182,0.85,2);
++      g.fillStyle(0x925e32,0.85).fillCircle(x-radius*0.28,y-radius*0.18,radius*0.11)
++        .fillCircle(x+radius*0.26,y+radius*0.23,radius*0.09);
++    }
++  }
++
+   ultimateGlow(x,y,size = P.glow.ultSize,fade = 1) {
+     if (!this.glowsEnabled || this.ultGlowUsed === this.ultGlows.length) return;
+     display(this.ultGlows[this.ultGlowUsed++],"glow-dot",x,y,size,P.glow.alpha*fade);
+@@ -508,6 +528,9 @@ class WorldView {
+       const x = cast.x ?? player.x, y = cast.y ?? player.y;
+       this.shockwave(x,y,DATA.ultimates.vacuum.range*(1-fade),fade);
+       this.ultimateGlow(x,y,P.glow.ultSize,fade);
++    } else if (weapon === "okaki") {
++      ring(this.over,player.x,player.y,cast.radius,0xd9a441,0.45+0.4*fade,6);
++      ring(this.over,player.x,player.y,cast.radius,0xfff6d2,0.85,2);
+     } else if (weapon === "laser") {
+       const {length,width} = DATA.ultimates.laser;
+       const x = player.x+Math.cos(angle)*length, y = player.y+Math.sin(angle)*length;
+@@ -689,9 +712,14 @@ class WorldView {
+     this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
+     this.sync(this.notes,visual.notes.items,this.note);
+     this.shots(world);
++    this.satellites(world);
+     this.sync(this.enemies,world.enemies.items,this.enemy);
+     this.sync(this.bursts,world.bursts.items,this.burst);
+-    for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
++    let activeStars = 0;
++    for (const p of world.stars.items) {
++      if (!p.active || (this.qualityLevel >= 2 && activeStars++%2 !== 0)) continue;
++      star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
++    }
+     this.sync(this.gems,world.dust.items,this.gem);
+     for (let i = this.gemGlowUsed; i < oldGemGlows; i++) this.gemGlows[i].setVisible(false);
+     for (let i = this.ultGlowUsed; i < oldUltGlows; i++) this.ultGlows[i].setVisible(false);
+diff --git a/js/simulation.js b/js/simulation.js
+index 7a2ec79..177b769 100644
+--- a/js/simulation.js
++++ b/js/simulation.js
+@@ -492,15 +492,17 @@ function newShot(world, kind, angle, damage, life, evolution) {
+   return shot;
+ }
+ 
+-function launchMissile(world, damage, evolution, cast, origin = world.player, exclude) {
++function launchMissile(world, damage, evolution, cast, split) {
+   const weapon = DATA.weapons.arare;
++  const origin = split ?? world.player;
++  const exclude = split && split.enemy.order === split.order ? split.enemy : undefined;
+   const target = nearestEnemy(world,origin.x,origin.y,exclude);
+-  if (exclude && !target) return;
++  if (split && !target) return;
+   const angle = target ? Math.atan2(target.y-origin.y,target.x-origin.x) : world.player.angle;
+   const shot = newShot(world,"arare",angle,damage,weapon.life,evolution);
+   if (!shot) return;
+   Object.assign(shot,{x:origin.x,y:origin.y,homing:true,target,targetOrder:target?.order,
+-    missileChild:!!exclude,ultCast:cast});
++    missileChild:!!split,ultCast:cast});
+ }
+ 
+ function steerShot(shot, target, limit) {
+@@ -513,10 +515,13 @@ const isSugarShot = shot => shot.active && shot.kind === "sugar";
+ function drumWave(world, x, y, damage, range, evolution) {
+   if (world.synergies.has("bigSuction")) {
+     const {rangeAdd,dustPull} = DATA.synergies.bigSuction;
++    const {viewWidth,viewHeight} = DATA.WORLD;
++    const halfWidth = viewWidth/2+64, halfHeight = viewHeight/2+64;
+     range += rangeAdd;
+     for (const dust of world.dust.items) {
+       if (!dust.active) continue;
+       const dx = world.player.x-dust.x, dy = world.player.y-dust.y;
++      if (Math.abs(dx) > halfWidth || Math.abs(dy) > halfHeight) continue;
+       const distance = Math.hypot(dx,dy);
+       if (!distance) continue;
+       const fraction = Math.min(1,dustPull/distance);
+@@ -840,7 +845,7 @@ function updateShots(world, dt) {
+       if (shot.kind === "arare") {
+         const config = shot.ultCast ? DATA.ultimates.arare : shot.evolution;
+         const sonic = world.synergies.has("sonicArare") && !shot.missileChild;
+-        let split = killed ? enemy : null;
++        let split = sonic && killed ? {x:enemy.x,y:enemy.y,order:enemy.order,enemy} : null;
+         if (config?.blastRadius) {
+           const {x,y} = enemy;
+           for (const other of world.enemies.items) {
+@@ -848,11 +853,11 @@ function updateShots(world, dt) {
+                 Math.hypot(other.x-x,other.y-y) > config.blastRadius) continue;
+             const splash = damage*config.blastScale;
+             const blastKill = shot.ultCast ? ultDamage(world,shot.ultCast,other,splash) : strike(world,other,splash);
+-            if (blastKill && !split) split = other;
++            if (sonic && blastKill && !split) split = {x:other.x,y:other.y,order:other.order,enemy:other};
+           }
+         }
+-        if (sonic && split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
+-          shot.evolution,shot.ultCast,split,split);
++        if (split) launchMissile(world,damage*DATA.synergies.sonicArare.childScale,
++          shot.evolution,shot.ultCast,split);
+         world.shots.release(shot);
+         break;
+       }
+@@ -1801,11 +1806,10 @@ function offerUpgrade(world) {
+     if (level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
+     for (let i = 0; i < DATA.passives.offerWeight; i++) candidates.push(id);
+   }
+-  const kiwamiCount = !candidates.length ? DATA.growth.choices :
+-    Number(world.mode === "endless" && world.level >= 20);
++  const reservedKiwami = Number(world.mode === "endless" && world.level >= 20);
+   world.choices.length = 0;
+   world.choiceVersion++;
+-  for (let i = 0; i < DATA.growth.choices-kiwamiCount && candidates.length; i++) {
++  for (let i = 0; i < DATA.growth.choices-reservedKiwami && candidates.length; i++) {
+     const roll = world.random();
+     const index = i === 0 && evolutionCount
+       ? evolutionStart+Math.floor(roll*evolutionCount)
+@@ -1818,7 +1822,7 @@ function offerUpgrade(world) {
+     }
+     candidates.length = remaining;
+   }
+-  for (let i = 0; i < kiwamiCount; i++) {
++  while (world.choices.length < DATA.growth.choices) {
+     world.choices.push(`kiwami-${kiwamiIds[world.kiwamiCursor]}`);
+     world.kiwamiCursor = (world.kiwamiCursor+1)%kiwamiIds.length;
+   }
+
+codex
+修正1〜5、明記6、ドキュメント7を、指定された6ファイルの範囲で完了しました。
+
+1. **武器描画** — おかき衛星を sim の周回位置とサイズで描画し、奥義中は `cast.radius` に沿って防御リングを表示します。鉄壁のガード発動時は衛星が約0.3秒点滅します。あられミサイルと子弾は、白いあられ玉と進行方向に合わせた短い尾で描画します。
+2. **大吸引** — 引き寄せる星屑を、自機中心の表示域と周囲64pxのマージン内に限定しました。パルス範囲の拡大は従来どおりです。
+3. **音速あられ** — 撃破位置と敵スロットの世代を記録し、子弾を元の撃破位置から発射します。再利用されたスロットの敵も追尾候補になります。
+4. **ドラフト** — 通常候補の抽選後、3択に足りない枠を既存カーソルの続きから極みで補充します。SCHEMA.md にも明記しました。
+5. **品質ガバナー** — Lv2以上では、`world.stars` の有効な星を1つおきに描画します。sim の状態には影響しません。
+6. **星屑共鳴** — 段ごとの全ダメージ +1% が加算で累積することを SCHEMA.md に明記しました。
+7. **ドキュメント** — CHANGELOG.md に Ver 2.1.0 の変更点7項目を追記し、README.md に公開ページと開発記録へのリンクを追加しました。
+
+**検証**
+
+- 追加 selftest **3件すべて PASS**。エンドレスLv20で通常候補が1種の場合の3択補充、表示域外の星屑の位置保持、爆風で敵スロットが再利用された場合の子弾の発射位置と追尾先を確認しました。
+- `node tests/regression.mjs --simulation` は **8グループすべて PASS**。sim・武器・進化の99件とワールド境界チェック、300秒の自動プレイ回帰を含みます。
+- 変更した JavaScript 3ファイルの構文チェックと `git diff --check` は PASS。
+- 実ブラウザでの `?demo` と `?selftest` は **未確認**。指示書どおり調整側の確認項目です。
+
+コミット・push は行っていません。
+tokens used
+42,624
+修正1〜5、明記6、ドキュメント7を、指定された6ファイルの範囲で完了しました。
+
+1. **武器描画** — おかき衛星を sim の周回位置とサイズで描画し、奥義中は `cast.radius` に沿って防御リングを表示します。鉄壁のガード発動時は衛星が約0.3秒点滅します。あられミサイルと子弾は、白いあられ玉と進行方向に合わせた短い尾で描画します。
+2. **大吸引** — 引き寄せる星屑を、自機中心の表示域と周囲64pxのマージン内に限定しました。パルス範囲の拡大は従来どおりです。
+3. **音速あられ** — 撃破位置と敵スロットの世代を記録し、子弾を元の撃破位置から発射します。再利用されたスロットの敵も追尾候補になります。
+4. **ドラフト** — 通常候補の抽選後、3択に足りない枠を既存カーソルの続きから極みで補充します。SCHEMA.md にも明記しました。
+5. **品質ガバナー** — Lv2以上では、`world.stars` の有効な星を1つおきに描画します。sim の状態には影響しません。
+6. **星屑共鳴** — 段ごとの全ダメージ +1% が加算で累積することを SCHEMA.md に明記しました。
+7. **ドキュメント** — CHANGELOG.md に Ver 2.1.0 の変更点7項目を追記し、README.md に公開ページと開発記録へのリンクを追加しました。
+
+**検証**
+
+- 追加 selftest **3件すべて PASS**。エンドレスLv20で通常候補が1種の場合の3択補充、表示域外の星屑の位置保持、爆風で敵スロットが再利用された場合の子弾の発射位置と追尾先を確認しました。
+- `node tests/regression.mjs --simulation` は **8グループすべて PASS**。sim・武器・進化の99件とワールド境界チェック、300秒の自動プレイ回帰を含みます。
+- 変更した JavaScript 3ファイルの構文チェックと `git diff --check` は PASS。
+- 実ブラウザでの `?demo` と `?selftest` は **未確認**。指示書どおり調整側の確認項目です。
+
+コミット・push は行っていません。

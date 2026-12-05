@@ -1,0 +1,4 @@
+1796492178
+perf baseline discarded (CPU contention with parallel play-bots; will re-run solo)
+1796492689
+perf re-run note: rep p95 116.6 / density p95 150.0 measured while Codex runs 57/58 were active (contention); loop-8 solo numbers (83.4/100.10/116.6) remain the registered baselines per PLAN v10; final gate will be measured solo
