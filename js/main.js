@@ -3,7 +3,10 @@
 {
 const H = Hoshikuzu;
 H.query = new URLSearchParams(location.search);
+H.presentationFlags ??= {anim:true};
 const {WORLD} = H.DATA;
+document.documentElement.style.setProperty("--game-aspect",WORLD.viewWidth/WORLD.viewHeight);
+document.documentElement.style.setProperty("--tile-fraction",320/WORLD.viewWidth);
 const diagnostics = H.query.has("diagnostics");
 
 window.__hoshikuzuDebug = Object.freeze({

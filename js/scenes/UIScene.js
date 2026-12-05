@@ -8,6 +8,7 @@ const ink = 0x3a2f2a;
 const cream = 0xfff6e6;
 const gold = 0xd9a441;
 const pink = 0xb75066;
+const dashRed = 0xf33951;
 
 function label(scene,x,y,words,size = 24,color = "#3a2f2a",bold = false) {
   return scene.add.text(x,y,words,{
@@ -77,6 +78,7 @@ class UIScene extends Phaser.Scene {
       this.encounter = {};
       this.vignette = makeVignette(this);
       this.edge = this.add.graphics();
+      this.dashEdge = this.add.rectangle(0,0,1,1,dashRed).setVisible(false);
       this.hud = this.add.container(0,0);
       this.hud.add(this.add.rectangle(360,81,680,124,cream,0.96).setStrokeStyle(2,0x987452,0.65));
       this.bars = this.add.graphics();
@@ -95,12 +97,16 @@ class UIScene extends Phaser.Scene {
       this.hud.add([this.hp,this.level,this.clock,this.kills,this.combo,this.face]);
       this.boss = label(this,360,158,DATA.enemies.boss.name,27,"#fff6e6",true).setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
       this.bossBar = this.add.graphics();
+      this.dashWarning = label(this,652,208,"突進！",32,"#fff6e6",true).setOrigin(1,0)
+        .setBackgroundColor("#9b263a").setPadding(12,4).setVisible(false);
       this.crowWarnings = this.add.graphics();
       this.warning = label(this,360,197,"警告：大焦げゴーレム王が近づいている！",28,"#fff6e6",true)
         .setOrigin(0.5).setBackgroundColor("#963f50").setPadding(17,10);
       this.rush = label(this,360,252,"米粒ラッシュ！",26,"#fff6e6",true).setOrigin(0.5)
         .setBackgroundColor("#775039").setPadding(15,8);
       this.minimap = this.add.graphics();
+      this.mapLabel = label(this,532,0,"マップ",20,"#fff6e6",true);
+      this.mapBoss = this.add.circle(0,0,5,0xfa5464).setVisible(false);
       this.nextMap = 0;
       this.comment = label(this,33,1234,"",22,"#fff6e6",true)
         .setBackgroundColor("#533b30").setPadding(10,6).setWordWrapWidth(640);
@@ -209,8 +215,9 @@ class UIScene extends Phaser.Scene {
     this.nextMap = time+mapInterval;
     const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded ? 469 : 1000, size = 148;
     const g = this.minimap.clear();
-    g.fillStyle(0x4d372a,0.92).fillRoundedRect(x-8,y-8,size+16,size+16,12);
-    g.lineStyle(2,0xe2b875).strokeRect(x,y,size,size);
+    g.fillStyle(0x76575a,0.86).fillRoundedRect(x-8,y-32,size+16,size+40,12);
+    g.lineStyle(2,0xd5a0ae).strokeRoundedRect(x-8,y-32,size+16,size+40,12);
+    this.mapLabel.setY(y-29);
     const sx = size/world.width, sy = size/world.height;
     g.lineStyle(1,0xffedc2,0.55).strokeRect(x+world.view.x*sx,y+world.view.y*sy,world.view.width*sx,world.view.height*sy);
     g.fillStyle(0xb59272);
@@ -220,11 +227,13 @@ class UIScene extends Phaser.Scene {
       g.fillCircle(x+clamp(enemy.x,0,world.width)*sx,y+clamp(enemy.y,0,world.height)*sy,2);
       dots++;
     }
-    if (world.boss?.active) {
-      g.fillStyle(0xfa5464).fillCircle(x+clamp(world.boss.x,0,world.width)*sx,y+clamp(world.boss.y,0,world.height)*sy,4);
+    this.mappedBoss = world.boss;
+    if (this.mappedBoss?.active) {
+      this.mapBoss.setPosition(x+clamp(world.boss.x,0,world.width)*sx,y+clamp(world.boss.y,0,world.height)*sy);
       dots++;
     }
-    g.fillStyle(gold).fillCircle(x+world.player.x*sx,y+world.player.y*sy,4);
+    g.fillStyle(0xffffff).fillCircle(x+world.player.x*sx,y+world.player.y*sy,4);
+    g.fillStyle(gold).fillCircle(x+world.player.x*sx,y+world.player.y*sy,3);
     this.mapDots = dots+1;
     this.mapDraws = (this.mapDraws ?? 0)+1;
   }
@@ -272,9 +281,25 @@ class UIScene extends Phaser.Scene {
     this.rush.setVisible(status.rush);
     this.boss.setVisible(status.boss);
     this.bossBar.clear().setVisible(status.boss);
+    const boss = world.boss, bossData = DATA.enemies.boss;
+    const dashWarning = world.phase === "playing" && status.boss &&
+      world.time >= boss.dashStart-bossData.warning && world.time < boss.dashStart;
+    const dashBright = dashWarning && Math.floor(world.time*bossData.blinkHz*2)%2 === 0;
+    this.dashEdge.setVisible(dashWarning);
+    this.dashWarning.setVisible(dashWarning);
+    if (dashWarning) {
+      const dx = (boss.x-player.x)/W, dy = (boss.y-player.y)/V;
+      const thickness = 20;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        this.dashEdge.setPosition(dx < 0 ? thickness/2 : W-thickness/2,V/2).setDisplaySize(thickness,V);
+      } else {
+        this.dashEdge.setPosition(W/2,dy < 0 ? thickness/2 : V-thickness/2).setDisplaySize(W,thickness);
+      }
+      this.dashEdge.setAlpha(dashBright ? 0.88 : 0.23);
+    }
     if (status.boss) {
-      const max = DATA.enemies.boss.hp;
-      bar(this.bossBar,68,181,584,22,world.boss.hp/max,pink,Math.max(world.boss.hp,visual.bossGhost)/max,0xfff1dc);
+      const max = bossData.hp;
+      bar(this.bossBar,68,181,584,22,boss.hp/max,dashBright ? dashRed : pink,Math.max(boss.hp,visual.bossGhost)/max,0xfff1dc);
     }
     const warnings = this.crowWarnings.clear();
     for (const warning of world.crowWarnings.items) if (warning.active) {
@@ -297,6 +322,7 @@ class UIScene extends Phaser.Scene {
     this.comment.setText(H.commentaryLine(world));
     this.comment.setVisible(Boolean(this.comment.text) && !this.gameplay.demo && world.phase === "playing");
     this.map(world,time);
+    this.mapBoss.setVisible(Boolean(boss?.active && this.mappedBoss === boss)).setAlpha(dashWarning && !dashBright ? 0.25 : 1);
     this.demoPanel?.sync(world,time);
     if (this.resultText) {
       this.resultAge += elapsed;

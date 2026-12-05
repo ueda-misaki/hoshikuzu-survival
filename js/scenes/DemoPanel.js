@@ -170,6 +170,27 @@ class DemoPanel {
           control.name.setText(caption());
         });
       });
+      const animation = add("demo-anim",520,847,288,`アニメーション ${H.presentationFlags.anim ? "ON" : "OFF"}`,() => {
+        const on = H.presentationFlags.anim = !H.presentationFlags.anim;
+        animation.name.setText(`アニメーション ${on ? "ON" : "OFF"}`);
+      });
+      const sound = this.gameplay.sound;
+      const layers = sound?.layerState?.();
+      for (const [i,name] of ["percussion","bass","melody","sparkle"].entries()) {
+        const available = typeof layers?.[name] === "boolean" && typeof sound?.setLayer === "function";
+        const caption = on => `${name} ${on ? "ON" : "OFF"}`;
+        const control = add(`demo-layer-${name}`,180+i%2*340,910+Math.floor(i/2)*63,288,
+          available ? caption(layers[name]) : `${name} —`,() => {
+            const on = !sound.layerState()[name];
+            sound.setLayer(name,on);
+            control.name.setText(caption(sound.layerState()[name]));
+          });
+        if (!available) {
+          control.enabled = false;
+          control.background.disableInteractive();
+          control.group.setAlpha(0.5);
+        }
+      }
     }
   }
 
