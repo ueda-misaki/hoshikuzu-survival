@@ -24,10 +24,17 @@ function ring(graphics,x,y,r,color,alpha,width) {
   if (r > 0) graphics.lineStyle(width,color,alpha).strokeCircle(x,y,r);
 }
 
-function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx) {
-  if (image.texture.key !== key) image.setTexture(key);
+function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx,frame) {
+  if (image.texture.key !== key) image.setTexture(key,frame);
+  else if (frame !== undefined && image.frame.name !== frame) image.setFrame(frame);
   const scale = size/Math.max(image.width,image.height);
   image.setPosition(x,y).setScale(scale*sx,scale*sy).setAlpha(alpha).setRotation(angle).setVisible(true);
+}
+
+// Sample Phaser's frames on the simulation clock so pauses and slow motion also hold the pose.
+function animationFrame(animation,time) {
+  const index = Math.floor(time*animation.frameRate)%animation.frames.length;
+  return animation.frames[index].textureFrame;
 }
 
 function pool(scene,count,depth,number = false) {
@@ -85,6 +92,11 @@ class WorldView {
     this.target = scene.add.zone(world.player.x,world.player.y,1,1);
     this.camera.startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
     this.player = scene.add.image(0,0,"__WHITE").setDepth(8);
+    this.playerWalk = scene.anims.get("player-walk");
+    this.enemyWalk = {
+      slime:scene.anims.get("enemy-slime-walk"),
+      golem:scene.anims.get("enemy-golem-walk")
+    };
     this.levelup = scene.add.image(0,0,"__WHITE").setDepth(10);
     this.enemies = pool(scene,DATA.limits.enemies,4);
     this.dissolves = pool(scene,DATA.limits.enemies,2);
@@ -109,6 +121,8 @@ class WorldView {
   }
 
   reset(world) {
+    this.playerMotionTime = world.time;
+    this.playerWalkTime = 0;
     this.target.setPosition(world.player.x,world.player.y);
     this.camera.resetFX().centerOn(world.player.x,world.player.y);
     this.camera.preRender();
@@ -148,12 +162,14 @@ class WorldView {
     const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
     if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
     const preferred = enemyPose(world,enemy,phase);
-    const pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
+    const walk = this.animEnabled && stride ? this.enemyWalk[enemy.type] : null;
+    const pose = walk?.key ?? (this.scene.textures.exists(preferred) ? preferred : enemy.spriteName);
     const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : "");
+    const frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
     display(image,this.texture(key),enemy.x+(warning ? Math.sin(world.time*data.blinkHz*tau)*data.warningShake : 0),
       enemy.y+bob,sizes[enemy.type]*(enemy.elite ? DATA.events.elite.scale : 1),1,
       stride ? enemy.moveX/stride*animation.tilt : 0,
-      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit));
+      pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit),frame);
   }
 
   dissolve(image,item) {
@@ -232,6 +248,12 @@ class WorldView {
     this.world = world;
     const {visual,player} = world;
     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+    this.animEnabled = Hoshikuzu.presentationFlags.anim;
+    if (world.time > this.playerMotionTime) {
+      this.playerWalkTime = world.movingPlayer
+        ? this.playerWalkTime+world.time-this.playerMotionTime : 0;
+      this.playerMotionTime = world.time;
+    }
     this.target.setPosition(x,y);
     this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
     if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
@@ -272,13 +294,21 @@ class WorldView {
     this.sync(this.gems,world.dust.items,this.gem);
     this.sync(this.heals,world.heals.items,this.heal);
     this.sync(this.numbers,world.numbers.items,this.number);
-    const pose = world.time-visual.attackAt < P.poseInterval && this.scene.textures.exists("player-pose2")
-      ? "player-pose2" : "player";
+    const attackAge = world.time-visual.attackAt;
+    const attacking = attackAge < P.poseInterval;
+    const attackPose = attacking && this.scene.textures.exists("player-pose2");
+    const walk = this.animEnabled && this.playerWalkTime > 0 && !attackPose ? this.playerWalk : null;
+    const pose = walk?.key ?? (attackPose ? "player-pose2" : "player");
+    const frame = walk ? animationFrame(walk,this.playerWalkTime) : undefined;
+    const attackBob = this.animEnabled && this.playerWalk && attacking
+      ? Math.sin(Math.PI*attackAge/P.poseInterval)*DATA.animation.bob : 0;
     const {squashLife,squashX,squashY} = DATA.animation;
     const hit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
     const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;
-    display(this.player,this.texture(pose),x,y,56,alpha,visual.tilt,1+(squashX-1)*hit,1+(squashY-1)*hit);
-    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,y+Math.sin(player.angle+visual.tilt)*29,3);
+    display(this.player,this.texture(pose),x,y-attackBob,56,alpha,visual.tilt,
+      1+(squashX-1)*hit,1+(squashY-1)*hit,frame);
+    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,
+      y-attackBob+Math.sin(player.angle+visual.tilt)*29,3);
     const heal = world.healEffect/DATA.events.heal.effectLife;
     if (heal > 0) ring(over,x,y,24+(1-heal)*28,0x527541,heal,3);
     if (!visual.reduced && world.fireFlash > 0) ring(over,x,y,28,0xffffff,world.fireFlash/DATA.feel.fireFlash,3);
