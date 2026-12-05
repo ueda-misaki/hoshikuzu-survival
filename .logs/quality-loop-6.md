@@ -211,3 +211,10 @@ p50/p95 は一致し、統合後の悪化は見られない。絶対値は4倍�
 - CHANGELOG.md を新設（Ver 1.6.0、過去分も遡及記載）。タイトル画面に
   「Ver 1.6.0」表示（スクショで確認）。
 - 総ページ重量: Phaser 込みで 5MB 上限以内（シート3点の追加は約59KB）。
+
+## 公開検証（リリース後）
+- リリースコミット 2e01d82、author/committer ともに **ueda-misaki** を API で確認。
+- GitHub Pages status=built。ライブの index.html / js/scenes/TitleScene.js /
+  assets/player-walk.webp / js/audio.js の MD5 がローカルと全て一致。
+  ライブの TitleScene.js に「Ver 1.6.0」を確認。
+- 配信重量（index.html＋lib＋js＋assets/*.webp）: **1,894,733 bytes**（上限 5MB）。
