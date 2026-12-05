@@ -3,6 +3,8 @@
 {
 const save = window.HoshikuzuSave;
 const H = Hoshikuzu, {DATA, weaponIds, label, button} = H;
+const passiveIds = Object.keys(DATA.passives).filter(id => DATA.passives[id].max);
+const kiwamiIds = Object.keys(DATA.kiwami);
 
 class DemoPanel {
   constructor(scene) {
@@ -14,6 +16,8 @@ class DemoPanel {
     this.logOpen = false;
     this.selected = "weapons";
     this.lastLogCount = -1;
+    this.passiveIndex = this.kiwamiIndex = 0;
+    this.passiveLevel = 1;
     this.root = scene.add.container(0,0).setDepth(24);
     this.tabs = scene.add.container(0,0);
     this.content = scene.add.container(0,0);
@@ -22,7 +26,7 @@ class DemoPanel {
     this.root.add(label(scene,30,155,"星煎餅工房の武器調整室",21,"#6e5037",true));
     this.stats = label(scene,37,1208,"",19,"#fff6e6").setBackgroundColor("#4d372a").setPadding(7);
     this.root.add(this.stats);
-    button(scene,this.tabs,"demo-toggle",95,1166,140,56,"操作を隠す",() => {
+    button(scene,this.tabs,"demo-toggle",91,1166,140,56,"操作を隠す",() => {
       this.expanded = !this.expanded;
       this.content.setVisible(this.expanded);
       for (const [id,info] of scene.buttons) {
@@ -30,8 +34,8 @@ class DemoPanel {
       }
       scene.buttons.get("demo-toggle").name.setText(this.expanded ? "操作を隠す" : "操作を表示");
     },{size:18});
-    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","演出"],[3,"v9","奥義・ほか"]]) {
-      button(scene,this.tabs,`tab-${id}`,228+i*106,1166,100,56,title,() => this.open(id),{size:17});
+    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","演出"],[3,"v9","奥義"],[4,"build","ビルド"]]) {
+      button(scene,this.tabs,`tab-${id}`,210+i*85,1166,81,56,title,() => this.open(id),{size:17});
     }
     button(scene,this.tabs,"demo-log",639,1166,114,56,"デバッグログ",() => {
       this.logOpen = !this.logOpen;
@@ -77,7 +81,7 @@ class DemoPanel {
     if (tab === "weapons") {
       this.levels ??= new Map(weaponIds.map(id => [id,1]));
       weaponIds.forEach((id,i) => {
-        const y = 712+i*55, weapon = DATA.weapons[id], evolution = DATA.evolutions[id];
+        const y = 703+i*50, weapon = DATA.weapons[id], evolution = DATA.evolutions[id];
         group.add(label(scene,34,y,weapon.name,21,"#3a2f2a",true).setOrigin(0,0.5));
         const level = add(`demo-lv-${id}`,347,y,108,`Lv ${this.levels.get(id)}`,() => {
           const next = this.levels.get(id)%DATA.maxLevel+1;
@@ -88,12 +92,13 @@ class DemoPanel {
         add(`evolve-${id}`,594,y,161,"進化を発動",() => this.fire(id,DATA.maxLevel,true),
           {color:Number.parseInt(evolution.color.slice(1),16),textColor:"#fff6e6"});
       });
-      add("stop",567,1116,220,"全武器を停止",() => {
+      add("stop",567,1111,220,"全武器を停止",() => {
         const world = this.world;
         world.commands.push(() => { world.enabled.clear(); world.shots.clear(); world.secondWaves.clear(); });
         this.feedback.setText("全武器を停止しました、先輩！");
       });
-      this.feedback.setText("先輩、武器と Lv を選んで試してみましょう！");
+      this.feedback.setY(1090).setWordWrapWidth(405);
+      this.feedback.setText("武器と Lv を選んで試してみましょう！");
     } else if (tab === "events") {
       const events = [
         ["boss","ボス召喚",world => {
@@ -169,6 +174,8 @@ class DemoPanel {
       this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");
     } else if (tab === "v9") {
       this.openV9(add);
+    } else if (tab === "build") {
+      this.openBuild(add);
     } else {
       const toggles = [
         ["damage-numbers","ダメージ数字","showNumbers"],
@@ -247,6 +254,83 @@ class DemoPanel {
     }
   }
 
+  openBuild(add) {
+    const passiveId = () => passiveIds[this.passiveIndex];
+    const kiwamiId = () => kiwamiIds[this.kiwamiIndex];
+    const passive = add("demo-passive-select",171,705,276,DATA.passives[passiveId()].name,() => {
+      this.passiveIndex = (this.passiveIndex+1)%passiveIds.length;
+      passive.name.setText(DATA.passives[passiveId()].name);
+    });
+    const level = add("demo-passive-level",389,705,134,`Lv ${this.passiveLevel}`,() => {
+      this.passiveLevel = this.passiveLevel%DATA.passives[passiveId()].max+1;
+      level.name.setText(`Lv ${this.passiveLevel}`);
+    });
+    add("demo-passive-grant",570,705,204,"指定 Lv まで付与",() => {
+      const world = this.world, id = passiveId(), targetLevel = this.passiveLevel;
+      this.gameplay.sound?.start(false);
+      world.commands.push(() => {
+        const current = world.passives.get(id) ?? 0;
+        if (!current && world.passives.size >= DATA.passives.slots) {
+          this.feedback.setText("パッシブ枠が満杯です");
+          return;
+        }
+        for (let n = current; n < targetLevel; n++) this.grant(world,id);
+        this.feedback.setText(`${DATA.passives[id].name} Lv ${world.passives.get(id)}`);
+      });
+    });
+    const kiwami = add("demo-kiwami-select",171,758,276,DATA.kiwami[kiwamiId()].name,() => {
+      this.kiwamiIndex = (this.kiwamiIndex+1)%kiwamiIds.length;
+      kiwami.name.setText(DATA.kiwami[kiwamiId()].name);
+    });
+    add("demo-kiwami-grant",389,758,134,"極み付与",() => {
+      const id = kiwamiId(), world = this.world;
+      world.commands.push(() => {
+        this.grant(world,`kiwami-${id}`);
+        this.feedback.setText(`${DATA.kiwami[id].name} ×${world.kiwami.get(id)}`);
+      });
+    });
+    add("demo-v10-endless",570,758,204,"エンドレス開始",() => this.gameplay.begin("endless",true));
+    add("demo-resonance",171,811,276,"共鳴 +1段（エンドレス）",() => {
+      const world = this.world;
+      if (world.mode !== "endless") {
+        this.feedback.setText("エンドレスを開始してください");
+        return;
+      }
+      world.commands.push(() => H.gainXp(world,DATA.endlessGrowth.dustPerStep,0));
+    });
+    this.resonance = label(this.scene,327,799,"",19);
+    this.synergyStatus = label(this.scene,32,904,"",19).setLineSpacing(4);
+    this.content.add([this.resonance,this.synergyStatus]);
+    Object.entries(DATA.fountains).forEach(([id,{total}],i) => {
+      const title = ["エリート","中ボス","ボス"][i];
+      add(`demo-fountain-${id}`,137+223*i,865,208,`${title}噴水 +${total}`,() => {
+        const world = this.world;
+        world.commands.push(() => {
+          const {x,y} = world.player;
+          world.fxEvents.push({type:"fountain",x,y,total});
+        });
+      },{size:17});
+    });
+    this.feedback.setY(1084);
+  }
+
+  grant(world,id) {
+    const {phase,choices,draftPending,xp} = world;
+    world.phase = "upgrade";
+    world.choices = [id];
+    world.draftPending = 0;
+    // The test pick should leave any pending XP for the regular simulation step.
+    world.xp = 0;
+    try {
+      H.chooseUpgrade(world,id);
+    } finally {
+      world.xp = xp;
+      world.phase = phase;
+      world.choices = choices;
+      world.draftPending = draftPending;
+    }
+  }
+
   openV9(add) {
     add("demo-ult-fill",180,703,288,"ゲージ満タン",() => {
       const world = this.world;
@@ -271,29 +355,29 @@ class DemoPanel {
       this.feedback.setText(save.save()
         ? `${caption} ／ 星屑 ${save.data.dust.toLocaleString("ja-JP")}` : "保存できませんでした");
     };
-    add("demo-dust",126,862,220,"星屑 +10000",editMeta(data => {
+    add("demo-dust",126,913,220,"星屑 +10000",editMeta(data => {
       data.dust += 10000;
       data.totalDust += 10000;
     },"星屑を加算しました"));
     for (const [id,title,full] of [["max","メタ全開",true],["zero","メタ全消し",false]]) {
-      add(`demo-meta-${id}`,full ? 360 : 594,862,220,title,editMeta(data => {
+      add(`demo-meta-${id}`,full ? 360 : 594,913,220,title,editMeta(data => {
         for (const [node,config] of Object.entries(DATA.meta.nodes)) {
           data.nodes[node] = full ? config.max : 0;
         }
       },"次のランから反映します"));
     }
     const voiceCaption = on => `ボイス ${on ? "ON" : "OFF"}`;
-    const voice = add("demo-voice-toggle",180,915,288,voiceCaption(save.data.settings.voice),
+    const voice = add("demo-voice-toggle",180,965,288,voiceCaption(save.data.settings.voice),
       () => voice.name.setText(voiceCaption(this.gameplay.toggleVoice())));
     const cutinCaption = () => `カットイン ${H.presentationFlags.cutin ? "ON" : "OFF"}`;
-    const cutin = add("demo-cutin",520,915,288,cutinCaption(),() => {
+    const cutin = add("demo-cutin",520,965,288,cutinCaption(),() => {
       H.presentationFlags.cutin = !H.presentationFlags.cutin;
       cutin.name.setText(cutinCaption());
     });
-    this.feedback.setY(1103);
+    this.feedback.setY(1127);
     const sound = this.gameplay.sound;
     Object.keys(DATA.voice.lines).forEach((id,i) => {
-      const control = add(`demo-voice-${id}`,100+i%4*173,970+Math.floor(i/4)*53,164,`${id} 再生`,() => {
+      const control = add(`demo-voice-${id}`,100+i%4*173,1018+Math.floor(i/4)*50,164,`${id} 再生`,() => {
         sound.start(false);
         sound.playVoice(id);
       },{size:16});
@@ -327,15 +411,27 @@ class DemoPanel {
         }
         if (id === "vacuum") world.secondWaves.clear();
       }
+      const state = world.weaponStates?.[id] ?? {};
+      Object.assign(state,{level,evolved:false,next:world.time+(weapon.interval ?? Infinity)});
+      world.enabled.set(id,state);
+      if (evolved) this.grant(world,`evolve-${id}`);
       H.fire(world,id,level,evolved);
-      world.enabled.set(id,{level,evolved,next:world.time+(weapon.interval ?? Infinity)});
+      state.next = world.time+(weapon.interval ?? Infinity);
     });
     this.gameplay.sound?.start(false);
-    this.feedback.setText(evolved ? `${evolution.name} 発動！ ダメージ ${evolution.damage}` :
+    this.feedback.setText(evolved ? `${evolution.name} 発動！` :
       `${weapon.name} Lv ${level} 発動！ ダメージ ${H.damageAt(weapon,level)}`);
   }
 
   sync(world,time) {
+    if (this.selected === "build" && !this.logOpen && this.expanded) {
+      this.resonance.setText(world.mode === "endless" ? `共鳴 ${world.resonanceSteps} 段` : "共鳴はエンドレス専用");
+      this.synergyStatus.setText(Object.entries(DATA.synergies).map(([id,config]) => {
+        const evolved = world.enabled.get(config.weapon)?.evolved;
+        const level = world.passives.get(config.passive) ?? 0;
+        return `${config.name} ／ 進化 ${evolved ? "済" : "未"} × ${DATA.passives[config.passive].name} ${level}/${config.level}${world.synergies.has(id) ? "  発動中" : ""}`;
+      }));
+    }
     if (this.logOpen && this.lastLogCount !== H.errors.count) {
       this.lastLogCount = H.errors.count;
       const entries = H.errors.entries.slice().reverse().map(entry =>

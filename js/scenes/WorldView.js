@@ -140,6 +140,9 @@ function props(scene,world) {
 
 class WorldView {
   constructor(scene,world) {
+    if (new URLSearchParams(location.search).has("perf")) {
+      this.measurePerformance();
+    }
     this.scene = scene;
     this.camera = scene.cameras.main;
     this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
@@ -494,6 +497,27 @@ class WorldView {
     this.shockwave(this.reviveX,this.reviveY,DATA.meta.nodes.revive.radius*progress,1-progress);
     display(this.revive,"fx-levelup",this.reviveX,this.reviveY-18,118,1-progress,0,1+progress);
     this.ultimateGlow(this.reviveX,this.reviveY,P.glow.ultSize,1-progress);
+  }
+
+  measurePerformance() {
+    if (!window.__perfSplit) {
+      const split = window.__perfSplit = {simMs:0,renderMs:0,frames:0};
+      const advanceWorld = Hoshikuzu.advanceWorld;
+      Hoshikuzu.advanceWorld = function (...args) {
+        const start = performance.now();
+        const result = advanceWorld.apply(this,args);
+        split.simMs += performance.now()-start;
+        return result;
+      };
+    }
+    const split = window.__perfSplit;
+    const render = this.render;
+    this.render = function (world) {
+      const start = performance.now();
+      render.call(this,world);
+      split.renderMs += performance.now()-start;
+      split.frames++;
+    };
   }
 
   render(world) {

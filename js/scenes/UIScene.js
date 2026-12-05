@@ -92,6 +92,55 @@ function makeVignette(scene) {
   return scene.add.image(W/2,V/2,"vignette").setDisplaySize(W,V).setAlpha(0);
 }
 
+function makeBuild(scene,x,y,size) {
+  const root = scene.add.container(x,y);
+  const rows = [scene.add.container(),scene.add.container(0,size+6)];
+  root.add(rows);
+  return {root,rows,icons:[[],[]],size};
+}
+
+function syncBuild(scene,build,world) {
+  const {rows,icons,size} = build;
+  const slots = Math.max(0,DATA.passives.slots-world.passives.size);
+  const signature = [Array.from(world.enabled.keys()).join(","),Array.from(world.passives.keys()).join(","),slots].join("/");
+  if (build.signature !== signature) {
+    build.signature = signature;
+    for (const row of rows) row.removeAll(true);
+    const ids = [Array.from(world.enabled.keys()),[...world.passives.keys(),...Array(slots).fill(null)]];
+    ids.forEach((row,index) => {
+      icons[index] = row.map((id,i) => {
+        const x = i*(size+6)+size/2;
+        const frame = scene.add.rectangle(x,0,size,size,ink,id ? 0.9 : 0)
+          .setStrokeStyle(1,cream,0.42);
+        if (!id) {
+          rows[index].add(frame);
+          return null;
+        }
+        const glow = scene.add.image(x,0,"glow-dot").setDisplaySize(size+20,size+20)
+          .setTint(0xffd478).setAlpha(0.65).setVisible(false);
+        const image = scene.add.image(x,0,`icon-${id}`).setDisplaySize(size,size);
+        const border = scene.add.rectangle(x,0,size,size,0,0);
+        const badge = label(scene,x+size/2,size/2,"",size === 36 ? 15 : 12,"#fff6e6",true)
+          .setOrigin(1,1).setBackgroundColor("#49362e").setPadding(2,0);
+        rows[index].add([glow,frame,image,border,badge]);
+        return {id,border,glow,badge};
+      });
+    });
+  }
+  const active = Array.from(world.synergies,id => DATA.synergies[id]);
+  for (let row = 0; row < rows.length; row++) {
+    for (const icon of icons[row]) {
+      if (!icon) continue;
+      const state = row === 0 ? world.enabled.get(icon.id) : null;
+      const synergized = active.some(entry => icon.id === (row === 0 ? entry.weapon : entry.passive));
+      icon.glow.setVisible(synergized);
+      icon.border.setVisible(synergized || Boolean(state?.evolved))
+        .setStrokeStyle(synergized ? 3 : 2,synergized ? 0xffdc77 : gold);
+      icon.badge.setText(`Lv ${state?.level ?? world.passives.get(icon.id)}`);
+    }
+  }
+}
+
 class UIScene extends Phaser.Scene {
   constructor() { super("UIScene"); }
 
@@ -152,6 +201,18 @@ class UIScene extends Phaser.Scene {
       this.nextMap = 0;
       this.comment = label(this,33,1234,"",22,"#fff6e6",true)
         .setBackgroundColor("#533b30").setPadding(10,6).setWordWrapWidth(640);
+      this.build = makeBuild(this,24,1110,36);
+      this.kiwamiChip = label(this,507,0,"",19,"#ffe3a6",true).setOrigin(1,0.5)
+        .setBackgroundColor("#49362e").setPadding(8,4);
+      this.resonanceChip = this.add.container(507,42);
+      this.resonanceLabel = label(this,0,0,"",19,"#ffe3a6",true).setOrigin(1,0.5)
+        .setBackgroundColor("#49362e").setPadding(33,4,8,4);
+      this.resonanceIcon = this.add.image(0,0,"icon-resonance").setDisplaySize(24,24);
+      this.resonanceChip.add([this.resonanceLabel,this.resonanceIcon]);
+      this.buildChips = this.add.container(0,1110,[this.kiwamiChip,this.resonanceChip]);
+      this.synergyBanner = this.eventBanner("").setY(223).setDepth(22);
+      this.fountainPop = label(this,0,0,"",26,"#ffdf88",true).setStroke("#49362e",5)
+        .setOrigin(0,0.5).setDepth(22).setVisible(false);
       this.root = this.add.container(0,0).setDepth(20);
       this.overlay = this.add.container(0,0);
       this.root.add(this.overlay);
@@ -290,23 +351,34 @@ class UIScene extends Phaser.Scene {
     if (phase === "title") {
       this.scene.launch("TitleScene",{gameplay:this.gameplay});
     } else if (phase === "upgrade" && !this.gameplay.selftest) {
-      this.panel(654,535);
-      this.centered(437,`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
-      this.centered(500,world.line,24);
+      this.panel(654,860);
+      this.centered(280,`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
+      this.centered(333,world.line,24);
+      const build = makeBuild(this,67,381,28);
+      this.overlay.add(build.root);
+      syncBuild(this,build,world);
+      let descriptionY = 436;
+      for (const key of world.synergies) {
+        const {name,effect} = DATA.synergies[key];
+        const description = label(this,67,descriptionY,`${name}: ${effect}`,18).setWordWrapWidth(586);
+        this.overlay.add(description);
+        descriptionY += description.height+5;
+      }
       world.choices.forEach((id,i) => {
-        const level = world.enabled.get(id)?.level ?? 0;
-        const evolution = id.startsWith("evolve-") ? DATA.evolutions[id.slice(7)] : null;
-        const text = evolution ? evolution.name : DATA.weapons[id]
-          ? `${DATA.weapons[id].name} ${level ? `Lv ${level+1} に強化` : "を取得"}`
-          : H.growthChoices[id].label();
-        const choice = button(this,this.overlay,`choice-${i}`,360,598+i*104,575,86,text,
+        const evolved = id.startsWith("evolve-"), kiwami = id.startsWith("kiwami-");
+        const key = evolved || kiwami ? id.slice(7) : id;
+        const config = evolved ? DATA.evolutions[key] : kiwami ? DATA.kiwami[key] :
+          DATA.weapons[key] ?? DATA.passives[key];
+        const level = world.enabled.get(key)?.level ?? world.passives.get(key) ?? 0;
+        const text = evolved ? config.name : kiwami ? `${config.name}（累積 ×${world.kiwami.get(key) ?? 0}）` :
+          `${config.name} ${level ? `Lv ${level+1} に強化` : "を取得"}`;
+        const choice = button(this,this.overlay,`choice-${i}`,360,777+i*104,575,86,text,
           () => this.gameplay.choose(id),{size:25});
-        if (evolution) {
-          choice.name.setX(-16);
-          const icon = label(this,-246,0,"★",29,evolution.color,true).setOrigin(0.5);
-          const badge = label(this,236,0,"進化",18,"#513326",true).setBackgroundColor("#ffdf88")
-            .setPadding(11,5).setOrigin(0.5);
-          choice.group.add([icon,badge]);
+        choice.name.setX(10);
+        choice.group.add(this.add.image(-245,0,`icon-${kiwami ? "kiwami" : key}`).setDisplaySize(48,48));
+        if (evolved) {
+          choice.group.add(label(this,236,0,"進化",18,"#513326",true).setBackgroundColor("#ffdf88")
+            .setPadding(11,5).setOrigin(0.5));
         }
       });
     } else if (phase === "clear" || phase === "defeat") {
@@ -415,6 +487,51 @@ class UIScene extends Phaser.Scene {
     this.milestone.setVisible(time < this.milestoneUntil);
   }
 
+  syncBuildHud(world) {
+    const visible = world.phase === "playing";
+    const y = this.demoPanel?.expanded ? 577 : 1110;
+    this.build.root.setVisible(visible).setY(y);
+    this.buildChips.setVisible(visible).setY(y);
+    if (!visible) return;
+    syncBuild(this,this.build,world);
+    let kiwami = 0;
+    for (const count of world.kiwami.values()) kiwami += count;
+    this.kiwamiChip.setText(`✦ 極み ×${kiwami}`).setVisible(kiwami > 0);
+    this.resonanceChip.setVisible(world.mode === "endless");
+    const bonus = world.resonanceSteps*DATA.endlessGrowth.mightPerStep*100;
+    this.resonanceLabel.setText(`共鳴 +${Math.round(bonus)}%`);
+    this.resonanceIcon.setX(14-this.resonanceLabel.width);
+  }
+
+  syncBuildEvents(world,time) {
+    if (this.eventWorld !== world) {
+      this.eventWorld = world;
+      this.synergyCursor = this.fountainCursor = 0;
+      this.synergyUntil = this.fountainAt = -Infinity;
+    }
+    if (time >= this.synergyUntil && this.synergyCursor < world.synergyEvents.length) {
+      const id = world.synergyEvents[this.synergyCursor++];
+      this.synergyBanner.setText(`シナジー発動！ ${DATA.synergies[id].name}`);
+      this.synergyUntil = time+1600;
+    }
+    this.synergyBanner.setVisible(time < this.synergyUntil);
+    if (time-this.fountainAt >= P.fountain.life*1000) {
+      while (this.fountainCursor < world.fxEvents.length) {
+        const event = world.fxEvents[this.fountainCursor++];
+        if (event.type !== "fountain") continue;
+        this.fountainAt = time;
+        this.fountainPop.setText(`+${event.total}`);
+        break;
+      }
+    }
+    const age = (time-this.fountainAt)/1000;
+    const progress = Math.min(1,age/P.fountain.life);
+    this.fountainPop.setVisible(progress < 1).setAlpha(1-progress)
+      .setPosition(this.level.x+this.level.width+12,this.level.y+12-24*progress);
+    const pulse = Math.min(1,age/P.popLife);
+    this.level.setScale(pulse < 1 ? 1+P.popScale*Math.sin(Math.PI*pulse) : 1);
+  }
+
   sync(world,time,elapsed) {
     if (this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
       this.shownPhase = world.phase;
@@ -443,6 +560,8 @@ class UIScene extends Phaser.Scene {
     this.hp.setText(`HP ${player.hp}/${player.maxHp}`);
     this.level.setText(`Lv ${world.level} ・ 星屑 ${world.xp}/${needed}`);
     this.kills.setText(`撃破 ${world.kills}`);
+    this.syncBuildHud(world);
+    this.syncBuildEvents(world,time);
     this.bars.clear();
     if (this.hpWorld !== world || player.hp === 0) {
       this.hpWorld = world;

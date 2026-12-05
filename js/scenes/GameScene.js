@@ -257,7 +257,10 @@ class GameScene extends Phaser.Scene {
         if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
       }
       if (this.sound) {
-        try { this.sound.play(world.soundEvents); } catch (error) {
+        try {
+          if (world.soundEvents.delete("synergy")) world.soundEvents.add("level");
+          this.sound.play(world.soundEvents);
+        } catch (error) {
           world.soundEvents.clear();
           H.recordError("audio.play",error);
         }

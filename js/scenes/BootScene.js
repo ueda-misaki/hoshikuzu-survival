@@ -5,9 +5,11 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
 
   create() {
     // Image elements use relative URLs without XHR or CORS under file://.
+    const icons = ["senbei","vacuum","marimba","orb","laser","sugar","arare","okaki",
+      "might","speed","armor","magnet","hp","xp","kiwami","resonance"];
     const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
       "enemy-rice","enemy-crow","enemy-boss","enemy-midboss","item-onigiri","item-bomb","gem","bg-pattern","fx-burst",
-      "fx-levelup","fx-note","face-normal","face-damage","face-happy","title"];
+      "fx-levelup","fx-note","face-normal","face-damage","face-happy","title",...icons.map(id => `icon-${id}`)];
     const optional = ["cutin-attack","cutin-triumph","prop-crates","prop-sacks","prop-kiln","prop-sign"];
     const sheets = {
       "player-walk": {count:4,frameRate:8},
@@ -71,6 +73,23 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
 
   fallback(name) {
     if (["bg-pattern","title","player-pose2","enemy-slime-pose2"].includes(name)) return;
+    if (name.startsWith("icon-")) {
+      const id = name.slice(5);
+      const texture = this.textures.createCanvas(name,96,96);
+      const ctx = texture.context;
+      ctx.fillStyle = id in Hoshikuzu.DATA.weapons ? "#884356" :
+        id in Hoshikuzu.DATA.passives ? "#39665a" : "#795726";
+      ctx.beginPath();
+      ctx.arc(48,48,44,0,2*Math.PI);
+      ctx.fill();
+      ctx.fillStyle = "#fff6e6";
+      ctx.font = "bold 46px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(id[0].toUpperCase(),48,48);
+      texture.refresh();
+      return;
+    }
     if (name === "enemy-midboss") {
       const image = this.textures.get("enemy-golem").getSourceImage();
       const texture = this.variant("enemy-midboss",image,"rgba(66,37,30,0.58)","");

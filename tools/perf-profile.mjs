@@ -17,24 +17,28 @@ const REPRESENTATIVE = { dummyCount: 48, minNearby: 40, windowMs: 45_000 };
 const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };
 // The ultimate's intended knockback can push dummies beyond the viewport plus 64px band.
 const ULT_DENSITY = { ...MAX_DENSITY, minNearby: 90 };
+// Keep the same 60% on-screen-plus-margin requirement as ultimate density.
+const HORDE = { ...ULT_DENSITY, dummyCount: 350, minNearby: 210 };
 
 export function parseArgs(args) {
   let target = new URL('../index.html', import.meta.url), out, density = false, hasTarget = false;
-  let ult = false;
+  let ult = false, horde = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--out' && !out && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
     else if (arg === '--density' && !density) density = true;
     else if (arg === '--ult' && !ult) ult = true;
+    else if (arg === '--horde' && !horde) horde = true;
     else if (!hasTarget && !arg.startsWith('--')) {
       target = /^[a-z]+:/i.test(arg) ? new URL(arg) : pathToFileURL(resolve(arg));
       hasTarget = true;
-    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--ult] [--out path]');
+    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--ult] [--horde] [--out path]');
   }
   if (!['file:', 'http:', 'https:'].includes(target.protocol)) throw new Error('Expected a file or HTTP(S) URL');
   target.searchParams.delete('selftest');
   target.searchParams.set('demo', '');
-  return { target, out, density: density || ult, ...(ult ? { ult } : {}) };
+  target.searchParams.set('perf', '');
+  return { target, out, density: density || ult || horde, ...(ult || horde ? { ult: true } : {}), ...(horde ? { horde } : {}) };
 }
 
 export function summarize(frameTimes) {
@@ -67,7 +71,13 @@ function installFrameProbe(windowMs, ultScenario) {
       if (profile.startedAt !== null && !profile.finished) {
         if (timestamp > profile.startedAt + windowMs) profile.finished = true;
         else {
-          if (previous >= profile.startedAt) window.__frameTimes.push(timestamp - previous);
+          if (previous >= profile.startedAt) {
+            window.__frameTimes.push(timestamp - previous);
+            const { simMs, renderMs, frames } = window.__perfSplit;
+            const start = profile.splitStart;
+            profile.split = { simMs: simMs - start.simMs, renderMs: renderMs - start.renderMs,
+              frames: frames - start.frames };
+          } else profile.splitStart = { ...window.__perfSplit };
           if (ultimate) {
             const { world, hud, renderWorld } = Hoshikuzu.gameplay;
             const { ult } = world;
@@ -91,6 +101,30 @@ function installFrameProbe(windowMs, ultScenario) {
       previous = timestamp;
     });
   };
+}
+
+// The pristine build lacks the native ?perf counters. Probe the same method
+// boundaries externally so the reference game files remain byte-for-byte pristine.
+function armProfile() {
+  if (!window.__perfSplit) {
+    const split = window.__perfSplit = { simMs: 0, renderMs: 0, frames: 0 };
+    const renderWorld = Hoshikuzu.gameplay.renderWorld;
+    const advance = Hoshikuzu.advanceWorld;
+    const render = renderWorld.render;
+    Hoshikuzu.advanceWorld = function (...args) {
+      const start = performance.now();
+      const result = advance.apply(this, args);
+      split.simMs += performance.now() - start;
+      return result;
+    };
+    renderWorld.render = function (...args) {
+      const start = performance.now();
+      render.apply(this, args);
+      split.renderMs += performance.now() - start;
+      split.frames++;
+    };
+  }
+  window.__bossProfile.armed = true;
 }
 
 async function tap(page, id) {
@@ -241,7 +275,7 @@ function workloadStatus() {
     errors: window.__hoshikuzuDebug.count, audioState: window.__profileAudio.context.state };
 }
 
-async function profile(page, target, settings, density, ult) {
+async function profile(page, target, settings, density, ult, horde) {
   const { windowMs, minNearby } = settings;
   const allowAudioFallback = target.protocol === 'file:';
   await page.setViewport(VIEWPORT);
@@ -262,7 +296,7 @@ async function profile(page, target, settings, density, ult) {
   console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via ${density ? 'Hoshikuzu.addDummy' : 'Events'}; then summon boss`);
   if (ult) console.log('During the boss window: evolve vacuum and repeatedly recharge its ultimate');
   try {
-    await page.evaluate(() => { window.__bossProfile.armed = true; });
+    await page.evaluate(armProfile);
     await tap(page, 'demo-boss');
     await page.waitForFunction(() => window.__bossProfile.startedAt !== null, { timeout: 8000 });
   } catch (error) {
@@ -314,7 +348,9 @@ async function profile(page, target, settings, density, ult) {
     };
     console.log(`${workload.audioFallback.reason} (${audioFallbackCount} debug entries)`);
   }
-  const frameTimesMs = await page.evaluate(() => window.__frameTimes);
+  const { frameTimesMs, perfSplit } = await page.evaluate(() => ({
+    frameTimesMs: window.__frameTimes, perfSplit: window.__bossProfile.split
+  }));
   if (ult) {
     const ultimate = await page.evaluate(() => window.__bossProfile.ultimate);
     if (ultimate.casts < 2 || ultimate.ringAndGlowFrames < 2) {
@@ -323,9 +359,9 @@ async function profile(page, target, settings, density, ult) {
     workload.ultimate = { weapon: 'vacuum', ...ultimate };
   }
   return {
-    ...(density ? { scenario: ult ? 'ultdensity' : 'maxdensity' } : {}),
+    ...(density ? { scenario: horde ? 'horde' : ult ? 'ultdensity' : 'maxdensity' } : {}),
     target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: windowMs / 1000, workload,
-    ...summarize(frameTimesMs), frameTimesMs
+    ...summarize(frameTimesMs), perfSplit, frameTimesMs
   };
 }
 
@@ -334,15 +370,15 @@ function statusElapsed(status) {
 }
 
 async function main() {
-  const { target, out, density, ult = false } = parseArgs(process.argv.slice(2));
-  const settings = ult ? ULT_DENSITY : density ? MAX_DENSITY : REPRESENTATIVE;
+  const { target, out, density, ult = false, horde = false } = parseArgs(process.argv.slice(2));
+  const settings = horde ? HORDE : ult ? ULT_DENSITY : density ? MAX_DENSITY : REPRESENTATIVE;
   const { default: puppeteer } = await import('puppeteer-core');
   const browser = await puppeteer.launch({
     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
     headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
   });
   try {
-    const report = await profile(await browser.newPage(), target, settings, density, ult);
+    const report = await profile(await browser.newPage(), target, settings, density, ult, horde);
     if (out) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
     console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${settings.minNearby})`);
     console.log(`Boss warning + ${report.windowSeconds}s, 390×844, CPU 4×: ${report.frames} frame intervals`);
