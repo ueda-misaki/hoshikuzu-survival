@@ -11,6 +11,8 @@
 // 使い方: node tests/regression.mjs [url-or-file]
 //   既定は隣の index.html (file://)。puppeteer-core と Chromium が必要。
 //   環境変数 PUPPETEER_EXECUTABLE_PATH でブラウザを指定できる。
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
 const target = process.argv[2] ||
@@ -22,6 +24,11 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures++;
 };
 
+const baseline = JSON.parse(readFileSync(new URL('./data-baseline-v4.json', import.meta.url), 'utf8'));
+const source = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+check('v5: demo selftest runs before the first frame is queued', /if \(selftest\) runDemoSelftest\(\);\s*requestAnimationFrame\(frame\);\s*}\s*function runDemoSelftest/.test(source) &&
+  /startDemo\(query.has\("selftest"\)\)/.test(source));
+
 const browser = await puppeteer.launch({
   executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
   headless: 'new', pipe: true, args: [
@@ -31,12 +38,14 @@ const browser = await puppeteer.launch({
   ],
 });
 
-async function newGamePage() {
+async function newGamePage(query = "") {
   const page = await browser.newPage();
   await page.setViewport({ width: 390, height: 844 });
   const pageerrors = [];
   page.on('pageerror', e => pageerrors.push(String(e)));
-  await page.goto(target, { waitUntil: 'load' });
+  const url = new URL(target);
+  if (query) url.search = query;
+  await page.goto(url.href, { waitUntil: 'load' });
   await page.click('#start');
   await sleep(300);
   return { page, pageerrors };
@@ -148,6 +157,8 @@ function checkGoldMovement(name, before, after, matches) {
   for (let i = 1; i <= 10; i++) await page.touchscreen.touchMove(sx - i * 12, sy);
   await sleep(600);
   await page.touchscreen.touchEnd();
+  check('v5: real touch drag leaves no text selected', await page.evaluate(() =>
+    window.getSelection().toString() === ''));
   const g1 = await bestGoldMedianX(page);
   checkGoldMovement('touch drag left: player follows', g0, g1, dx => dx <= -40);
   check('touch drag: no pageerror / no banner', pageerrors.length === 0 && !(await bannerVisible(page)), pageerrors.join(' | '));
@@ -190,22 +201,58 @@ function checkGoldMovement(name, before, after, matches) {
   await page.close();
 }
 
-// ---- 6. frame() 外の例外でバナーが表示されても時計が進む ----
+// ---- 6. frame() 外の例外と未処理 rejection はログへ集約 ----
 {
-  const { page } = await newGamePage();
-  const message = 'regression: non-fatal event handler error';
-  await page.evaluate(message => new Promise(resolve => {
-    setTimeout(() => {
-      resolve();
-      throw new Error(message);
-    });
-  }), message);
-  const banner = await page.$eval('#error', el => el.hidden ? '' : el.textContent);
-  // Chromium sanitizes window.onerror messages to "Script error." on file://.
-  check('non-fatal handler error: error banner is visible', banner.trim().length > 0, banner);
+  const { page } = await newGamePage('?diagnostics');
+  const initialCount = await page.evaluate(() => window.__hoshikuzuDebug.count);
+  const syncMessage = `regression: handler ${randomUUID()}`;
+  const rejectionMessage = `regression: rejection ${randomUUID()}`;
+  await page.evaluate((syncMessage, rejectionMessage) => {
+    const banner = document.querySelector('#error');
+    let shown = !banner.hidden;
+    // An old value of null also detects a show/hide pair in one observer batch.
+    const inspect = records => {
+      shown ||= !banner.hidden || records.some(record => record.oldValue === null);
+    };
+    const observer = new MutationObserver(inspect);
+    observer.observe(banner, {attributeFilter:['hidden'], attributeOldValue:true});
+    window.finishBannerObservation = () => {
+      inspect(observer.takeRecords());
+      observer.disconnect();
+      return !shown;
+    };
+    const script = document.createElement('script');
+    script.textContent = `
+      setTimeout(() => { throw new Error(${JSON.stringify(syncMessage)}); });
+      setTimeout(() => { Promise.reject(new Error(${JSON.stringify(rejectionMessage)})); });
+    `;
+    document.body.append(script);
+    script.remove();
+  }, syncMessage, rejectionMessage);
+  await page.waitForFunction((syncMessage, rejectionMessage) => {
+    const {entries} = window.__hoshikuzuDebug;
+    return entries.some(entry => entry.type === 'error' && entry.message.includes(syncMessage)) &&
+      entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes(rejectionMessage));
+  }, {}, syncMessage, rejectionMessage);
+  // v5 reserves the visible banner for failures that actually prevent boot or frame processing.
+  check('non-fatal handler error: error banner is hidden', !(await bannerVisible(page)));
   const { advances, a, b } = await clockAdvances(page);
-  check('non-fatal handler error: timer advances with banner visible',
-    advances && await bannerVisible(page), `${a} -> ${b}`);
+  check('non-fatal handler error: timer advances with banner hidden',
+    advances && !(await bannerVisible(page)), `${a} -> ${b}`);
+  check('v5: synchronous error and rejected Promise increment the same debug counter', await page.evaluate(
+    (initial, syncMessage, rejectionMessage) => {
+      const {count,entries} = window.__hoshikuzuDebug;
+      return count >= initial+2 &&
+        entries.some(entry => entry.type === 'error' && entry.message.includes(syncMessage)) &&
+        entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes(rejectionMessage));
+    }, initialCount, syncMessage, rejectionMessage));
+  check('v5: non-fatal injections never reveal the error banner', await page.evaluate(() =>
+    window.finishBannerObservation()));
+  await page.evaluate(() => window.__hoshikuzuDebug.failFrame());
+  await page.waitForFunction(() => !document.querySelector('#error').hidden);
+  check('v5: genuine frame failure shows the banner and stops the timer', await bannerVisible(page) &&
+    !(await clockAdvances(page, 1200)).advances &&
+    await page.evaluate(() => window.__hoshikuzuDebug.entries.at(-1).type === 'frame'));
   await page.close();
 }
 
@@ -218,6 +265,8 @@ function checkGoldMovement(name, before, after, matches) {
   const url = new URL(target);
   url.search = '';
   await page.goto(url.href);
+  check('v5: diagnostics hook is absent on the normal game URL', await page.evaluate(() =>
+    typeof window.__hoshikuzuDebug === 'undefined'));
   await page.evaluate(() => {
     // テストページ内だけで次の固定ステップの時刻を指定する。
     const original = simulate;
@@ -231,7 +280,8 @@ function checkGoldMovement(name, before, after, matches) {
       world.nextSpawn = test.time === 150 ? 150 : Infinity;
       world.player.invulnerableUntil = Infinity;
       enabled.clear();
-      if (test.action === 'rush-hit') {
+      if (test.action === 'rush-hit' || test.action === 'lethal-hit') {
+        if (test.action === 'lethal-hit') world.player.hp = DATA.enemies.slime.contact;
         world.player.invulnerableUntil = 0;
         addEnemy(world, 'slime', world.player.x, world.player.y);
       }
@@ -333,6 +383,11 @@ function checkGoldMovement(name, before, after, matches) {
     clear.phase === 'clear' && await visible('#overlay') && await visible('#boss-result') &&
     (await page.$eval('#boss-result', el => el.textContent)) ===
     'ボスは倒せなかったけど生き残った！');
+  await page.click('#retry');
+  const beforeDefeat = await page.$eval('#hp-bar', bar => bar.value);
+  const defeat = await advance(1, 'lethal-hit');
+  check('v5: lethal hit immediately empties the HP bar', beforeDefeat > 0 &&
+    defeat.phase === 'defeat' && defeat.hp === 0 && await page.$eval('#hp-bar', bar => bar.value === 0));
   check('v3: normal game no pageerror / no banner', pageerrors.length === 0 &&
     !(await bannerVisible(page)), pageerrors.join(' | '));
   await page.close();
@@ -350,7 +405,7 @@ function checkGoldMovement(name, before, after, matches) {
   });
   await page.setRequestInterception(true);
   page.on('request', request => {
-    if (/\/(enemy-boss|enemy-crow|item-onigiri|fx-burst|fx-levelup)\.webp$/.test(request.url())) request.abort();
+    if (/\/(enemy-boss|enemy-crow|item-onigiri|fx-burst|fx-levelup|player-pose2|enemy-slime-pose2|fx-note|face-(?:normal|damage|happy))\.webp$/.test(request.url())) request.abort();
     else request.continue();
   });
   const url = new URL(target);
@@ -360,6 +415,13 @@ function checkGoldMovement(name, before, after, matches) {
     /30 件成功.*v3 7 件成功/.test(await page.$eval('#test', el => el.textContent)));
   check('v4: demo selftest exercises six evolutions',
     /v4 進化 6 件成功/.test(await page.$eval('#test', el => el.textContent)));
+  check('v5: demo selftest summary tracks late non-fatal errors', await page.evaluate(() => {
+    const result = document.querySelector('#test');
+    const summary = result.textContent.replace(/ ／ 非致命的ログ \d+件$/, '');
+    const before = Number(result.textContent.match(/非致命的ログ (\d+)件$/)?.[1] ?? 0);
+    window.dispatchEvent(new ErrorEvent('error', {message:'regression: late demo error'}));
+    return result.textContent === `${summary} ／ 非致命的ログ ${before+1}件`;
+  }));
   await page.evaluate(() => {
     const original = simulate;
     simulate = (world, ...args) => {
@@ -464,6 +526,8 @@ function checkGoldMovement(name, before, after, matches) {
   const url = new URL(target);
   url.search = '?demo';
   await page.goto(url.href);
+  check('v5: diagnostics hook is absent on the plain demo URL', await page.evaluate(() =>
+    typeof window.__hoshikuzuDebug === 'undefined'));
   await page.evaluate(() => {
     const step = simulate;
     simulate = (world, dt, move, enabled) => {
@@ -586,6 +650,145 @@ function checkGoldMovement(name, before, after, matches) {
       100,165,70,0.5,0.08,20,20,25,
       55,8,1,28,16,5,105,5,1,190,7,2,34,20,40,
     ]);
+  }));
+  check('v5: all DATA outside presentation matches the v4 snapshot', await page.evaluate(baseline => {
+    const {presentation, ...existing} = DATA;
+    const matches = (actual, expected) => {
+      if (Object.is(actual, expected)) return true;
+      if (actual === null || expected === null || typeof actual !== 'object' || typeof expected !== 'object' ||
+          Object.getPrototypeOf(actual) !== Object.getPrototypeOf(expected)) return false;
+      const keys = Reflect.ownKeys(actual);
+      return keys.length === Reflect.ownKeys(expected).length &&
+        keys.every(key => Object.hasOwn(expected, key) && matches(actual[key], expected[key]));
+    };
+    return matches(existing, baseline);
+  }, baseline));
+  await page.close();
+}
+
+// ---- 10. タッチ選択抑止とレベルアップ操作 ----
+{
+  const page = await browser.newPage();
+  await page.setViewport({ width:390, height:844, isMobile:true, hasTouch:true });
+  await page.goto(target);
+  await page.tap('#start');
+  check('v5: selection disabled across the game UI and touch actions disabled on the arena', await page.evaluate(() => {
+    const nodes = document.querySelectorAll('html, body, canvas, .game-arena, .stats, .game-overlay, .encounter, .panel, button, select');
+    const styles = [...nodes].every(node => {
+      const style = getComputedStyle(node);
+      return style.userSelect === 'none' &&
+        (!CSS.supports('-webkit-touch-callout','none') || style.getPropertyValue('-webkit-touch-callout') === 'none');
+    });
+    // Blink lacks this WebKit property, so also check the source declaration.
+    return styles && document.querySelector('style').textContent.includes('-webkit-touch-callout:none') &&
+      ['#game-canvas','#game .game-arena'].every(selector =>
+        getComputedStyle(document.querySelector(selector)).touchAction === 'none');
+  }));
+  check('v5: WebKit user selection is disabled across the game UI', await page.evaluate(() =>
+    [...document.querySelectorAll('html, body, canvas, .game-arena, .stats, .game-overlay, .encounter, .panel, button, select')]
+      .every(node => getComputedStyle(node).webkitUserSelect === 'none')));
+  check('v5: drag removes an existing selection', await page.evaluate(() => {
+    const title = document.querySelector('h1');
+    title.style.setProperty('user-select','text');
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const selection = window.getSelection();
+    selection.addRange(range);
+    const hadSelection = selection.toString().length > 0;
+    const canvas = document.querySelector('#game-canvas');
+    const options = {pointerId:88,button:0,bubbles:true,clientY:100};
+    canvas.dispatchEvent(new PointerEvent('pointerdown',{...options,clientX:100}));
+    canvas.dispatchEvent(new PointerEvent('pointermove',{...options,clientX:155}));
+    canvas.dispatchEvent(new PointerEvent('pointerup',{...options,clientX:155}));
+    title.style.removeProperty('user-select');
+    return hadSelection && selection.toString() === '';
+  }));
+  await page.evaluate(() => {
+    const original = simulate;
+    simulate = (world, ...args) => {
+      simulate = original;
+      world.xp = xpNeeded(world.level);
+      original(world, ...args);
+    };
+  });
+  await page.waitForSelector('#choices button', {visible:true});
+  const choiceCount = await page.$$eval('#choices button', buttons => buttons.length);
+  await page.tap('#choices button');
+  await page.waitForFunction(() => document.querySelector('#overlay').hidden);
+  check('v5: tapping one of the three upgrade choices resumes play',
+    choiceCount === 3 && (await clockAdvances(page, 1200)).advances);
+  await page.close();
+}
+
+// ---- 11. デモのコンボ、トグル、デバッグログ ----
+{
+  const page = await browser.newPage();
+  const url = new URL(target);
+  url.search = '?demo&diagnostics';
+  await page.goto(url.href);
+  await page.click('#hit-stop');
+  await page.select('#enemyType','rice');
+  await page.click('#add');
+  await page.waitForFunction(() => document.querySelector('#stats').textContent.includes('敵数 1'));
+  const vacuum = '[data-weapon="vacuum"]';
+  await page.click(vacuum);
+  await page.waitForFunction(() => document.querySelector('#demo-combo').textContent === '1コンボ');
+  await page.click(vacuum);
+  await page.waitForFunction(() => document.querySelector('#demo-combo').textContent === '2コンボ');
+  check('v5: consecutive lethal hits build the combo HUD', await page.$eval('#demo-combo',
+    el => !el.hidden && el.textContent === '2コンボ'));
+  await page.click('#stop');
+  const windowBoundaries = await page.evaluate(() => {
+    const world = createWorld(720,510);
+    const target = addDummy(world,'rice',100,100);
+    strike(world,target,target.hp);
+    const step = DATA.simulation.step;
+    const steps = Math.round(2/step);
+    const move = {x:0,y:0}, enabled = new Map();
+    for (let i = 0; i < steps-1; i++) simulate(world,step,move,enabled);
+    const before = world.visual.combo;
+    // Demo accumulates fractional fixed steps, so test the exact boundary as well.
+    world.time = 2-step;
+    simulate(world,step,move,enabled);
+    const at = world.visual.combo;
+    simulate(world,step,move,enabled);
+    return before === 1 && at === 1 && world.visual.combo === 0;
+  });
+  await page.waitForFunction(() => document.querySelector('#demo-combo').hidden, {timeout:5000});
+  check('v5: combo times out after the two-second window', windowBoundaries &&
+    await page.$eval('#demo-combo', el => el.hidden));
+  await page.click('#show-combo');
+  await page.click('#slow-motion');
+  await page.click('#effects');
+  check('v5: combo, slow-motion and reduced effects controls show their state', await page.evaluate(() =>
+    ['#show-combo','#slow-motion','#effects'].every((selector,index) => {
+      const el = document.querySelector(selector);
+      return el.getAttribute('aria-pressed') === ['false','false','true'][index] &&
+        el.textContent.endsWith(['OFF','OFF','控えめ'][index]);
+    })));
+  check('v5: debug log shows the 20 newest messages and cumulative count', await page.evaluate(() => {
+    const previous = window.__hoshikuzuDebug.count;
+    for (let i = 0; i < 22; i++) {
+      window.dispatchEvent(new ErrorEvent('error',{message:`log entry ${i}`}));
+    }
+    const list = document.querySelector('#debug-log');
+    const count = window.__hoshikuzuDebug.count;
+    return count === previous+22 && list.children.length === 20 &&
+      list.firstElementChild.textContent.endsWith('log entry 21') &&
+      list.lastElementChild.textContent.endsWith('log entry 2') &&
+      document.querySelector('#debug-count').textContent === `${count} 件`;
+  }));
+  check('v5: presentation constants have their own DATA namespace', await page.evaluate(() => {
+    const {presentation, ...existing} = DATA;
+    const existingKeys = ['evolutions','v4','weapons','enemies','events','animation','player','difficulty',
+      'growth','maxLevel','damageMultiplier','limits','simulation','selftest','feel','tuning'];
+    const expected = {poseInterval:0.18,spawnLife:0.12,spawnScale:0.6,dissolveLife:0.18,dissolveScale:1.3,
+      dashTilt:0.12,trailInterval:0.06,trailCapacity:120,trailLife:0.3,comboWindow:2,comboMilestone:10,
+      levelLife:0.6,levelStars:12,lowHp:0.3,vignettePeriod:1.2,vignetteAlpha:0.25,bossGhostDelay:0.5,
+      slowLife:0.3,slowRate:0.3,senbeiGhosts:3,laserCharge:0.15,noteLife:0.5,noteCapacity:40,
+      hpFollow:0.08,xpGlow:0.9,countdown:30,faceDamage:0.6,faceHappy:1.2};
+    return Object.keys(existing).sort().join() === existingKeys.sort().join() &&
+      Object.entries(expected).every(([id,value]) => presentation[id] === value);
   }));
   await page.close();
 }

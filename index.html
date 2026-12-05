@@ -14,7 +14,25 @@
 <title>星屑サバイバル</title>
 <style>
 :root { color-scheme: light; --paper:#f7f0e1; --ink:#3a2f2a; --pink:#d98a9e; --sage:#9caf88; --gold:#d9a441 }
-* { box-sizing:border-box }
+* { box-sizing:border-box; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+[hidden] { display:none !important }
+.game-arena { touch-action:none }
+.boss-track { display:grid; background:#65544a; border-radius:6px; overflow:hidden; height:10px }
+.boss-track > * { grid-area:1/1; height:100% }
+.boss-ghost { background:#fff; transform-origin:left }
+.boss-track progress { appearance:none; -webkit-appearance:none; border:0; background:transparent }
+.boss-track progress::-webkit-progress-bar { background:transparent }
+.boss-track progress::-webkit-progress-value { background:#d98a9e }
+.boss-track progress::-moz-progress-bar { background:#d98a9e }
+.damage-bar { filter:brightness(0) invert(1) }
+.xp-ready { filter:drop-shadow(0 0 5px #d9a441) }
+#hud .xp-ready { accent-color:#b67a11 }
+.urgent { color:#a42d42; font-weight:bold }
+.pop-counter { display:inline-block; transform-origin:center }
+#face { width:34px; height:34px; object-fit:contain; margin-inline-start:auto }
+#rank { display:inline-block; padding:2px 10px; border:2px solid; border-radius:8px; color:#974259; font-weight:bold }
+#debug-log { overflow-wrap:anywhere; max-height:18em; overflow:auto }
+
 body { margin:0; color:var(--ink); background:var(--paper); font:15px/1.5 system-ui,sans-serif }
 main { width:min(1100px,100% - 32px); margin:30px auto }
 header { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:10px; margin-bottom:16px }
@@ -78,7 +96,10 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
       <div class="encounter">
         <div class="boss-health" id="game-canvas-boss" hidden>
           <label for="game-canvas-boss-hp">大焦げゴーレム王</label>
-          <progress id="game-canvas-boss-hp"></progress>
+          <div class="boss-track">
+            <div class="boss-ghost" id="game-canvas-boss-ghost" aria-hidden="true"></div>
+            <progress id="game-canvas-boss-hp"></progress>
+          </div>
         </div>
         <p id="game-canvas-warning" role="status" hidden>警告：大焦げゴーレム王が近づいている！</p>
         <p id="game-canvas-rush" role="status" hidden>米粒ラッシュ！</p>
@@ -89,16 +110,21 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
           <p id="game-detail">先輩、星煎餅を動かして５分間守りきりましょう！</p>
           <img id="title-art" src="assets/title.webp" width="1200" height="675" alt="">
           <button id="start" type="button">ゲーム開始</button>
+          <p id="rank" hidden></p>
           <p id="boss-result" hidden></p>
+          <p id="result-line" hidden></p>
           <div id="choices"></div>
           <button id="retry" type="button" hidden>もう一回！</button>
         </div>
       </div>
     </div>
     <div class="stats" id="hud">
-      <span id="clock"></span>
+      <span id="clock" class="pop-counter"></span>
       <span><progress id="hp-bar" aria-label="体力"></progress> <span id="hp"></span></span>
       <span id="level"></span><span id="kills"></span>
+      <span>XP <progress id="xp-bar" aria-label="経験値" max="1" value="0"></progress></span>
+      <strong id="combo" class="pop-counter" hidden></strong>
+      <img id="face" width="34" height="34" alt="美咲" hidden>
     </div>
   </div>
   <p id="commentary" aria-live="polite"></p>
@@ -114,7 +140,10 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
       <div class="encounter">
         <div class="boss-health" id="arena-boss" hidden>
           <label for="arena-boss-hp">大焦げゴーレム王</label>
-          <progress id="arena-boss-hp"></progress>
+          <div class="boss-track">
+            <div class="boss-ghost" id="arena-boss-ghost" aria-hidden="true"></div>
+            <progress id="arena-boss-hp"></progress>
+          </div>
         </div>
         <p id="arena-warning" role="status" hidden>警告：大焦げゴーレム王が近づいている！</p>
         <p id="arena-rush" role="status" hidden>米粒ラッシュ！</p>
@@ -130,6 +159,12 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
         <div class="controls">
           <button id="damage-numbers" type="button" aria-pressed="true">ダメージ数字 ON</button>
           <button id="hit-stop" type="button" aria-pressed="true">ヒットストップ ON</button>
+        </div>
+        <div class="controls">
+          <button id="show-combo" type="button" aria-pressed="true">コンボ表示 ON</button>
+          <button id="slow-motion" type="button" aria-pressed="true">スローモーション ON</button>
+          <button id="effects" type="button" aria-pressed="false">エフェクト 通常</button>
+          <strong id="demo-combo" class="pop-counter" hidden></strong>
         </div>
         <button id="stop" type="button">全武器を停止</button>
         <output id="feedback" aria-live="polite">先輩、武器と Lv を選んで試してみましょう！</output>
@@ -155,6 +190,11 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
         </div>
         <output id="demo-status" aria-live="polite"></output>
       </section>
+      <section class="panel">
+        <h2>デバッグログ</h2>
+        <p id="debug-count">0 件</p>
+        <ol id="debug-log"></ol>
+      </section>
     </aside>
   </div>
   <output id="test" hidden></output>
@@ -163,7 +203,37 @@ body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
 <script>
 "use strict";
 
-function showError(message) {
+const debugLog = [];
+const debugCapacity = 20;
+let debugCount = 0;
+let nonFatalCount = 0;
+let fatalError = false;
+let failNextFrame = false;
+let demoSelftestSummary;
+
+function recordError(type, reason, fatal = false) {
+  let message;
+  try { message = String(reason); } catch { message = "(文字列化できないエラー)"; }
+  const time = new Date().toISOString();
+  debugCount++;
+  if (!fatal) nonFatalCount++;
+  debugLog.push({time,type,message});
+  if (debugLog.length > debugCapacity) debugLog.shift();
+  const list = document.getElementById("debug-log");
+  if (!document.getElementById("demo").hidden) {
+    const row = document.createElement("li");
+    row.textContent = `${time} [${type}] ${message}`;
+    list.prepend(row);
+    if (list.childElementCount > debugCapacity) list.lastElementChild.remove();
+    document.getElementById("debug-count").textContent = `${debugCount} 件`;
+    if (!fatal && demoSelftestSummary) updateDemoSelftestReport();
+  }
+}
+
+function showError(type, reason) {
+  fatalError = true;
+  recordError(type,reason,true);
+  const message = debugLog[debugLog.length-1].message;
   const error = document.getElementById("error");
   error.textContent = `エラーが発生しました。 ${message}`;
   error.hidden = false;
@@ -173,12 +243,37 @@ function showError(message) {
     result.hidden = false;
     const game = document.getElementById("game");
     if (game.hidden) document.querySelector("main").append(result);
-    result.textContent = (result.textContent.split(" ／ エラー")[0] ||
-      "生存 0.0秒 ／ 撃破 0体 ／ Lv 1") + ` ／ エラーあり：${message}`;
+    result.textContent = (result.textContent.split(" ／ 致命的エラー")[0] ||
+      "生存 0.0秒 ／ 撃破 0体 ／ Lv 1") + ` ／ 致命的エラーあり：${message}` + nonFatalReport();
   }
 }
-window.addEventListener("error", event => showError(event.message));
-window.addEventListener("unhandledrejection", event => showError(event.reason));
+
+function updateDemoSelftestReport() {
+  document.getElementById("test").textContent = demoSelftestSummary + nonFatalReport();
+}
+
+function nonFatalReport() {
+  return nonFatalCount ? ` ／ 非致命的ログ ${nonFatalCount}件` : "";
+}
+
+window.addEventListener("error", event => {
+  recordError("error",event.message || event.target?.getAttribute?.("src") || "読み込みエラー");
+},true);
+window.addEventListener("unhandledrejection", event => recordError("unhandledrejection",event.reason));
+
+if (new URLSearchParams(location.search).has("diagnostics")) {
+  window.__hoshikuzuDebug = Object.freeze({
+    get count() { return debugCount; },
+    get entries() { return debugLog.map(entry => ({...entry})); },
+    failFrame() { failNextFrame = true; }
+  });
+}
+
+function checkFrameFailure() {
+  if (!failNextFrame) return;
+  failNextFrame = false;
+  throw new Error("診断用メインループエラー");
+}
 </script>
 <script>
 "use strict";
@@ -186,6 +281,21 @@ window.addEventListener("unhandledrejection", event => showError(event.reason));
 const byId = id => document.getElementById(id);
 
 const DATA = {
+  presentation: {
+    poseInterval:0.18, spawnLife:0.12, spawnScale:0.6,
+    dissolveLife:0.18, dissolveScale:1.3, dashTilt:0.12,
+    trailInterval:0.06, trailCapacity:120, trailLife:0.3, trailSize:4, footOffset:22,
+    comboWindow:2, comboMilestone:10, popLife:0.24, popScale:0.22,
+    levelLife:0.6, levelStars:12, levelStarSpeed:95, levelStarRadius:25,
+    levelRingWidth:8, levelRingAlpha:0.65,
+    lowHp:0.3, vignettePeriod:1.2, vignetteAlpha:0.25, vignetteInner:0.42,
+    bossGhostDelay:0.5, slowLife:0.3, slowRate:0.3,
+    senbeiGhosts:3, senbeiGhostInterval:0.035, senbeiGhostAlpha:0.23, senbeiSpin:15,
+    laserCharge:0.15, chargeRadius:40, chargeAlpha:0.75,
+    noteLife:0.5, noteCapacity:40, noteSize:24, noteRise:38,
+    hpFollow:0.08, hpFlash:0.12, xpFollow:0.18, xpGlow:0.9,
+    countdown:30, resultLife:0.8, faceDamage:0.6, faceHappy:1.2
+  },
   evolutions: {
     senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},
     vacuum:{name:"真空ドラム・改", damage:26, range:150, secondDelay:0.25, secondScale:0.6, color:"#698448"},
@@ -250,11 +360,13 @@ class Pool {
     this.used = 0;
   }
   take() {
-    const item = this.items.find(candidate => !candidate.active);
-    if (!item) return null;
-    item.active = true;
-    this.used++;
-    return item;
+    for (const item of this.items) {
+      if (item.active) continue;
+      item.active = true;
+      this.used++;
+      return item;
+    }
+    return null;
   }
   release(item) {
     if (!item.active) return;
@@ -266,7 +378,11 @@ class Pool {
   }
 }
 
+const presentation = DATA.presentation;
+const effectPools = ["dissolves","trails","notes"];
 const weaponIds = Object.keys(DATA.weapons);
+const enemySpriteNames = {slime:"enemy-slime",golem:"enemy-golem",rice:"enemy-rice",crow:"enemy-crow",boss:"enemy-boss"};
+const dummyOptions = {dummy:true}, eliteOptions = {elite:true};
 const enemyIds = ["slime","golem","rice"];
 const tau = 2 * Math.PI;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -276,6 +392,15 @@ function createWorld(width, height, random = Math.random) {
   return {
     width, height, random, time:0, hits:0, damage:0, moving:false, commands:[],
     player:{x:width/2, y:height/2, angle:0, hp:DATA.player.hp, maxHp:DATA.player.hp, magnet:DATA.player.magnet, hurtAt:-Infinity},
+    visual:{
+      combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
+      slowRemaining:0, attackAt:-Infinity, tilt:0, trailAt:0, laserCharge:0,
+      levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:DATA.player.hp, displayXp:0,
+      bossHistory:new Float64Array(Math.round(presentation.bossGhostDelay/DATA.simulation.step)+1),
+      bossHistoryIndex:0, bossGhost:DATA.enemies.boss.hp,
+      dissolves:new Pool(DATA.limits.enemies), trails:new Pool(presentation.trailCapacity),
+      notes:new Pool(presentation.noteCapacity), levelStars:new Pool(presentation.levelStars)
+    },
     boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
     rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
     lineCounts:{}, line:"", rushLine:"", healEffect:0,
@@ -285,7 +410,10 @@ function createWorld(width, height, random = Math.random) {
     secondWaves:new Pool(DATA.limits.shots),
     heals:new Pool(DATA.limits.enemies),
     enemies:new Pool(DATA.limits.enemies),
-    shots:new Pool(DATA.limits.shots, () => ({hit:new Uint8Array(DATA.limits.enemies)})),
+    shots:new Pool(DATA.limits.shots, () => ({
+      hit:new Uint8Array(DATA.limits.enemies),
+      ghosts:Array.from({length:presentation.senbeiGhosts},() => ({x:0,y:0,angle:0}))
+    })),
     dust:new Pool(DATA.limits.dust),
     stars:new Pool(DATA.feel.stars.capacity),
     numbers:new Pool(DATA.feel.numbers.capacity),
@@ -307,21 +435,33 @@ function addEnemy(world, type, x, y, options) {
   const maxHp = type === "boss" ? hp :
     hp*(1+world.time/DATA.difficulty.hpScaleSeconds)*(elite ? stats.hpMultiplier : 1);
   const angle = Math.atan2(world.player.y-y,world.player.x-x);
-  Object.assign(enemy, {
-    type, index, radius:radius*(elite ? stats.scale : 1), x, y, vx:0, vy:0,
-    hp:maxHp, maxHp, elite, dummy, spriteName:`enemy-${type}`, moveX:0, moveY:0,
-    headingX:Math.cos(angle), headingY:Math.sin(angle),
-    damage:0, lastDamage:0, flash:0, hurtAt:-Infinity, orbReady:0,
-    nextDash:world.time+boss.dashEvery, nextSummon:world.time+boss.summonEvery,
-    entryEnd:0, slowUntil:0,
-    dashStart:Infinity, dashEnd:Infinity, dashAimed:false
-  });
+  enemy.type = type;
+  enemy.index = index;
+  enemy.radius = radius*(elite ? stats.scale : 1);
+  enemy.x = x;
+  enemy.y = y;
+  enemy.vx = enemy.vy = 0;
+  enemy.hp = enemy.maxHp = maxHp;
+  enemy.elite = elite;
+  enemy.dummy = dummy;
+  enemy.spriteName = enemySpriteNames[type];
+  enemy.spawnedAt = world.time;
+  enemy.moveX = enemy.moveY = 0;
+  enemy.headingX = Math.cos(angle);
+  enemy.headingY = Math.sin(angle);
+  enemy.damage = enemy.lastDamage = enemy.flash = enemy.orbReady = 0;
+  enemy.hurtAt = -Infinity;
+  enemy.nextDash = world.time+boss.dashEvery;
+  enemy.nextSummon = world.time+boss.summonEvery;
+  enemy.entryEnd = enemy.slowUntil = 0;
+  enemy.dashStart = enemy.dashEnd = Infinity;
+  enemy.dashAimed = false;
   return enemy;
 }
 
 function addDummy(world, type, x, y) {
   const {radius} = DATA.enemies[type];
-  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius),{dummy:true});
+  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius),dummyOptions);
 }
 
 function burst(world, enemy) {
@@ -333,8 +473,12 @@ function burst(world, enemy) {
     const angle = (i+Math.random())*tau/count;
     const speed = 30+Math.random()*85;
     const life = lifeMin+Math.random()*(lifeMax-lifeMin);
-    Object.assign(star,{x:enemy.x,y:enemy.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
-      life,maxLife:life,angle});
+    star.x = enemy.x;
+    star.y = enemy.y;
+    star.vx = Math.cos(angle)*speed;
+    star.vy = Math.sin(angle)*speed;
+    star.life = star.maxLife = life;
+    star.angle = angle;
   }
 }
 
@@ -359,9 +503,12 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
   world.damage += damage;
   if (world.showNumbers) {
     const number = world.numbers.take();
-    if (number) Object.assign(number,{
-      x:enemy.x,y:enemy.y-enemy.radius,damage,life:DATA.feel.numbers.life
-    });
+    if (number) {
+      number.x = enemy.x;
+      number.y = enemy.y-enemy.radius;
+      number.damage = damage;
+      number.life = DATA.feel.numbers.life;
+    }
   }
   enemy.hp -= damage;
   if (enemy.hp > 0) {
@@ -369,6 +516,22 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
     return;
   }
   world.soundEvents.add("kill");
+  const visual = world.visual;
+  visual.combo = world.time-visual.lastKill <= presentation.comboWindow ? visual.combo+1 : 1;
+  visual.lastKill = world.time;
+  if (visual.combo%presentation.comboMilestone === 0) visual.comboPop = presentation.popLife;
+  if (!enemy.dummy && (enemy.elite || enemy.type === "boss") && visual.slowEnabled) {
+    visual.slowRemaining = presentation.slowLife;
+  }
+  const dissolve = visual.dissolves.take();
+  if (dissolve) {
+    dissolve.x = enemy.x;
+    dissolve.y = enemy.y;
+    dissolve.type = enemy.type;
+    dissolve.spriteName = enemyPose(world,enemy);
+    dissolve.elite = enemy.elite;
+    dissolve.life = presentation.dissolveLife;
+  }
   if (!enemy.dummy) {
     world.enemies.release(enemy);
     if (world.game) world.kills++;
@@ -406,6 +569,15 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
 }
 
 function updateEffects(world, dt) {
+  const visual = world.visual;
+  for (const key of effectPools) {
+    const pool = visual[key];
+    for (const effect of pool.items) {
+      if (!effect.active) continue;
+      effect.life -= dt;
+      if (effect.life <= 0) pool.release(effect);
+    }
+  }
   for (const effect of world.bursts.items) {
     if (!effect.active) continue;
     effect.life -= dt;
@@ -437,6 +609,56 @@ function consumeHitStop(world, budget) {
   world.hitStop -= paused;
   world.pausedTime += paused;
   return budget-paused;
+}
+
+// Consume real-time input up to the next fixed step so a kill can slow the
+// remainder of the current frame, including in accelerated selftest mode.
+function advanceWorld(world, elapsed, accumulator, move, enabled, accelerated = false) {
+  const {step,maxFrame} = DATA.simulation;
+  const frameRate = accelerated ? DATA.selftest.timeScale : 1;
+  let remaining = Math.min(elapsed,maxFrame);
+  if (accelerated) remaining = Math.min(remaining,DATA.selftest.maxStepsPerFrame*step/frameRate);
+  const visual = world.visual;
+  // Age the effect through discarded time before simulating the retained part of the frame.
+  visual.slowRemaining = Math.max(0,visual.slowRemaining-(elapsed-remaining));
+  while (remaining > 1e-9 && (!world.game || world.phase === "playing")) {
+    const slow = visual.slowEnabled && visual.slowRemaining > 1e-9;
+    const rate = frameRate*(slow ? presentation.slowRate : 1);
+    const slice = slow ? Math.min(remaining,visual.slowRemaining) : remaining;
+    if (world.hitStop > 0) {
+      const paused = Math.min(slice,world.hitStop/frameRate);
+      consumeHitStop(world,paused*frameRate);
+      remaining -= paused;
+      if (slow) visual.slowRemaining -= paused;
+      continue;
+    }
+    const used = Math.min(slice,Math.max(0,step-accumulator)/rate);
+    remaining -= used;
+    if (slow) visual.slowRemaining -= used;
+    accumulator += used*rate;
+    if (accumulator+1e-9 < step) continue;
+    accumulator = 0;
+    simulate(world,step,move(world),enabled);
+    while (accelerated && world.phase === "upgrade") {
+      chooseUpgrade(world,autopilotUpgrade(world));
+    }
+  }
+  return !world.game || world.phase === "playing" ? accumulator : 0;
+}
+
+function updateVisualFrame(world, elapsed) {
+  const visual = world.visual;
+  visual.comboPop = Math.max(0,visual.comboPop-elapsed);
+  visual.levelFlash = Math.max(0,visual.levelFlash-elapsed);
+  visual.happy = Math.max(0,visual.happy-elapsed);
+  visual.damage = Math.max(0,visual.damage-elapsed);
+  visual.hpFlash = Math.max(0,visual.hpFlash-elapsed);
+  world.levelup.life = Math.max(0,world.levelup.life-elapsed);
+  for (const particle of visual.levelStars.items) {
+    if (!particle.active) continue;
+    particle.life -= elapsed;
+    if (particle.life <= 0) visual.levelStars.release(particle);
+  }
 }
 
 function nearestEnemy(world, x = world.player.x, y = world.player.y, exclude) {
@@ -473,6 +695,7 @@ function newShot(world, kind, angle, damage, life, evolution) {
   shot.y = world.player.y;
   shot.evolution = evolution;
   shot.offset = 0;
+  shot.ghostCount = 0;
   return shot;
 }
 
@@ -590,6 +813,7 @@ const attacks = {
 };
 
 function fire(world, id, level, evolved = false) {
+  world.visual.attackAt = world.time;
   if (id === "senbei" || id === "marimba" || id === "laser") {
     world.fireFlash = DATA.feel.fireFlash;
   }
@@ -626,6 +850,20 @@ function updateShots(world, dt) {
           continue;
         }
         shot.angle = Math.atan2(dy,dx);
+      }
+      if (!world.visual.reduced && Math.floor(previousAge/presentation.senbeiGhostInterval) !==
+          Math.floor(shot.age/presentation.senbeiGhostInterval)) {
+        for (let i = Math.min(shot.ghostCount,shot.ghosts.length-1); i > 0; i--) {
+          const ghost = shot.ghosts[i], previous = shot.ghosts[i-1];
+          ghost.x = previous.x;
+          ghost.y = previous.y;
+          ghost.angle = previous.angle;
+        }
+        const ghost = shot.ghosts[0];
+        ghost.x = shot.x;
+        ghost.y = shot.y;
+        ghost.angle = previousAge*presentation.senbeiSpin;
+        shot.ghostCount = Math.min(shot.ghostCount+1,shot.ghosts.length);
       }
       shot.x += Math.cos(shot.angle)*speed*dt;
       shot.y += Math.sin(shot.angle)*speed*dt;
@@ -674,11 +912,23 @@ function updateShots(world, dt) {
       }
       strike(world,enemy,shot.damage);
       if (shot.kind === "marimba") {
+        const note = world.visual.notes.take();
+        if (note) {
+          note.x = enemy.x;
+          note.y = enemy.y;
+          note.life = presentation.noteLife;
+        }
         world.shots.release(shot);
         break;
       }
     }
   }
+}
+
+function fireDueWeapon(state, id) {
+  if (this.time < state.next) return;
+  fire(this,id,state.level,state.evolved);
+  state.next += DATA.weapons[id].interval ?? Infinity;
 }
 
 function simulate(world, dt, move, enabled) {
@@ -714,6 +964,19 @@ function simulate(world, dt, move, enabled) {
     player.x = clamp(player.x + move.x/length*speed*dt,radius,world.width-radius);
     player.y = clamp(player.y + move.y/length*speed*dt,radius,world.height-radius);
   }
+  const visual = world.visual;
+  visual.tilt = length ? move.x/length*presentation.dashTilt : 0;
+  if (!length || visual.reduced) visual.trailAt = world.time;
+  if (length && !visual.reduced && world.time >= visual.trailAt) {
+    visual.trailAt = Math.max(visual.trailAt+presentation.trailInterval,world.time);
+    const trail = visual.trails.take();
+    if (trail) {
+      trail.x = player.x;
+      trail.y = player.y+presentation.footOffset;
+      trail.life = presentation.trailLife;
+    }
+  }
+  if (world.time-visual.lastKill > presentation.comboWindow) visual.combo = 0;
   updateRush(world);
   const friction = Math.exp(-dt/DATA.feel.knockbackTau);
   for (const enemy of world.enemies.items) {
@@ -782,6 +1045,8 @@ function simulate(world, dt, move, enabled) {
         Math.hypot(player.x-enemy.x,player.y-enemy.y) <= enemy.radius+radius) {
       player.hp = Math.max(0,player.hp-type.contact);
       player.hurtAt = world.time;
+      visual.damage = presentation.faceDamage;
+      visual.hpFlash = presentation.hpFlash;
       player.invulnerableUntil = world.time+DATA.player.invulnerability;
       world.shake = DATA.feel.shake.life;
       world.soundEvents.add("hurt");
@@ -797,12 +1062,10 @@ function simulate(world, dt, move, enabled) {
   }
   for (const command of world.commands) command();
   world.commands.length = 0;
-  for (const [id, state] of enabled) {
-    if (world.time >= state.next) {
-      fire(world,id,state.level,state.evolved);
-      state.next += DATA.weapons[id].interval ?? Infinity;
-    }
-  }
+  enabled.forEach(fireDueWeapon,world);
+  const laser = enabled.get("laser");
+  visual.laserCharge = laser
+    ? clamp(1-(laser.next-world.time)/presentation.laserCharge,0,1) : 0;
   for (const wave of world.secondWaves.items) {
     if (!wave.active || world.time+1e-9 < wave.at) continue;
     const evolution = DATA.evolutions.vacuum;
@@ -810,6 +1073,12 @@ function simulate(world, dt, move, enabled) {
     world.secondWaves.release(wave);
   }
   updateShots(world,dt);
+  if (world.boss) {
+    const history = visual.bossHistory;
+    history[visual.bossHistoryIndex] = world.boss.hp;
+    visual.bossHistoryIndex = (visual.bossHistoryIndex+1)%history.length;
+    visual.bossGhost = history[visual.bossHistoryIndex];
+  }
   collectHeals(world);
   collectDust(world,dt);
   if (world.game) {
@@ -836,21 +1105,30 @@ function star(ctx,x,y,r,angle) {
 }
 
 let eliteSprite;
-const sprites = Object.fromEntries(
-  ["player","enemy-slime","enemy-golem","enemy-rice","enemy-boss","enemy-crow","item-onigiri","gem","bg-pattern","fx-burst","fx-levelup"].map(name => {
-    const image = new Image();
-    if (name === "enemy-golem") {
-      image.addEventListener("load",() => { eliteSprite = tintEliteSprite(image); },{once:true});
-    }
-    image.src = `assets/${name}.webp`;
-    return [name,image];
-  })
-);
+let sprites;
+function loadSprites() {
+  return Object.fromEntries(
+    ["player","player-pose2",...Object.values(enemySpriteNames),"enemy-slime-pose2",
+      "item-onigiri","gem","bg-pattern","fx-burst","fx-levelup","fx-note",
+      "face-normal","face-damage","face-happy"].map(name => {
+      const image = new Image();
+      image.addEventListener("error",() => recordError("image",image.getAttribute("src")),{once:true});
+      if (name.startsWith("enemy-")) {
+        image.addEventListener("load",() => {
+          if (name === "enemy-golem") eliteSprite = tintSprite(image,DATA.events.elite.tint);
+          flashSprites.set(image,tintSprite(image,"#fff"));
+        },{once:true});
+      }
+      image.src = `assets/${name}.webp`;
+      return [name,image];
+    })
+  );
+}
 const enemySpriteSizes = {slime:44,golem:84,rice:32,crow:DATA.enemies.crow.size,boss:DATA.enemies.boss.size};
 const flashSprites = new Map();
 const imageReady = image => image.complete && image.naturalWidth > 0;
 
-function tintEliteSprite(image) {
+function tintSprite(image, color) {
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
@@ -858,7 +1136,7 @@ function tintEliteSprite(image) {
   if (!ctx) return undefined;
   ctx.drawImage(image,0,0);
   ctx.globalCompositeOperation = "source-atop";
-  ctx.fillStyle = DATA.events.elite.tint;
+  ctx.fillStyle = color;
   ctx.fillRect(0,0,canvas.width,canvas.height);
   return canvas;
 }
@@ -868,23 +1146,7 @@ function drawSprite(ctx, name, x, y, size, flash = false, variant) {
   if (!imageReady(image)) return false;
   const scale = size/Math.max(image.naturalWidth,image.naturalHeight);
   const w = image.naturalWidth*scale, h = image.naturalHeight*scale;
-  let sprite = variant ?? image;
-  if (flash) {
-    if (!flashSprites.has(image)) {
-      const silhouette = document.createElement("canvas");
-      silhouette.width = Math.ceil(w);
-      silhouette.height = Math.ceil(h);
-      const silhouetteContext = silhouette.getContext("2d");
-      if (silhouetteContext) {
-        silhouetteContext.drawImage(image,0,0,silhouette.width,silhouette.height);
-        silhouetteContext.globalCompositeOperation = "source-atop";
-        silhouetteContext.fillStyle = "#fff";
-        silhouetteContext.fillRect(0,0,silhouette.width,silhouette.height);
-      }
-      flashSprites.set(image,silhouetteContext ? silhouette : image);
-    }
-    sprite = flashSprites.get(image);
-  }
+  const sprite = (flash ? flashSprites.get(image) : variant) ?? image;
   ctx.drawImage(sprite,x-w/2,y-h/2,w,h);
   return true;
 }
@@ -929,7 +1191,77 @@ function drawLevelup(ctx, world) {
   ctx.restore();
 }
 
-function render(ctx, world) {
+function enemyBobPhase(world, enemy) {
+  const {minHz,maxHz} = DATA.animation;
+  const speed = DATA.enemies[enemy.type].speed;
+  const hz = minHz+(maxHz-minHz)*(speed-DATA.enemies.golem.speed)/
+    (DATA.enemies.crow.speed-DATA.enemies.golem.speed);
+  return world.time*hz*tau+enemy.index;
+}
+
+function enemyPose(world, enemy) {
+  return enemy.type === "slime" && (enemy.moveX || enemy.moveY) &&
+    Math.sin(enemyBobPhase(world,enemy)) < 0 && imageReady(sprites["enemy-slime-pose2"])
+    ? "enemy-slime-pose2" : enemy.spriteName;
+}
+
+function drawEnemyBody(ctx, name, type, elite, x, y, size, flash = false) {
+  if (drawSprite(ctx,name,x,y,size,flash,elite ? eliteSprite : undefined)) return;
+  const r = type === "boss" ? size/2 : DATA.enemies[type].radius*(elite ? DATA.events.elite.scale : 1);
+  ctx.fillStyle = flash ? "#fff" : ENEMY_COLORS[elite ? "elite" : type];
+  ctx.strokeStyle = COLORS.ink;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (type === "golem" || type === "boss") {
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(x-r,y-r,2*r,2*r,8);
+    } else {
+      ctx.moveTo(x-r+8,y-r);
+      ctx.arcTo(x+r,y-r,x+r,y+r,8);
+      ctx.arcTo(x+r,y+r,x-r,y+r,8);
+      ctx.arcTo(x-r,y+r,x-r,y-r,8);
+      ctx.arcTo(x-r,y-r,x+r,y-r,8);
+      ctx.closePath();
+    }
+  } else {
+    ctx.ellipse(x,y,r,r*(type === "rice" ? 1.4 : 0.8),0,0,tau);
+  }
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = COLORS.ink;
+  for (const offset of ENEMY_EYE_OFFSETS) {
+    circle(ctx,x+r*offset,y-2,2);
+    ctx.fill();
+  }
+}
+
+function drawNote(ctx, x, y) {
+  if (drawSprite(ctx,"fx-note",x,y,presentation.noteSize)) return;
+  ctx.fillStyle = "#795382";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText("♪",x-6,y+6);
+}
+
+function drawSenbei(ctx, x, y, radius, rotation) {
+  ctx.fillStyle = COLORS.gold;
+  ctx.beginPath();
+  ctx.moveTo(x,y);
+  ctx.arc(x,y,radius,rotation-Math.PI/3,rotation+Math.PI/3);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function setupVignette(ctx, width, height) {
+  const radius = Math.hypot(width,height)/2;
+  const gradient = ctx.createRadialGradient(width/2,height/2,radius*presentation.vignetteInner,
+    width/2,height/2,radius);
+  gradient.addColorStop(0,"#ac132800");
+  gradient.addColorStop(1,"#ac1328");
+  return gradient;
+}
+
+function render(ctx, world, vignette) {
+  const visual = world.visual;
   const player = world.player;
   ctx.fillStyle = COLORS.paper;
   ctx.fillRect(0,0,world.width,world.height);
@@ -948,6 +1280,34 @@ function render(ctx, world) {
     const strength = DATA.feel.shake.amplitude*world.shake/DATA.feel.shake.life;
     ctx.translate(Math.sin(world.time*115)*strength,Math.cos(world.time*115)*strength);
   }
+  if (!visual.reduced) {
+    for (const trail of visual.trails.items) {
+      if (!trail.active) continue;
+      ctx.globalAlpha = trail.life/presentation.trailLife;
+      ctx.fillStyle = COLORS.gold;
+      star(ctx,trail.x,trail.y,presentation.trailSize,world.time);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  for (const dissolve of visual.dissolves.items) {
+    if (!dissolve.active) continue;
+    const fade = dissolve.life/presentation.dissolveLife;
+    const scale = 1+(1-fade)*(presentation.dissolveScale-1);
+    const size = enemySpriteSizes[dissolve.type]*(dissolve.elite ? DATA.events.elite.scale : 1);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(dissolve.x,dissolve.y);
+    ctx.scale(scale,scale);
+    drawEnemyBody(ctx,dissolve.spriteName,dissolve.type,dissolve.elite,0,0,size);
+    ctx.restore();
+  }
+  for (const note of visual.notes.items) {
+    if (!note.active) continue;
+    ctx.globalAlpha = note.life/presentation.noteLife;
+    drawNote(ctx,note.x,note.y-(presentation.noteLife-note.life)*presentation.noteRise);
+  }
+  ctx.globalAlpha = 1;
   for (const shot of world.shots.items) {
     if (!shot.active) continue;
     ctx.save();
@@ -987,22 +1347,24 @@ function render(ctx, world) {
         ctx.fill();
       }
     } else if (shot.kind === "marimba") {
-      ctx.fillStyle = "#795382";
-      ctx.font = "bold 22px sans-serif";
-      ctx.fillText("♪",shot.x-6,shot.y+6);
+      drawNote(ctx,shot.x,shot.y);
+    } else if (shot.kind === "senbei") {
+      const radius = 13*(shot.evolution?.sizeScale ?? 1);
+      if (!visual.reduced) {
+        for (let i = shot.ghostCount-1; i >= 0; i--) {
+          const ghost = shot.ghosts[i];
+          ctx.globalAlpha = presentation.senbeiGhostAlpha*(1-i/shot.ghosts.length);
+          drawSenbei(ctx,ghost.x,ghost.y,radius,ghost.angle);
+        }
+        ctx.globalAlpha = 1;
+      }
+      drawSenbei(ctx,shot.x,shot.y,radius,shot.age*presentation.senbeiSpin);
+      ctx.strokeStyle = COLORS.ink;
+      ctx.stroke();
     } else {
       ctx.strokeStyle = COLORS.ink;
-      if (shot.kind === "senbei") {
-        const rotation = shot.age*15;
-        ctx.fillStyle = COLORS.gold;
-        ctx.beginPath();
-        ctx.moveTo(shot.x,shot.y);
-        ctx.arc(shot.x,shot.y,13*(shot.evolution?.sizeScale ?? 1),rotation-Math.PI/3,rotation+Math.PI/3);
-        ctx.closePath();
-      } else {
-        ctx.fillStyle = "#c58ba8";
-        star(ctx,shot.x,shot.y,DATA.tuning.orbSize,shot.age*15);
-      }
+      ctx.fillStyle = "#c58ba8";
+      star(ctx,shot.x,shot.y,DATA.tuning.orbSize,shot.age*15);
       ctx.fill();
       ctx.stroke();
     }
@@ -1019,9 +1381,9 @@ function render(ctx, world) {
       ctx.fill();
     }
     const stride = Math.hypot(enemy.moveX,enemy.moveY);
-    const bobHz = animation.minHz+(animation.maxHz-animation.minHz)*
-      (type.speed-DATA.enemies.golem.speed)/(DATA.enemies.crow.speed-DATA.enemies.golem.speed);
-    const bob = stride ? Math.sin(world.time*bobHz*tau+enemy.index)*animation.bob : 0;
+    const bob = stride ? Math.sin(enemyBobPhase(world,enemy))*animation.bob : 0;
+    const pop = presentation.spawnScale+(1-presentation.spawnScale)*
+      clamp((world.time-enemy.spawnedAt)/presentation.spawnLife,0,1);
     const warning = world.time >= enemy.dashStart-type.warning && world.time < enemy.dashStart;
     const flicker = warning && Math.floor(world.time*type.blinkHz*2)%2 === 0;
     const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
@@ -1030,38 +1392,10 @@ function render(ctx, world) {
     ctx.save();
     ctx.translate(enemy.x+(warning ? Math.sin(world.time*type.blinkHz*tau)*type.warningShake : 0),enemy.y+bob);
     ctx.rotate(stride ? enemy.moveX/stride*animation.tilt : 0);
-    ctx.scale(breath*(1+(animation.squashX-1)*hit),breath*(1+(animation.squashY-1)*hit));
+    ctx.scale(pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit));
     const x = 0, y = 0;
     const size = enemySpriteSizes[enemy.type]*(enemy.elite ? DATA.events.elite.scale : 1);
-    if (!drawSprite(ctx,enemy.spriteName,x,y,size,enemy.flash > 0 || flicker,
-        enemy.elite ? eliteSprite : undefined)) {
-      const r = enemy.type === "boss" ? size/2 : enemy.radius;
-      ctx.fillStyle = enemy.flash || flicker ? "#fff" : ENEMY_COLORS[enemy.elite ? "elite" : enemy.type];
-      ctx.strokeStyle = COLORS.ink;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      if (enemy.type === "golem" || enemy.type === "boss") {
-        if (typeof ctx.roundRect === "function") {
-          ctx.roundRect(x-r,y-r,2*r,2*r,8);
-        } else {
-          ctx.moveTo(x-r+8,y-r);
-          ctx.arcTo(x+r,y-r,x+r,y+r,8);
-          ctx.arcTo(x+r,y+r,x-r,y+r,8);
-          ctx.arcTo(x-r,y+r,x-r,y-r,8);
-          ctx.arcTo(x-r,y-r,x+r,y-r,8);
-          ctx.closePath();
-        }
-      } else {
-        ctx.ellipse(x,y,r,r*(enemy.type === "rice" ? 1.4 : 0.8),0,0,tau);
-      }
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = COLORS.ink;
-      for (const offset of ENEMY_EYE_OFFSETS) {
-        circle(ctx,x+r*offset,y-2,2);
-        ctx.fill();
-      }
-    }
+    drawEnemyBody(ctx,enemyPose(world,enemy),enemy.type,enemy.elite,x,y,size,enemy.flash > 0 || flicker);
     ctx.restore();
   }
   for (const effect of world.bursts.items) {
@@ -1109,11 +1443,24 @@ function render(ctx, world) {
   const {squashLife,squashX,squashY} = DATA.animation;
   const playerHit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
   ctx.save();
+  if (!visual.reduced && visual.laserCharge > 0) {
+    ctx.save();
+    ctx.globalAlpha = visual.laserCharge*presentation.chargeAlpha;
+    ctx.fillStyle = "#fff5c8";
+    ctx.shadowColor = "#ff8bb1";
+    ctx.shadowBlur = presentation.chargeRadius;
+    circle(ctx,player.x,player.y,presentation.chargeRadius*visual.laserCharge);
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.translate(player.x,player.y);
+  ctx.rotate(visual.tilt);
   ctx.scale(1+(squashX-1)*playerHit,1+(squashY-1)*playerHit);
   ctx.translate(-player.x,-player.y);
   if (world.time < player.invulnerableUntil && Math.floor(world.time*20)%2) ctx.globalAlpha = 0.45;
-  if (!drawSprite(ctx,"player",player.x,player.y,56)) {
+  const pose = world.time-visual.attackAt < presentation.poseInterval &&
+    imageReady(sprites["player-pose2"]) ? "player-pose2" : "player";
+  if (!drawSprite(ctx,pose,player.x,player.y,56)) {
     ctx.fillStyle = COLORS.gold;
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 2;
@@ -1142,7 +1489,7 @@ function render(ctx, world) {
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
-  if (world.fireFlash > 0) {
+  if (!visual.reduced && world.fireFlash > 0) {
     ctx.globalAlpha = world.fireFlash/DATA.feel.fireFlash;
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 3;
@@ -1160,8 +1507,33 @@ function render(ctx, world) {
     ctx.strokeText(`−${number.damage}`,number.x,number.y);
     ctx.fillText(`−${number.damage}`,number.x,number.y);
   }
-  drawLevelup(ctx,world);
+  ctx.globalAlpha = 1;
+  if (!visual.reduced) drawLevelup(ctx,world);
   ctx.restore();
+  if (!visual.reduced) {
+    if (vignette && player.hp/player.maxHp < presentation.lowHp) {
+      const pulse = (1+Math.cos(world.time*tau/presentation.vignettePeriod))/2;
+      ctx.globalAlpha = pulse*presentation.vignetteAlpha;
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0,0,world.width,world.height);
+    }
+    if (visual.levelFlash > 0) {
+      const fade = visual.levelFlash/presentation.levelLife;
+      ctx.globalAlpha = fade*presentation.levelRingAlpha;
+      ctx.strokeStyle = "#fff3c2";
+      ctx.lineWidth = presentation.levelRingWidth*fade;
+      ctx.strokeRect(0,0,world.width,world.height);
+      for (const particle of visual.levelStars.items) {
+        if (!particle.active) continue;
+        ctx.globalAlpha = particle.life/presentation.levelLife;
+        ctx.fillStyle = COLORS.gold;
+        star(ctx,particle.x,particle.y-(presentation.levelLife-particle.life)*presentation.levelStarSpeed,
+          presentation.trailSize,world.time);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
   drawCrowWarnings(ctx,world);
 }
 
@@ -1172,6 +1544,7 @@ const SOUND_EFFECTS = {
   pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
   hit:{wave:"square",from:240,to:155,life:0.06,volume:0.035,gap:0.065}
 };
+const soundEffectNames = Object.keys(SOUND_EFFECTS);
 const MUSIC = {
   bpm:112, volume:0.11,
   notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
@@ -1254,22 +1627,27 @@ function setupSound(restoreFocus) {
         }
         if (audio.state === "suspended" && !resumePending) {
           resumePending = true;
-          void audio.resume().catch(() => {}).finally(() => { resumePending = false; });
+          void audio.resume().then(
+            () => { resumePending = false; },
+            error => { resumePending = false; recordError("audio.resume",error); }
+          );
         }
         if (withMusic && musicTimer === undefined) {
           scheduleMusic();
           musicTimer = setInterval(scheduleMusic,50);
         }
-      } catch {
-        // Audio availability does not affect gameplay.
+      } catch (error) {
+        resumePending = false;
+        recordError("audio.start",error);
       }
     },
     stopMusic,
     play(events) {
       if (!muted && audio?.state === "running") {
         const now = audio.currentTime;
-        for (const [name,effect] of Object.entries(SOUND_EFFECTS)) {
+        for (const name of soundEffectNames) {
           if (voices.size >= 5) break;
+          const effect = SOUND_EFFECTS[name];
           if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
           lastEffect.set(name,now);
           tone(master,voices,effect.wave,effect.from,effect.to,now,effect.life,effect.volume);
@@ -1298,6 +1676,7 @@ function setupInput(canvas, place) {
   let pointer = null;
   canvas.addEventListener("pointerdown", event => {
     if (pointer || event.button !== 0) return;
+    window.getSelection()?.removeAllRanges();
     pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
     try {
       canvas.setPointerCapture(event.pointerId);
@@ -1347,12 +1726,13 @@ function setupInput(canvas, place) {
   };
 }
 
-function startDemo() {
+function startDemo(selftest) {
   byId("demo").hidden = false;
   byId("subtitle").textContent = "星煎餅工房の武器調整室";
   const canvas = byId("arena"), ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D を利用できません。");
   const world = createWorld(canvas.width,canvas.height);
+  const vignette = setupVignette(ctx,canvas.width,canvas.height);
   const enabled = new Map();
   const pools = [world.enemies,world.shots,world.dust];
   const focusCanvas = () => canvas.focus({preventScroll:true});
@@ -1360,13 +1740,22 @@ function startDemo() {
   const feedback = byId("feedback"), status = byId("demo-status");
   for (const [id,label,key] of [
     ["damage-numbers","ダメージ数字","showNumbers"],
-    ["hit-stop","ヒットストップ","hitStopEnabled"]
+    ["hit-stop","ヒットストップ","hitStopEnabled"],
+    ["show-combo","コンボ表示","showCombo"],
+    ["slow-motion","スローモーション","slowEnabled"],
+    ["effects","エフェクト","reduced"]
   ]) {
     const button = byId(id);
     button.onclick = () => {
-      const on = world[key] = !world[key];
+      const state = key in world.visual ? world.visual : world;
+      const on = state[key] = !state[key];
       button.setAttribute("aria-pressed",on);
-      button.textContent = `${label} ${on ? "ON" : "OFF"}`;
+      button.textContent = `${label} ${key === "reduced" ? (on ? "控えめ" : "通常") : (on ? "ON" : "OFF")}`;
+      if (!on && key === "slowEnabled") world.visual.slowRemaining = 0;
+      if (on && key === "reduced") {
+        world.visual.trails.clear();
+        for (const shot of world.shots.items) shot.ghostCount = 0;
+      }
       if (!on && key === "showNumbers") world.numbers.clear();
       if (!on && key === "hitStopEnabled") world.hitStop = 0;
       focusCanvas();
@@ -1394,6 +1783,7 @@ function startDemo() {
     button.onclick = () => {
       const evolved = level.value === "evolved";
       const value = evolved ? DATA.maxLevel : Number(level.value);
+      const state = {level:value,evolved,next:0};
       world.commands.push(() => {
         if (enabled.has(id) && enabled.get(id).evolved !== evolved) {
           for (const shot of world.shots.items) {
@@ -1402,7 +1792,8 @@ function startDemo() {
           if (id === "vacuum") world.secondWaves.clear();
         }
         fire(world,id,value,evolved);
-        enabled.set(id,{level:value,evolved,next:world.time+(weapon.interval ?? Infinity)});
+        state.next = world.time+(weapon.interval ?? Infinity);
+        enabled.set(id,state);
       });
       sound.start(false);
       button.setAttribute("aria-pressed","true");
@@ -1489,36 +1880,44 @@ function startDemo() {
     byId("stats").append(span);
     return value;
   });
+  const combo = byId("demo-combo");
   let previous, accumulator = 0, fps = 0, frames = 0, sampledTime = 0;
+  let loopFailed = false;
   function frame(now) {
-    const elapsed = previous === undefined ? 0 : (now-previous)/1000;
-    previous = now;
-    sampledTime += elapsed;
-    frames++;
-    if (sampledTime >= 0.25) {
-      fps = Math.round(frames/sampledTime);
-      sampledTime = 0;
-      frames = 0;
+    if (loopFailed) return;
+    try {
+      checkFrameFailure();
+      const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+      previous = now;
+      sampledTime += elapsed;
+      frames++;
+      if (sampledTime >= 0.25) {
+        fps = Math.round(frames/sampledTime);
+        sampledTime = 0;
+        frames = 0;
+      }
+      updateVisualFrame(world,elapsed);
+      accumulator = advanceWorld(world,elapsed,accumulator,move,enabled);
+      sound.play(world.soundEvents);
+      render(ctx,world,vignette);
+      encounter(world);
+      updateCombo(combo,world.visual);
+      updateText(status,`HP ${world.player.hp}/${world.player.maxHp} ${commentaryLine(world)}`);
+      updateText(counters[0],String(fps));
+      updateText(counters[1],String(world.enemies.used));
+      for (let i = 0; i < pools.length; i++) {
+        const pool = pools[i];
+        updateText(counters[i+2],`${pool.used}/${pool.items.length}`);
+      }
+      updateText(counters[5],String(world.hits));
+      updateText(counters[6],String(world.damage));
+      requestAnimationFrame(frame);
+    } catch (error) {
+      loopFailed = true;
+      showError("frame",error);
     }
-    accumulator += Math.min(DATA.simulation.maxFrame,elapsed);
-    while ((accumulator = consumeHitStop(world,accumulator)) >= DATA.simulation.step) {
-      simulate(world,DATA.simulation.step,move(),enabled);
-      accumulator -= DATA.simulation.step;
-    }
-    sound.play(world.soundEvents);
-    render(ctx,world);
-    encounter(world);
-    updateText(status,`HP ${world.player.hp}/${world.player.maxHp} ${commentaryLine(world)}`);
-    updateText(counters[0],String(fps));
-    updateText(counters[1],String(world.enemies.used));
-    for (let i = 0; i < pools.length; i++) {
-      const pool = pools[i];
-      updateText(counters[i+2],`${pool.used}/${pool.items.length}`);
-    }
-    updateText(counters[5],String(world.hits));
-    updateText(counters[6],String(world.damage));
-    requestAnimationFrame(frame);
   }
+  if (selftest) runDemoSelftest();
   requestAnimationFrame(frame);
 }
 
@@ -1550,7 +1949,8 @@ function runDemoSelftest() {
   const content = runGameAssertions({contentOnly:true});
   const failure = [...content,...evolutions].find(result => !result.passed);
   if (failure) throw new Error(`${failure.name}: ${failure.message}`);
-  result.textContent = `デモ自己検証 ${checked} 件成功（全武器 × Lv 1〜5）＋ v3 ${content.length-1} 件成功 ＋ v4 ボス登場 1 件成功 ＋ v4 進化 ${evolutions.length} 件成功／エラーなし`;
+  demoSelftestSummary = `デモ自己検証 ${checked} 件成功（全武器 × Lv 1〜5）＋ v3 ${content.length-1} 件成功 ＋ v4 ボス登場 1 件成功 ＋ v4 進化 ${evolutions.length} 件成功／致命的エラーなし`;
+  updateDemoSelftestReport();
 }
 
 const lines = {
@@ -1595,15 +1995,21 @@ function commentaryLine(world) {
 
 function setPhase(world, phase) {
   world.phase = phase;
-  if (phase !== "playing") speak(world,phase);
+  if (phase !== "playing") {
+    world.visual.slowRemaining = 0;
+    speak(world,phase);
+  }
 }
 
 function createGame(width, height, random, lineCounts) {
   const world = createWorld(width,height,random);
   Object.assign(world, {
     game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
-    enabled:new Map([["senbei",{level:1,next:0,evolved:false}]]), choices:[], lineCounts
+    enabled:new Map(), choices:[], choiceVersion:0, upgradeCandidates:[], lineCounts
   });
+  world.weaponStates = Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}]));
+  world.weaponStates.senbei.level = 1;
+  world.enabled.set("senbei",world.weaponStates.senbei);
   const {hp,speed,magnet} = DATA.player;
   Object.assign(world.player,{hp,maxHp:hp,speed,magnet,invulnerableUntil:0});
   return world;
@@ -1659,6 +2065,10 @@ function spawnBoss(world) {
   }
   if (!boss) return false;
   world.boss = boss;
+  world.visual.happy = presentation.faceHappy;
+  world.visual.bossGhost = boss.hp;
+  world.visual.bossHistory.fill(boss.hp);
+  world.visual.bossHistoryIndex = 0;
   world.bossSpawnedAt = world.time;
   return boss;
 }
@@ -1666,7 +2076,7 @@ function spawnBoss(world) {
 function spawnElite(world) {
   if (world.eliteSpawnedAt !== null) return false;
   const radius = DATA.enemies.golem.radius*DATA.events.elite.scale;
-  const enemy = addEnemy(world,"golem",world.width*world.random(),-radius,{elite:true});
+  const enemy = addEnemy(world,"golem",world.width*world.random(),-radius,eliteOptions);
   if (enemy) world.eliteSpawnedAt = world.time;
   return enemy;
 }
@@ -1699,7 +2109,11 @@ function updateRush(world) {
 
 function addHeal(world, x, y) {
   const item = world.heals.take();
-  if (item) Object.assign(item,{x,y,expires:world.time+DATA.events.heal.life});
+  if (item) {
+    item.x = x;
+    item.y = y;
+    item.expires = world.time+DATA.events.heal.life;
+  }
   return item;
 }
 
@@ -1724,11 +2138,16 @@ function dropDust(world, enemy, value = enemy.elite ? DATA.events.elite.dust : D
     x = enemy.x, y = enemy.y) {
   let dust = world.dust.take();
   if (!dust) {
-    dust = world.dust.items.reduce((oldest,item) => item.order < oldest.order ? item : oldest);
+    dust = world.dust.items[0];
+    for (const item of world.dust.items) if (item.order < dust.order) dust = item;
     world.xp += dust.value;
     world.soundEvents.add("pickup");
   }
-  Object.assign(dust,{x,y,value,size:enemy.elite ? DATA.events.elite.gemSize : 16,order:++world.dustOrder});
+  dust.x = x;
+  dust.y = y;
+  dust.value = value;
+  dust.size = enemy.elite ? DATA.events.elite.gemSize : 16;
+  dust.order = ++world.dustOrder;
 }
 
 function collectDust(world, dt) {
@@ -1755,6 +2174,8 @@ function xpNeeded(level) {
 }
 
 const evolutionChoice = id => `evolve-${id}`;
+const evolutionChoices = weaponIds.map(evolutionChoice);
+const growthIds = Object.keys(growthChoices);
 const canEvolve = state => state?.level === DATA.maxLevel && !state.evolved;
 
 function checkLevel(world) {
@@ -1762,21 +2183,39 @@ function checkLevel(world) {
   if (world.xp < needed) return;
   world.xp -= needed;
   world.level++;
-  const evolutions = weaponIds.filter(id => canEvolve(world.enabled.get(id))).map(evolutionChoice);
-  const candidates = [
-    ...weaponIds.filter(id => {
-      const state = world.enabled.get(id);
-      return !state?.evolved && (state?.level ?? 0) < DATA.maxLevel;
-    }),
-    ...evolutions,
-    ...Object.keys(growthChoices)
-  ];
-  world.choices = [];
+  const candidates = world.upgradeCandidates;
+  candidates.length = 0;
+  for (const id of weaponIds) {
+    const state = world.enabled.get(id);
+    if (!state?.evolved && (state?.level ?? 0) < DATA.maxLevel) candidates.push(id);
+  }
+  const evolutionStart = candidates.length;
+  for (let i = 0; i < weaponIds.length; i++) {
+    if (canEvolve(world.enabled.get(weaponIds[i]))) candidates.push(evolutionChoices[i]);
+  }
+  const evolutionCount = candidates.length-evolutionStart;
+  for (const id of growthIds) candidates.push(id);
+  world.choices.length = 0;
+  world.choiceVersion++;
   for (let i = 0; i < DATA.growth.choices; i++) {
-    const index = i === 0 && evolutions.length
-      ? candidates.indexOf(evolutions[Math.floor(world.random()*evolutions.length)])
-      : Math.floor(world.random()*candidates.length);
-    world.choices.push(candidates.splice(index,1)[0]);
+    const roll = world.random();
+    const index = i === 0 && evolutionCount
+      ? evolutionStart+Math.floor(roll*evolutionCount)
+      : Math.floor(roll*candidates.length);
+    world.choices.push(candidates[index]);
+    candidates.copyWithin(index,index+1);
+    candidates.length--;
+  }
+  const visual = world.visual;
+  visual.happy = presentation.faceHappy;
+  visual.levelFlash = presentation.levelLife;
+  visual.levelStars.clear();
+  for (let i = 0; i < presentation.levelStars; i++) {
+    const particle = visual.levelStars.take();
+    const angle = i*tau/presentation.levelStars;
+    particle.x = world.player.x+Math.cos(angle)*presentation.levelStarRadius;
+    particle.y = world.player.y+Math.sin(angle)*presentation.levelStarRadius;
+    particle.life = presentation.levelLife;
   }
   world.levelup.x = world.player.x;
   world.levelup.y = world.player.y;
@@ -1794,11 +2233,15 @@ function chooseUpgrade(world, id) {
     state.next = world.time;
   } else if (DATA.weapons[id]) {
     const level = (world.enabled.get(id)?.level ?? 0)+1;
-    world.enabled.set(id,{level,next:world.time,evolved:false});
+    const state = world.weaponStates[id];
+    state.level = level;
+    state.next = world.time;
+    state.evolved = false;
+    world.enabled.set(id,state);
   } else {
     growthChoices[id].apply(world.player);
   }
-  world.choices = [];
+  world.choices.length = 0;
   setPhase(world,"playing");
   checkLevel(world);
 }
@@ -1837,7 +2280,7 @@ function checkEvolutions() {
   });
 }
 
-function runGameAssertions({contentOnly = false} = {}) {
+function runGameAssertions({contentOnly = false, injectError = false} = {}) {
   const fixture = (random = () => 0) => {
     const world = createGame(720,510,random,{});
     setPhase(world,"playing");
@@ -1863,6 +2306,44 @@ function runGameAssertions({contentOnly = false} = {}) {
     return results;
   }
 
+  if (injectError) check("非致命的エラーはログのみ", () => {
+    const before = nonFatalCount;
+    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+    assert(nonFatalCount === before+1 && !fatalError && byId("error").hidden,
+      "非致命的エラーの記録またはバナー表示が不一致");
+  });
+  check("スローモーション中も1/60固定・300秒でクリア", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.hitStopEnabled = false;
+    world.ticks = 17998;
+    world.time = world.ticks/60;
+    world.bossSpawnedAt = world.eliteSpawnedAt = 0;
+    const target = addEnemy(world,"golem",0,0,eliteOptions);
+    strike(world,target,target.hp);
+    assert(DATA.simulation.step === 1/60 && world.visual.slowRemaining === presentation.slowLife,
+      "エリート撃破時の時間倍率設定が不一致");
+    const move = {x:1,y:0}, input = () => move;
+    const x = world.player.x;
+    const accumulator = advanceWorld(world,0.06,0,input,world.enabled);
+    assert(world.ticks === 17999 && Math.abs(world.player.x-x-DATA.player.speed/60) < 1e-9 &&
+      world.visual.slowRemaining > 0,"スロー中の固定ステップが不一致");
+    advanceWorld(world,0.06,accumulator,input,world.enabled);
+    assert(world.phase === "clear" && world.time === 300 && world.ticks === 18000,
+      "スロー中のクリア遷移または時間上限が不一致");
+  });
+  check("スローモーションは実時間とフェーズ遷移で終了", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.visual.slowRemaining = presentation.slowLife;
+    advanceWorld(world,presentation.slowLife+DATA.simulation.maxFrame,0,() => ({x:0,y:0}),world.enabled);
+    assert(world.visual.slowRemaining === 0,"フレームの入力上限を超えた実時間でスローが終了しません");
+    world.visual.slowRemaining = presentation.slowLife;
+    world.xp = xpNeeded(world.level);
+    checkLevel(world);
+    assert(world.phase === "upgrade" && world.visual.slowRemaining === 0,
+      "レベルアップの一時停止にスローが持ち越されました");
+  });
   const maxed = fixture();
   const ids = ["senbei","vacuum","marimba","orb","laser","sugar"];
   check("武器 Lv5・6種上限", () => {
@@ -2246,21 +2727,27 @@ function createAutopilot(random) {
   };
 }
 
+const upgradePriorities = ["orb","senbei","sugar","vacuum","laser","speed","magnet","marimba","hp"];
 function autopilotUpgrade(world) {
-  const player = world.player;
-  const priorities = [player.hp <= player.maxHp-DATA.growth.heal ? "hp" : "speed",
-    "orb","senbei","sugar","vacuum","laser","speed","magnet","marimba","hp"];
-  return world.choices.find(id => id.startsWith("evolve-")) ?? priorities.find(id => world.choices.includes(id));
+  for (const id of world.choices) if (id.startsWith("evolve-")) return id;
+  const {player} = world;
+  const first = player.hp <= player.maxHp-DATA.growth.heal ? "hp" : "speed";
+  if (world.choices.includes(first)) return first;
+  for (const id of upgradePriorities) if (world.choices.includes(id)) return id;
 }
 
 function setupEncounter(id) {
   const panel = byId(id+"-boss"), bar = byId(id+"-boss-hp"), rush = byId(id+"-rush");
-  const warning = byId(id+"-warning");
+  const warning = byId(id+"-warning"), ghost = byId(id+"-boss-ghost");
   bar.max = DATA.enemies.boss.hp;
   return world => {
     warning.hidden = !bossEntering(world);
     panel.hidden = !world.boss?.active || !warning.hidden;
-    if (!panel.hidden && bar.value !== world.boss.hp) bar.value = world.boss.hp;
+    if (!panel.hidden) {
+      const hp = world.boss.hp;
+      if (bar.value !== hp) bar.value = hp;
+      ghost.style.transform = `scaleX(${Math.max(hp,world.visual.bossGhost)/bar.max})`;
+    }
     rush.hidden = world.time >= world.rushEnd;
   };
 }
@@ -2270,9 +2757,21 @@ function bossResult(world) {
   return world.phase === "clear" ? "ボスは倒せなかったけど生き残った！" : "";
 }
 
-function gameRecord(world) {
+function gameRecord(world, progress = 1) {
   const time = world.phase === "defeat" ? Math.floor(world.time*10)/10 : world.time;
-  return `生存 ${time.toFixed(1)}秒 ／ 撃破 ${world.kills}体 ／ Lv ${world.level}`;
+  return `生存 ${(time*progress).toFixed(1)}秒 ／ 撃破 ${Math.floor(world.kills*progress)}体 ／ Lv ${Math.floor(world.level*progress)}`;
+}
+
+function scalePop(element, life) {
+  const scale = 1+presentation.popScale*Math.sin(Math.PI*life/presentation.popLife);
+  element.style.transform = life > 0 ? `scale(${scale})` : "";
+}
+
+function updateCombo(element, visual) {
+  element.hidden = !visual.showCombo || visual.combo === 0;
+  if (element.hidden) return;
+  updateText(element,`${visual.combo}コンボ`);
+  scalePop(element,visual.comboPop);
 }
 
 function startGame(selftest, seed = DATA.selftest.seed) {
@@ -2283,12 +2782,20 @@ function startGame(selftest, seed = DATA.selftest.seed) {
   }
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D を利用できません。");
+  const vignette = setupVignette(ctx,canvas.width,canvas.height);
   byId("game").hidden = false;
   const result = byId("selftest");
   result.hidden = !selftest;
-  const assertions = selftest ? runGameAssertions() : [];
+  const assertions = selftest ? runGameAssertions({injectError:true}) : [];
   const encounter = setupEncounter(canvas.id);
-  const bossSummary = byId("boss-result");
+  const bossSummary = byId("boss-result"), rank = byId("rank"), resultLine = byId("result-line");
+  const clock = byId("clock"), combo = byId("combo"), xp = byId("xp-bar"), face = byId("face");
+  let clockValue, clockPop = 0, resultAge = 0;
+  const brokenPortraits = new Set();
+  face.addEventListener("error",() => {
+    brokenPortraits.add(face.src);
+    face.hidden = true;
+  });
   const assertionReport = assertions.map(({name,passed,message}) =>
     `${name} ${passed ? "合格" : `不合格（${message}）`}`).join(" ／ ");
   const assertionsPassed = assertions.every(result => result.passed);
@@ -2310,7 +2817,7 @@ function startGame(selftest, seed = DATA.selftest.seed) {
     clock:byId("clock"), hp:byId("hp"), bar:byId("hp-bar"),
     level:byId("level"), kills:byId("kills"), commentary:byId("commentary")
   };
-  let previous, accumulator = 0, shownPhase, shownChoices;
+  let previous, accumulator = 0, shownPhase, shownChoiceVersion;
   let loopFailed = false;
 
   function begin() {
@@ -2324,18 +2831,20 @@ function startGame(selftest, seed = DATA.selftest.seed) {
     updateUI();
   }
 
-  function updateUI() {
-    const {phase,player} = world;
+  function updateUI(elapsed = 0) {
+    const {phase,player,visual} = world;
     const ended = phase === "clear" || phase === "defeat";
-    if (shownPhase !== phase || shownChoices !== world.choices) {
+    if (shownPhase !== phase || shownChoiceVersion !== world.choiceVersion) {
       shownPhase = phase;
-      shownChoices = world.choices;
+      shownChoiceVersion = world.choiceVersion;
       overlay.hidden = phase === "playing" || (selftest && phase === "upgrade");
       start.hidden = phase !== "title";
       hero.hidden = start.hidden || (hero.complete && !hero.naturalWidth);
       retry.hidden = !ended || selftest;
       choices.replaceChildren();
       bossSummary.hidden = !ended || !bossResult(world);
+      rank.hidden = resultLine.hidden = !ended;
+      resultAge = 0;
       if (!bossSummary.hidden) updateText(bossSummary,bossResult(world));
       if (phase === "upgrade" && !selftest) {
         heading.textContent = `レベルアップ！ Lv ${world.level}`;
@@ -2371,23 +2880,48 @@ function startGame(selftest, seed = DATA.selftest.seed) {
       } else if (ended) {
         sound?.stopMusic();
         heading.textContent = phase === "clear" ? "工房防衛クリア！" : "ゲームオーバー";
-        detail.textContent = gameRecord(world);
+        rank.textContent = world.bossDefeated ? "工房防衛成功！" :
+          phase === "clear" ? "守りきった！" : "次は守る！";
+        resultLine.textContent = world.bossDefeated ? "先輩、王さままで追い返せましたっ！" : world.line;
         if (!selftest) retry.focus({preventScroll:true});
       }
     }
+    if (ended) {
+      resultAge += elapsed;
+      updateText(detail,gameRecord(world,clamp(resultAge/presentation.resultLife,0,1)));
+    }
     encounter(world);
-    updateText(hud.clock,`${Math.floor(world.time)} / ${DATA.difficulty.duration}秒`);
+    const remaining = Math.ceil(DATA.difficulty.duration-world.time);
+    const urgent = remaining <= presentation.countdown;
+    if (urgent && remaining !== clockValue) clockPop = presentation.popLife;
+    clockValue = remaining;
+    clockPop = Math.max(0,clockPop-elapsed);
+    clock.classList.toggle("urgent",urgent);
+    scalePop(clock,urgent ? clockPop : 0);
+    updateText(clock,urgent ? `あと${remaining}秒` : `${Math.floor(world.time)} / ${DATA.difficulty.duration}秒`);
     updateText(hud.hp,`HP ${player.hp}/${player.maxHp}`);
     if (hud.bar.max !== player.maxHp) hud.bar.max = player.maxHp;
-    if (hud.bar.value !== player.hp) hud.bar.value = player.hp;
-    updateText(hud.level,`Lv ${world.level} ・ 星屑 ${world.xp}/${xpNeeded(world.level)}`);
+    visual.displayHp = player.hp === 0 ? 0 :
+      visual.displayHp+(player.hp-visual.displayHp)*presentation.hpFollow;
+    hud.bar.value = visual.displayHp;
+    hud.bar.classList.toggle("damage-bar",visual.hpFlash > 0 && !visual.reduced);
+    const needed = xpNeeded(world.level);
+    const fraction = clamp(world.xp/needed,0,1);
+    visual.displayXp += (fraction-visual.displayXp)*presentation.xpFollow;
+    xp.value = visual.displayXp;
+    xp.classList.toggle("xp-ready",fraction >= presentation.xpGlow);
+    updateText(hud.level,`Lv ${world.level} ・ 星屑 ${world.xp}/${needed}`);
+    updateCombo(combo,visual);
+    const portrait = sprites[visual.damage > 0 ? "face-damage" : visual.happy > 0 ? "face-happy" : "face-normal"];
+    face.hidden = !imageReady(portrait) || brokenPortraits.has(portrait.src);
+    if (!face.hidden && face.src !== portrait.src) face.src = portrait.src;
     updateText(hud.kills,`撃破 ${world.kills}`);
     updateText(hud.commentary,commentaryLine(world));
-    if (selftest && byId("error").hidden) {
+    if (selftest && !fatalError) {
       const status = ended ? "完走" : "実行中";
       const bossTime = world.bossSpawnedAt;
       const bossReport = bossTime === null ? "ボス出現未到達" : `ボス出現 ${bossTime.toFixed(1)}秒`;
-      updateText(result,`シード ${seed} ／ ${bossReport} ／ 自動プレイ ${status} ／ ${gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒 ／ ${assertionReport} ／ エラーなし`);
+      updateText(result,`シード ${seed} ／ ${bossReport} ／ 自動プレイ ${status} ／ ${gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒 ／ ${assertionReport} ／ 致命的エラーなし${nonFatalReport()}`);
     }
   }
 
@@ -2396,31 +2930,22 @@ function startGame(selftest, seed = DATA.selftest.seed) {
     try {
       const elapsed = previous === undefined ? 0 : (now-previous)/1000;
       previous = now;
-      // The level-up effect animates while the upgrade menu holds the simulation.
-      world.levelup.life = Math.max(0,world.levelup.life-elapsed);
+      checkFrameFailure();
+      updateVisualFrame(world,elapsed);
       if (world.phase === "playing") {
-        const {step,maxFrame} = DATA.simulation;
-        const rate = selftest ? DATA.selftest.timeScale : 1;
-        accumulator += Math.min(elapsed,maxFrame)*rate;
-        if (selftest) accumulator = Math.min(accumulator,DATA.selftest.maxStepsPerFrame*step);
-        while (world.phase === "playing" && (accumulator = consumeHitStop(world,accumulator)) >= step) {
-          simulate(world,step,input(world),world.enabled);
-          accumulator -= step;
-          while (selftest && world.phase === "upgrade") {
-            chooseUpgrade(world,autopilotUpgrade(world));
-          }
-        }
-        if (world.phase !== "playing") accumulator = 0;
+        accumulator = advanceWorld(world,elapsed,accumulator,input,world.enabled,selftest);
       }
       if (sound) sound.play(world.soundEvents);
       else world.soundEvents.clear();
       overlay.classList.toggle("has-levelup",world.phase === "upgrade" && world.levelup.life > 0);
-      render(ctx,world);
-      updateUI();
-      if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
+      render(ctx,world,vignette);
+      updateUI(elapsed);
+      if (!selftest || world.phase === "playing" || resultAge < presentation.resultLife) {
+        requestAnimationFrame(frame);
+      }
     } catch (error) {
       loopFailed = true;
-      showError(error.message);
+      showError("frame",error);
     }
   }
 
@@ -2437,7 +2962,7 @@ function startGame(selftest, seed = DATA.selftest.seed) {
     byId("game-hint").hidden = true;
     if (!assertionsPassed) {
       result.textContent = assertionReport;
-      showError("不変条件の検証に失敗しました。");
+      recordError("selftest","不変条件の検証に失敗しました。");
       return;
     }
     begin();
@@ -2450,16 +2975,16 @@ function updateText(element, text) {
 }
 
 try {
+  sprites = loadSprites();
   const query = new URLSearchParams(location.search);
   if (query.has("demo")) {
-    startDemo();
-    if (query.has("selftest")) runDemoSelftest();
+    startDemo(query.has("selftest"));
   } else {
     const seed = Number(query.get("seed") ?? DATA.selftest.seed);
     startGame(query.has("selftest"),Number.isSafeInteger(seed) ? seed : DATA.selftest.seed);
   }
 } catch (error) {
-  showError(error.message);
+  showError("boot",error);
 }
 </script>
 </body>

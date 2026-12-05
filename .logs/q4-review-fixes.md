@@ -1,0 +1,2 @@
+- スローモーションをフレームの入力上限やレベルアップ休止に左右されない仕様に明確化し、レビュー指摘の実時間超過と持ち越しを修正する。
+- 基準生成は `git show HEAD:index.html`（9543641）から `const DATA = {` で始まり行頭の `};` で終わる宣言を切り出し、Node の `vm.runInNewContext` で評価する。トップレベルの `presentation` だけを分割代入で除外し、残りを `JSON.stringify(existing, null, 2)` と末尾改行で `tests/data-baseline-v4.json` に保存する。

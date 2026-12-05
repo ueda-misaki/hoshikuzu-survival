@@ -1,0 +1,2488 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2450f-986c-7ec2-8d45-bc72dff0972b
+--------
+user
+.prompts/20-assets-presentation.md の指示を読んで、その通りに実行してください。PLAN.md (v5) / SCHEMA.md / AGENTS.md も先に読むこと。index.html は変更しないでください。コミットはしないでください。完了したら、指示書の「報告に含めること」を全て含む報告を最後に出力してください。
+codex
+先に指示書とリポジトリのルールを読み、成果物と検証条件を確認します。
+exec
+/bin/bash -lc 'cat AGENTS.md PLAN.md SCHEMA.md .prompts/20-assets-presentation.md' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+# 星屑サバイバル (hoshikuzu-survival) — 設計固定文書
+
+_このファイルが設計の正本。実装中に設計を変えたくなったら、まずここを更新し、.logs/ に理由を残す。_
+
+## コンセプト
+星煎餅工房を守る、5分で終わるミニ・ヴァンパイアサバイバーズ系ブラウザゲーム。
+プレイヤーは星煎餅マスコットを移動させるだけ。攻撃は自動。押し寄せる「焦げスライム」を
+「ありえない楽器」の武器で薙ぎ、落とす星屑（経験値）を拾ってレベルアップ、
+3択アップグレードでビルドを育てる。5分（300秒）生き残ればクリア。
+
+## v2 変更 (2026-12-05、品質ループ第1回 — 小浜の明示許可に基づく)
+- 小浜の許可: 「three.js とかも使っていいし、モデリングやアセットの GPT 生成もしていい。
+  使えるものはなんでも使っていい」。ゴールは商用級の品質であり、量産ではない。
+- 第1回の範囲は **見た目・手触り・音** のみ。コンテンツ量の拡張（ボス/イベント/敵種追加）は
+  第2回に分離し、この回ではやらない。
+- プラットフォーム変更: index.html + assets/（同一オリジンの相対パスのみ、外部リクエストは
+  引き続きゼロ）。総ページ重量は **2MB 以下**。ビルド不要は維持。
+- 素材: Codex の GPT 画像生成で作るスプライト群（プレイヤー/敵3種/星屑/タイトル絵/背景）。
+  原画は assets/src/ に保存し、ゲーム内では圧縮した WebP/PNG を使う。
+- 描画方式の判断: まず Canvas 2D スプライトで評価する。three.js への移行は「測れる利点」
+  を示せた場合のみ（この回の判断と根拠は .logs/quality-loop-1.md に記録）。
+- 手触りと音の追加仕様は SCHEMA.md の「手触り (feel)」「音 (sound)」節が正本。
+
+## v3 変更 (2026-12-05、品質ループ第2回 — コンテンツ)
+- 第2回の範囲は **コンテンツ量と300秒の起伏** のみ。見た目・音のシステムは作り直さない
+  （新規スプライトは第1回と同じ GPT 生成＋マゼンタキーイングのパイプラインで追加する）。
+  全体バランス数値の再調整は、新コンテンツが要求する分以外はやらない
+  （バランス調整は小浜の実プレイ データが出てから、第3回の主題）。
+- 追加要素（数値の正本は SCHEMA.md の「イベント/ボス (v3)」節）:
+  1. **240秒 ボス「大焦げゴーレム王」**: ゆっくり追尾、予告（点滅＋小シェイク）付き突進、
+     定期的に子分（スライム/米粒）4〜6体召喚、画面上に大きなHPバー。
+     倒せば大量の星屑＋結果画面に「ボス撃破！」行。300秒まで倒せなくてもクリア扱いで、
+     結果画面には両方の結末を区別して表示する。
+  2. **90秒 中間イベント「米粒ラッシュ」**: 約10秒間、全方位から米粒が波状に追加湧き。
+     バナー＋美咲のセリフで予告する。
+  3. **180秒 エリート**: 大型化＋色替えのゴーレム1体。撃破で大ジェムと
+     回復アイテム「回復おにぎり」（拾うと +30 HP）を落とす。
+     おにぎりは GPT 生成スプライトを使う（決定と理由は .logs/quality-loop-2.md）。
+  4. **150秒〜 新敵「焼き海苔カラス」**: 出現時にプレイヤーがいた位置へ直線で
+     画面を横切る。追尾とは違う動きの文法を持たせる。
+  5. **安いアニメーション**: 既存スプライトへのコード変換のみ（歩行の上下動/傾き、
+     被弾スカッシュ、ボスの呼吸スケール）。新規フレーム素材は作らない。
+     プール済み変換のみ、ホットパスで毎フレーム確保しない。
+  6. **?demo 追加**: ボス召喚ボタン、イベント発火ボタン（米粒ラッシュ/エリート）、
+     カラス出現ボタン。新要素は全て単体でテスト可能にする（ハーネス先行の原則）。
+- ページ重量の目標は **総計 3MB 以下**（新規スプライトの WebP を含む）。
+- 受け入れ基準 (v3): SCHEMA/PLAN 更新が先行していること、tests/regression.mjs が
+  新コンテンツ分まで拡張され全 PASS、?selftest の複数シード記録、?demo で新要素を
+  全て個別確認、GPT 独立レビュー通過、ボス/イベント場面のスクショで電話幅の
+  可読性確認、Pages 公開＋ライブ MD5 一致。
+
+## v4 変更 (2026-12-05、品質ループ第3回 — 武器進化＋エフェクト素材化＋見せ方修正)
+- 第3回の範囲は **武器進化、エフェクトの素材化、第2回で見つけた見せ方の問題2件の修正**。
+  **全体バランス数値（スポーン率/敵HP・スケール/XPカーブ/ボスHP）は一切変更しない**
+  （バランス調整は小浜の実プレイデータが出てから、第4回の主題。新規追加分の数値は
+  SCHEMA.md に新規分としてのみ書く）。
+- 追加・変更要素（数値の正本は SCHEMA.md の「武器進化 (v4)」「ボス登場演出 (v4)」
+  「カラス警告 (v4)」「エフェクト素材 (v4)」節）:
+  1. **武器進化**: 6武器それぞれに進化先を1つ。所持武器が Lv5 のとき、レベルアップの
+     3択に進化候補が含まれる（進化可能な武器があれば最低1枠は進化候補を保証）。
+     進化は Lv5 武器を置き換える別ティアで、名前とアイコン色で区別する。
+     ?demo で進化状態を直接装備してテスト可能にする。
+  2. **エフェクト素材化**: 撃破時の星型バーストと、レベルアップ時のリング/光柱を
+     GPT 生成スプライト化（第1回と同じスタイルアンカー＋マゼンタキーイング、
+     原画は assets/src/）。撃破とレベルアップに適用し、プールで再利用する。
+     進化アイコンのバッジはコード描画とする（決定と理由は .logs/quality-loop-3.md）。
+  3. **ボス登場演出の修正**: 240秒に警告バナー「警告：大焦げゴーレム王が近づいている！」
+     を約1.5秒表示し、その間ボスは画面上端から無敵状態で降下する。HPバーは
+     登場完了後にのみ表示し、着地時のスプライト上端は画面上端から76px下に置く。
+  4. **カラスの視認性**: 出現の約0.5秒前に、侵入側の画面端に小さな矢印インジケータを
+     表示する。カラスのスプライトに控えめなドロップシャドウを付ける。
+- ページ重量の上限は **総計 3MB 以下** を維持（新規エフェクト素材の WebP を含む）。
+- 受け入れ基準 (v4): SCHEMA/PLAN 更新が先行していること、回帰テストが進化・ボス登場・
+  カラス警告まで拡張され全 PASS（第2回の37項目＋新規分）、?selftest 複数シードで
+  不変条件 全合格、?demo で進化6種を個別確認、GPT 独立レビュー通過、撃破/レベルアップ/
+  ボス登場場面のスクショ（電話幅）で before/after 比較、Pages 公開＋ライブ MD5 一致、
+  既存バランス数値が無変更であることの差分確認。
+
+## v5 変更 (2026-12-05、品質ループ第4回 — 派手な演出＋実機欠陥2件)
+- 一次入力は小浜の iPhone 実プレイ判定（Issue #9 に全文）:
+  難易度「適度でいい」/ 操作性「いい」は **良い** として確定し、本回も
+  **バランス・難易度数値は全て凍結** する（回帰テストの差分ガードで機械確認）。
+  主題は「アニメーションや演出が薄い。ゲームっぽさも薄い。もっと派手な演出やUIがほしい」。
+- 欠陥A（実機）: プレイ中にスクリプトエラーのバナーが画面上部に出た（ゲームは続行した）。
+  方針転換: 表示バナーは **メインループが実際に失敗した時（loopFailed）と起動失敗時のみ**。
+  それ以外のエラー/未処理 rejection は全て捕捉して **?demo のデバッグログ**（時刻つき・
+  直近分＋カウンタ）に記録し、通常プレイでは一切オーバーレイしない。
+  あわせて iOS/WebKit で非致命的エラーの発生源になり得る箇所（音声まわりの Promise、
+  ポインタ API 等）をコードで洗い出し、発生源でガードする。
+- 欠陥B（実機）: ドラッグ中に文字列選択が誤爆する。html/body/canvas/UI への
+  user-select:none + -webkit-user-select:none + -webkit-touch-callout:none、
+  プレイ面の touch-action:none、ドラッグ開始時の選択クリア、必要な preventDefault で
+  包括対策する（ボタン/3択パネルのタップは壊さないこと）。
+- 演出の追加要素（定数の正本は SCHEMA.md の「演出 (v5)」節）:
+  1. **アニメーション**: プレイヤーとスライムに GPT 生成の第2ポーズ（交互表示）、
+     敵の出現ポップ、死亡ディゾルブ/バースト拡大フェード、プレイヤーのダッシュ傾きと
+     足元の星屑トレイル。第2ポーズが別人化したら再生成は最大2回、それでもダメなら
+     コード変換に落とす（判断を .logs/ に記録）。
+  2. **ジュース**: コンボカウンタ（2秒以内の連続撃破で加算、UI はスケールポップ、
+     演出とスコア表示のみでバランスに影響させない）、レベルアップ時の画面フラッシュ
+     リング＋上昇する星、低HP（30%未満）のビネットパルス、ボスHPバーの
+     ダメージゴースト（白バーの遅延追従）、エリート/ボス撃破時のスローモーション
+     （0.3秒・30%速度。固定タイムステップの不変条件を壊す場合はヒットストップ延長に
+     切り替えて理由を記録）、武器トレイル強化（ブーメランの回転残像、レーザーの
+     チャージ発光、マリンバ音符スプライトの浮遊フェード）。
+  3. **UI**: HPバーの滑らかな減少＋被弾フラッシュ、XPバーの充填アニメーションと
+     レベルアップ可能時の発光、残り30秒の「あと○秒」緊急スタイル、結果画面の
+     星カウントアップとランクスタンプ、結果別の美咲セリフ、HUD隅の美咲表情アイコン
+     （通常/被弾/レベルアップ・ボス の3種。GPT 生成の小アイコンとし、判断を記録）。
+  4. **性能**: エフェクトは全てプール、ホットパスで新規確保しない。?demo に
+     コンボ表示とスローモーション/ヒットストップの個別トグルを追加する。
+- ページ重量の上限は **総計 3.5MB 以下**（新規素材の WebP を含む）。
+- 受け入れ基準 (v5): PLAN/SCHEMA 更新が先行、回帰テストが欠陥A方針/欠陥B/コンボ/
+  バランス差分ガードまで拡張され全 PASS、?selftest 複数シードで不変条件クリーン、
+  ?demo 新トグル含め全確認、GPT 独立レビュー通過、電話幅スクショで before/after
+  （派手さと可読性の両立。敵/プレイヤーが見えにくくなったら該当エフェクトを弱める）、
+  Pages 公開＋ライブ MD5 一致、バランス数値の無変更を差分ガードで確認。
+
+## 確定仕様 (v1 スコープ — 広げない)
+- プラットフォーム: 単一 HTML + 素の JavaScript + Canvas 2D。ビルド不要、依存ゼロ。
+  GitHub Pages（リポジトリサブパス）で相対パス動作すること。（v2 で上記の通り変更）
+- 操作: PC = WASD / 矢印キー。スマホ = ドラッグ（仮想スティック的に指の方向へ移動）。
+  攻撃は完全自動。開始はタップ/クリック/キー。
+- 制限時間: 300秒でクリア画面（生存時間・撃破数・レベルを表示）。
+  HP 0 でゲームオーバー画面（同記録＋リトライボタン）。
+- 武器 6種（初期は星煎餅ブーメラン1種、残りはレベルアップ3択で取得/強化）:
+  1. 星煎餅ブーメラン — 最寄りの敵へ投げて戻る扇状の回転体
+  2. 真空ドラム — 一定間隔で自機中心の衝撃波（範囲＋ノックバック）
+  3. 液体金属マリンバ — 音符弾を全方位/ランダム方向へ連射
+  4. 星屑オーブ — 自機を周回する星（接触ダメージ）
+  5. 焼きたてレーザー — 最も近い敵へ周期的に直線ビーム
+  6. 粉糖スプレー — 前方（移動方向）扇範囲に持続小ダメージ
+- 敵 3種:
+  1. 焦げスライム（基本・追尾）
+  2. カチカチ煎餅ゴーレム（遅い・高HP・大きい）
+  3. すばしっこい米粒（速い・低HP・小さい）
+  時間経過でスポーン間隔短縮＋敵HPスケール（SCHEMA.md の式）。
+- アップグレード: レベルアップ時に3択提示しゲームは一時停止。
+  内容 = 新武器取得 / 既存武器強化（Lv5まで）/ 移動速度+ / 最大HP+と回復 / 吸引範囲+。
+- 美咲要素: くすみ花柄パレット（クリーム #f7f0e1、くすみピンク #d98a9e、セージ #9caf88、
+  星金 #d9a441、墨色 #3a2f2a）、星煎餅マスコット（v1 は Canvas描画、v2 から GPT 生成スプライトに差し替え）、
+  後輩口調のUI文と実況セリフ（開始/レベルアップ/被弾/クリア/敗北に各2〜3種ローテーション）。
+- 音: Web Audio の簡易合成音のみ（外部ファイルなし）。ミュートボタン必須。
+  音が出せない環境でも例外で止まらないこと。
+
+## 技術ルール（ノウハウ適用 — X_RESEARCH_ADOPTED_2026-12-05 由来）
+1. **シミュレーションと描画の分離**: sim（状態更新）と render（Canvas描画）を別モジュール/別関数に。
+   固定タイムステップ（1/60 蓄積方式）で更新し、描画は補間なしでよい。
+2. **オブジェクトプール**: 敵・弾・星屑はプールで再利用（毎フレームの大量確保をしない）。
+   空間分割は v1 では単純な距離チェック＋上限管理でよい（敵上限 300）。
+3. **?demo ハーネス先行**: `?demo` パラメータで調整ページを開く。
+   敵湧きなし、任意の武器を任意Lvで即発動、ダミー敵（不死・静止/移動切替）を置ける、
+   FPS と敵数とプール使用量を表示。本編より先に作り、最後まで残す。
+4. **データは SCHEMA.md の表が正本**: 武器/敵/アップグレードの数値はコード内に
+   ハードコードせず、単一のデータ定義オブジェクトから読む。
+5. **自己検証**: `?selftest` で自動プレイ（ランダム移動AI）によるスモークテストを実行し、
+   結果（到達秒数、撃破数、エラー有無）を画面に表示できること。
+6. **エラー可視化**: 起動失敗時は画面にエラーメッセージを表示（白画面で終わらない）。
+
+## 受け入れ基準 (v1 完了の定義)
+- [ ] トップページで即遊べる（サインアップなし、読み込み後1タップで開始）
+- [ ] 移動のみで遊べ、武器が自動で敵を倒し、星屑→レベルアップ→3択が回る
+- [ ] 300秒クリアと HP0 敗北の両エンドに到達できる
+- [ ] ?demo で全6武器を個別に発動確認できる
+- [ ] ?selftest がエラーなしで完走する
+- [ ] スマホ幅（390px）でも UI が崩れずドラッグ移動できる
+- [ ] ファイル総量 300KB 以下（単一HTML想定）、外部リクエストゼロ
+- [ ] GitHub Pages で公開され、ライブURLで開始〜レベルアップまで確認できる
+
+## やらないこと (v1)
+ボス、複数ステージ、セーブ/ランキング、画像・音声の外部素材、マルチプレイ。
+広げるのは実プレイの反応を見てから（出荷優先）。
+
+## やらないこと (品質ループ第1回)
+ボス、イベント、敵種・武器種の追加、ステージ追加、セーブ/ランキング。
+three.js への描画移行（測れる利点を示せない限り）。素材の他AI生成への差し替え
+（GPT 生成が使えない場合は失敗を報告し、勝手に代替しない）。
+
+## やらないこと (品質ループ第3回)
+全体バランス数値の変更（スポーン率/敵HP・スケール/XPカーブ/ボスHP 2400 を含む）、
+新武器種・新敵種の追加、ステージ追加、セーブ/ランキング、音の作り直し、
+進化の2段階化（進化は1武器につき1回のみ）。
+
+## やらないこと (品質ループ第4回)
+バランス・難易度数値の変更（スポーン率/敵HP・スケール/XPカーブ/ボスHP/武器・進化の
+数値を全て含む。コンボは表示とスコア演出のみで火力・出現に影響させない）、
+新武器種・新敵種・新イベントの追加、ステージ追加、セーブ/ランキング、
+音の作り直し（欠陥A の発生源ガードは除く）、ドラッグ/キー入力の仕様変更
+（欠陥B の選択誤爆対策は除く）。
+
+## やらないこと (品質ループ第2回)
+全体バランス数値の再調整（新コンテンツ分を除く）、見た目・音システムの作り直し、
+武器種の追加・武器進化（第3回候補）、ステージ追加、セーブ/ランキング、
+新規アニメーションフレーム素材の生成（コード変換で済ませる）。
+# SCHEMA — データ定義（この表が数値の正本）
+
+## 武器 (weapons) — Lv1基準、強化は倍率/個数追加
+| id | 名前 | 方式 | 基礎ダメージ | 間隔/速度 | 備考 |
+|---|---|---|---|---|---|
+| senbei | 星煎餅ブーメラン | 最寄りへ投擲→帰還 | 12 | 1.1秒 | Lvで本数+1 (最大3) |
+| vacuum | 真空ドラム | 自機中心AoE | 10 | 2.6秒 | 半径110px、ノックバック強 |
+| marimba | 液体金属マリンバ | ランダム方向連射 | 7 | 0.45秒 | Lvで同時発射数+ |
+| orb | 星屑オーブ | 周回衛星 | 9 | 回転 2.4rad/s | 半径64px、Lvで個数+1 (最大4) |
+| laser | 焼きたてレーザー | 最寄りへビーム | 22 | 2.2秒 | 貫通、0.25秒表示 |
+| sugar | 粉糖スプレー | 移動方向扇形 | 4/0.2秒 | 持続 | 半径90px・扇60度 |
+
+強化共通: Lv上昇ごとに ダメージ ×1.25（端数四捨五入）、Lv5 が上限。
+
+## 敵 (enemies)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| slime | 焦げスライム | 18 | 55 | 8 | 1 | 0秒〜 |
+| golem | 煎餅ゴーレム | 140 | 28 | 16 | 5 | 60秒〜 |
+| rice | 米粒 | 8 | 105 | 5 | 1 | 120秒〜 |
+
+- スポーン: 画面外周から。間隔 = max(0.35, 1.4 - 経過秒×0.0035) 秒。
+- 敵HPスケール: ×(1 + 経過秒/150)。
+- 同時上限 300体（超過分はスポーン保留）。
+
+## プレイヤー / 成長
+- HP 100、速度 165 px/s、吸引半径 70px、接触無敵時間 0.5秒。
+- 経験値: 次レベル必要量 = 5 + (Lv-1)×4。
+- アップグレード候補: weapons の未所持取得 / 所持武器の強化（Lv5未満）/
+  速度+8% / 最大HP+20＆即時20回復 / 吸引+25px。候補から重複なし3つを抽選。
+
+## 手触り (feel) — 品質ループ第1回で追加（この表が正本）
+| 項目 | 値 | 備考 |
+|---|---|---|
+| ヒットストップ（通常撃破） | 40ms | sim のみ停止、描画は継続 |
+| ヒットストップ（ゴーレム撃破） | 80ms | 同時多発時は上限 90ms でクランプ |
+| 被弾フラッシュ | 80ms 白フラッシュ | 敵スプライトに白を重ねる |
+| ノックバック | インパルス 140px/s、減衰 τ=0.12s | 真空ドラムは従来通り強め (320px/s) |
+| 死亡パーティクル | 星型 8〜14個、寿命 0.35〜0.6s | プール上限 400 |
+| ダメージ数字 | 上昇 40px/s、寿命 0.6s、12px | プール上限 60、?demo で ON/OFF 可 |
+| 画面シェイク | プレイヤー被弾時のみ 振幅 4px、150ms 減衰 | 撃破では揺らさない |
+| 発射フラッシュ | 60ms | ブーメラン/マリンバ/レーザーの発射元 |
+
+## 音 (sound) — 品質ループ第1回で追加
+- BGM: Web Audio 合成のみ（外部ファイルなし）。明るい長調のアルペジオループ、
+  約112 BPM、控えめな音量（ゲイン 0.15 以下）。開始タップ後にのみ再生（自動再生規制）。
+- SE: ヒット/撃破/被弾/レベルアップ/星屑回収を周波数と波形で重ね分けし、
+  同時発音は上限を設ける（過密時は間引く）。
+- ミュートボタンは従来通り必須。ミュート操作で WASD フォーカスを壊さない
+  （Issue #5 の修正を回帰させない）。
+
+## イベント / ボス (v3) — 品質ループ第2回で追加（この表が正本）
+
+### 新敵: 焼き海苔カラス (crow)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| crow | 焼き海苔カラス | 12 | 190 | 7 | 2 | 150秒〜 |
+
+- 動き: 出現時にプレイヤーがいた位置へ向けて方向を固定し、直線で画面を横切る。
+  方向の再設定はしない。画面外へ十分離れたら消滅（星屑は落とさない）。
+- スポーン: 通常スポーンの抽選に 150秒以降 20% の重みで混ざる（間隔式は従来通り）。
+
+### 中間イベント
+| 時刻 | イベント | 内容 |
+|---|---|---|
+| 90秒 | 米粒ラッシュ | 10秒間、通常スポーンに加えて米粒を 0.25秒間隔で画面外周の全方位から追加スポーン。開始時にバナー「米粒ラッシュ！」＋美咲セリフ1行を表示 |
+| 180秒 | エリートゴーレム | ゴーレムを 1.8倍スケール＋色替え（濃い焦げ色）で1体スポーン。HP は通常ゴーレムの ×12（時刻スケール適用後の値に掛ける）。撃破で大ジェム（星屑15）＋回復おにぎりを落とす |
+
+### 回復アイテム: 回復おにぎり (heal item)
+- 拾うと HP +30（最大HPを超えない）。エリート撃破位置に出現し、吸引対象にはならない
+  （プレイヤーが触れて取得）。出現から 20秒で消滅。スプライトは GPT 生成。
+
+### ボス: 大焦げゴーレム王 (boss)
+| 項目 | 値 |
+|---|---|
+| 出現 | 240秒に1回だけ（プレイヤー生存時のみ）。画面上端の外から登場 |
+| HP | 2400（固定。時刻スケールは掛けない） |
+| 速度 | 追尾 34 px/s |
+| 接触ダメージ | 20 |
+| 突進 | 6秒ごと: 0.7秒の予告（本体が点滅＋小シェイク 2px）→ 予告終了時点のプレイヤー位置へ 260 px/s で 0.8秒直進 |
+| 子分召喚 | 12秒ごと: スライム/米粒を合計 4〜6体、ボス周囲に召喚（敵上限 300 は尊重） |
+| 表示サイズ | 約 150px（スプライトをスケール描画） |
+| HPバー | 画面上部に常時表示（ボス生存中のみ）。名前「大焦げゴーレム王」併記 |
+| 撃破報酬 | 星屑 40 分のジェム群 ＋ 結果画面に「ボス撃破！」の行 |
+| 未撃破で 300秒 | 通常クリアとして扱い、結果画面に「ボスは倒せなかったけど生き残った！」の行 |
+
+- ボスHP 2400 の根拠: Lv10〜14・武器複数所持時の想定集中 DPS を約 55〜80 と見積もり、
+  回避しながらの実効命中率を加味して 30〜45秒で倒せる量に置いた（第3回で実測調整）。
+
+## アニメーション (v3) — コード変換のみ、新規フレームなし
+| 対象 | 変換 | 値 |
+|---|---|---|
+| 全敵 | 歩行ボブ | 上下 ±2px、周期は速度連動（約 6〜9Hz を種別で変える） |
+| 全敵 | 移動傾き | 移動方向の横成分で ±0.08 rad |
+| 全敵・プレイヤー | 被弾スカッシュ | 被弾後 120ms、縦 0.85倍/横 1.12倍へ減衰 |
+| ボス | 呼吸スケール | 1 ± 0.03、周期 2.4秒 |
+- いずれも render 側の変換のみ。プール済みオブジェクトの再利用を崩さず、
+  ホットパスで毎フレーム新規オブジェクトを確保しない。
+
+## 武器進化 (v4) — 品質ループ第3回で追加（この表が正本）
+
+前提: Lv5 ダメージ = 基礎 ×1.25^4（四捨五入）で senbei 29 / vacuum 24 / marimba 17 /
+orb 22 / laser 54 / sugar 10。進化は Lv5 の武器を置き換える別ティア（Lv の概念なし、
+追加強化の対象にならない）。狙いは実効 DPS +60〜80% ＋ 仕組みの捻り1つ。
+
+| 元武器 | 進化名 | ダメージ | 変更点（捻り） | 実効DPS根拠 |
+|---|---|---|---|---|
+| senbei | 巨大星煎餅ドリル | 34 | 弾サイズ ×1.8、貫通（進路上の敵を全てヒット）、帰還速度 ×1.35（turnAfter 短縮＋弾速増） | 単体 +17% だが貫通で群れ相手は命中数が跳ね上がり実効 +60% 級 |
+| vacuum | 真空ドラム・改 | 26 | 半径 110→150、0.25秒後に 60% ダメージ (16) の第2波 | 1周期 26+16=42 vs Lv5 24 で +75% |
+| marimba | マリンバ・ラプソディ | 19 | 同時発射数 = Lv5 の数 +2、最寄りの敵へ緩やかに誘導 (旋回 3.5 rad/s) | 発射数と単発の積で約 +56%、誘導で命中率が上がり実効 +70% 級 |
+| orb | 星屑コンステレーション | 25 | オーブ数 6（Lv5 は最大4）、半径 64→84 | 個数 +50% × 単発 +14% で約 +71% |
+| laser | ツイン・カリカリビーム | 48/本 | 最も近い敵2体へ同時2本。対象が1体しかいない場合は2本ともその対象に収束 | 2体相手で 96 相当、単体収束でも 96 vs 54 で +78% |
+| sugar | 粉糖ブリザード | 11/0.2秒 | 扇 60°→90°、半径 90→120、ヒットした敵に 30% 鈍足を 1秒付与（範囲内では更新） | 面積約2.7倍＋単発 +10%。単体火力より制圧力型 |
+
+- 進化の提示: 所持武器が Lv5 かつ未進化なら、その進化がレベルアップ候補プールに入る。
+  進化可能な武器が1つ以上ある場合、3択のうち最低1枠は進化候補にする（複数ある場合は
+  その中から抽選）。進化の選択肢は進化名で表示し、金色の「進化」バッジ＋武器ごとに
+  異なるアイコン色で通常の強化と区別する（バッジはコード描画。素材化しない）。
+- 進化後の武器は強化候補・新規取得候補のどちらにも出ない。進化は1武器につき1回のみ。
+- ?demo: 各武器の装備ボタンに進化状態を直接選べる操作を追加する（進化名で表示）。
+
+## ボス登場演出 (v4) — 第2回の見せ方問題への修正（この節が正本）
+- 240秒: 警告バナー「警告：大焦げゴーレム王が近づいている！」を 1.5秒表示する。
+  同時にボスは画面上端の外から 1.5秒かけて所定位置まで降下する（登場フェーズ）。
+- 登場フェーズ中: ボスは無敵（ダメージを受けない）、接触ダメージも突進も召喚もしない。
+- HPバーは登場完了後にのみ表示する。ボスが HPバーの下に隠れる瞬間を作らない。
+- 突進/召喚タイマーは登場完了時点から数え始める。ボスHP 2400 等の数値は無変更。
+
+## カラス警告 (v4) — 視認性の修正（この節が正本）
+- カラスのスポーンが決まったら、実スポーンの 0.5秒前に侵入側の画面端（カラスの
+  レーン位置）へ小さな三角/矢印インジケータを表示する。警告中はカラス本体は存在しない。
+- カラスのスプライト描画に、控えめなドロップシャドウ（本体の少し下に半透明の楕円）を付ける。
+- カラスの数値（HP/速度/接触/出現率）は無変更。
+
+## エフェクト素材 (v4) — GPT 生成（この節が正本）
+| id | 用途 | 使い方 |
+|---|---|---|
+| fx-burst | 撃破時の星型バースト | 敵撃破位置にプール済みインスタンスを出し、拡大＋フェードで 0.3秒表示。同時上限 40 |
+| fx-levelup | レベルアップのリング/光柱 | プレイヤー位置に拡がるリング＋上昇する光柱を 0.6秒表示 |
+- どちらも第1回と同じスタイルアンカー＋マゼンタキーイングで生成し、原画は assets/src/。
+- 進化アイコンのバッジはコード描画（小さな表示サイズではスプライトが潰れて読めないため）。
+
+## 演出 (v5) — 品質ループ第4回で追加（この節が演出定数の正本）
+
+前提: 本節の数値は全て **表示・演出のみ**。sim のダメージ/出現/成長には一切影響しない
+（コンボもスコア表示のみ）。バランス数値は v4 までの定義を全て凍結する。
+
+### エラー表示方針 (v5) — 欠陥A の修正
+- 表示バナー (#error) を出すのは **メインループの失敗 (frame の catch / loopFailed) と
+  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+  バナーを出さず、デバッグログへ記録する。
+- デバッグログ: 時刻＋種別＋メッセージを保持（直近 20 件まで、総カウンタ別持ち）。
+  ?demo 画面に一覧表示する。通常プレイ画面には一切出さない。
+- selftest の「エラーなし」表示は「致命的エラーなし」の意味に読み替える
+  （非致命的ログがあれば件数を併記する）。
+
+### テキスト選択の抑止 (v5) — 欠陥B の修正
+- html, body, canvas, .stats, .game-overlay, .encounter, button 等の UI 全体に
+  `user-select:none; -webkit-user-select:none; -webkit-touch-callout:none`。
+- プレイ面 (canvas と .game-arena) は `touch-action:none`（canvas は既存）。
+- pointerdown（ドラッグ開始）で既存の選択範囲をクリアする。ドラッグ中の
+  preventDefault は選択誤爆の抑止に必要な範囲に限り、ボタン/3択のタップは壊さない。
+
+### アニメーション (v5)
+| 対象 | 内容 | 値 |
+|---|---|---|
+| プレイヤー | 第2ポーズ（がんばり顔/武器振り）との交互表示 | 攻撃周期に同期、切替 0.18秒 |
+| スライム | 第2ポーズ（つぶれ）との交互表示 | 歩行ボブ周期に同期 |
+| 敵全般 | 出現ポップ | 0.12秒で 0.6→1.0 スケール |
+| 敵全般 | 死亡ディゾルブ | バーストに加え本体が 0.18秒で 1.3倍＋フェード |
+| プレイヤー | ダッシュ傾き | 移動方向へ最大 0.12 rad（既存の敵傾きとは別） |
+| プレイヤー | 足元トレイル | 移動中 0.06秒ごとに星屑チップ（プール上限 120、寿命 0.3秒） |
+
+- 第2ポーズ素材: player-pose2 / enemy-slime-pose2（GPT 生成、第1回と同一パイプライン）。
+  別人化したら再生成は最大2回まで。それでもダメならコード変換のみに落とす。
+
+### ジュース (v5)
+| 項目 | 値 | 備考 |
+|---|---|---|
+| コンボ | 2.0秒以内の連続撃破で +1、窓を過ぎたらリセット | HUD に「○コンボ」表示、10 ごとにスケールポップ。スコア表示のみ |
+| レベルアップ演出 | 画面フラッシュリング＋上昇する星 12個 | 既存 fx-levelup と併用、0.6秒 |
+| 低HPビネット | HP < 30% で画面端が赤くパルス | 周期 1.2秒、最大不透明度 0.25 |
+| ボスHPゴースト | 白バーが実HPに 0.5秒遅れて追従 | ダメージの見える化のみ |
+| スローモーション | エリート/ボス撃破時 0.3秒・時間倍率 0.3 | sim の step は固定のまま **入力時間の倍率** で実装し不変条件を保つ。難しければヒットストップ 150ms 延長で代替（判断を記録） |
+| 武器トレイル | ブーメラン残像 3個 / レーザー発射前チャージ発光 0.15秒 / マリンバ音符スプライト | 音符は GPT 生成の小素材 (fx-note)、浮遊＋フェード 0.5秒、プール上限 40 |
+
+### UI (v5)
+| 項目 | 内容 |
+|---|---|
+| HPバー | 表示値を実HPへ滑らかに追従（減りは 8%/フレーム目安）、被弾時に白フラッシュ |
+| XPバー | HUD に XP バーを追加し充填をアニメーション。レベルアップ直前で金色に発光 |
+| 終盤表示 | 残り30秒から時計を「あと○秒」の緊急スタイル（赤＋拡大ポップ、1秒ごと） |
+| 結果画面 | 星（撃破数等）のカウントアップ表示、ランクスタンプ（ボス撃破=「工房防衛成功！」/ 生存=「守りきった！」/ 早期死亡=「次は守る！」相当）、結果別の美咲セリフ各1行以上 |
+| 美咲表情アイコン | HUD 隅に小アイコン。通常/被弾/歓喜（レベルアップ・ボス時）の3種を GPT 生成。被弾で 0.6秒、歓喜で 1.2秒表示して通常へ戻る |
+
+- ?demo トグル: コンボ表示 ON/OFF、スローモーション ON/OFF（OFF 時はヒットストップ
+  代替も切る）、エフェクト量（通常/控えめ）。
+
+## 不変条件 (invariants — テストで守る)
+- 武器は最大6種所持、各Lvは1〜5。
+- レベルアップ中は sim が停止する（敵も弾も動かない）。
+- 星屑はプール上限 500、超過時は最古を自動回収扱いにする。
+- 経過時間は 0〜300 の範囲外に出ない。300 到達で必ずクリア状態へ遷移。
+- (v3) ボスは 240秒に最大1体だけ出現する。ボスHPバーはボス生存中のみ表示される。
+- (v3) 米粒ラッシュは 85〜95秒の窓で1回だけ発火する。エリートは 180秒に1体だけ。
+- (v3) 回復おにぎりの回復で HP が最大HPを超えない。ボス撃破フラグは結果画面の
+  表示分岐に使われ、未撃破でも 300秒でクリアになる。
+- (v4) 進化は Lv5 の武器からのみ・1武器につき1回のみ。進化後の武器に強化候補は出ない。
+  進化可能な武器がある場合、レベルアップの3択には進化候補が最低1つ含まれる。
+- (v4) ボス登場フェーズ (240秒から1.5秒) の間、ボスは無敵で HPバーは表示されない。
+  HPバーが表示されるのは登場完了後のみ。
+- (v4) カラスは警告インジケータ表示 (0.5秒) が終わるまで出現しない。
+- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+  表示しない。バナーが出るのは loopFailed と起動失敗のみ。非致命的エラーは
+  デバッグログに記録され、タイマーは進み続ける。
+- (v5) ドラッグ操作でテキスト選択が発生しない (user-select 等の computed style と
+  選択範囲の空をテストで確認)。ボタン/3択パネルのタップは引き続き動作する。
+- (v5) コンボ数と演出は sim の数値 (ダメージ/出現/XP) に影響しない。
+  スローモーション中も sim の step は 1/60 固定で、300秒到達で必ずクリア遷移する。
+- (v5) バランス差分ガードの対象に v5 で追加した演出定数を含めない
+  （演出定数は DATA.presentation 等の別名前空間に置き、既存の数値名前空間を汚さない）。
+# 指示 20: 演出素材6点の GPT 生成（品質ループ第4回 / Issue #9）
+
+リポジトリの PLAN.md (v5) / SCHEMA.md（「演出 (v5)」節）/ AGENTS.md を先に読むこと。
+範囲は画像生成6点と assets/ への配置（透過化・WebP化を含む）だけ。**index.html は変更しない。**
+
+## 生成ルール（第1〜3回と同一）
+- 画像生成は Codex 組み込み imagegen で1枚ずつ。失敗したら同一指示で再試行し、
+  勝手に別手法・別生成器へ替えない。
+- 原画はセッションフォルダに残し、コピーを assets/src/ に下記ファイル名で置く
+  （SHA-256 一致を確認して報告に書く）。
+- 背景は完全一様な不透明マゼンタ (#FF00FF)。色距離キーイング＋デスピルで透過化し
+  WebP 化する。被写体の連結成分は全て保持し、背景マゼンタのみ除去する。
+
+## 共通スタイルアンカー（全プロンプトに毎回含める、第1回と同一）
+"Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark."
+加えてキャラクター系は、既存の assets/src/player.png / assets/src/enemy-slime.png と
+**同一キャラクター・同一画風**であることをプロンプトで明示する
+（「the exact same character as the reference design」相当の文言を含める）。
+
+## 生成リスト（6点）
+1. assets/src/player-pose2.png → assets/player-pose2.webp
+   プレイヤー（星型せんべいマスコット、くすみピンクのリボン）の第2ポーズ。
+   がんばり顔（眉を寄せた決意の表情）で武器を振りかぶる/構えるポーズ。
+   体の形・色・リボンは assets/src/player.png と同一に。
+2. assets/src/enemy-slime-pose2.png → assets/enemy-slime-pose2.webp
+   焦げスライムの第2ポーズ。横に広がってつぶれた形（縦 0.7 倍相当）、顔は同一に。
+3. assets/src/fx-note.png → assets/fx-note.webp
+   小さな金色〜ピンクの音符（八分音符）1つ。マリンバの弾のトレイル用。
+   小さく表示しても音符と読めること。キャラクターは入れない。
+4. assets/src/face-normal.png → assets/face-normal.webp
+   美咲の表情アイコン（通常）: 若い女性のちびキャラ顔アイコン。短い黒髪ボブ、
+   大きな濃茶の目、口元左下のほくろ、色控えめな花柄キャミソールワンピースの肩口まで。
+   穏やかな笑顔。円形アイコンとして使えるよう顔を中央に大きく。
+5. assets/src/face-damage.png → assets/face-damage.webp
+   同一キャラクターの被弾顔: 目をぎゅっと閉じ、口をへの字にした「いたっ」顔。
+6. assets/src/face-happy.png → assets/face-happy.webp
+   同一キャラクターの歓喜顔: 目を細めた満面の笑み、頬にピンクの赤み強め。
+
+- 各 WebP は 40KB 以下を目標にする（超えたら寸法を落として再変換する）。
+  表情アイコンは表示サイズが小さい（約40px）ので寸法は 256px 四方程度でよい。
+- 目視確認: 48px に縮小しても読めるか、マゼンタの縁残りがないか、
+  キャラクターの同一性（別人化していないか）を報告に書く。
+
+## 報告に含めること
+- 使った生成プロンプト全文（素材ごと）
+- 原画の保存先と SHA-256 一致の確認結果、原画バイト数
+- 透過化の方法、最終 WebP のバイト数と寸法
+- 目視確認の所見（同一性・可読性・マゼンタ残り）。別人化があれば正直に書くこと
+- コードは一切変更していないことの明言
+
+codex
+画像生成には imagegen スキルを使います。既存原画を参照し、透過処理後は48px表示で確認します。
+exec
+/bin/bash -lc "cat /home/hatch/.codex/skills/.system/imagegen/SKILL.md; git status --short; ls -a; ls assets/src; rg --files | rg 'key|asset|regression'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 38ms:
+---
+name: "imagegen"
+description: "Generate or edit raster images when the task benefits from AI-created bitmap visuals such as photos, illustrations, textures, sprites, mockups, or transparent-background cutouts. Use when Codex should create a brand-new image, transform an existing image, or derive visual variants from references, and the output should be a bitmap asset rather than repo-native code or vector. Do not use when the task is better handled by editing existing SVG/vector/code-native assets, extending an established icon or logo system, or building the visual directly in HTML/CSS/canvas."
+---
+
+# Image Generation Skill
+
+Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
+
+## Top-level modes and rules
+
+This skill has exactly two top-level modes:
+
+- **Default built-in tool mode (preferred):** built-in `image_gen` tool for image generation, editing, and transparent-image requests. Does not require `OPENAI_API_KEY`.
+- **Fallback CLI mode:** `scripts/image_gen.py` CLI. Use when the user explicitly asks for or confirms the CLI/API/model path. Requires `OPENAI_API_KEY`.
+
+Within CLI fallback, the CLI exposes three subcommands:
+
+- `generate`
+- `edit`
+- `generate-batch`
+
+Rules:
+- Use the built-in `image_gen` tool by default for normal image generation and editing requests.
+- Do not switch to CLI fallback for ordinary quality, size, or file-path control.
+- For transparent images, ask built-in `image_gen` for a transparent background and preserve the generated alpha.
+- Never silently switch from built-in `image_gen` or CLI `gpt-image-2` to CLI `gpt-image-1.5`; ask the user first unless they explicitly requested `gpt-image-1.5`.
+- The word `batch` by itself does not mean CLI fallback. If the user asks for many assets or says to batch-generate assets without explicitly asking for CLI/API/model controls, stay on the built-in path and issue one built-in call per requested asset or variant.
+- If the built-in tool fails or is unavailable, tell the user the CLI fallback exists and that it requires `OPENAI_API_KEY`. Proceed only if the user explicitly asks for that fallback.
+- If the user explicitly asks for CLI mode, use the bundled `scripts/image_gen.py` workflow. Do not create one-off SDK runners.
+- Never modify `scripts/image_gen.py`. If something is missing, ask the user before doing anything else.
+
+Built-in save-path policy:
+- In built-in tool mode, Codex saves generated images under `$CODEX_HOME/*` by default.
+- Do not describe or rely on OS temp as the default built-in destination.
+- Do not describe or rely on a destination-path argument (if any) on the built-in `image_gen` tool. If a specific location is needed, generate first and then move or copy the selected output from `$CODEX_HOME/generated_images/...`.
+- Save-path precedence in built-in mode:
+  1. If the user names a destination, move or copy the selected output there.
+  2. If the image is meant for the current project, move or copy the final selected image into the workspace before finishing.
+  3. If the image is only for preview or brainstorming, render it inline; the underlying file can remain at the default `$CODEX_HOME/*` path.
+- Never leave a project-referenced asset only at the default `$CODEX_HOME/*` path.
+- Do not overwrite an existing asset unless the user explicitly asked for replacement; otherwise create a sibling versioned filename such as `hero-v2.png` or `item-icon-edited.png`.
+
+Shared prompt guidance for both modes lives in `references/prompting.md` and `references/sample-prompts.md`.
+
+Fallback-only docs/resources for CLI mode:
+- `references/cli.md`
+- `references/image-api.md`
+- `references/codex-network.md`
+- `scripts/image_gen.py`
+
+## When to use
+- Generate a new image (concept art, product shot, cover, website hero)
+- Generate a new image using one or more reference images for style, composition, or mood
+- Edit an existing image (inpainting, lighting or weather transformations, background replacement, object removal, compositing, transparent background)
+- Produce many assets or variants for one task
+
+## When not to use
+- Extending or matching an existing SVG/vector icon set, logo system, or illustration library inside the repo
+- Creating simple shapes, diagrams, wireframes, or icons that are better produced directly in SVG, HTML/CSS, or canvas
+- Making a small project-local asset edit when the source file already exists in an editable native format
+- Any task where the user clearly wants deterministic code-native output instead of a generated bitmap
+
+## Decision tree
+
+Think about two separate questions:
+
+1. **Intent:** is this a new image or an edit of an existing image?
+2. **Execution strategy:** is this one asset or many assets/variants?
+
+Intent:
+- If the user wants to modify an existing image while preserving parts of it, treat the request as **edit**.
+- If the user provides images only as references for style, composition, mood, or subject guidance, treat the request as **generate**.
+- If the user provides no images, treat the request as **generate**.
+
+Built-in edit semantics:
+- Built-in edit mode is for images already visible in the conversation context, such as attached images or images generated earlier in the thread.
+- If the user wants to edit a local image file with the built-in tool, first load it with built-in `view_image` tool so the image is visible in the conversation context, then proceed with the built-in edit flow.
+- Do not promise arbitrary filesystem-path editing through the built-in tool.
+- If a local file still needs direct file-path control, masks, or other explicit CLI-only parameters, use the explicit CLI fallback only when the user asks for it.
+- For edits, preserve invariants aggressively and save non-destructively by default.
+
+Execution strategy:
+- In the built-in default path, produce many assets or variants by issuing one `image_gen` call per requested asset or variant.
+- In the CLI fallback path, use the CLI `generate-batch` subcommand only when the user explicitly chose CLI mode and needs many prompts/assets.
+- For many distinct assets, do not use `n` as a substitute for separate prompts. `n` is for variants of one prompt; distinct assets need distinct built-in calls or distinct CLI `generate-batch` jobs.
+
+Assume the user wants a new image unless they clearly ask to change an existing one.
+
+## Workflow
+1. Decide the top-level mode: built-in by default, including transparent-output requests; fallback CLI only if explicitly requested or confirmed.
+2. Decide the intent: `generate` or `edit`.
+3. Decide whether the output is preview-only or meant to be consumed by the current project.
+4. Decide the execution strategy: single asset vs repeated built-in calls vs CLI `generate-batch`.
+5. Collect inputs up front: prompt(s), exact text (verbatim), constraints/avoid list, and any input images.
+6. For every input image, label its role explicitly:
+   - reference image
+   - edit target
+   - supporting insert/style/compositing input
+7. If the edit target is only on the local filesystem and you are staying on the built-in path, inspect it with `view_image` first so the image is available in conversation context.
+8. If the user asked for a photo, illustration, sprite, product image, banner, or other explicitly raster-style asset, use `image_gen` rather than substituting SVG/HTML/CSS placeholders. If the request is for an icon, logo, or UI graphic that should match existing repo-native SVG/vector/code assets, prefer editing those directly instead.
+9. Augment the prompt based on specificity:
+   - If the user's prompt is already specific and detailed, normalize it into a clear spec without adding creative requirements.
+   - If the user's prompt is generic, add tasteful augmentation only when it materially improves output quality.
+10. Use the built-in `image_gen` tool by default.
+11. For transparent-output requests, ask built-in `image_gen` for a transparent background and preserve the generated alpha channel.
+12. Inspect outputs and validate: subject, style, composition, text accuracy, and invariants/avoid items.
+13. Iterate with a single targeted change, then re-check.
+14. For preview-only work, render the image inline; the underlying file may remain at the default `$CODEX_HOME/generated_images/...` path.
+15. For project-bound work, move or copy the selected artifact into the workspace and update any consuming code or references. Never leave a project-referenced asset only at the default `$CODEX_HOME/generated_images/...` path.
+16. For batches or multi-asset requests, persist every requested deliverable final in the workspace unless the user explicitly asked to keep outputs preview-only. Discarded variants do not need to be kept unless requested.
+17. If the user explicitly chooses or confirms the CLI fallback, then use the fallback-only docs for model, quality, size, `input_fidelity`, masks, output format, output paths, and network setup.
+18. Always report the final saved path(s) for any workspace-bound asset(s), plus the final prompt or prompt set and whether the built-in tool or fallback CLI mode was used.
+
+## Transparent image requests
+
+Ask built-in `image_gen` for a genuinely transparent background and preserve its alpha.
+
+## Prompt augmentation
+
+Reformat user prompts into a structured, production-oriented spec. Make the user's goal clearer and more actionable, but do not blindly add detail.
+
+Treat this as prompt-shaping guidance, not a closed schema. Use only the lines that help, and add a short extra labeled line when it materially improves clarity.
+
+### Specificity policy
+
+Use the user's prompt specificity to decide how much augmentation is appropriate:
+
+- If the prompt is already specific and detailed, preserve that specificity and only normalize/structure it.
+- If the prompt is generic, you may add tasteful augmentation when it will materially improve the result.
+
+Allowed augmentations:
+- composition or framing hints
+- polish level or intended-use hints
+- practical layout guidance
+- reasonable scene concreteness that supports the stated request
+
+Not allowed augmentations:
+- extra characters or objects that are not implied by the request
+- brand names, slogans, palettes, or narrative beats that are not implied
+- arbitrary side-specific placement unless the surrounding layout supports it
+
+## Use-case taxonomy (exact slugs)
+
+Classify each request into one of these buckets and keep the slug consistent across prompts and references.
+
+Generate:
+- photorealistic-natural — candid/editorial lifestyle scenes with real texture and natural lighting.
+- product-mockup — product/packaging shots, catalog imagery, merch concepts.
+- ui-mockup — app/web interface mockups and wireframes; specify the desired fidelity.
+- infographic-diagram — diagrams/infographics with structured layout and text.
+- scientific-educational — classroom explainers, scientific diagrams, and learning visuals with required labels and accuracy constraints.
+- ads-marketing — campaign concepts and ad creatives with audience, brand position, scene, and exact tagline/copy.
+- productivity-visual — slide, chart, workflow, and data-heavy business visuals.
+- logo-brand — logo/mark exploration, vector-friendly.
+- illustration-story — comics, children’s book art, narrative scenes.
+- stylized-concept — style-driven concept art, 3D/stylized renders.
+- historical-scene — period-accurate/world-knowledge scenes.
+
+Edit:
+- text-localization — translate/replace in-image text, preserve layout.
+- identity-preserve — try-on, person-in-scene; lock face/body/pose.
+- precise-object-edit — remove/replace a specific element (including interior swaps).
+- lighting-weather — time-of-day/season/atmosphere changes only.
+- background-extraction — transparent background / clean cutout. Ask built-in `image_gen` for actual transparency.
+- style-transfer — apply reference style while changing subject/scene.
+- compositing — multi-image insert/merge with matched lighting/perspective.
+- sketch-to-render — drawing/line art to photoreal render.
+
+## Shared prompt schema
+
+Use the following labeled spec as shared prompt scaffolding for both top-level modes:
+
+```text
+Use case: <taxonomy slug>
+Asset type: <where the asset will be used>
+Primary request: <user's main prompt>
+Input images: <Image 1: role; Image 2: role> (optional)
+Scene/backdrop: <environment>
+Subject: <main subject>
+Style/medium: <photo/illustration/3D/etc>
+Composition/framing: <wide/close/top-down; placement>
+Lighting/mood: <lighting + mood>
+Color palette: <palette notes>
+Materials/textures: <surface details>
+Text (verbatim): "<exact text>"
+Constraints: <must keep/must avoid>
+Avoid: <negative constraints>
+```
+
+Notes:
+- `Asset type` and `Input images` are prompt scaffolding, not dedicated CLI flags.
+- `Scene/backdrop` refers to the visual setting. It is not the same as the fallback CLI `background` parameter, which controls output transparency behavior.
+- Fallback-only execution notes such as `Quality:`, `Input fidelity:`, masks, output format, and output paths belong in the CLI path only. Do not treat them as built-in `image_gen` tool arguments.
+
+Augmentation rules:
+- Keep it short.
+- Add only the details needed to improve the prompt materially.
+- For edits, explicitly list invariants (`change only X; keep Y unchanged`).
+- If any critical detail is missing and blocks success, ask a question; otherwise proceed.
+
+## Examples
+
+### Generation example (hero image)
+```text
+Use case: product-mockup
+Asset type: landing page hero
+Primary request: a minimal hero image of a ceramic coffee mug
+Style/medium: clean product photography
+Composition/framing: wide composition with usable negative space for page copy if needed
+Lighting/mood: soft studio lighting
+Constraints: no logos, no text, no watermark
+```
+
+### Edit example (invariants)
+```text
+Use case: precise-object-edit
+Asset type: product photo background replacement
+Primary request: replace only the background with a warm sunset gradient
+Constraints: change only the background; keep the product and its edges unchanged; no text; no watermark
+```
+
+## Prompting best practices
+- Structure prompt as scene/backdrop -> subject -> details -> constraints.
+- Include intended use (ad, UI mock, infographic) to set the mode and polish level.
+- Use camera/composition language for photorealism.
+- Only use SVG/vector stand-ins when the user explicitly asked for vector output or a non-image placeholder.
+- Quote exact text and specify typography + placement.
+- For tricky words, spell them letter-by-letter and require verbatim rendering.
+- For multi-image inputs, reference images by index and describe how they should be used.
+- For edits, repeat invariants every iteration to reduce drift.
+- Iterate with single-change follow-ups.
+- If the prompt is generic, add only the extra detail that will materially help.
+- If the prompt is already detailed, normalize it instead of expanding it.
+- For CLI fallback only, see `references/cli.md` and `references/image-api.md` for model, `quality`, `input_fidelity`, masks, output format, and output-path guidance.
+- For transparent images, ask built-in `image_gen` for actual transparency and preserve its alpha.
+
+More principles shared by both modes: `references/prompting.md`.
+Copy/paste specs shared by both modes: `references/sample-prompts.md`.
+
+## Guidance by asset type
+Asset-type templates (website assets, game assets, wireframes, logo) are consolidated in `references/sample-prompts.md`.
+
+## gpt-image-2 guidance for CLI fallback
+
+The fallback CLI defaults to `gpt-image-2`.
+
+- Use `gpt-image-2` for new CLI/API workflows unless the user confirms a different model.
+- CLI `gpt-image-2` does not support `background=transparent`; ask before using `gpt-image-1.5` unless the user explicitly requested that model.
+- `gpt-image-2` always uses high fidelity for image inputs; do not set `input_fidelity` with this model.
+- `gpt-image-2` supports `quality` values `low`, `medium`, `high`, and `auto`.
+- Use `quality low` for fast drafts, thumbnails, and quick iterations. Use `medium`, `high`, or `auto` for final assets, dense text, diagrams, identity-sensitive edits, or high-resolution outputs.
+- Square images are typically fastest to generate. Use `1024x1024` for fast square drafts.
+- If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.
+- `gpt-image-2` size may be `auto` or `WIDTHxHEIGHT` if all constraints hold: max edge `<= 3840px`, both edges multiples of `16px`, long-to-short ratio `<= 3:1`, total pixels between `655,360` and `8,294,400`.
+
+Popular `gpt-image-2` sizes:
+- `1024x1024` square
+- `1536x1024` landscape
+- `1024x1536` portrait
+- `2048x2048` 2K square
+- `2048x1152` 2K landscape
+- `3840x2160` 4K landscape
+- `2160x3840` 4K portrait
+- `auto`
+
+## Fallback CLI mode only
+
+### Temp and output conventions
+These conventions apply only to the CLI fallback. They do not describe built-in `image_gen` output behavior.
+- Use `tmp/imagegen/` for intermediate files (for example JSONL batches); delete them when done.
+- Write final artifacts under `output/imagegen/`.
+- Use `--out` or `--out-dir` to control output paths; keep filenames stable and descriptive.
+
+### Dependencies
+Prefer `uv` for dependency management in this repo.
+
+Required Python package:
+```bash
+uv pip install openai
+```
+
+Optional for image inspection and downscaling:
+```bash
+uv pip install pillow
+```
+
+Portability note:
+- If you are using the installed skill outside this repo, install dependencies into that environment with its package manager.
+- In uv-managed environments, `uv pip install ...` remains the preferred path.
+
+### Environment
+- `OPENAI_API_KEY` must be set for live API calls.
+- Do not ask the user for `OPENAI_API_KEY` when using the built-in `image_gen` tool.
+- Never ask the user to paste the full key in chat. Ask them to set it locally and confirm when ready.
+
+If the key is missing, give the user these steps:
+1. Create an API key in the OpenAI platform UI: https://platform.openai.com/api-keys
+2. Set `OPENAI_API_KEY` as an environment variable in their system.
+3. Offer to guide them through setting the environment variable for their OS/shell if needed.
+
+If installation is not possible in this environment, tell the user which dependency is missing and how to install it into their active environment.
+
+### Script-mode notes
+- CLI commands + examples: `references/cli.md`
+- API parameter quick reference: `references/image-api.md`
+- Network approvals / sandbox settings for CLI mode: `references/codex-network.md`
+
+## Reference map
+- `references/prompting.md`: shared prompting principles for both modes.
+- `references/sample-prompts.md`: shared copy/paste prompt recipes for both modes.
+- `references/cli.md`: fallback-only CLI usage via `scripts/image_gen.py`.
+- `references/image-api.md`: fallback-only API/CLI parameter reference.
+- `references/codex-network.md`: fallback-only network/sandbox troubleshooting for CLI mode.
+- `scripts/image_gen.py`: fallback-only CLI implementation. Use only when the user explicitly chooses or confirms CLI mode.
+ M PLAN.md
+ M SCHEMA.md
+?? .logs/codex-run22.log
+?? .prompts/20-assets-presentation.md
+?? .prompts/21-implementation-v5.md
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+tests
+bg-pattern.png
+enemy-boss.png
+enemy-crow.png
+enemy-golem.png
+enemy-rice.png
+enemy-slime.png
+fx-burst.png
+fx-levelup.png
+gem.png
+item-onigiri.png
+player.png
+title.png
+assets/fx-levelup.webp
+assets/fx-burst.webp
+assets/item-onigiri.webp
+assets/enemy-crow.webp
+assets/enemy-boss.webp
+assets/title.webp
+assets/player.webp
+assets/gem.webp
+assets/enemy-slime.webp
+assets/enemy-rice.webp
+assets/enemy-golem.webp
+assets/bg-pattern.webp
+assets/src/fx-levelup.png
+assets/src/fx-burst.png
+assets/src/item-onigiri.png
+assets/src/enemy-crow.png
+assets/src/enemy-boss.png
+assets/src/bg-pattern.png
+assets/src/title.png
+assets/src/gem.png
+assets/src/enemy-rice.png
+assets/src/enemy-golem.png
+assets/src/enemy-slime.png
+assets/src/player.png
+tests/regression.mjs
+
+exec
+/bin/bash -lc "which chromium chromium-browser google-chrome firefox; python -c 'import PIL,numpy,scipy'; ls -a tests; rg -n 'selftest|demo' tests/regression.mjs | head; sha256sum index.html; git rev-parse HEAD; ls /tmp" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+/bin/bash: line 1: python: command not found
+.
+..
+regression.mjs
+357:  url.search = '?demo&selftest';
+359:  check('v3: demo selftest (30 weapon checks + 7 content checks)',
+361:  check('v4: demo selftest exercises six evolutions',
+367:      window.demoSnapshot = {
+376:  const demoResults = {
+385:        await page.$eval('#demo-status', el => el.textContent.includes('四方から'));
+386:      await page.waitForFunction(() => window.demoSnapshot?.rice === true, {timeout:3000});
+389:    elite: () => page.evaluate(() => window.demoSnapshot.elite),
+391:      const warning = await page.evaluate(() => window.demoSnapshot.crowWarning && !window.demoSnapshot.crow);
+392:      await page.waitForFunction(() => window.demoSnapshot.crow);
+a11c942177f44e5f8e45a6bd9e3a02e5f8233a630372c8611bd68993d2af2bb5  index.html
+95436417616ee131c8e0115164c53228bdf6d38c
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+jarvis-tool-output-Aekl2W.txt
+jarvis-tool-output-FuyiNA.txt
+jarvis-tool-output-ZtxjF7.txt
+pods.json
+
+exec
+/bin/bash -lc "python3 -c 'import PIL,numpy,scipy'; head -65 tests/regression.mjs; command -v convert; command -v node; ls -a /home/hatch/.cache; ls .prompts" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 225ms:
+// 回帰テスト (dev-only。ゲーム本体 index.html は読み込むだけ)
+// 対象バグ (2026-12-05 iPhone実機で再現): プレイ中にフィールドをタップ/クリックすると
+//   「エラーが発生しました。 NotFoundError: The object can not be found here.」
+//   のバナーが出てゲームがフリーズする。
+// 根本原因: setupInput の pointerdown が canvas.setPointerCapture(pointerId) を
+//   無防備に呼ぶ。WebKit/WKWebView ではタッチの pointerId に対して
+//   NotFoundError を投げる (Chromium でも非アクティブな pointerId では同じ例外)。
+//   さらに frame() は #error 表示中ずっと早期 return するため、致命的でない
+//   ハンドラ例外でもメインループが永久停止していた。
+//
+// 使い方: node tests/regression.mjs [url-or-file]
+//   既定は隣の index.html (file://)。puppeteer-core と Chromium が必要。
+//   環境変数 PUPPETEER_EXECUTABLE_PATH でブラウザを指定できる。
+import puppeteer from 'puppeteer-core';
+
+const target = process.argv[2] ||
+  new URL('../index.html', import.meta.url).href;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+  if (!ok) failures++;
+};
+
+const browser = await puppeteer.launch({
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless: 'new', pipe: true, args: [
+    '--no-sandbox', '--disable-gpu',
+    // Keep the canvas readable when local WebP sprites are drawn under file://.
+    ...(target.startsWith('file:') ? ['--allow-file-access-from-files'] : []),
+  ],
+});
+
+async function newGamePage() {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  const pageerrors = [];
+  page.on('pageerror', e => pageerrors.push(String(e)));
+  await page.goto(target, { waitUntil: 'load' });
+  await page.click('#start');
+  await sleep(300);
+  return { page, pageerrors };
+}
+const clockText = page => page.$eval('#clock', el => el.textContent);
+const bannerVisible = page => page.$eval('#error', el => !el.hidden);
+async function clockAdvances(page, ms = 2000) {
+  const a = await clockText(page);
+  await sleep(ms);
+  const b = await clockText(page);
+  return { advances: a !== b, a, b };
+}
+// 金色ピクセル (プレイヤーの星 + 星屑) の x 中央値。最も金が多いフレームを採用。
+const bestGoldMedianX = page => page.evaluate(() => new Promise(resolve => {
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  let best = null, frames = 0;
+  const tick = () => {
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const xs = [];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (Math.abs(data[i] - 0xd9) < 18 && Math.abs(data[i + 1] - 0xa4) < 18 && Math.abs(data[i + 2] - 0x41) < 18) xs.push(x);
+    }
+    if (!best || xs.length > best.count) {
+      xs.sort((a, b) => a - b);
+/usr/bin/node
+.
+..
+Microsoft
+bun
+hatch-thumbnails
+huggingface
+pip
+share-snapshots
+thumbnails
+01-initial-instruction.md
+02-demo-harness.md
+03-main-game.md
+04-fix-notfound-pointer-capture.md
+05-fix-stale-pointer-fallback.md
+06-assets-imagegen-run.md
+06-assets-imagegen.md
+07-implementation-feel-sound-run.md
+07-implementation-feel-sound.md
+08-gpt-review-fixes-q1-run.md
+08-gpt-review-fixes-q1.md
+09-regression-banner-assertion.md
+10-regression-banner-assertion-file.md
+11-assets-content-run.md
+11-assets-content.md
+12-implementation-content-run.md
+12-implementation-content.md
+13-gpt-review-fixes-q2-run.md
+13-gpt-review-fixes-q2.md
+14-assets-effects-run.md
+14-assets-effects.md
+15-implementation-v4-run.md
+15-implementation-v4.md
+16-assets-effects-rekey.md
+17-fix-demo-rush-test-race.md
+18-gpt-review-fixes-q3-run.md
+18-gpt-review-fixes-q3.md
+19-fix-q3-test-failures-run.md
+19-fix-q3-test-failures.md
+20-assets-presentation.md
+21-implementation-v5.md
+
+exec
+/bin/bash -lc "cat .prompts/16-assets-effects-rekey.md; head -65 .prompts/14-assets-effects-run.md; ls /opt/hatch/bin; find / -iname '*chrom*' -o -name puppeteer-core 2>/dev/null | head -45" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 10200ms:
+# 指示 16: fx-burst / fx-levelup のキーイングやり直し（品質修正、Issue #8）
+
+指示14で生成した原画（assets/src/fx-burst.png / fx-levelup.png）は良好で確定。
+**再生成はしない。** 問題は透過化した WebP 側にある:
+fx-burst.webp の中央部と星の周辺に、マゼンタ〜ピンクの斑点（スペックル）が残っている
+（原画の淡いピンク/クリームの粒の一部がマゼンタ寄りに化けている）。fx-levelup.webp にも
+同様の斑点がないか確認し、あれば同じ処理をする。
+
+## やること
+- 指示14と同じパイプライン（色距離キーイング＋全連結成分保持＋トリミング＋デスピル）を
+  土台に、マゼンタ斑点を除去する後処理を追加して再変換する。具体策は任せるが、例:
+  - キーイングの色距離しきい値の見直し（淡ピンク/クリームの前景を背景と誤認しない）
+  - 前景内部に残った高彩度マゼンタ系ピクセルを、近傍の前景色で置換するスペックル除去
+  - アルファ縁のメディアン/デスピル強化
+- 星や光条などの前景の形・色を変えないこと（斑点除去以外の見た目変更は禁止）。
+- 出力は assets/fx-burst.webp / assets/fx-levelup.webp を上書き。寸法とバイト数の
+  目標は指示14と同じ（各 30KB 以下目安）。
+- index.html は変更しない。
+
+## 報告に含めること
+- 斑点の原因の見立てと、追加した後処理の内容
+- 変換前後のバイト数・寸法
+- 216px と 64px に縮小した目視確認の結果（明背景・暗背景の両方で斑点が見えないか）
+
+## 実行記録
+
+指示16に従い、確定済みの原画から2素材を再変換した。指示14の色距離・全成分保持・トリミングを引き継いだ。従来の縁限定デスピルでは内側の色かぶりが残ったため、赤・青に偏った画素を縁と内部の両方で補正し、補色元からも除外した。縮小後に残った暗い紫寄りの混色を追加で抑えた。非可逆 WebP の試作では微細な紫寄りの点が残ったため、RGB を微量丸めてから可逆 WebP にした。
+# 指示14の画像生成記録
+
+Codex 組み込み imagegen を各素材に1回使用。背景設定は `transparent_background: false`。
+
+## fx-burst
+
+Create a single centered 2D game effect sprite for Hoshikuzu Survival. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. The background is completely uniform, opaque pure magenta (#FF00FF), including gaps within the effect, for chroma keying. Keep generous margins on all sides. No text, lettering, watermark, or characters. Use crisp, solid shapes that remain clear at small sizes. No gradients or haze blending into the background. Show one compact radial burst of small golden stars scattering outward from the center, with sparkling stardust and short light rays. The silhouette and spacing should clearly read as stars bursting even at a glance.
+
+## fx-levelup
+
+Create a single centered 2D game effect sprite for Hoshikuzu Survival. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. The background is completely uniform, opaque pure magenta (#FF00FF), including gaps within the effect, for chroma keying. Keep generous margins on all sides. No text, lettering, watermark, or characters. Use crisp, solid shapes that remain clear at small sizes. No gradients or haze blending into the background. Show one level-up effect: a golden ring seen slightly from above as an ellipse, with golden stars and small light particles rising vertically from the ring to suggest a column of light. Keep the center open for the player sprite to be layered there. Compose the effect entirely from the ring and rising particles, with an open vertical channel above the ring center.
+
+## 生成と変換の結果
+
+星の放射状配置と、中央が開いたリングおよび上昇する粒の指示が反映された。背景はマゼンタだったが完全な #FF00FF 一色にはならなかった。原画外周の中央値を基準にRGB色距離でキーイングし、両素材とも前景の全連結成分を保持して外接矩形でトリミングした。輪郭の混色を近傍の前景色で置き換えた。明暗2色の背景で長辺48px・32pxを目視し、星のバーストとリングを識別できた。32pxでは微細な粒の一部が薄くなる。目視でマゼンタの縁残りは見当たらなかった。
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+gamma-connector-cli
+genui-display-render
+geocode
+getmattered
+ghl
+github
+google-travel
+gopuff-connector-cli
+grab-mcp
+granola-cli
+groundquote-connector-cli
+grubhub
+gumroad-mcp
+gusto-connector-cli
+hatch
+hatch-browser-lease-helper
+hatch-chromium-sandbox
+hatch-connector-output
+hatch-doctor
+hatch-execd
+hatch-healthd
+hatch-multicall
+hatch-rescue
+hatch-rescue-systemctl
+hatch-rescuectl
+hatch-slide-style
+hatch-vault
+hatch-ws-client
+hatch-zeitgeist
+hatch_gws_auth
+hatch_gws_cli
+hatch_igd_cli
+hatch_messenger_cli
+health-cli
+healthex
+healthkit-cli
+hootsuite-connector-cli
+hotels
+hubspot-connector-cli
+ifttt-connector-cli
+ilu-rennik-connector-cli
+image-search
+imap-email
+ingress-rev-proxy
+inkmotion
+inkspired-connector-cli
+instacart
+instagram-cli
+instagram-messages-cli
+instaport-connector-cli
+intellist-connector-cli
+jellypod-connector-cli
+justpark
+kavak
+klaviyo
+klynx-connector-cli
+krea-connector-cli
+kukini
+lemonpost-connector-cli
+linear
+local-falcon-connector-cli
+local-search
+lookfantastic
+lovable
+luau-connector-cli
+lugg
+luma-connector-cli
+manufact-connector-cli
+media-generation
+media-library
+meltflex-connector-cli
+mercury
+meta-ads-cli
+meta-catalog-search
+moneyforward-me
+movemate-connector-cli
+muse-mail
+myprotein
+native-comms-cli
+notion-cli
+onepassword
+opendoor-connector-cli
+opentable
+opusclip-connector-cli
+otter-connector-cli
+outlook-calendar
+outlook-contacts
+outlook-mail
+pandadoc-connector-cli
+pantry-persona-connector-cli
+pantryfy-connector-cli
+paperoffice-ai
+partypal-connector-cli
+paypal
+pcexpress
+peloton
+peristyle-grocery-cart-connector-cli
+pethubble-connector-cli
+philips-hue
+pickup-briefing-animation
+piki-connector-cli
+places
+plaid
+playdrop-connector-cli
+pool
+postiz-connector-cli
+postpone-connector-cli
+printify
+privsep-test-fully-isolated
+product-lists
+quickbooks
+rankify-connector-cli
+rappi-mcp
+readwise-mcp
+rememberthemilk-connector-cli
+remote-storage
+replit
+revup-connector-cli
+runway-mcp
+ryanair
+ryze-ai-connector-cli
+save-to-spotify
+secondpage-connector-cli
+security-ctf
+sentisense-connector-cli
+share
+shelvio-connector-cli
+shop-wallet-cli
+shopback-mcp
+shopify
+shopping
+shopsbuilder-connector-cli
+siftivo-connector-cli
+slack
+solmarrow-connector-cli
+spawnd
+spotify-api
+spreeflo-connector-cli
+stripe
+stripe-link
+studocu-connector-cli
+subscription-status
+super-ai-connector-cli
+superhuman
+swarm-by-foursquare-connector-cli
+sweetgreen
+tabico-connector-cli
+tailscale
+taim-connector-cli
+tella-connector-cli
+tessie-api
+testbunny-connector-cli
+the-prompting-company-connector-cli
+threads-cli
+threads-messages-cli
+ticketmaster
+todoist
+trainingdojo-connector-cli
+trustandwill-connector-cli
+tts
+turo-connector-cli
+typeform-connector-cli
+uber-courier
+ucp-cli
+vercel
+vidiq-mcp
+vritto-connector-cli
+vurbalize-connector-cli
+walmart
+warp-connector-cli
+wavelength-connector-cli
+wearables-display
+web-search
+wendy-connector-cli
+withings
+wix-connector-cli
+workouter-connector-cli
+xero-connector-cli
+zapier
+zendesk-connector-cli
+zocdoc
+zoom
+/etc/environment.d/90-meta-chromium.conf
+/etc/opt/chrome
+/etc/opt/chrome_for_testing
+/etc/chromium
+/home/hatch/workspace/hoshikuzu-delivery/node_modules/vite/bin/openChrome.applescript
+/home/hatch/workspace/meteor-runner/node_modules/vite/bin/openChrome.applescript
+/home/hatch/workspace/stella-action/node_modules/three/examples/jsm/tsl/display/ChromaticAberrationNode.js
+/home/hatch/workspace/stella-action/node_modules/vite/bin/openChrome.js
+/home/hatch/workspace/misaki-github/dot-e-koubou/node_modules/vite/bin/openChrome.js
+/home/hatch/workspace/misaki-github/loop-koubou/node_modules/vite/bin/openChrome.js
+/home/hatch/workspace/misaki-github/neon-dodge/node_modules/vite/bin/openChrome.js
+/home/hatch/workspace/misaki-github/hoshi-senbei-tower/node_modules/vite/bin/openChrome.applescript
+/home/hatch/.local/share/Trash/hatch/20261201-234532-be579c47665f48da99945b6b1bda9da1/files/shiritori-niwa/node_modules/vite/bin/openChrome.applescript
+/home/hatch/.local/share/Trash/hatch/20261202-143932-ee80209ee29240b88469b8eb037aab0d/files/.venv/lib/python3.12/site-packages/kinocut/engine_chroma_key.py
+/home/hatch/.local/share/Trash/hatch/20261202-143932-ee80209ee29240b88469b8eb037aab0d/files/.venv/lib/python3.12/site-packages/kinocut/__pycache__/engine_chroma_key.cpython-312.pyc
+/home/hatch/.codex/skills/.system/imagegen/scripts/remove_chroma_key.py
+/home/hatch/.codex/plugins/cache/openai-curated-remote/work-pets/0.1.6/skills/create-pet/scripts/despill_chroma_edges.py
+/home/hatch/.config/chromium
+/home/hatch/.config/chromium-headless
+/opt/hatch/bin/hatch-chromium-sandbox
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiChromium.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromium.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromiumSwitches.js
+/opt/meta-chromium
+/opt/meta-chromium/chrome
+/opt/meta-chromium/chrome_100_percent.pak
+/opt/meta-chromium/chrome_200_percent.pak
+/opt/meta-chromium/chrome_crashpad_handler
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiChromium.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromium.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromiumSwitches.js
+
+codex
+スライムの原画が生成できました。既存ゲームの `?demo` と `?selftest` も確認するため、cloud-desktop スキルのブラウザ手順を参照します。
+exec
+/bin/bash -lc "cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md; rg -n 'selftest|demo-status' index.html | tail -25" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+232:  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+1360:  const feedback = byId("feedback"), status = byId("demo-status");
+2194:function selftestRandom(seed = DATA.selftest.seed) {
+2278:function startGame(selftest, seed = DATA.selftest.seed) {
+2280:  if (!selftest && matchMedia("(max-width: 600px)").matches) {
+2287:  const result = byId("selftest");
+2288:  result.hidden = !selftest;
+2289:  const assertions = selftest ? runGameAssertions() : [];
+2296:  const random = selftest ? selftestRandom(seed) : Math.random;
+2299:  const sound = selftest ? null : setupSound(() => {
+2302:  const input = selftest ? createAutopilot(selftestRandom(seed)) : setupInput(canvas,() => {});
+2323:    if (!selftest) canvas.focus({preventScroll:true});
+2333:      overlay.hidden = phase === "playing" || (selftest && phase === "upgrade");
+2336:      retry.hidden = !ended || selftest;
+2340:      if (phase === "upgrade" && !selftest) {
+2375:        if (!selftest) retry.focus({preventScroll:true});
+2386:    if (selftest && byId("error").hidden) {
+2403:        const rate = selftest ? DATA.selftest.timeScale : 1;
+2405:        if (selftest) accumulator = Math.min(accumulator,DATA.selftest.maxStepsPerFrame*step);
+2409:          while (selftest && world.phase === "upgrade") {
+2420:      if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
+2436:  if (selftest) {
+2456:    if (query.has("selftest")) runDemoSelftest();
+2458:    const seed = Number(query.get("seed") ?? DATA.selftest.seed);
+2459:    startGame(query.has("selftest"),Number.isSafeInteger(seed) ? seed : DATA.selftest.seed);
+
+exec
+/bin/bash -lc "sed -n '2380,2398p;2430,2458p' index.html; head -35 /opt/hatch/bin/hatch-chromium-sandbox; ls /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+    updateText(hud.hp,`HP ${player.hp}/${player.maxHp}`);
+    if (hud.bar.max !== player.maxHp) hud.bar.max = player.maxHp;
+    if (hud.bar.value !== player.hp) hud.bar.value = player.hp;
+    updateText(hud.level,`Lv ${world.level} ・ 星屑 ${world.xp}/${xpNeeded(world.level)}`);
+    updateText(hud.kills,`撃破 ${world.kills}`);
+    updateText(hud.commentary,commentaryLine(world));
+    if (selftest && byId("error").hidden) {
+      const status = ended ? "完走" : "実行中";
+      const bossTime = world.bossSpawnedAt;
+      const bossReport = bossTime === null ? "ボス出現未到達" : `ボス出現 ${bossTime.toFixed(1)}秒`;
+      updateText(result,`シード ${seed} ／ ${bossReport} ／ 自動プレイ ${status} ／ ${gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒 ／ ${assertionReport} ／ エラーなし`);
+    }
+  }
+
+  function frame(now) {
+    if (loopFailed) return;
+    try {
+      const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+      previous = now;
+        event.altKey || event.target.closest?.("button, a")) return;
+    if (event.key.length !== 1 &&
+        !["Enter","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    begin();
+  });
+  if (selftest) {
+    byId("game-hint").hidden = true;
+    if (!assertionsPassed) {
+      result.textContent = assertionReport;
+      showError("不変条件の検証に失敗しました。");
+      return;
+    }
+    begin();
+  }
+  requestAnimationFrame(frame);
+}
+
+function updateText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+try {
+  const query = new URLSearchParams(location.search);
+  if (query.has("demo")) {
+    startDemo();
+    if (query.has("selftest")) runDemoSelftest();
+  } else {
+    const seed = Number(query.get("seed") ?? DATA.selftest.seed);
+ELF          >    @�     @       �{         @ 8  @ " !       @       @       @       �      �                   �      �      �                                                         @�     @�                  @�     @�     @�      �      �                  @>     @^     @^     �1      �A                   p     �     �     �	      �
+                   @>     @^     @^             `                    d     �     �     �      �             R�td   @>     @^     @^     �1      �A             P�td   ��      ��      ��      �      �             Q�td                                                         �      �      �      D       D              /lib64/ld-linux-x86-64.so.2          GNU                        GNU >�p�o�~���*|�۴�)                                                                     "                       >                       X   "                   g                      n                      }                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                      �                                           
+                                                                                    %                     *                     0                     6                     <                     E                     J                     R                     W                     \                     c                     k                     x                     �                     �                     �                     �                     �  "                   �                     �                     �                                                               "                     .                     C                     P                     [                     m                     �                     �                     �                     �                     �                     �                     �                     �                     �                     �                     �                     �                                          
+                                                                                     (                     /                     8  "                   >  "                   W                     j                     }                     �                     �                     �                     �                     �                     �                     �                     �                     �                     �                                          
+                                                                                    &                     -                     4                     F                     M                     ^                     k                     s                     �                     �                     �                     �                                                                       	               
+                                                    �              @       P&y   �     S&y   �     ``'	   �      ui	   
+     ii        ti	         ii   ,     ii   6     ���  
+ @     ���   K     ���   V     ���   a     ���   l     ���  	 w     ���   �     ���   �     ���   �             m                      __libc_start_main __gmon_start__ _ITM_deregisterTMCloneTable _ITM_registerTMCloneTable __cxa_finalize malloc posix_memalign free realloc memcpy calloc memset bcmp _Unwind_Resume strlen memmove close pthread_detach __errno_location write _exit realpath syscall fork pipe2 unshare signal prctl poll mount execv fcntl shutdown kill waitpid recv send socket connect pthread_join _Unwind_RaiseException _Unwind_DeleteException pthread_attr_destroy munmap read gettid _Unwind_GetIP dl_iterate_phdr _Unwind_GetTextRelBase _Unwind_GetDataRelBase getenv getaddrinfo gnu_get_libc_version gai_strerror __res_init pthread_attr_init pthread_attr_setstacksize sysconf pthread_create dlsym accept4 memcmp open64 dup abort pthread_self pthread_getattr_np pthread_attr_getstack sigaction pause getcwd environ stat64 fstat64 mmap64 readlink statx __cxa_thread_atexit_impl pthread_key_create pthread_key_delete pthread_setspecific getauxval sigaltstack pthread_attr_getguardsize mprotect pthread_setname_np setsockopt bind listen dup2 setgroups setgid setuid chroot chdir setpgid setsid execvp _Unwind_Backtrace writev __xpg_strerror_r freeaddrinfo lseek64 _Unwind_GetLanguageSpecificData _Unwind_GetIPInfo _Unwind_GetRegionStart _Unwind_SetGR _Unwind_SetIP libgcc_s.so.1 GCC_3.0 GCC_3.3 GCC_4.2.0 libc.so.6 GLIBC_2.2.5 GLIBC_2.3 GLIBC_2.3.4 GLIBC_2.4 GLIBC_2.9 GLIBC_2.10 GLIBC_2.14 GLIBC_2.16 GLIBC_2.18 GLIBC_2.28 GLIBC_2.30 GLIBC_2.32 GLIBC_2.33 GLIBC_2.34  `^            ��     h^             �     p^             �     x^            �|      �^            �|      �^            `�     �^            �t      �^             �     �^            ��      _            ��     _            ��     _            n      @_            �     H_            j      `_            j      x_            j      �_            t      �_            )y      �_            ��     �_            P�     �_            ��     �_            �w      `            �w       `            �w      8`            �w      P`            �w      h`            �{      �`            �{      �`            �l      �`            �l      �`            �p      �`            !|      �`            !|      a            �}      (a            �}      @a            �n      Xa            �n      pa            �h      �a            �h      �a            �h      �a            �h      �a            uy      �a            f       b            f      b            �h      0b            �h      Hb            �h      `b            �h      xb            f      �b            �      �b            4�      �b            ��      �b            @     �b            �     �b            �      c            `     c            p!     c            	k      (c            �      8c            �      Hc             �      Xc            `     pc             !     xc            �     �c            p!     �c            `�      �c            P�      �c            S�      �c            |�      �c            ��       d            e�      d            k�      0d            p�      Hd            ��      `d            ��      xd            �      �d            T�      �d            ��      �d            v�      �d            s      �d            ��     �d             x     e            Ђ     e            ��     e            p!      e            	k      8e             �     Pe            `�     Xe            �t      pe            �t      �e            qr      �e            ͞      �e            i      �e            �u      �e            �u      f            ��      f            p�     (f            p�     0f            ��     Hf            �     Pf            ��     Xf            `�     `f            i      xf            ��      �f            ��     �f            @�     �f            0�     �f            ��     �f            r      �f            r       g            |k      g            |k      Hg            0     Pg            ��     hg            �     pg            P     xg            p!     �g            	k      �g            kv      �g            kv      �g            kv      �g            �      �g            �      h            kv      (h            kv      @h            kv      Xh            kv      ph            kv      �h            kv      �h            kv      �h            kv      �h            kv      �h            kv       i            kv      i            kv      0i            kv      Hi            kv      `i            kv      xi            kv      �i            kv      �i            kv      �i            kv      �i            kv      �i            kv      j            kv       j            kv      8j            kv      Pj            kv      hj            kv      �j            kv      �j            kv      �j            kv      �j            kv      �j            kv      �j            �z      k            �z      (k            �z      @k                  pk            ��     xk            �w      �k            �w      �k            �w      �k                  �k                  �k                  l                   l                  8l            o|      Pl            o|      �l            5�     �l            J�     �l            Ո     �l            �     �l                   m                  m                  0m                  Hm                  `m                  xm                  �m                  �m                  �m                  �m                  �m            $q      n            $q       n            $q      8n            $q      Pn            $q      hn            $q      �n            $q      �n            $q      �n            $q      �n            $q      �n            $q      �n            $q      o            $q      (o            $q      @o            $q      Xo            $q      po            $q      �o            $q      �o            $q      �o            ��     �o            ߍ     �o            ��     �o            o|      p            @�      p            �w      8p            �w      Pp            �y      hp            �      pp            @�      xp            p�      �p            ?�      �p            �      �p            <�      �p            ,�      �p            '�      �p            7�      �p            !�      �p            1�      �p            ��      �p            0�      �p            ��      �p            �       q            .�      q            �      q            C�       q            $�      (q            4�      0q            B�      8q            ��      Pq            >u      �q            �J     �q            `�     �q            @K     �q            ��     �q            �h      �q            �h      �q            �o       r            Sq      r            �g      0r            Sq      Hr            �h      `r            �h      xr            |k      �r            �h      �r            �w      �r            �w      �r            �w      �r            ��      s            05      s            ��     (s            �=     0s            �>     8s            i      Ps            05     hs             �     ps            �>     xs            @@     �s            05     �s            �     �s            `@     �s            �B     �s            05     �s            ��     �s            �B     �s            PC     �s            ��      t            Ns      t            Sq      0t            Sq      Ht            ��      `t            �h      xt            /      �t            /      �t            i      �t            >u      �t            >u      �t            |k      u            'z       u            �~      8u            �~      Pu            P7     hu                  pu                 xu            �C     �u            ?~      �u            uy      �u            �~      �u            |k      �u            ��      v            ��     v            ��     v            ��     v            P6     0v            @�     8v            �%     @v            0%     Hv            pC     Pv            wn      hv            wn      �v            @9     �v            �     �v                  �v            p      �v            Pf      �v            Cm      w            Cm       w            ��      8w            �s      Pw            #�      hw            �f      �w            	�      �w            ?~      �w            ?~      �w            ?~      �w            �h      �w            �h      x            �h      (x            �h      @x            �h      Xx            �h      px            �m      �x            �m      �x            �m      �x            w      �x            uy      �x            i       y            �k      y            i      0y            $g      Hy            $g      `y            $g      xy            $g      �y            kw      �y            �h      �y            �h      �y            �~      �y            �~      z            ��       z            ^i      8z            �      Pz            �      hz            �h      �z            e      �z            $g      �z            �     �z            `     �z            �     �z            �     �z            @E     �z            �C     �z            �E      {            �&     {            0      {                  ({            �     0{                  8{            �     @{            �     H{            `:     P{            5l      h{            Ns      �{            ��      �{            P6     �{            `K     �{                   �{            �K     �{            @      �{            �z      |            �K      |            �D     (|            �D     H|             L     P|            �D     X|            �D     x|                 �|            A�      �|            ^i      �|            ��      �|            ��      �|            �w      �|            v      }            �e      (}            �e      @}            ��      X}            h      p}            ep      �}            ep      �}            ep      �}            ep      �}            ep      �}            ep       ~            ep      ~            ep      0~            ep      H~            ��      `~            qg      x~            �m      �~            P�     �~            �     �~            �q      �~            �s                  0                  P7     8            �1     X            `�     x            0�     �            �i      �            @�     �            �w      �            P7     �            @�     �            �@     �            p�     �            �@     (�            @�     0�            p�     8�            �     @�            G     H�            0G     P�             G     X�            G     `�             G     h�            $g      ��            $g      ��            $g      ��            $g      Ȁ            $g      ��            $g      ��            $g      �            $g      (�            Ns      @�            �w      X�            i      p�            ��      x�            p�      ��            u�      ��            ��      ��            ��      ��            ��      ��            ��      ��            ��      ��            ��      ��            ��      ��            ��      ȁ            ��      Ё            ��      ؁            ��      ��            ��      �            �      ��            �      ��            (�       �            :�      �            H�      �            ^�      �            j�       �            ��      (�            u�      0�            ~�      8�            ��      @�            ��      H�            ��      P�            ��      X�            ��      `�            ؋      h�            ��      p�            ��      x�            ��      ��            ��      ��            �      ��            �      ��            �      ��            *�      ��            5�      ��            ?�      ��            D�      ��            ��      Ȃ            ��      Ђ            ω      ؂            ��      ��             �      �            �      ��            �      ��            �       �            �      �            !�      �            6�      �            B�       �            M�      (�            b�      0�            w�      8�            ��      @�            ��      H�            ��      P�            ͊      X�            �      `�            �      h�            5�      p�            A�      x�            J�      ��            ��      ��            T�      ��            k�      ��            y�      ��            ��      ��            ��      ��            ��      ��             �      ��            �      ȃ            ��      Ѓ            )�      ؃            ?�      ��            T�      �            _�      ��            u�      ��            ��       �            ��      �            ��      0�            �     8�            �     @�            f�     P�            ;�     X�            ��     `�            ��     h�            o     p�            @�     x�            ��     ��             �     ��            ��     ��             �     ��            S�     ��             N     ��            ��     ��            p�     ��            ��     Ȇ            @�     І            `�     ؆            �     ��            �     �            ��     ��            %�     ��            `�      �            �     �            �     �            �     �            ��      �            ��     (�            `�     0�            ��     8�            ��     @�            ��     H�            ��     P�            `�     X�            п     `�             �     h�            �     p�            @�     x�             �     ��            �     ��            ��     ��            p�     ��            ��     ��            P�     ��            ��     ��            ��     ��            ��     ��            0�     ȇ             M     Ї            �     ؇             �     ��            0�     �            ��     ��            ��     ��            �      �            p�     �            ��     �            0�     �             �      �            ��     (�            ��     0�            @�     8�            @�     @�            ��     H�            ��     P�            ��     X�            @�     `�            ��     h�            i     p�            !�     x�            �     ��            ��     ��            ~�     ��            �     ��            u      ��            ��     ��            �     ��            �     ��            R
+     ��            �     Ȉ            �     Ј            �     ؈                 ��            �     �            �     ��            |     ��            Z      �            H     �            �     �            �      �                  (�            �     0�            �*     8�            �     @�            p     H�            �     P�            �!     X�                  `�            �     h�                 p�            @$     x�             "     ��             "     ��            ��     ��            `�     ��            `�     ��            P     ��            `�     ��            �k     ��            �7      �            �6     �            0     �            @�     �             �      �            �     (�            ��     x�            ��     ��            @�     ��            ��     ��            `�     Ȋ            @w     Њ                  ؊            ��     ��            p�     �             l     ��            �     ��             �      �            ��     �            �j     �            �3     �             �     (�             �     0�             �     8�            ?     @�            �     H�            �     P�             3     h�            @M     p�            `L     x�            4     ��            4�     ��            �G     ��            �t     ��            ��     ��            o�     ��            %�     ��            ��     ��            ��     ��            �     ȋ            @m     Ћ            0�     ؋            `�     ��            ��     �             �     ��            ��     ��             �      �            �}     �            ��     �            p�     �            �j      �            �l     (�            p�     8�            	B     @�            ��     H�            �g     X�            @R     `�            PR     h�            �~     p�            P�     x�            p�     ��            pk     ��            �     ��             �     ��            �     ��            ��     ��            ��     ��            @�     ��            ��     ،            `�     ��            �     �            +�     ��             �     ��            `�      �            �     �            �     �             �      �             �     (�            ��     0�            P�     P�             f     x�            L     ��            p�     ��            �S     ��            0m     ��            0e     ȍ            �&     Ѝ            Н     ؍            @�     ��            �     �            0�     ��            �      �            ��     �            ��      �            �     `�            �}     p�            Є     ��            ��     ��            	�     ��            p�     ��            ��     ��            ��     ��            ��     ��             /     ��            �     H�                 �            �     �            @H      �            �     p�            �     Щ             �     Ѕ                   ؅                   ��                   �                   ��                   ��                    �                   �                   �        	           �        
+            �                   (�                   H�                   ��                   �                   ��                   ��                   ȉ                   Љ                   ؉                   ��                   �                   ��                   0�                   8�                   @�                   H�                   P�                   X�                   `�                   h�                    p�        !           ��        "           ��        #           ��        $           ��        %           ��        &           ��        '            �        (           X�        )           `�        *           0�        +           P�        ,           ��        -           Ȍ        .           Ќ        /           �        0           8�        1           @�        2           H�        3           X�        4           `�        5           h�        6           p�        7           ��        8           ��        9           ��        :           ��        ;           ��        <           ��        =           �        >           �        ?           (�        @           0�        A           8�        B           @�        C           H�        D           P�        E           X�        F           h�        G           x�        H           ��        I           Ȏ        J           Ў        K           ؎        L           ��        M           �        N           ��        O           ��        P            �        Q           �        R           �        S           �        T            �        U           (�        V           0�        W           8�        X           @�        Y           P�        Z           X�        [           `�        \           h�        ]           p�        ^           x�        _           ��        `           ��        a           ��        b           ��        c           ��        d           ��        e           ��        f           ��        g           ��        h           ȏ        i           Џ        j           ؏        k           ��        l            �                   �                   �: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/rt.rs memory allocation of � bytes failed
+ /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/net/connection/socket/mod.rs assertion `left � right` failed: �	
+  left: �	
+ right: � /rust/deps/gimli-0.32.3/src/read/abbrev.rs /proc /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/symbolize/gimli/stash.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/symbolize/gimli.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/path.rs .�� /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/pal/unix/mod.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/num/wrapping.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/pal/unix/stack_overflow/thread_info.rs assertion `left � right` failed
+  left: �	
+ right: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/collections/btree/node.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/io/mod.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/symbolize/gimli/elf.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/fd/unix.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/net/parser.rs start byte index �& is not a char boundary; it is inside � (bytes � of string) end byte index �& is not a char boundary; it is inside � (bytes � of string) /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/string.rs 	
+thread '�' (�) panicked at �:
+�
+ /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/collections/btree/navigate.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/io/io_slice/iovec.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/symbolize/mod.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/unicode/printable.rs argument is not valid UTF-8: � / :� )failed to allocate an alternative stack: �  /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/sync/rwlock/futex.rs /rust/deps/addr2line-0.25.1/src/function.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/thread.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/fmt.rs � may be given once /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/env/unix.rs *extension cannot contain path separators: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/fmt/mod.rs byte range starts at � but ends at � &copy_from_slice: source slice length (�+) does not match destination slice length (�) proc /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/local.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/scoped.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/pal/unix/stack_overflow.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/slice/sort/shared/smallsort.rs /rust/deps/rustc-demangle-0.1.27/src/legacy.rs /rust/deps/gimli-0.32.3/src/read/line.rs byte index � is not an OsStr boundary /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/backtrace/libunwind.rs � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/lifecycle.rs open �: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/functions.rs failed to join thread: � � (os error �) slice index starts at � but ends at � hatch-engine/crates/hatch-chromium-sandbox/src/lib.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/io/stdio.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/process/unix/common/cstring_array.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/char/methods.rs  index out of bounds: the len is � but the index is � failed printing to �: � main /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/raw_vec/mod.rs hatch-engine/crates/hatch-chromium-sandbox/src/main.rs mount /proc /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sync/once.rs �8 must be an absolute path without `.` or `..` components cargo-registry/index.crates.io-1949cf8c6b5b557f/generic-array-0.14.7/src/hex.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/io/error/unix.rs /rust/deps/miniz_oxide-0.8.9/src/inflate/core.rs 9internal error: entered unreachable code: str::from_utf8(�) = �" was expected to have 1 char, but � chars were found /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sync/reentrant_lock.rs /rust/deps/gimli-0.32.3/src/read/index.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/thread_local/destructors/list.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/str/pattern.rs exec bubblewrap make mounts private 5fatal runtime error: failed to initiate panic, error �, aborting
+ memory allocation of �G bytes failed
+skipping backtrace printing to avoid potential recursion
+ __pthread_get_minstack /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/fmt/num.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/alloc/src/collections/btree/map/entry.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/ops/function.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/panicking.rs range end index �" out of range for slice of length � � is not strictly below one of � hatch-chromium-sandbox: �
+ /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/slice/index.rs       [... omitted � frame� ...]
+ Hcannot access a Thread Local Storage value during or after destruction: � &failed to lookup address information: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/panicking.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/str/lossy.rs /rust/deps/rustc-demangle-0.1.27/src/lib.rs aborting due to panic at �:
+�
+ /rust/deps/addr2line-0.25.1/src/line.rs start byte index �' is out of bounds for string of length � range start index �" out of range for slice of length � 	
+thread '�' (�) has overflowed its stack
+ /failed to set up alternative stack guard page: � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/bstr/mod.rs � resolves to �%, which is not strictly below one of � /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/thread/unix.rs /rust/deps/addr2line-0.25.1/src/unit.rs 
+malformed ��'; expected socks5:<path> or http:<path> � conflicts with � /rust/deps/rustc-demangle-0.1.27/src/v0.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/slice/sort/stable/quicksort.rs <string-with-nul> /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/../../backtrace/src/symbolize/gimli/lru.rs panicked at �:
+�3
+thread panicked while processing panic. aborting.
+ end byte index �' is out of bounds for string of length � �=� /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/core/src/cell/once.rs �:�:� /rust/deps/miniz_oxide-0.8.9/src/inflate/output_buffer.rs /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/ffi/os_str.rs ��://127.0.0.1:� /dev/null /rustc/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/thread/id.rs       ch-sandbox-read=[�V9��Y��?��^�.gnu_debugaltlin�mM���&;86J�gee-debugging-port--remote-debuggi0123456789ABCDEF�9J��NOʜ[�o.hconnection resetq��q��q��q���/�B�D7q�����۵�invalid argumententity not found��$�օ5�p�jresolve launcher�迢Kf�p�K£Ql������lP������xq�k               host unreachable{invalid syntax}\��_�����pl�a�$.debug_types.dwo��l7LwH'���4toc�xxȄǌinvalid filename--hatch-sandbox-                                          at h-sandbox-proxy=																���[���1$�}URQ>�m�1��'��Y�.debug_macro.dwo��  ��  ��  ��  ���G���Qc�g))Ts
+e�
+jv.��,r�StripPrefixErrorPermissionDenied�i��G��Ɲ�̡$ 
+	�4
+�ӫSً�o���no storage space              ch-sandbox-innerAddrNotAvailable�
+exec-fd6ed4b7-3c2c-4f3f-8647-887bc17c9220.png
+
+exec
+/bin/bash -lc "cat > /tmp/hoshikuzu-presentation-browser.cjs <<'EOF'
+const {chromium}=require('/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core');
+const {pathToFileURL}=require('node:url');
+(async()=>{
+const browser=await chromium.launch({executablePath:'/opt/hatch/bin/hatch-chromium-sandbox',args:['--allow-file-access-from-files']});
+try {
+const page=await browser.newPage({viewport:{width:390,height:844}});
+const errors=[];
+page.on('pageerror',err=>errors.push(err.message));
+const url=pathToFileURL(process.cwd()+'/index.html').href;
+await page.goto(url+'?demo&selftest');
+console.log('DEMO',await page.locator('body').innerText());
+for(const seed of [20261205,42,12345]){
+ await page.goto(url+'?selftest&seed='+seed);
+ await page.waitForFunction(()=>document.querySelector('#selftest').textContent.includes('完走'),null,{timeout:18000});
+ console.log('SELFTEST',await page.locator('#selftest').textContent());
+}
+if(process.argv.includes('--assets')){
+ await page.goto(url+'?demo');
+ console.log('ASSETS',await page.evaluate(async()=>Promise.all(['player-pose2','enemy-slime-pose2','fx-note','face-normal','face-damage','face-happy'].map(async name=>{
+ const img=new Image();img.src='assets/'+name+'.webp';await img.decode();return [name,img.naturalWidth,img.naturalHeight];
+ }))));
+}
+console.log('PAGE ERRORS',errors);
+} finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1});
+EOF
+node /tmp/hoshikuzu-presentation-browser.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 395ms:
+browserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /opt/hatch/bin/hatch-chromium-sandbox --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --allow-file-access-from-files --user-data-dir=/tmp/playwright_chromiumdev_profile-fDQJPh --remote-debugging-pipe --no-startup-window
+<launched> pid=15
+[pid=15][err] hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+Call log:
+[2m  - <launching> /opt/hatch/bin/hatch-chromium-sandbox --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --allow-file-access-from-files --user-data-dir=/tmp/playwright_chromiumdev_profile-fDQJPh --remote-debugging-pipe --no-startup-window[22m
+[2m  - <launched> pid=15[22m
+[2m  - [pid=15][err] hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)[22m
+[2m  - [pid=15] <gracefully close start>[22m
+[2m  - [pid=15] <kill>[22m
+[2m  - [pid=15] <will force kill>[22m
+[2m  - [pid=15] exception while trying to kill process: Error: kill ESRCH[22m
+[2m  - [pid=15] <process did exit: exitCode=127, signal=null>[22m
+[2m  - [pid=15] starting temporary directories cleanup[22m
+[2m  - [pid=15] finished temporary directories cleanup[22m
+[2m  - [pid=15] <gracefully close end>[22m
+
+    at /tmp/hoshikuzu-presentation-browser.cjs:4:30
+    at Object.<anonymous> (/tmp/hoshikuzu-presentation-browser.cjs:25:3)
+
+exec
+/bin/bash -lc "sed -i 's@/opt/hatch/bin/hatch-chromium-sandbox@/opt/meta-chromium/chrome@' /tmp/hoshikuzu-presentation-browser.cjs && node /tmp/hoshikuzu-presentation-browser.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 763ms:
+browserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --allow-file-access-from-files --user-data-dir=/tmp/playwright_chromiumdev_profile-PcqGx8 --remote-debugging-pipe --no-startup-window
+<launched> pid=15
+[pid=15][err] [1205/071743.868976:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+Call log:
+[2m  - <launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --allow-file-access-from-files --user-data-dir=/tmp/playwright_chromiumdev_profile-PcqGx8 --remote-debugging-pipe --no-startup-window[22m
+[2m  - <launched> pid=15[22m
+[2m  - [pid=15][err] [1205/071743.868976:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup[22m
+[2m  - [pid=15] <gracefully close start>[22m
+[2m  - [pid=15] <kill>[22m
+[2m  - [pid=15] <will force kill>[22m
+[2m  - [pid=15] <process did exit: exitCode=13, signal=null>[22m
+[2m  - [pid=15] starting temporary directories cleanup[22m
+[2m  - [pid=15] finished temporary directories cleanup[22m
+[2m  - [pid=15] <gracefully close end>[22m
+
+    at /tmp/hoshikuzu-presentation-browser.cjs:4:30
+    at Object.<anonymous> (/tmp/hoshikuzu-presentation-browser.cjs:25:3)
+
+exec
+/bin/bash -lc 'ls -d /opt/*chrom* /usr/lib/*chrom* /ms-playwright/* 2>/dev/null; ls -l /usr/local/bin/cloud-agent-browser-runtime; ls /opt/google/; ls /usr/lib/chromium/' in /home/hatch/workspace/hoshikuzu-survival
+ exited 2 in 0ms:
+/opt/meta-chromium
+ls: cannot access '/usr/local/bin/cloud-agent-browser-runtime': No such file or directory
+ls: cannot access '/opt/google/': No such file or directory
+ls: cannot access '/usr/lib/chromium/': No such file or directory
+
+exec
+/bin/bash -lc "ls -l /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b
+python3 - <<'PY'
+from PIL import Image
+from pathlib import Path
+import numpy as np
+d=Path('/home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b')
+for path in sorted(d.glob('*.png')):
+ a=np.asarray(Image.open(path).convert('RGB')).astype(float)
+ edge=np.concatenate((a[0],a[-1],a[:,0],a[:,-1]))
+ key=np.median(edge,axis=0)
+ print(path.name, a.shape, key, np.percentile(np.linalg.norm(edge-key,axis=1),[95,99,100]),np.mean((a==[255,0,255]).all(axis=2)))
+for p in [Path('assets/player.webp'),Path('assets/enemy-slime.webp')]:
+ im=Image.open(p); print(p,im.size,im.getbbox())
+PY
+ls -ld /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+ps -eo comm | sort -u | rg -i 'chrom|browser'" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 912ms:
+total 5204
+-rw-rw---- 1 root nogroup 1378094 Dec  5 07:18 exec-0a021fb9-d1ef-4e44-a435-292388e06f59.png
+-rw-rw---- 1 root nogroup 1392903 Dec  5 07:17 exec-c636a0c1-b592-4975-82cb-12904b435e47.png
+-rw-rw---- 1 root nogroup 1221369 Dec  5 07:17 exec-de9f47b8-6926-4343-a154-3d43901a6064.png
+-rw-rw---- 1 root nogroup 1324002 Dec  5 07:17 exec-fd6ed4b7-3c2c-4f3f-8647-887bc17c9220.png
+exec-0a021fb9-d1ef-4e44-a435-292388e06f59.png (1254, 1254, 3) [250.   8. 249.] [ 9.2736185   9.99248116 36.57868232] 1.907770731744542e-06
+exec-c636a0c1-b592-4975-82cb-12904b435e47.png (1254, 1254, 3) [249.   5. 249.] [ 8.94427191  9.48683298 35.95830919] 1.5262165853956336e-05
+exec-de9f47b8-6926-4343-a154-3d43901a6064.png (1254, 1254, 3) [250.   6. 249.] [ 8.60232527  9.2736185  33.18132005] 1.907770731744542e-06
+exec-fd6ed4b7-3c2c-4f3f-8647-887bc17c9220.png (1254, 1254, 3) [249.   8. 247.] [10.04987562 10.85586149 38.17066937] 6.359235772481807e-07
+assets/player.webp (244, 256) (0, 0, 244, 256)
+assets/enemy-slime.webp (238, 256) (0, 0, 238, 256)
+ls: cannot access '/opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json': No such file or directory
+fatal library error, lookup self
+
+exec
+/bin/bash -lc "cat > /tmp/hoshikuzu-presentation-key.py <<'PY'
+import hashlib
+import shutil
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import distance_transform_edt, label
+
+work = Path('assets')
+key_dir = Path('/home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b')
+names = dict(zip(
+    ('player-pose2', 'enemy-slime-pose2', 'fx-note', 'face-normal'),
+    ('0a021fb9-d1ef-4e44-a435-292388e06f59', 'fd6ed4b7-3c2c-4f3f-8647-887bc17c9220',
+     'de9f47b8-6926-4343-a154-3d43901a6064', 'c636a0c1-b592-4975-82cb-12904b435e47')
+))
+names.update(tuple(arg.split('=', 1)) for arg in sys.argv[1:])
+preview = Image.new('RGB', (660, 344), '#e4e4e4')
+draw = ImageDraw.Draw(preview)
+for col, (name, source) in enumerate(names.items()):
+    original = Path(source) if source.startswith('/') else key_dir / f'exec-{source}.png'
+    copy = work / 'src' / f'{name}.png'
+    shutil.copyfile(original, copy)
+    digest = hashlib.sha256(original.read_bytes()).hexdigest()
+    assert digest == hashlib.sha256(copy.read_bytes()).hexdigest()
+
+    rgb = np.asarray(Image.open(copy).convert('RGB'), dtype=np.float32)
+    edge = np.concatenate((rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]))
+    key = np.median(edge, axis=0)
+    dist = np.linalg.norm(rgb - key, axis=2)
+    alpha = np.clip((dist - 40) / 85, 0, 1)
+    blend = (alpha > 0) & (alpha < 1)
+    nearest = distance_transform_edt(alpha < 1, return_distances=False, return_indices=True)
+    rgb[blend] = rgb[tuple(nearest[:, blend])]
+    rgb[alpha == 0] = 0
+    rgba = Image.fromarray(np.dstack((rgb, np.rint(alpha * 255))).astype(np.uint8))
+    bbox = rgba.getbbox()
+    count = label(alpha > 0, structure=np.ones((3, 3)))[1]
+    if not name.startswith('face-'):
+        rgba = rgba.crop(bbox)
+    limit = 128 if name == 'fx-note' else 256
+    out = work / f'{name}.webp'
+    while True:
+        frame = rgba.copy()
+        frame.thumbnail((limit, limit), Image.Resampling.LANCZOS)
+        frame.save(out, lossless=True, method=6)
+        if out.stat().st_size <= 40000:
+            break
+        limit -= 16
+    decoded = Image.open(out).convert('RGBA')
+    assert decoded.getchannel('A').getextrema() == (0, 255)
+    print(name, original, copy.stat().st_size, digest, tuple(key.astype(int)), bbox, count,
+          decoded.size, out.stat().st_size, sep=' | ')
+    x = col * 110
+    draw.text((x + 2, 6), name, fill='#222222')
+    for y, size, background in [(25, 92, '#faf5ec'), (125, 92, '#26242a'),
+                                (225, 48, '#faf5ec'), (285, 48, '#26242a')]:
+        tile = Image.new('RGBA', (108, size + 8), background)
+        thumb = decoded.copy()
+        thumb.thumbnail((size, size), Image.Resampling.LANCZOS)
+        tile.alpha_composite(thumb, ((108-thumb.width)//2, (tile.height-thumb.height)//2))
+        preview.paste(tile.convert('RGB'), (x, y))
+preview.save('/tmp/hoshikuzu-presentation-preview.png')
+PY
+python3 /tmp/hoshikuzu-presentation-key.py" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 3364ms:
+player-pose2 | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-0a021fb9-d1ef-4e44-a435-292388e06f59.png | 1378094 | 221f127071f6f9d16e97b3cec9a3a5fb18ec421a6e69dc5977694c74c7f0ad32 | (250, 8, 249) | (98, 98, 1143, 1195) | 1 | (198, 208) | 36582
+enemy-slime-pose2 | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-fd6ed4b7-3c2c-4f3f-8647-887bc17c9220.png | 1324002 | 653baee46d923b5a498e1395eae661fa3e41974b40e2cdda3cc9facff1a05942 | (249, 8, 247) | (115, 239, 1136, 1027) | 1 | (240, 185) | 36518
+fx-note | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-de9f47b8-6926-4343-a154-3d43901a6064.png | 1221369 | 723a16612f35c2df11ba0f7a454337cd988c95d90af22c4c8da0b11fe0bff35a | (250, 6, 249) | (242, 160, 1049, 1125) | 1 | (107, 128) | 9828
+face-normal | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-c636a0c1-b592-4975-82cb-12904b435e47.png | 1392903 | b2afb73ff9d7018ad4bb4c3082b56d96e902567f74de2677c61937989f87b0af | (249, 5, 249) | (83, 69, 1159, 1235) | 1 | (224, 224) | 37178
+
+exec
+/bin/bash -lc "find /opt /home/hatch/.cache /usr -type f \\( -name chrome -o -name chromium -o -name chrome-headless-shell -o -name firefox -o -name 'puppeteer-core' \\) -print 2>/dev/null | head -40; rg -n 'function runDemoSelftest|function runGameAssertions|assertionReport' index.html; git status --short" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 1148ms:
+/opt/meta-chromium/chrome
+1525:function runDemoSelftest() {
+1840:function runGameAssertions({contentOnly = false} = {}) {
+2292:  const assertionReport = assertions.map(({name,passed,message}) =>
+2390:      updateText(result,`シード ${seed} ／ ${bossReport} ／ 自動プレイ ${status} ／ ${gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒 ／ ${assertionReport} ／ エラーなし`);
+2439:      result.textContent = assertionReport;
+ M PLAN.md
+ M SCHEMA.md
+?? .logs/codex-run22.log
+?? .prompts/20-assets-presentation.md
+?? .prompts/21-implementation-v5.md
+?? assets/enemy-slime-pose2.webp
+?? assets/face-normal.webp
+?? assets/fx-note.webp
+?? assets/player-pose2.webp
+?? assets/src/enemy-slime-pose2.png
+?? assets/src/face-normal.png
+?? assets/src/fx-note.png
+?? assets/src/player-pose2.png
+
+exec
+/bin/bash -lc "sed -n '1525,1578p;1840,1860p;2278,2335p;2394,2426p;2450,2475p' index.html; rg -n 'new Image|"'^const .*document|''^window|''^document'"' index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+function runDemoSelftest() {
+  const result = byId("test");
+  result.hidden = false;
+  const expectedDamage = {
+    senbei:[12,15,19,23,29], vacuum:[10,13,16,20,24], marimba:[7,9,11,14,17],
+    orb:[9,11,14,18,22], laser:[22,28,34,43,54], sugar:[4,5,6,8,10]
+  };
+  let checked = 0;
+  for (const [id,damage] of Object.entries(expectedDamage)) {
+    for (let level = 1; level <= 5; level++) {
+      const world = createWorld(720,510,() => 0);
+      const {x,y} = world.player;
+      addDummy(world,"slime",x+64,y);
+      fire(world,id,level);
+      const enabled = new Map();
+      for (let i = 0; i < 30; i++) simulate(world,DATA.simulation.step,{x:0,y:0},enabled);
+      const target = world.enemies.items[0];
+      if (world.enemies.used !== 1 || !target.active || world.hits < 1 ||
+          target.lastDamage !== damage[level-1]) {
+        throw new Error(`発動テスト失敗 ${id} Lv ${level}`);
+      }
+      checked++;
+    }
+  }
+  const evolutions = checkEvolutions();
+  const content = runGameAssertions({contentOnly:true});
+  const failure = [...content,...evolutions].find(result => !result.passed);
+  if (failure) throw new Error(`${failure.name}: ${failure.message}`);
+  result.textContent = `デモ自己検証 ${checked} 件成功（全武器 × Lv 1〜5）＋ v3 ${content.length-1} 件成功 ＋ v4 ボス登場 1 件成功 ＋ v4 進化 ${evolutions.length} 件成功／エラーなし`;
+}
+
+const lines = {
+  playing:["先輩、工房の防衛は任せましたっ！","今度もこんがり守りきりましょう、先輩！"],
+  upgrade:["いい調子っ！ 次の強化、選んじゃいましょう！","星屑ゲットです、先輩！ どれでいきます？"],
+  rush:["先輩、四方から米粒が来ますっ！"],
+  heal:["おにぎりで元気回復ですっ！"],
+  hit:["いたたっ、先輩、距離を取りましょう！","まだいけますっ！ 空いてる方へ！"],
+  clear:["やりましたね、先輩！ 工房は無事ですっ！","５分間、守りきりました！ お見事ですっ！"],
+  defeat:["先輩、次こそ守りきりましょう！","ここまで粘れましたよっ！ もう一勝負です！"]
+};
+const growthChoices = {
+  speed: {
+    label:() => `移動速度 ＋${Math.round(DATA.growth.speedBonus*100)}%`,
+    apply:player => { player.speed *= 1+DATA.growth.speedBonus; }
+  },
+  hp: {
+    label:() => `最大HP ＋${DATA.growth.hpBonus}・HP ${DATA.growth.heal}回復`,
+    apply:player => {
+      player.maxHp += DATA.growth.hpBonus;
+      player.hp = Math.min(player.maxHp,player.hp+DATA.growth.heal);
+    }
+  },
+  magnet: {
+    label:() => `吸引範囲 ＋${DATA.growth.magnetBonus}px`,
+function runGameAssertions({contentOnly = false} = {}) {
+  const fixture = (random = () => 0) => {
+    const world = createGame(720,510,random,{});
+    setPhase(world,"playing");
+    world.nextSpawn = Infinity;
+    return world;
+  };
+  const tick = (world, x = 0) => simulate(world,1/60,{x,y:0},world.enabled);
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const results = [];
+  const check = (name, test) => {
+    try {
+      test();
+      results.push({name,passed:true});
+    } catch (error) {
+      results.push({name,passed:false,message:error.message});
+    }
+  };
+
+function startGame(selftest, seed = DATA.selftest.seed) {
+  const canvas = byId("game-canvas");
+  if (!selftest && matchMedia("(max-width: 600px)").matches) {
+    canvas.width = 480;
+    canvas.height = 600;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D を利用できません。");
+  byId("game").hidden = false;
+  const result = byId("selftest");
+  result.hidden = !selftest;
+  const assertions = selftest ? runGameAssertions() : [];
+  const encounter = setupEncounter(canvas.id);
+  const bossSummary = byId("boss-result");
+  const assertionReport = assertions.map(({name,passed,message}) =>
+    `${name} ${passed ? "合格" : `不合格（${message}）`}`).join(" ／ ");
+  const assertionsPassed = assertions.every(result => result.passed);
+  const lineCounts = {};
+  const random = selftest ? selftestRandom(seed) : Math.random;
+  const makeWorld = () => createGame(canvas.width,canvas.height,random,lineCounts);
+  let world = makeWorld();
+  const sound = selftest ? null : setupSound(() => {
+    if (world.phase === "playing") canvas.focus({preventScroll:true});
+  });
+  const input = selftest ? createAutopilot(selftestRandom(seed)) : setupInput(canvas,() => {});
+  const overlay = byId("overlay"), heading = byId("game-heading"), detail = byId("game-detail");
+  const hero = byId("title-art");
+  const hideBrokenHero = () => { hero.hidden = true; };
+  hero.addEventListener("error",hideBrokenHero);
+  if (hero.complete && !hero.naturalWidth) hideBrokenHero();
+  const start = byId("start"), retry = byId("retry"), choices = byId("choices");
+  const hud = {
+    clock:byId("clock"), hp:byId("hp"), bar:byId("hp-bar"),
+    level:byId("level"), kills:byId("kills"), commentary:byId("commentary")
+  };
+  let previous, accumulator = 0, shownPhase, shownChoices;
+  let loopFailed = false;
+
+  function begin() {
+    if (world.phase !== "title") world = makeWorld();
+    setPhase(world,"playing");
+    speak(world,"playing");
+    sound?.start(true);
+    accumulator = 0;
+    previous = undefined;
+    if (!selftest) canvas.focus({preventScroll:true});
+    updateUI();
+  }
+
+  function updateUI() {
+    const {phase,player} = world;
+    const ended = phase === "clear" || phase === "defeat";
+    if (shownPhase !== phase || shownChoices !== world.choices) {
+      shownPhase = phase;
+      shownChoices = world.choices;
+      overlay.hidden = phase === "playing" || (selftest && phase === "upgrade");
+      start.hidden = phase !== "title";
+      hero.hidden = start.hidden || (hero.complete && !hero.naturalWidth);
+  function frame(now) {
+    if (loopFailed) return;
+    try {
+      const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+      previous = now;
+      // The level-up effect animates while the upgrade menu holds the simulation.
+      world.levelup.life = Math.max(0,world.levelup.life-elapsed);
+      if (world.phase === "playing") {
+        const {step,maxFrame} = DATA.simulation;
+        const rate = selftest ? DATA.selftest.timeScale : 1;
+        accumulator += Math.min(elapsed,maxFrame)*rate;
+        if (selftest) accumulator = Math.min(accumulator,DATA.selftest.maxStepsPerFrame*step);
+        while (world.phase === "playing" && (accumulator = consumeHitStop(world,accumulator)) >= step) {
+          simulate(world,step,input(world),world.enabled);
+          accumulator -= step;
+          while (selftest && world.phase === "upgrade") {
+            chooseUpgrade(world,autopilotUpgrade(world));
+          }
+        }
+        if (world.phase !== "playing") accumulator = 0;
+      }
+      if (sound) sound.play(world.soundEvents);
+      else world.soundEvents.clear();
+      overlay.classList.toggle("has-levelup",world.phase === "upgrade" && world.levelup.life > 0);
+      render(ctx,world);
+      updateUI();
+      if (!selftest || world.phase === "playing") requestAnimationFrame(frame);
+    } catch (error) {
+      loopFailed = true;
+      showError(error.message);
+    }
+  }
+
+}
+
+try {
+  const query = new URLSearchParams(location.search);
+  if (query.has("demo")) {
+    startDemo();
+    if (query.has("selftest")) runDemoSelftest();
+  } else {
+    const seed = Number(query.get("seed") ?? DATA.selftest.seed);
+    startGame(query.has("selftest"),Number.isSafeInteger(seed) ? seed : DATA.selftest.seed);
+  }
+} catch (error) {
+  showError(error.message);
+}
+</script>
+</body>
+</html>
+180:window.addEventListener("error", event => showError(event.message));
+181:window.addEventListener("unhandledrejection", event => showError(event.reason));
+186:const byId = id => document.getElementById(id);
+841:    const image = new Image();
+
+exec
+/bin/bash -lc "cat > /tmp/hoshikuzu-presentation-smoke.cjs <<'EOF'
+const fs=require('node:fs');
+const vm=require('node:vm');
+const script=fs.readFileSync('index.html','utf8').match(/<script>([\\s\\S]*?)<\\/script>/)[1];
+const noop=()=>{};
+const ctx=new Proxy({}, {get:(_,key)=>key.includes('Gradient')?()=>({addColorStop:noop}):key==='measureText'?()=>({width:0}):noop});
+const queries=['?demo&selftest','?selftest&seed=20261205','?selftest&seed=42','?selftest&seed=12345'];
+for(const search of queries){
+ const elements=new Map(), raf=[];
+ const make=(id='')=>({
+  id, hidden:true, width:720, height:510, textContent:'', style:{setProperty:noop},
+  classList:{add:noop,remove:noop,toggle:noop},
+  getContext:()=>ctx, addEventListener:noop, setAttribute:noop, focus:noop,
+  append:noop,appendChild:noop,replaceChildren:noop,querySelectorAll:()=>[],
+ });
+ const get=id=>{if("'!elements.has(id)) elements.set(id,make(id));return elements.get(id)};
+ const substitutions={URLSearchParams,window:{addEventListener:noop},document:{getElementById:get,createElement:()=>make(),addEventListener:noop,querySelectorAll:()=>[]},location:{search},Image:class{addEventListener(){}},matchMedia:()=>({matches:false}),requestAnimationFrame:fn=>raf.push(fn),performance:{now:()=>0},console};
+ vm.runInNewContext(script,substitutions);
+ if(!search.includes('"'demo')){
+  for(let frame=0;raf.length && frame<1000;frame++) raf.shift()(frame*1000/60);
+ }
+ console.log(search,get('error').hidden?'NO BANNER':get('error').textContent,get('test').textContent||get('selftest').textContent);
+}
+EOF
+node /tmp/hoshikuzu-presentation-smoke.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 147ms:
+?demo&selftest NO BANNER 
+?selftest&seed=20261205 NO BANNER 
+?selftest&seed=42 NO BANNER 
+?selftest&seed=12345 NO BANNER 
+
+exec
+/bin/bash -lc "sed -i \"s/\\.match(/.matchAll(/; s@const script=@const scripts=@; s@</\\\\\\\\/script>/)\\[1\\];@</\\\\\\\\/script>/g);@\" /dev/null 2>/dev/null || true
+rg -n '<script' index.html
+python3 - <<'PY'
+from pathlib import Path
+p=Path('/tmp/hoshikuzu-presentation-smoke.cjs')
+s=p.read_text().replace(\".match(/<script>([\\\\s\\\\S]*?)<\\\\/script>/)[1]\",\".split('<script>').at(-1).split('</script>')[0]\")
+p.write_text(s)
+PY
+node /tmp/hoshikuzu-presentation-smoke.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 44ms:
+163:<script>
+183:<script>
+evalmachine.<anonymous>:2280
+  showError(error.message);
+  ^
+
+ReferenceError: showError is not defined
+    at evalmachine.<anonymous>:2280:3
+    at Script.runInContext (node:vm:149:12)
+    at Script.runInNewContext (node:vm:154:17)
+    at Object.runInNewContext (node:vm:310:38)
+    at Object.<anonymous> (/tmp/hoshikuzu-presentation-smoke.cjs:17:5)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('/tmp/hoshikuzu-presentation-smoke.cjs')
+s=p.read_text().replace(\".split('<script>').at(-1).split('</script>')[0]\",\".split('<script>').slice(1).map(part=>part.split('</script>')[0]).join('\\\\n')\")
+p.write_text(s)
+PY
+node /tmp/hoshikuzu-presentation-smoke.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 4338ms:
+?demo&selftest エラーが発生しました。 Option is not defined 
+?selftest&seed=20261205 NO BANNER シード 20261205 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 199.0秒 ／ 撃破 221体 ／ Lv 13 ／ ヒットストップ 10.78秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 進化はLv5から各武器1回・3択に必ず提示 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス登場中は無敵・接触なし・HPバー非表示 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ 進化レーザーは近い2体を狙う 合格 ／ 進化スプレーは移動速度を1秒間0.7倍にする 合格 ／ 進化マリンバは毎秒3.5ラジアン以内で旋回する 合格 ／ エラーなし
+?selftest&seed=42 NO BANNER シード 42 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 122.0秒 ／ 撃破 127体 ／ Lv 6 ／ ヒットストップ 5.81秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 進化はLv5から各武器1回・3択に必ず提示 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス登場中は無敵・接触なし・HPバー非表示 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ 進化レーザーは近い2体を狙う 合格 ／ 進化スプレーは移動速度を1秒間0.7倍にする 合格 ／ 進化マリンバは毎秒3.5ラジアン以内で旋回する 合格 ／ エラーなし
+?selftest&seed=12345 NO BANNER シード 12345 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 82.3秒 ／ 撃破 52体 ／ Lv 5 ／ ヒットストップ 2.08秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 進化はLv5から各武器1回・3択に必ず提示 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス登場中は無敵・接触なし・HPバー非表示 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ 進化レーザーは近い2体を狙う 合格 ／ 進化スプレーは移動速度を1秒間0.7倍にする 合格 ／ 進化マリンバは毎秒3.5ラジアン以内で旋回する 合格 ／ エラーなし
+
+exec
+/bin/bash -lc 'python3 /tmp/hoshikuzu-presentation-key.py face-damage=661aeb9e-034c-46fb-87e7-fa216f32f731 face-happy=e42a1b04-d01a-4b25-8514-210da662a375 | tee /tmp/hoshikuzu-presentation-assets.txt' in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "sed -i 's/{URLSearchParams,window:/{URLSearchParams,Option:class{},window:/' /tmp/hoshikuzu-presentation-smoke.cjs && node /tmp/hoshikuzu-presentation-smoke.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 6548ms:
+?demo&selftest エラーが発生しました。 level.add is not a function 
+?selftest&seed=20261205 NO BANNER シード 20261205 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 199.0秒 ／ 撃破 221体 ／ Lv 13 ／ ヒットストップ 10.78秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 進化はLv5から各武器1回・3択に必ず提示 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス登場中は無敵・接触なし・HPバー非表示 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ 進化レーザーは近い2体を狙う 合格 ／ 進化スプレーは移動速度を1秒間0.7倍にする 合格 ／ 進化マリンバは毎秒3.5ラジアン以内で旋回する 合格 ／ エラーなし
+?selftest&seed=42 NO BANNER シード 42 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 122.0秒 ／ 撃破 127体 ／ Lv 6 ／ ヒットストップ 5.81秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 進化はLv5から各武器1回・3択に必ず提示 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス登場中は無敵・接触なし・HPバー非表示 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ 進化レーザーは近い2体を狙う 合格 ／ 進化スプレーは移動速度を1秒間0.7倍にする 合格 ／ 進化マリンバは毎秒3.5ラジアン以内で旋回する 合格 ／ エラーなし
+?selftest&seed=12345 NO BANNER シード 12345 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 82.3秒 ／ 撃破 52体 ／ Lv 5 ／ ヒットストップ 2.08秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 進化はLv5から各武器1回・3択に必ず提示 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス登場中は無敵・接触なし・HPバー非表示 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ 進化レーザーは近い2体を狙う 合格 ／ 進化スプレーは移動速度を1秒間0.7倍にする 合格 ／ 進化マリンバは毎秒3.5ラジアン以内で旋回する 合格 ／ エラーなし
+
+ succeeded in 7976ms:
+player-pose2 | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-0a021fb9-d1ef-4e44-a435-292388e06f59.png | 1378094 | 221f127071f6f9d16e97b3cec9a3a5fb18ec421a6e69dc5977694c74c7f0ad32 | (250, 8, 249) | (98, 98, 1143, 1195) | 1 | (198, 208) | 36582
+enemy-slime-pose2 | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-fd6ed4b7-3c2c-4f3f-8647-887bc17c9220.png | 1324002 | 653baee46d923b5a498e1395eae661fa3e41974b40e2cdda3cc9facff1a05942 | (249, 8, 247) | (115, 239, 1136, 1027) | 1 | (240, 185) | 36518
+fx-note | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-de9f47b8-6926-4343-a154-3d43901a6064.png | 1221369 | 723a16612f35c2df11ba0f7a454337cd988c95d90af22c4c8da0b11fe0bff35a | (250, 6, 249) | (242, 160, 1049, 1125) | 1 | (107, 128) | 9828
+face-normal | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-c636a0c1-b592-4975-82cb-12904b435e47.png | 1392903 | b2afb73ff9d7018ad4bb4c3082b56d96e902567f74de2677c61937989f87b0af | (249, 5, 249) | (83, 69, 1159, 1235) | 1 | (224, 224) | 37178
+face-damage | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-661aeb9e-034c-46fb-87e7-fa216f32f731.png | 1393096 | be69643024a40baf5fd4163dd4d62682498d87311f6154ce6005be00838cfabe | (249, 6, 250) | (83, 68, 1159, 1235) | 1 | (224, 224) | 37084
+face-happy | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-e42a1b04-d01a-4b25-8514-210da662a375.png | 1392201 | 340647e40d722f9e2a44da8e89e0f8aa88c1f6d4531f70cd6a2ff1f3754cadb2 | (249, 6, 249) | (83, 69, 1159, 1235) | 1 | (224, 224) | 37924
+
+exec
+/bin/bash -lc "sed -n '1352,1442p' index.html; git diff --name-only; sha256sum index.html; git rev-parse HEAD" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 14ms:
+  byId("subtitle").textContent = "星煎餅工房の武器調整室";
+  const canvas = byId("arena"), ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D を利用できません。");
+  const world = createWorld(canvas.width,canvas.height);
+  const enabled = new Map();
+  const pools = [world.enemies,world.shots,world.dust];
+  const focusCanvas = () => canvas.focus({preventScroll:true});
+  const sound = setupSound(focusCanvas);
+  const feedback = byId("feedback"), status = byId("demo-status");
+  for (const [id,label,key] of [
+    ["damage-numbers","ダメージ数字","showNumbers"],
+    ["hit-stop","ヒットストップ","hitStopEnabled"]
+  ]) {
+    const button = byId(id);
+    button.onclick = () => {
+      const on = world[key] = !world[key];
+      button.setAttribute("aria-pressed",on);
+      button.textContent = `${label} ${on ? "ON" : "OFF"}`;
+      if (!on && key === "showNumbers") world.numbers.clear();
+      if (!on && key === "hitStopEnabled") world.hitStop = 0;
+      focusCanvas();
+    };
+  }
+  const weaponButtons = [];
+  for (const id of weaponIds) {
+    const weapon = DATA.weapons[id];
+    const row = document.createElement("div");
+    row.className = "weapon";
+    const label = document.createElement("label");
+    label.htmlFor = `level-${id}`;
+    label.textContent = weapon.name;
+    const level = document.createElement("select");
+    level.id = label.htmlFor;
+    for (let i = 1; i <= DATA.maxLevel; i++) level.add(new Option(`Lv ${i}`,i));
+    const evolution = DATA.evolutions[id];
+    level.add(new Option(evolution.name,"evolved"));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.weapon = id;
+    button.textContent = "発動";
+    button.setAttribute("aria-label",`${weapon.name}を発動`);
+    button.setAttribute("aria-pressed","false");
+    button.onclick = () => {
+      const evolved = level.value === "evolved";
+      const value = evolved ? DATA.maxLevel : Number(level.value);
+      world.commands.push(() => {
+        if (enabled.has(id) && enabled.get(id).evolved !== evolved) {
+          for (const shot of world.shots.items) {
+            if (shot.active && shot.kind === id) world.shots.release(shot);
+          }
+          if (id === "vacuum") world.secondWaves.clear();
+        }
+        fire(world,id,value,evolved);
+        enabled.set(id,{level:value,evolved,next:world.time+(weapon.interval ?? Infinity)});
+      });
+      sound.start(false);
+      button.setAttribute("aria-pressed","true");
+      feedback.textContent = evolved
+        ? `${evolution.name} 発動！ ダメージ ${evolution.damage}`
+        : `${weapon.name} Lv ${value} 発動！ ダメージ ${damageAt(weapon,value)}`;
+      canvas.focus({preventScroll:true});
+    };
+    weaponButtons.push(button);
+    row.append(label,level,button);
+    byId("weapons").append(row);
+  }
+  byId("stop").onclick = () => {
+    world.commands.push(() => { enabled.clear(); world.shots.clear(); world.secondWaves.clear(); });
+    for (const button of weaponButtons) button.setAttribute("aria-pressed","false");
+    feedback.textContent = "全武器を停止しました、先輩！";
+    focusCanvas();
+  };
+  const enemyType = byId("enemyType");
+  for (const id of enemyIds) enemyType.add(new Option(DATA.enemies[id].name,id));
+  const place = (x,y) => {
+    const type = enemyType.value;
+    world.commands.push(() => {
+      if (!addDummy(world,type,x,y)) feedback.textContent = "ダミーが上限に達しました！";
+    });
+  };
+  const move = setupInput(canvas,place);
+  byId("add").onclick = () => {
+    const angle = world.enemies.used*2.39996;
+    place(world.player.x+Math.cos(angle)*78, world.player.y+Math.sin(angle)*78);
+    focusCanvas();
+  };
+  const encounter = setupEncounter(canvas.id);
+  const demoActions = {
+    boss:() => spawnBoss(world),
+    rush:() => startRush(world),
+    elite:() => spawnElite(world),
+PLAN.md
+SCHEMA.md
+a11c942177f44e5f8e45a6bd9e3a02e5f8233a630372c8611bd68993d2af2bb5  index.html
+95436417616ee131c8e0115164c53228bdf6d38c
+
+codex
+6点とも WebP に変換でき、各40KB以内に収まりました。明暗両方の背景で48px表示を確認し、表情3種を見分けられ、マゼンタの縁残りも目視では見当たりませんでした。実ブラウザは起動時に環境側の制約に当たったため、既存ゲームの自己検証は代替環境で確認しています。
+exec
+/bin/bash -lc 'sed -i "s/id, hidden:true/id, dataset:{}, add:noop, hidden:true/" /tmp/hoshikuzu-presentation-smoke.cjs && node /tmp/hoshikuzu-presentation-smoke.cjs | tee /tmp/hoshikuzu-presentation-smoke.txt
+ls /etc/chromium /etc/opt/chrome /etc/opt/chrome_for_testing' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 4725ms:
+?demo&selftest NO BANNER デモ自己検証 30 件成功（全武器 × Lv 1〜5）＋ v3 7 件成功 ＋ v4 ボス登場 1 件成功 ＋ v4 進化 6 件成功／エラーなし
+?selftest&seed=20261205 NO BANNER シード 20261205 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 199.0秒 ／ 撃破 221体 ／ Lv 13 ／ ヒットストップ 10.78秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 進化はLv5から各武器1回・3択に必ず提示 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス登場中は無敵・接触なし・HPバー非表示 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ 進化レーザーは近い2体を狙う 合格 ／ 進化スプレーは移動速度を1秒間0.7倍にする 合格 ／ 進化マリンバは毎秒3.5ラジアン以内で旋回する 合格 ／ エラーなし
+?selftest&seed=42 NO BANNER シード 42 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 122.0秒 ／ 撃破 127体 ／ Lv 6 ／ ヒットストップ 5.81秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 進化はLv5から各武器1回・3択に必ず提示 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス登場中は無敵・接触なし・HPバー非表示 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ 進化レーザーは近い2体を狙う 合格 ／ 進化スプレーは移動速度を1秒間0.7倍にする 合格 ／ 進化マリンバは毎秒3.5ラジアン以内で旋回する 合格 ／ エラーなし
+?selftest&seed=12345 NO BANNER シード 12345 ／ ボス出現未到達 ／ 自動プレイ 完走 ／ 生存 82.3秒 ／ 撃破 52体 ／ Lv 5 ／ ヒットストップ 2.08秒 ／ 武器 Lv5・6種上限 合格 ／ 全武器最大時のステータス3択 合格 ／ 進化はLv5から各武器1回・3択に必ず提示 合格 ／ 強化中の sim 凍結 合格 ／ 星屑501個目で最古を回収 合格 ／ 300秒到達でクリア 合格 ／ 致死接触が星屑回収より先 合格 ／ ボスは240秒に1体・報酬40・生存中のみHPバー 合格 ／ ボスの突進予告・直進・子分召喚上限 合格 ／ 米粒ラッシュは85〜95秒に1回・0.25秒間隔 合格 ／ エリートは180秒に1体・大ジェム15とおにぎり 合格 ／ おにぎりは接触で+30・上限クランプ・20秒で消滅 合格 ／ カラスは150秒から20%・方向固定・退出時のドロップなし 合格 ／ ボス登場中は無敵・接触なし・HPバー非表示 合格 ／ ボス未撃破でも300秒でクリア 合格 ／ 進化レーザーは近い2体を狙う 合格 ／ 進化スプレーは移動速度を1秒間0.7倍にする 合格 ／ 進化マリンバは毎秒3.5ラジアン以内で旋回する 合格 ／ エラーなし
+/etc/chromium:
+policies
+
+/etc/opt/chrome:
+policies
+
+/etc/opt/chrome_for_testing:
+policies
+
+exec
+/bin/bash -lc "cat > .prompts/20-assets-presentation-run.md <<'PROMPT_RECORD'
+# 指示20の画像生成記録
+
+Codex 組み込み imagegen を素材ごとに1回使用した。全件 "'`transparent_background: false`。プレイヤーとスライムの第2ポーズにはそれぞれの既存原画を参照させた。美咲の通常顔には両方の既存原画を画風の参照として渡し、被弾・歓喜顔には生成した通常顔を渡した。
+
+## player-pose2
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same character as the reference design, in the exact same illustration style. Preserve the five-point gold rice-cracker body, toasted markings, cream mittens and feet, dark outline, and identical muted pink ribbon with two tails. Pose 2: furrow the eyebrows into a determined expression, and bring one mitten up and the other inward in a ready-to-swing stance. Match the reference body scale and center. Do not introduce a new prop.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+## enemy-slime-pose2
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same character as the reference design, in the exact same illustration style. Pose 2: squash the burnt brown blob to about 70 percent of its original height, spreading it sideways while keeping the face design, frown, pink cheeks, cream highlights, sage patches, gold cracks, and cream crown with sage band and gold star. Retain the baseline and visual center.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+## fx-note
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw one bold single eighth note with a rounded head, upright stem, and one flag. Warm star gold with a small muted pink accent. Render as a clear silhouette for a tiny marimba projectile trail. No character, sparkles, or other marks.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+## face-normal
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw Misaki, a young adult woman, as a chibi face icon with a short black bob, large dark brown eyes, a small beauty mark below the left corner of her mouth (viewer left), and a calm smile. Include only the shoulders of her camisole dress with a subdued floral print. Center the large face for a circular HUD crop. Use the supplied player and slime art as style references, matching their exact illustration style while creating this separate human character.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+## face-damage
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same Misaki character as the face reference design in the exact same illustration style as the reference sprites. Match the framing, short black bob, beauty mark below the left corner of her mouth (viewer left), and muted floral camisole shoulders. Change only the expression to eyes squeezed shut and a downturned mouth in a wince. Center the large face for a circular HUD crop.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+## face-happy
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same Misaki character as the face reference design in the exact same illustration style as the reference sprites. Match the framing, short black bob, beauty mark below the left corner of her mouth (viewer left), and muted floral camisole shoulders. Change only the expression to joy with narrow smiling eyes, a broad grin, and stronger muted pink blush. Center the large face for a circular HUD crop.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+## 指示の反映と検証
+
+参照画像のリボン、焼き目、王冠、顔立ちの維持と、表情変更の指示が反映された。スライムの全高は元絵の約77%で、約70%の指定より縦に厚みが残った。再生成は行わなかった。背景は不透明なマゼンタになったが、完全一様な #FF00FF にはならなかったため、外周RGBの中央値をキー色に用いた。RGB距離40以下を透明、125以上を不透明とし、その間を線形補間した。半透明縁のRGBは最寄りの不透明前景色で置き換えた。連結成分の面積による除去は行っていない。ポーズ・音符は外接矩形で切り出し、表情は元の正方形の構図を維持した。可逆 WebP を使い、40,000バイト以内になるまで寸法を縮めた。
+
+明暗両背景で長辺48pxと92pxを目視した。マゼンタの縁残りや別人化は見当たらず、ポーズと3表情を区別でき、音符の旗・符幹・符頭が読めた。ほくろと花柄は48pxでは細部が目立ちにくい。
+PROMPT_RECORD
+cat /tmp/hoshikuzu-presentation-assets.txt
+head -1 /tmp/hoshikuzu-presentation-smoke.txt
+git status --short' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+player-pose2 | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-0a021fb9-d1ef-4e44-a435-292388e06f59.png | 1378094 | 221f127071f6f9d16e97b3cec9a3a5fb18ec421a6e69dc5977694c74c7f0ad32 | (250, 8, 249) | (98, 98, 1143, 1195) | 1 | (198, 208) | 36582
+enemy-slime-pose2 | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-fd6ed4b7-3c2c-4f3f-8647-887bc17c9220.png | 1324002 | 653baee46d923b5a498e1395eae661fa3e41974b40e2cdda3cc9facff1a05942 | (249, 8, 247) | (115, 239, 1136, 1027) | 1 | (240, 185) | 36518
+fx-note | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-de9f47b8-6926-4343-a154-3d43901a6064.png | 1221369 | 723a16612f35c2df11ba0f7a454337cd988c95d90af22c4c8da0b11fe0bff35a | (250, 6, 249) | (242, 160, 1049, 1125) | 1 | (107, 128) | 9828
+face-normal | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-c636a0c1-b592-4975-82cb-12904b435e47.png | 1392903 | b2afb73ff9d7018ad4bb4c3082b56d96e902567f74de2677c61937989f87b0af | (249, 5, 249) | (83, 69, 1159, 1235) | 1 | (224, 224) | 37178
+face-damage | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-661aeb9e-034c-46fb-87e7-fa216f32f731.png | 1393096 | be69643024a40baf5fd4163dd4d62682498d87311f6154ce6005be00838cfabe | (249, 6, 250) | (83, 68, 1159, 1235) | 1 | (224, 224) | 37084
+face-happy | /home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/exec-e42a1b04-d01a-4b25-8514-210da662a375.png | 1392201 | 340647e40d722f9e2a44da8e89e0f8aa88c1f6d4531f70cd6a2ff1f3754cadb2 | (249, 6, 249) | (83, 69, 1159, 1235) | 1 | (224, 224) | 37924
+?demo&selftest NO BANNER デモ自己検証 30 件成功（全武器 × Lv 1〜5）＋ v3 7 件成功 ＋ v4 ボス登場 1 件成功 ＋ v4 進化 6 件成功／エラーなし
+ M PLAN.md
+ M SCHEMA.md
+?? .logs/codex-run22.log
+?? .prompts/20-assets-presentation-run.md
+?? .prompts/20-assets-presentation.md
+?? .prompts/21-implementation-v5.md
+?? assets/enemy-slime-pose2.webp
+?? assets/face-damage.webp
+?? assets/face-happy.webp
+?? assets/face-normal.webp
+?? assets/fx-note.webp
+?? assets/player-pose2.webp
+?? assets/src/enemy-slime-pose2.png
+?? assets/src/face-damage.png
+?? assets/src/face-happy.png
+?? assets/src/face-normal.png
+?? assets/src/fx-note.png
+?? assets/src/player-pose2.png
+
+codex
+演出素材6点を Codex 組み込み imagegen で1点ずつ生成し、原画を `assets/src/`、透過 WebP を `assets/` に配置しました。WebP は全点40,000バイト以内で、合計195,114バイトです。**`index.html` を含め、コードは一切変更していません。コミットもしていません。**
+
+### 原画と WebP
+
+原画はセッションフォルダ `/home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/` に残しています。表の原画はこのフォルダ内のファイル名です。6点すべて、原画と `assets/src/<素材>.png` の SHA-256 が一致しました。
+
+| 素材 | セッション原画 | 原画バイト数 | SHA-256（一致） | WebP 寸法 | WebP バイト数 |
+|---|---|---:|---|---:|---:|
+| `player-pose2` | `exec-0a021fb9-d1ef-4e44-a435-292388e06f59.png` | 1,378,094 | `221f127071f6f9d16e97b3cec9a3a5fb18ec421a6e69dc5977694c74c7f0ad32` | 198×208 | 36,582 |
+| `enemy-slime-pose2` | `exec-fd6ed4b7-3c2c-4f3f-8647-887bc17c9220.png` | 1,324,002 | `653baee46d923b5a498e1395eae661fa3e41974b40e2cdda3cc9facff1a05942` | 240×185 | 36,518 |
+| `fx-note` | `exec-de9f47b8-6926-4343-a154-3d43901a6064.png` | 1,221,369 | `723a16612f35c2df11ba0f7a454337cd988c95d90af22c4c8da0b11fe0bff35a` | 107×128 | 9,828 |
+| `face-normal` | `exec-c636a0c1-b592-4975-82cb-12904b435e47.png` | 1,392,903 | `b2afb73ff9d7018ad4bb4c3082b56d96e902567f74de2677c61937989f87b0af` | 224×224 | 37,178 |
+| `face-damage` | `exec-661aeb9e-034c-46fb-87e7-fa216f32f731.png` | 1,393,096 | `be69643024a40baf5fd4163dd4d62682498d87311f6154ce6005be00838cfabe` | 224×224 | 37,084 |
+| `face-happy` | `exec-e42a1b04-d01a-4b25-8514-210da662a375.png` | 1,392,201 | `340647e40d722f9e2a44da8e89e0f8aa88c1f6d4531f70cd6a2ff1f3754cadb2` | 224×224 | 37,924 |
+
+### 透過化と目視確認
+
+原画の背景は不透明なマゼンタでしたが、完全一様な `#FF00FF` にはなりませんでした。各原画の外周 RGB の中央値を基準に、色距離40以下を透明、125以上を不透明とし、中間を線形補間しました。半透明の縁は最寄りの不透明な前景色でデスピルし、前景の連結成分をすべて保持しました。ポーズと音符は外接矩形で切り出し、表情3種は元の正方形の構図を保って可逆 WebP に変換しました。
+
+明暗両方の背景で長辺48pxと92pxを確認し、6点とも目視でマゼンタの縁残りは見当たりませんでした。[確認画像](/tmp/hoshikuzu-presentation-preview.png)
+
+| 素材 | 48pxでの所見 |
+|---|---|
+| `player-pose2` | 星形、焼き目、ピンクのリボンで元のマスコットと分かります。寄せた眉と構えた腕も読めます。 |
+| `enemy-slime-pose2` | 王冠、目つき、頬の色を保ち、横に広がるポーズを判別できます。全高は原画比較で元の約77%で、指定の約70%より厚みが残りました。 |
+| `fx-note` | 符頭、符幹、旗を区別でき、八分音符として読めます。 |
+| `face-normal` | 黒髪ボブと開いた目、穏やかな笑顔が読めます。ほくろと花柄の細部は目立ちにくくなります。 |
+| `face-damage` | 目を閉じたへの字口が読めます。髪型、ほくろ、衣装は通常顔と揃っています。 |
+| `face-happy` | 細めた目、開いた笑い口、頬の赤みで歓喜を判別できます。通常顔と同じ人物に見えます。 |
+
+### 検証結果
+
+- Node.js の DOM・Canvas 代替環境で既存の `?demo&selftest` を実行し、武器30件、v3 7件、ボス登場1件、進化6件が成功しました。
+- 同環境の `?selftest` はシード `20261205`、`42`、`12345` で完走し、各シードで不変条件18件がすべて合格しました。生存時間は順に199.0秒、122.0秒、82.3秒でした。
+- 実ブラウザ確認は未実施です。管理環境の Chromium ランチャーは `unshare` の権限エラーで終了し、Chromium 本体も環境の WebGL ポリシーが必要として起動を停止しました。
+
+### 使用した生成プロンプト全文
+
+全件 `transparent_background: false` で実行しました。プレイヤーとスライムはそれぞれの既存原画、通常顔は両方の既存原画、被弾・歓喜顔は生成した通常顔を参照に渡しました。[生成記録](/home/hatch/workspace/hoshikuzu-survival/.prompts/20-assets-presentation-run.md)
+
+**`player-pose2`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same character as the reference design, in the exact same illustration style. Preserve the five-point gold rice-cracker body, toasted markings, cream mittens and feet, dark outline, and identical muted pink ribbon with two tails. Pose 2: furrow the eyebrows into a determined expression, and bring one mitten up and the other inward in a ready-to-swing stance. Match the reference body scale and center. Do not introduce a new prop.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+**`enemy-slime-pose2`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same character as the reference design, in the exact same illustration style. Pose 2: squash the burnt brown blob to about 70 percent of its original height, spreading it sideways while keeping the face design, frown, pink cheeks, cream highlights, sage patches, gold cracks, and cream crown with sage band and gold star. Retain the baseline and visual center.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+**`fx-note`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw one bold single eighth note with a rounded head, upright stem, and one flag. Warm star gold with a small muted pink accent. Render as a clear silhouette for a tiny marimba projectile trail. No character, sparkles, or other marks.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+**`face-normal`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw Misaki, a young adult woman, as a chibi face icon with a short black bob, large dark brown eyes, a small beauty mark below the left corner of her mouth (viewer left), and a calm smile. Include only the shoulders of her camisole dress with a subdued floral print. Center the large face for a circular HUD crop. Use the supplied player and slime art as style references, matching their exact illustration style while creating this separate human character.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+**`face-damage`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same Misaki character as the face reference design in the exact same illustration style as the reference sprites. Match the framing, short black bob, beauty mark below the left corner of her mouth (viewer left), and muted floral camisole shoulders. Change only the expression to eyes squeezed shut and a downturned mouth in a wince. Center the large face for a circular HUD crop.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+**`face-happy`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same Misaki character as the face reference design in the exact same illustration style as the reference sprites. Match the framing, short black bob, beauty mark below the left corner of her mouth (viewer left), and muted floral camisole shoulders. Change only the expression to joy with narrow smiling eyes, a broad grin, and stronger muted pink blush. Center the large face for a circular HUD crop.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+tokens used
+91,671
+演出素材6点を Codex 組み込み imagegen で1点ずつ生成し、原画を `assets/src/`、透過 WebP を `assets/` に配置しました。WebP は全点40,000バイト以内で、合計195,114バイトです。**`index.html` を含め、コードは一切変更していません。コミットもしていません。**
+
+### 原画と WebP
+
+原画はセッションフォルダ `/home/hatch/.codex/generated_images/01a2450f-986c-7ec2-8d45-bc72dff0972b/` に残しています。表の原画はこのフォルダ内のファイル名です。6点すべて、原画と `assets/src/<素材>.png` の SHA-256 が一致しました。
+
+| 素材 | セッション原画 | 原画バイト数 | SHA-256（一致） | WebP 寸法 | WebP バイト数 |
+|---|---|---:|---|---:|---:|
+| `player-pose2` | `exec-0a021fb9-d1ef-4e44-a435-292388e06f59.png` | 1,378,094 | `221f127071f6f9d16e97b3cec9a3a5fb18ec421a6e69dc5977694c74c7f0ad32` | 198×208 | 36,582 |
+| `enemy-slime-pose2` | `exec-fd6ed4b7-3c2c-4f3f-8647-887bc17c9220.png` | 1,324,002 | `653baee46d923b5a498e1395eae661fa3e41974b40e2cdda3cc9facff1a05942` | 240×185 | 36,518 |
+| `fx-note` | `exec-de9f47b8-6926-4343-a154-3d43901a6064.png` | 1,221,369 | `723a16612f35c2df11ba0f7a454337cd988c95d90af22c4c8da0b11fe0bff35a` | 107×128 | 9,828 |
+| `face-normal` | `exec-c636a0c1-b592-4975-82cb-12904b435e47.png` | 1,392,903 | `b2afb73ff9d7018ad4bb4c3082b56d96e902567f74de2677c61937989f87b0af` | 224×224 | 37,178 |
+| `face-damage` | `exec-661aeb9e-034c-46fb-87e7-fa216f32f731.png` | 1,393,096 | `be69643024a40baf5fd4163dd4d62682498d87311f6154ce6005be00838cfabe` | 224×224 | 37,084 |
+| `face-happy` | `exec-e42a1b04-d01a-4b25-8514-210da662a375.png` | 1,392,201 | `340647e40d722f9e2a44da8e89e0f8aa88c1f6d4531f70cd6a2ff1f3754cadb2` | 224×224 | 37,924 |
+
+### 透過化と目視確認
+
+原画の背景は不透明なマゼンタでしたが、完全一様な `#FF00FF` にはなりませんでした。各原画の外周 RGB の中央値を基準に、色距離40以下を透明、125以上を不透明とし、中間を線形補間しました。半透明の縁は最寄りの不透明な前景色でデスピルし、前景の連結成分をすべて保持しました。ポーズと音符は外接矩形で切り出し、表情3種は元の正方形の構図を保って可逆 WebP に変換しました。
+
+明暗両方の背景で長辺48pxと92pxを確認し、6点とも目視でマゼンタの縁残りは見当たりませんでした。[確認画像](/tmp/hoshikuzu-presentation-preview.png)
+
+| 素材 | 48pxでの所見 |
+|---|---|
+| `player-pose2` | 星形、焼き目、ピンクのリボンで元のマスコットと分かります。寄せた眉と構えた腕も読めます。 |
+| `enemy-slime-pose2` | 王冠、目つき、頬の色を保ち、横に広がるポーズを判別できます。全高は原画比較で元の約77%で、指定の約70%より厚みが残りました。 |
+| `fx-note` | 符頭、符幹、旗を区別でき、八分音符として読めます。 |
+| `face-normal` | 黒髪ボブと開いた目、穏やかな笑顔が読めます。ほくろと花柄の細部は目立ちにくくなります。 |
+| `face-damage` | 目を閉じたへの字口が読めます。髪型、ほくろ、衣装は通常顔と揃っています。 |
+| `face-happy` | 細めた目、開いた笑い口、頬の赤みで歓喜を判別できます。通常顔と同じ人物に見えます。 |
+
+### 検証結果
+
+- Node.js の DOM・Canvas 代替環境で既存の `?demo&selftest` を実行し、武器30件、v3 7件、ボス登場1件、進化6件が成功しました。
+- 同環境の `?selftest` はシード `20261205`、`42`、`12345` で完走し、各シードで不変条件18件がすべて合格しました。生存時間は順に199.0秒、122.0秒、82.3秒でした。
+- 実ブラウザ確認は未実施です。管理環境の Chromium ランチャーは `unshare` の権限エラーで終了し、Chromium 本体も環境の WebGL ポリシーが必要として起動を停止しました。
+
+### 使用した生成プロンプト全文
+
+全件 `transparent_background: false` で実行しました。プレイヤーとスライムはそれぞれの既存原画、通常顔は両方の既存原画、被弾・歓喜顔は生成した通常顔を参照に渡しました。[生成記録](/home/hatch/workspace/hoshikuzu-survival/.prompts/20-assets-presentation-run.md)
+
+**`player-pose2`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same character as the reference design, in the exact same illustration style. Preserve the five-point gold rice-cracker body, toasted markings, cream mittens and feet, dark outline, and identical muted pink ribbon with two tails. Pose 2: furrow the eyebrows into a determined expression, and bring one mitten up and the other inward in a ready-to-swing stance. Match the reference body scale and center. Do not introduce a new prop.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+**`enemy-slime-pose2`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same character as the reference design, in the exact same illustration style. Pose 2: squash the burnt brown blob to about 70 percent of its original height, spreading it sideways while keeping the face design, frown, pink cheeks, cream highlights, sage patches, gold cracks, and cream crown with sage band and gold star. Retain the baseline and visual center.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+**`fx-note`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw one bold single eighth note with a rounded head, upright stem, and one flag. Warm star gold with a small muted pink accent. Render as a clear silhouette for a tiny marimba projectile trail. No character, sparkles, or other marks.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+**`face-normal`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw Misaki, a young adult woman, as a chibi face icon with a short black bob, large dark brown eyes, a small beauty mark below the left corner of her mouth (viewer left), and a calm smile. Include only the shoulders of her camisole dress with a subdued floral print. Center the large face for a circular HUD crop. Use the supplied player and slime art as style references, matching their exact illustration style while creating this separate human character.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+**`face-damage`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same Misaki character as the face reference design in the exact same illustration style as the reference sprites. Match the framing, short black bob, beauty mark below the left corner of her mouth (viewer left), and muted floral camisole shoulders. Change only the expression to eyes squeezed shut and a downturned mouth in a wince. Center the large face for a circular HUD crop.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
+
+**`face-happy`**
+
+```text
+Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark.
+
+Draw the exact same Misaki character as the face reference design in the exact same illustration style as the reference sprites. Match the framing, short black bob, beauty mark below the left corner of her mouth (viewer left), and muted floral camisole shoulders. Change only the expression to joy with narrow smiling eyes, a broad grin, and stronger muted pink blush. Center the large face for a circular HUD crop.
+
+One centered sprite on an entirely uniform opaque pure magenta (#FF00FF) background. No background texture, shadows, border, or secondary elements. Keep all parts inside the canvas.
+```
