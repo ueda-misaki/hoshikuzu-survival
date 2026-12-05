@@ -1,0 +1,1885 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2442e-20f9-7ea1-962a-e5247d75716c
+--------
+user
+CODEX_INSTRUCTION.md、PLAN.md、SCHEMA.md、AGENTS.md を読んでください。この回では第1段階だけを行います: index.html を新規作成し、?demo ハーネス（敵の自然湧きなし、全6武器を任意Lv1〜5で即発動できるUI、不死ダミー敵の配置と静止/移動切替、FPS・敵数・プール使用量の表示）を実装してください。本編のゲームループ（スポーン、レベルアップ、エンド画面）はまだ作らなくてよいですが、後から同じファイルに追加できる構造（sim/render分離、固定タイムステップ、DATA定義オブジェクト、オブジェクトプール）にしてください。数値は SCHEMA.md 通り。git commit/push はしないこと。終わったら作成ファイルと ?demo の確認方法を報告してください。
+codex
+指定の4ファイルを読み、第1段階の実装範囲と数値を確認します。実ブラウザでの確認には cloud-desktop スキルを使います。
+exec
+/bin/bash -lc "cat 'SCHEMA.md'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# SCHEMA — データ定義（この表が数値の正本）
+
+## 武器 (weapons) — Lv1基準、強化は倍率/個数追加
+| id | 名前 | 方式 | 基礎ダメージ | 間隔/速度 | 備考 |
+|---|---|---|---|---|---|
+| senbei | 星煎餅ブーメラン | 最寄りへ投擲→帰還 | 12 | 1.1秒 | Lvで本数+1 (最大3) |
+| vacuum | 真空ドラム | 自機中心AoE | 10 | 2.6秒 | 半径110px、ノックバック強 |
+| marimba | 液体金属マリンバ | ランダム方向連射 | 7 | 0.45秒 | Lvで同時発射数+ |
+| orb | 星屑オーブ | 周回衛星 | 9 | 回転 2.4rad/s | 半径64px、Lvで個数+1 (最大4) |
+| laser | 焼きたてレーザー | 最寄りへビーム | 22 | 2.2秒 | 貫通、0.25秒表示 |
+| sugar | 粉糖スプレー | 移動方向扇形 | 4/0.2秒 | 持続 | 半径90px・扇60度 |
+
+強化共通: Lv上昇ごとに ダメージ ×1.25（端数四捨五入）、Lv5 が上限。
+
+## 敵 (enemies)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| slime | 焦げスライム | 18 | 55 | 8 | 1 | 0秒〜 |
+| golem | 煎餅ゴーレム | 140 | 28 | 16 | 5 | 60秒〜 |
+| rice | 米粒 | 8 | 105 | 5 | 1 | 120秒〜 |
+
+- スポーン: 画面外周から。間隔 = max(0.35, 1.4 - 経過秒×0.0035) 秒。
+- 敵HPスケール: ×(1 + 経過秒/150)。
+- 同時上限 300体（超過分はスポーン保留）。
+
+## プレイヤー / 成長
+- HP 100、速度 165 px/s、吸引半径 70px、接触無敵時間 0.5秒。
+- 経験値: 次レベル必要量 = 5 + (Lv-1)×4。
+- アップグレード候補: weapons の未所持取得 / 所持武器の強化（Lv5未満）/
+  速度+8% / 最大HP+20＆即時20回復 / 吸引+25px。候補から重複なし3つを抽選。
+
+## 不変条件 (invariants — テストで守る)
+- 武器は最大6種所持、各Lvは1〜5。
+- レベルアップ中は sim が停止する（敵も弾も動かない）。
+- 星屑はプール上限 500、超過時は最古を自動回収扱いにする。
+- 経過時間は 0〜300 の範囲外に出ない。300 到達で必ずクリア状態へ遷移。
+
+exec
+/bin/bash -lc "cat '/home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+exec
+/bin/bash -lc "cat 'AGENTS.md'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- 依存ゼロ・ビルド不要・単一HTML（index.html）が大前提。外部リクエストを増やさない。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+
+exec
+/bin/bash -lc "cat 'PLAN.md'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# 星屑サバイバル (hoshikuzu-survival) — 設計固定文書
+
+_このファイルが設計の正本。実装中に設計を変えたくなったら、まずここを更新し、.logs/ に理由を残す。_
+
+## コンセプト
+星煎餅工房を守る、5分で終わるミニ・ヴァンパイアサバイバーズ系ブラウザゲーム。
+プレイヤーは星煎餅マスコットを移動させるだけ。攻撃は自動。押し寄せる「焦げスライム」を
+「ありえない楽器」の武器で薙ぎ、落とす星屑（経験値）を拾ってレベルアップ、
+3択アップグレードでビルドを育てる。5分（300秒）生き残ればクリア。
+
+## 確定仕様 (v1 スコープ — 広げない)
+- プラットフォーム: 単一 HTML + 素の JavaScript + Canvas 2D。ビルド不要、依存ゼロ。
+  GitHub Pages（リポジトリサブパス）で相対パス動作すること。
+- 操作: PC = WASD / 矢印キー。スマホ = ドラッグ（仮想スティック的に指の方向へ移動）。
+  攻撃は完全自動。開始はタップ/クリック/キー。
+- 制限時間: 300秒でクリア画面（生存時間・撃破数・レベルを表示）。
+  HP 0 でゲームオーバー画面（同記録＋リトライボタン）。
+- 武器 6種（初期は星煎餅ブーメラン1種、残りはレベルアップ3択で取得/強化）:
+  1. 星煎餅ブーメラン — 最寄りの敵へ投げて戻る扇状の回転体
+  2. 真空ドラム — 一定間隔で自機中心の衝撃波（範囲＋ノックバック）
+  3. 液体金属マリンバ — 音符弾を全方位/ランダム方向へ連射
+  4. 星屑オーブ — 自機を周回する星（接触ダメージ）
+  5. 焼きたてレーザー — 最も近い敵へ周期的に直線ビーム
+  6. 粉糖スプレー — 前方（移動方向）扇範囲に持続小ダメージ
+- 敵 3種:
+  1. 焦げスライム（基本・追尾）
+  2. カチカチ煎餅ゴーレム（遅い・高HP・大きい）
+  3. すばしっこい米粒（速い・低HP・小さい）
+  時間経過でスポーン間隔短縮＋敵HPスケール（SCHEMA.md の式）。
+- アップグレード: レベルアップ時に3択提示しゲームは一時停止。
+  内容 = 新武器取得 / 既存武器強化（Lv5まで）/ 移動速度+ / 最大HP+と回復 / 吸引範囲+。
+- 美咲要素: くすみ花柄パレット（クリーム #f7f0e1、くすみピンク #d98a9e、セージ #9caf88、
+  星金 #d9a441、墨色 #3a2f2a）、星煎餅マスコット（Canvas描画でよい、画像素材は使わない）、
+  後輩口調のUI文と実況セリフ（開始/レベルアップ/被弾/クリア/敗北に各2〜3種ローテーション）。
+- 音: Web Audio の簡易合成音のみ（外部ファイルなし）。ミュートボタン必須。
+  音が出せない環境でも例外で止まらないこと。
+
+## 技術ルール（ノウハウ適用 — X_RESEARCH_ADOPTED_2026-12-05 由来）
+1. **シミュレーションと描画の分離**: sim（状態更新）と render（Canvas描画）を別モジュール/別関数に。
+   固定タイムステップ（1/60 蓄積方式）で更新し、描画は補間なしでよい。
+2. **オブジェクトプール**: 敵・弾・星屑はプールで再利用（毎フレームの大量確保をしない）。
+   空間分割は v1 では単純な距離チェック＋上限管理でよい（敵上限 300）。
+3. **?demo ハーネス先行**: `?demo` パラメータで調整ページを開く。
+   敵湧きなし、任意の武器を任意Lvで即発動、ダミー敵（不死・静止/移動切替）を置ける、
+   FPS と敵数とプール使用量を表示。本編より先に作り、最後まで残す。
+4. **データは SCHEMA.md の表が正本**: 武器/敵/アップグレードの数値はコード内に
+   ハードコードせず、単一のデータ定義オブジェクトから読む。
+5. **自己検証**: `?selftest` で自動プレイ（ランダム移動AI）によるスモークテストを実行し、
+   結果（到達秒数、撃破数、エラー有無）を画面に表示できること。
+6. **エラー可視化**: 起動失敗時は画面にエラーメッセージを表示（白画面で終わらない）。
+
+## 受け入れ基準 (v1 完了の定義)
+- [ ] トップページで即遊べる（サインアップなし、読み込み後1タップで開始）
+- [ ] 移動のみで遊べ、武器が自動で敵を倒し、星屑→レベルアップ→3択が回る
+- [ ] 300秒クリアと HP0 敗北の両エンドに到達できる
+- [ ] ?demo で全6武器を個別に発動確認できる
+- [ ] ?selftest がエラーなしで完走する
+- [ ] スマホ幅（390px）でも UI が崩れずドラッグ移動できる
+- [ ] ファイル総量 300KB 以下（単一HTML想定）、外部リクエストゼロ
+- [ ] GitHub Pages で公開され、ライブURLで開始〜レベルアップまで確認できる
+
+## やらないこと (v1)
+ボス、複数ステージ、セーブ/ランキング、画像・音声の外部素材、マルチプレイ。
+広げるのは実プレイの反応を見てから（出荷優先）。
+
+exec
+/bin/bash -lc "cat 'CODEX_INSTRUCTION.md'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# CODEX_INSTRUCTION — 星屑サバイバル実装指示
+
+あなたはこのリポジトリの実装者です。まず次を全部読んでください（設計の正本）:
+- `PLAN.md`（設計固定・受け入れ基準）／ `SCHEMA.md`（数値の正本）／ `AGENTS.md`（作業ルール）
+
+## 作る順番（厳守）
+1. **?demo ハーネスを先に作る** — `index.html?demo` で開く調整ページ:
+   敵の自然湧きなし、全6武器を任意Lv(1〜5)で即発動できるUI、ダミー敵を置ける
+   （不死、静止/移動の切替）、FPS・敵数・プール使用量（敵/弾/星屑）を常時表示。
+2. **本編を同じ index.html に実装する** — `?demo` / `?selftest` / 通常プレイを
+   クエリパラメータで切り替える単一ファイル構成にする。
+
+## 実装要件
+- 単一 `index.html` のみ。素のJavaScript + Canvas 2D。外部ファイル・外部リクエスト・
+  ライブラリ依存はゼロ。ビルド不要。GitHub Pages のサブパスでも相対動作すること。
+- **sim と render を分離**した関数構成。更新は固定タイムステップ 1/60 の蓄積方式。
+- **オブジェクトプール**: 敵・弾（発射物）・星屑はプール再利用。敵上限300、星屑上限500
+  （超過時は最古を自動回収扱い）。
+- **数値は SCHEMA.md の表を単一のデータ定義オブジェクト（例: DATA）に転記し、
+  ロジック側に数値をハードコードしない**。武器強化は Lv×1.25（四捨五入）、Lv5上限。
+- PLAN.md の確定仕様を全部実装: 300秒クリア / HP0敗北の両エンド画面（記録表示＋
+  リトライ）、レベルアップ時は sim 停止＋重複なし3択、敵3種と出現時刻、スポーン式と
+  HPスケール式、プレイヤー数値（HP100・速度165・吸引70・接触無敵0.5秒・次Lv式）。
+- 操作: PC = WASD/矢印。スマホ = ドラッグ（指の方向へ移動する仮想スティック式）。
+  開始はタップ/クリック/キー。390px幅でもUIが崩れないレスポンシブ設計。
+- 見た目: くすみ花柄パレット（クリーム #f7f0e1、くすみピンク #d98a9e、セージ #9caf88、
+  星金 #d9a441、墨 #3a2f2a）。星煎餅マスコットと敵は Canvas 描画（画像素材なし）。
+  UI文と実況セリフは快活な後輩口調（開始/レベルアップ/被弾/クリア/敗北に各2〜3種を
+  ローテーション表示）。
+- 音: Web Audio の簡易合成音のみ。ミュートボタンを必ず付ける。AudioContext が
+  使えない/止まる環境でも例外でゲームが止まらないようにガードする。
+- **エラー可視化**: 起動時に例外が起きたら画面上にエラーメッセージ要素を表示する
+  （白画面で終わらせない）。window.onerror 等で捕捉して表示すること。
+- **?selftest**: 自動プレイAI（ランダム移動＋敵回避の簡易AI）でスモークテストを回し、
+  到達秒数・撃破数・レベル・エラー有無を画面にテキスト表示して終了する。実時間で
+  300秒待たずに済むよう、selftest時は時間加速（例: simを複数ステップ/フレーム）してよい。
+  エラーが起きたらその内容も表示する。
+
+## 禁止事項
+- PLAN.md の「やらないこと」を実装しない（ボス、複数ステージ、セーブ/ランキング、
+  外部素材、マルチプレイ）。
+- 設計や数値を変えない。変える必要が出たら実装を止め、報告に理由を書くこと
+  （PLAN.md/SCHEMA.md の書き換えはしない）。
+- git commit / push はしない（コミットは指示側が行う）。
+
+## 完了報告の形式
+作成・変更したファイル一覧と、PLAN.md の受け入れ基準チェックリストの各項目について
+「どう満たしたか／自分でどう確認したか」を1項目ずつ報告すること。
+確認していない項目は「未確認」と正直に書くこと（推測で合格にしない）。
+
+exec
+/bin/bash -lc 'ls -a; git status --short; which chromium chromium-browser google-chrome node; ls /tmp' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+?? .logs/
+?? .prompts/
+?? CODEX_INSTRUCTION.md
+/usr/bin/node
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+
+exec
+/bin/bash -lc 'ls -la .prompts; ls /opt; ls -a ~/.cache' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+total 4
+drwxrws--- 1 root nogroup  50 Dec  5 02:16 .
+drwxrws--- 1 root nogroup 176 Dec  5 03:10 ..
+-rw-rw---- 1 root nogroup 180 Dec  5 02:16 01-initial-instruction.md
+hatch
+hatch-image
+hatch-private
+meta-chromium
+muse
+.
+..
+Microsoft
+bun
+hatch-thumbnails
+huggingface
+pip
+share-snapshots
+thumbnails
+
+exec
+/bin/bash -lc 'ls -R /opt/meta-chromium | head -40; cat .prompts/01-initial-instruction.md' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+/opt/meta-chromium:
+MANIFEST.json
+README.md
+chrome
+chrome_100_percent.pak
+chrome_200_percent.pak
+chrome_crashpad_handler
+icudtl.dat
+libEGL.so
+libGLESv2.so
+libGLESv2_test.so
+libvk_swiftshader.so
+libvulkan.so.1
+locales
+resources.pak
+snapshot_blob.bin
+v8_context_snapshot.bin
+vk_swiftshader_icd.json
+
+/opt/meta-chromium/locales:
+af.pak
+af.pak.info
+af_FEMININE.pak
+af_FEMININE.pak.info
+af_MASCULINE.pak
+af_MASCULINE.pak.info
+af_NEUTER.pak
+af_NEUTER.pak.info
+am.pak
+am.pak.info
+am_FEMININE.pak
+am_FEMININE.pak.info
+am_MASCULINE.pak
+am_MASCULINE.pak.info
+am_NEUTER.pak
+am_NEUTER.pak.info
+ar.pak
+ar.pak.info
+ar_FEMININE.pak
+ar_FEMININE.pak.info
+2026-12-05: CODEX_INSTRUCTION.md を作成。?demo先行・単一HTML・sim/render分離・SCHEMAデータ駆動・?selftest・エラー可視化を明記して Codex へ渡す。
+
+codex
+発動ボタンで選んだ Lv の攻撃を即時に出し、その後も武器ごとの間隔や持続効果を観察できるようにします。SCHEMA.md に指定のない弾速や接触判定の間隔は、調整用の値としてまとめます。
+exec
+/bin/bash -lc "cat > index.html <<'EOF'
+<"'!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>星屑サバイバル｜武器調整</title>
+<style>
+:root { color-scheme: light; --paper:#f7f0e1; --ink:#3a2f2a; --pink:#d98a9e; --sage:#9caf88; --gold:#d9a441 }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--paper); font:15px/1.5 system-ui,sans-serif }
+main { width:min(1100px,100% - 32px); margin:30px auto }
+header { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:10px; margin-bottom:16px }
+h1 { font-family:Georgia,"Yu Mincho",serif; font-size:clamp(26px,5vw,46px); margin:0; line-height:1.15 }
+h2 { margin:0 0 10px; font-size:17px }
+p { margin:6px 0 }
+a { color:inherit }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; align-items:start }
+.field,.panel { border:1px solid #cfc1a9; border-radius:17px; background:#fff9ed; overflow:hidden }
+.panel { padding:14px }
+.panel + .panel { margin-top:12px }
+canvas { display:block; width:100%; height:auto; touch-action:none; outline-offset:-4px }
+.stats { margin:0; padding:10px 12px; display:flex; gap:8px 16px; flex-wrap:wrap; border-top:1px solid #dfd1bc; font-variant-numeric:tabular-nums }
+.stats span { white-space:nowrap }
+.hint { color:#65544a; font-size:13px }
+.controls { display:flex; gap:6px; flex-wrap:wrap; align-items:center }
+.weapon { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:5px; margin:7px 0 }
+.weapon label { font-size:13px; font-weight:650 }
+button,select { font:inherit; color:inherit; border:1px solid #bfae99; border-radius:8px; padding:5px 8px; background:#fffdf6; min-height:36px }
+button { cursor:pointer }
+button:hover { background:#f5ead8 }
+button[aria-pressed="true"] { background:#e8b4c1; border-color:#aa6577 }
+output { display:block; margin-top:8px }
+#error { padding:10px; background:#fbd9db; overflow-wrap:anywhere }
+@media (max-width:760px) { .layout { grid-template-columns:1fr } main { margin-top:16px } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>星屑サバイバル</h1><p>星煎餅工房の武器調整室</p></div>
+  <button id="mute" type="button" aria-pressed="false" hidden>ミュート</button>
+</header>
+<p id="error" role="alert" hidden></p>
+<p id="landing" hidden><a href="?demo">武器調整デモを開く</a></p>
+<div id="demo" hidden>
+  <div class="layout">
+    <section>
+      <div class="field">
+        <canvas id="arena" width="720" height="510" tabindex="0" aria-label="武器調整フィールド"></canvas>
+        <p class="stats" id="stats"></p>
+      </div>
+      <p class="hint">WASD・矢印キー・ドラッグで移動。フィールドをクリック／タップするとダミーを置けます。</p>
+    </section>
+    <aside>
+      <section class="panel">
+        <h2>武器</h2>
+        <div id="weapons"></div>
+        <button id="stop" type="button">全武器を停止</button>
+        <output id="feedback" aria-live="polite">先輩、武器と Lv を選んで試してみましょう！</output>
+      </section>
+      <section class="panel">
+        <h2>不死ダミー</h2>
+        <div class="controls">
+          <label for="enemyType">種類</label>
+          <select id="enemyType"></select>
+          <button id="add" type="button">追加</button>
+          <button id="moving" type="button" aria-pressed="false">静止中</button>
+          <button id="clear" type="button">全削除</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+  <output id="test" hidden></output>
+</div>
+</main>
+<script>
+"use strict";
+
+const byId = id => document.getElementById(id);
+function showError(message) {
+  byId("error").textContent = `調整室でエラーが発生しました。 ${message}`;
+  byId("error").hidden = false;
+}
+window.addEventListener("error", event => showError(event.message));
+window.addEventListener("unhandledrejection", event => showError(event.reason));
+
+const DATA = {
+  weapons: {
+    senbei: {name:"星煎餅ブーメラン", damage:12, interval:1.1, maxCount:3},
+    vacuum: {name:"真空ドラム", damage:10, interval:2.6, range:110},
+    marimba: {name:"液体金属マリンバ", damage:7, interval:0.45},
+    orb: {name:"星屑オーブ", damage:9, spin:2.4, range:64, maxCount:4},
+    laser: {name:"焼きたてレーザー", damage:22, interval:2.2, visibleFor:0.25},
+    sugar: {name:"粉糖スプレー", damage:4, interval:0.2, range:90, spread:Math.PI/3}
+  },
+  enemies: {
+    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},
+    golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},
+    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10}
+  },
+  player: {hp:100, speed:165, magnet:70, invulnerability:0.5},
+  difficulty: {duration:300, spawnMin:0.35, spawnStart:1.4, spawnSlope:0.0035, hpScaleSeconds:150},
+  growth: {xpStart:5, xpPerLevel:4, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},
+  maxLevel:5, damageMultiplier:1.25,
+  limits: {enemies:300, shots:256, dust:500},
+  demo: {
+    step:1/60, maxFrame:0.1, senbeiSpeed:360, turnAfter:0.44,
+    senbeiFan:0.28, noteSpeed:260, noteLife:1.3, orbHitInterval:0.35,
+    orbSize:10, knockback:320, knockbackDecay:9, drumVisibleFor:0.32,
+    laserWidth:7, hitFlash:0.22, dragThreshold:5
+  }
+};
+
+class Pool {
+  constructor(capacity, makeItem = () => ({})) {
+    this.items = Array.from({length:capacity}, () => Object.assign(makeItem(), {active:false}));
+    this.used = 0;
+  }
+  take() {
+    const item = this.items.find(candidate => !candidate.active);
+    if (!item) return null;
+    item.active = true;
+    this.used++;
+    return item;
+  }
+  release(item) {
+    if (!item.active) return;
+    item.active = false;
+    this.used--;
+  }
+  clear() {
+    for (const item of this.items) this.release(item);
+  }
+}
+
+const weaponIds = Object.keys(DATA.weapons);
+const tau = 2 * Math.PI;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const damageAt = (weapon, level) => Math.round(weapon.damage * DATA.damageMultiplier ** (level - 1));
+
+function createWorld(width, height, random = Math.random) {
+  return {
+    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[],
+    player:{x:width/2, y:height/2, angle:0},
+    enemies:new Pool(DATA.limits.enemies),
+    shots:new Pool(DATA.limits.shots, () => ({hit:new Uint8Array(DATA.limits.enemies)})),
+    dust:new Pool(DATA.limits.dust)
+  };
+}
+
+function addDummy(world, type, x, y) {
+  const enemy = world.enemies.take();
+  if (!enemy) return false;
+  const {radius} = DATA.enemies[type];
+  const index = world.enemies.items.indexOf(enemy);
+  for (const shot of world.shots.items) shot.hit[index] = 0;
+  Object.assign(enemy, {
+    type, index, radius, x:clamp(x,radius,world.width-radius),
+    y:clamp(y,radius,world.height-radius), vx:0, vy:0,
+    damage:0, lastDamage:0, flash:0, orbReady:0
+  });
+  return true;
+}
+
+function strike(world, enemy, damage) {
+  enemy.damage += damage;
+  enemy.lastDamage = damage;
+  enemy.flash = DATA.demo.hitFlash;
+  world.hits++;
+  world.damage += damage;
+}
+
+function aim(world) {
+  const player = world.player;
+  let angle = player.angle;
+  let shortest = Infinity;
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const dx = enemy.x - player.x, dy = enemy.y - player.y;
+    const distance = dx*dx + dy*dy;
+    if (distance < shortest && distance > 0) {
+      shortest = distance;
+      angle = Math.atan2(dy,dx);
+    }
+  }
+  return angle;
+}
+
+function newShot(world, kind, angle, damage, life) {
+  const shot = world.shots.take();
+  if (!shot) return null;
+  shot.hit.fill(0);
+  return Object.assign(shot, {kind, angle, damage, life, age:0, x:world.player.x, y:world.player.y});
+}
+
+const attacks = {
+  senbei(world, level, damage) {
+    const count = Math.min(level, DATA.weapons.senbei.maxCount);
+    const angle = aim(world);
+    for (let i = 0; i < count; i++) {
+      newShot(world,"senbei",angle + (i-(count-1)/2)*DATA.demo.senbeiFan,damage,Infinity);
+    }
+  },
+  vacuum(world, level, damage) {
+    newShot(world,"vacuum",0,damage,DATA.demo.drumVisibleFor);
+    const player = world.player;
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active) continue;
+      const dx = enemy.x-player.x, dy = enemy.y-player.y;
+      const distance = Math.hypot(dx,dy);
+      if (distance > DATA.weapons.vacuum.range + enemy.radius) continue;
+      strike(world,enemy,damage);
+      enemy.vx = distance ? dx/distance*DATA.demo.knockback : DATA.demo.knockback;
+      enemy.vy = distance ? dy/distance*DATA.demo.knockback : 0;
+    }
+  },
+  marimba(world, level, damage) {
+    for (let i = 0; i < level; i++) {
+      newShot(world,"marimba",world.random()*tau,damage,DATA.demo.noteLife);
+    }
+  },
+  orb(world, level, damage) {
+    for (const shot of world.shots.items) {
+      if (shot.active && shot.kind === "orb") world.shots.release(shot);
+    }
+    const count = Math.min(level,DATA.weapons.orb.maxCount);
+    for (const enemy of world.enemies.items) enemy.orbReady = world.time;
+    for (let i = 0; i < count; i++) newShot(world,"orb",i*tau/count,damage,Infinity);
+  },
+  laser(world, level, damage) {
+    const angle = aim(world);
+    const shot = newShot(world,"laser",angle,damage,DATA.weapons.laser.visibleFor);
+    if (!shot) return;
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    shot.length = Math.min(
+      ((dx > 0 ? world.width : 0) - shot.x) / dx || Infinity,
+      ((dy > 0 ? world.height : 0) - shot.y) / dy || Infinity
+    );
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active) continue;
+      const x = enemy.x-shot.x, y = enemy.y-shot.y;
+      const along = x*dx+y*dy;
+      if (along >= -enemy.radius && along <= shot.length + enemy.radius &&
+          Math.abs(x*dy-y*dx) <= enemy.radius + DATA.demo.laserWidth) strike(world,enemy,damage);
+    }
+  },
+  sugar(world, level, damage) {
+    const weapon = DATA.weapons.sugar;
+    const player = world.player;
+    if (!world.shots.items.some(shot => shot.active && shot.kind === "sugar")) {
+      newShot(world,"sugar",player.angle,damage,Infinity);
+    }
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active) continue;
+      const dx = enemy.x-player.x, dy = enemy.y-player.y;
+      const distance = Math.hypot(dx,dy);
+      if (distance <= weapon.range + enemy.radius &&
+          dx*Math.cos(player.angle) + dy*Math.sin(player.angle) >= distance*Math.cos(weapon.spread/2)) {
+        strike(world,enemy,damage);
+      }
+    }
+  }
+};
+
+function fire(world, id, level) {
+  attacks[id](world,level,damageAt(DATA.weapons[id],level));
+}
+
+function updateShots(world, dt) {
+  const player = world.player;
+  for (const shot of world.shots.items) {
+    if (!shot.active) continue;
+    const previousAge = shot.age;
+    shot.age += dt;
+    if (shot.age >= shot.life) {
+      world.shots.release(shot);
+      continue;
+    }
+    let radius;
+    if (shot.kind === "senbei") {
+      if (shot.age >= DATA.demo.turnAfter) {
+        if (previousAge < DATA.demo.turnAfter) shot.hit.fill(0);
+        const dx = player.x-shot.x, dy = player.y-shot.y;
+        if (Math.hypot(dx,dy) <= DATA.demo.senbeiSpeed*dt) {
+          world.shots.release(shot);
+          continue;
+        }
+        shot.angle = Math.atan2(dy,dx);
+      }
+      shot.x += Math.cos(shot.angle)*DATA.demo.senbeiSpeed*dt;
+      shot.y += Math.sin(shot.angle)*DATA.demo.senbeiSpeed*dt;
+      radius = 12;
+    } else if (shot.kind === "marimba") {
+      shot.x += Math.cos(shot.angle)*DATA.demo.noteSpeed*dt;
+      shot.y += Math.sin(shot.angle)*DATA.demo.noteSpeed*dt;
+      radius = 5;
+    } else if (shot.kind === "orb") {
+      shot.angle += DATA.weapons.orb.spin*dt;
+      shot.x = player.x + Math.cos(shot.angle)*DATA.weapons.orb.range;
+      shot.y = player.y + Math.sin(shot.angle)*DATA.weapons.orb.range;
+      radius = DATA.demo.orbSize;
+    } else {
+      continue;
+    }
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active || shot.hit[enemy.index]) continue;
+      if (Math.hypot(enemy.x-shot.x,enemy.y-shot.y) > radius + enemy.radius) continue;
+      if (shot.kind === "orb") {
+        if (world.time < enemy.orbReady) continue;
+        enemy.orbReady = world.time + DATA.demo.orbHitInterval;
+      } else {
+        shot.hit[enemy.index] = 1;
+      }
+      strike(world,enemy,shot.damage);
+      if (shot.kind === "marimba") {
+        world.shots.release(shot);
+        break;
+      }
+    }
+  }
+}
+
+function simulate(world, dt, move, enabled) {
+  world.time += dt;
+  const player = world.player;
+  const length = Math.hypot(move.x,move.y);
+  if (length) {
+    player.angle = Math.atan2(move.y,move.x);
+    player.x = clamp(player.x + move.x/length*DATA.player.speed*dt,18,world.width-18);
+    player.y = clamp(player.y + move.y/length*DATA.player.speed*dt,18,world.height-18);
+  }
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const dx = player.x-enemy.x, dy = player.y-enemy.y;
+    const distance = Math.hypot(dx,dy);
+    const speed = world.moving && distance > enemy.radius + 18 ? DATA.enemies[enemy.type].speed : 0;
+    if (distance) {
+      enemy.x += dx/distance*speed*dt;
+      enemy.y += dy/distance*speed*dt;
+    }
+    enemy.x = clamp(enemy.x + enemy.vx*dt,enemy.radius,world.width-enemy.radius);
+    enemy.y = clamp(enemy.y + enemy.vy*dt,enemy.radius,world.height-enemy.radius);
+    const friction = Math.exp(-DATA.demo.knockbackDecay*dt);
+    enemy.vx *= friction;
+    enemy.vy *= friction;
+    enemy.flash = Math.max(0,enemy.flash-dt);
+  }
+  for (const command of world.commands) command();
+  world.commands.length = 0;
+  for (const [id, state] of enabled) {
+    if (world.time >= state.next) {
+      fire(world,id,state.level);
+      state.next += DATA.weapons[id].interval;
+    }
+  }
+  updateShots(world,dt);
+}
+EOF' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+exec
+/bin/bash -lc "python - <<'PY'
+from pathlib import Path
+p = Path('index.html')
+s = p.read_text().replace('((dx > 0 ? world.width : 0) - shot.x) / dx || Infinity','dx === 0 ? Infinity : ((dx > 0 ? world.width : 0) - shot.x) / dx').replace('((dy > 0 ? world.height : 0) - shot.y) / dy || Infinity','dy === 0 ? Infinity : ((dy > 0 ? world.height : 0) - shot.y) / dy')
+p.write_text(s)
+PY
+cat >> index.html <<'EOF'
+
+const COLORS = {ink:\"#3a2f2a\", paper:\"#f7f0e1\", pink:\"#d98a9e\", sage:\"#9caf88\", gold:\"#d9a441\"};
+function circle(ctx,x,y,r) {
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,tau);
+}
+function star(ctx,x,y,r,angle) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = angle+i*Math.PI/5, size = i%2 ? r*0.56 : r;
+    ctx.lineTo(x+Math.cos(a)*size,y+Math.sin(a)*size);
+  }
+  ctx.closePath();
+}
+
+function render(ctx, world) {
+  const player = world.player;
+  ctx.fillStyle = COLORS.paper;
+  ctx.fillRect(0,0,world.width,world.height);
+  for (let y = 25; y < world.height; y += 52) {
+    for (let x = 24; x < world.width; x += 53) {
+      ctx.fillStyle = (x+y)%3 ? \"#e7d8c3\" : \"#e8ccd1\";
+      star(ctx,x,y,3,0);
+      ctx.fill();
+    }
+  }
+  for (const shot of world.shots.items) {
+    if ("'!shot.active) continue;
+    ctx.save();
+    if (shot.kind === "vacuum") {
+      const progress = shot.age/shot.life;
+      ctx.globalAlpha = 1-progress;
+      ctx.strokeStyle = "#697c54";
+      ctx.lineWidth = 5;
+      circle(ctx,shot.x,shot.y,DATA.weapons.vacuum.range*progress);
+      ctx.stroke();
+    } else if (shot.kind === "laser") {
+      ctx.globalAlpha = 1-shot.age/shot.life;
+      ctx.strokeStyle = "#b75066";
+      ctx.lineWidth = DATA.demo.laserWidth*2;
+      ctx.beginPath();
+      ctx.moveTo(shot.x,shot.y);
+      ctx.lineTo(shot.x+Math.cos(shot.angle)*shot.length,shot.y+Math.sin(shot.angle)*shot.length);
+      ctx.stroke();
+      ctx.strokeStyle = "#fff5c8";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (shot.kind === "sugar") {
+      const {range,spread} = DATA.weapons.sugar;
+      ctx.fillStyle = "#d98a9e66";
+      ctx.beginPath();
+      ctx.moveTo(player.x,player.y);
+      ctx.arc(player.x,player.y,range,player.angle-spread/2,player.angle+spread/2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#fff9ed";
+      for (let i = 1; i <= 13; i++) {
+        const angle = player.angle + Math.sin(i*4.7)*spread*0.45;
+        const r = ((i*0.381 + world.time*1.8)%1)*range;
+        circle(ctx,player.x+Math.cos(angle)*r,player.y+Math.sin(angle)*r,2);
+        ctx.fill();
+      }
+    } else if (shot.kind === "marimba") {
+      ctx.fillStyle = "#795382";
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillText("♪",shot.x-6,shot.y+6);
+    } else {
+      ctx.fillStyle = shot.kind === "orb" ? "#c58ba8" : COLORS.gold;
+      ctx.strokeStyle = COLORS.ink;
+      star(ctx,shot.x,shot.y,shot.kind === "orb" ? DATA.demo.orbSize : 13,shot.age*15);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const {x,y,radius:r} = enemy;
+    ctx.fillStyle = enemy.flash ? "#fff9ed" : {slime:"#8d715f",golem:"#b48160",rice:"#ede0aa"}[enemy.type];
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (enemy.type === "golem") ctx.roundRect(x-r,y-r,2*r,2*r,8);
+    else ctx.ellipse(x,y,r,r*(enemy.type === "rice" ? 1.4 : 0.8),0,0,tau);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = COLORS.ink;
+    for (const offset of [-0.33,0.33]) {
+      circle(ctx,x+r*offset,y-2,2);
+      ctx.fill();
+    }
+    if (enemy.flash) {
+      ctx.font = "bold 15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`−${enemy.lastDamage}`,x,y-r-8);
+    }
+  }
+  ctx.fillStyle = COLORS.gold;
+  ctx.strokeStyle = COLORS.ink;
+  ctx.lineWidth = 2;
+  star(ctx,player.x,player.y,23,-Math.PI/2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = COLORS.ink;
+  for (const offset of [-5,5]) {
+    circle(ctx,player.x+offset,player.y-1,1.9);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(player.x,player.y+2,4,0.25,Math.PI-0.25);
+  ctx.stroke();
+  ctx.fillStyle = "#ae6579";
+  circle(ctx,player.x+Math.cos(player.angle)*29,player.y+Math.sin(player.angle)*29,3);
+  ctx.fill();
+}
+
+function setupSound() {
+  const button = byId("mute");
+  button.hidden = false;
+  let muted = false;
+  let audio;
+  button.onclick = () => {
+    muted = !muted;
+    button.setAttribute("aria-pressed",muted);
+    button.textContent = muted ? "ミュート解除" : "ミュート";
+  };
+  return index => {
+    if (muted) return;
+    try {
+      audio ??= new AudioContext();
+      if (audio.state !== "running") void audio.resume().catch(() => {});
+      const oscillator = audio.createOscillator(), gain = audio.createGain();
+      const now = audio.currentTime;
+      oscillator.frequency.value = 330 + index*65;
+      gain.gain.setValueAtTime(0.055,now);
+      gain.gain.exponentialRampToValueAtTime(0.001,now+0.13);
+      oscillator.connect(gain).connect(audio.destination);
+      oscillator.start(now);
+      oscillator.stop(now+0.14);
+    } catch {
+      // Audio is optional on browsers that block or lack Web Audio.
+    }
+  };
+}
+
+function setupInput(canvas, place) {
+  const held = new Set();
+  const directions = new Map([
+    ["a",[-1,0]], ["arrowleft",[-1,0]], ["d",[1,0]], ["arrowright",[1,0]],
+    ["w",[0,-1]], ["arrowup",[0,-1]], ["s",[0,1]], ["arrowdown",[0,1]]
+  ]);
+  window.addEventListener("keydown", event => {
+    const key = event.key.toLowerCase();
+    if (!directions.has(key) || event.target.closest?.("select, input, button, a")) return;
+    event.preventDefault();
+    held.add(key);
+  });
+  window.addEventListener("keyup", event => held.delete(event.key.toLowerCase()));
+  window.addEventListener("blur", () => { held.clear(); pointer = null; });
+
+  let pointer = null;
+  canvas.addEventListener("pointerdown", event => {
+    if (pointer || event.button !== 0) return;
+    pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", event => {
+    if (pointer?.id !== event.pointerId) return;
+    pointer.dx = event.clientX-pointer.x;
+    pointer.dy = event.clientY-pointer.y;
+    pointer.dragged ||= Math.hypot(pointer.dx,pointer.dy) >= DATA.demo.dragThreshold;
+  });
+  canvas.addEventListener("pointerup", event => {
+    if (pointer?.id !== event.pointerId) return;
+    if (!pointer.dragged) {
+      const rect = canvas.getBoundingClientRect();
+      place((event.clientX-rect.left)*canvas.width/rect.width,
+            (event.clientY-rect.top)*canvas.height/rect.height);
+    }
+    pointer = null;
+  });
+  for (const name of ["pointercancel","lostpointercapture"]) {
+    canvas.addEventListener(name, event => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    });
+  }
+  const move = {x:0,y:0};
+  return () => {
+    move.x = 0;
+    move.y = 0;
+    for (const key of held) {
+      const [x,y] = directions.get(key);
+      move.x += x;
+      move.y += y;
+    }
+    if (pointer?.dragged) {
+      move.x = pointer.dx;
+      move.y = pointer.dy;
+    }
+    return move;
+  };
+}
+
+function startDemo() {
+  byId("demo").hidden = false;
+  const canvas = byId("arena"), ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D を利用できません。");
+  const world = createWorld(canvas.width,canvas.height);
+  const enabled = new Map();
+  const playSound = setupSound();
+  const feedback = byId("feedback");
+  const weaponButtons = [];
+  for (const [index,id] of weaponIds.entries()) {
+    const weapon = DATA.weapons[id];
+    const row = document.createElement("div");
+    row.className = "weapon";
+    const label = document.createElement("label");
+    label.htmlFor = `level-${id}`;
+    label.textContent = weapon.name;
+    const level = document.createElement("select");
+    level.id = label.htmlFor;
+    for (let i = 1; i <= DATA.maxLevel; i++) level.add(new Option(`Lv ${i}`,i));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "発動";
+    button.setAttribute("aria-label",`${weapon.name}を発動`);
+    button.setAttribute("aria-pressed","false");
+    button.onclick = () => {
+      const value = Number(level.value);
+      world.commands.push(() => {
+        fire(world,id,value);
+        enabled.set(id,{level:value,next:world.time+(weapon.interval ?? Infinity)});
+      });
+      playSound(index);
+      button.setAttribute("aria-pressed","true");
+      feedback.textContent = `${weapon.name} Lv ${value} 発動！ ダメージ ${damageAt(weapon,value)}`;
+      canvas.focus({preventScroll:true});
+    };
+    weaponButtons.push(button);
+    row.append(label,level,button);
+    byId("weapons").append(row);
+  }
+  byId("stop").onclick = () => {
+    world.commands.push(() => { enabled.clear(); world.shots.clear(); });
+    for (const button of weaponButtons) button.setAttribute("aria-pressed","false");
+    feedback.textContent = "全武器を停止しました、先輩！";
+  };
+  const enemyType = byId("enemyType");
+  for (const [id,type] of Object.entries(DATA.enemies)) enemyType.add(new Option(type.name,id));
+  const place = (x,y) => {
+    const type = enemyType.value;
+    world.commands.push(() => {
+      if (!addDummy(world,type,x,y)) feedback.textContent = "ダミーが上限に達しました！";
+    });
+  };
+  const move = setupInput(canvas,place);
+  byId("add").onclick = () => {
+    const angle = world.enemies.used*2.39996;
+    place(world.player.x+Math.cos(angle)*78, world.player.y+Math.sin(angle)*78);
+  };
+  byId("clear").onclick = () => world.commands.push(() => world.enemies.clear());
+  const movingButton = byId("moving");
+  movingButton.onclick = () => {
+    const moving = movingButton.getAttribute("aria-pressed") !== "true";
+    movingButton.setAttribute("aria-pressed",moving);
+    movingButton.textContent = moving ? "移動中" : "静止中";
+    world.commands.push(() => { world.moving = moving; });
+  };
+
+  const labels = ["FPS","敵数","敵プール","弾プール","星屑プール","命中","累積ダメージ"];
+  const counters = labels.map(label => {
+    const span = document.createElement("span"), value = document.createElement("strong");
+    span.append(`${label} `,value);
+    byId("stats").append(span);
+    return value;
+  });
+  let previous, accumulator = 0, fps = 0, frames = 0, sampledTime = 0;
+  function frame(now) {
+    const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+    previous = now;
+    sampledTime += elapsed;
+    frames++;
+    if (sampledTime >= 0.25) {
+      fps = Math.round(frames/sampledTime);
+      sampledTime = 0;
+      frames = 0;
+    }
+    accumulator += Math.min(DATA.demo.maxFrame,elapsed);
+    while (accumulator >= DATA.demo.step) {
+      simulate(world,DATA.demo.step,move(),enabled);
+      accumulator -= DATA.demo.step;
+    }
+    render(ctx,world);
+    const pools = [world.enemies,world.shots,world.dust];
+    const readings = [fps,world.enemies.used,...pools.map(pool => `${pool.used}/${pool.items.length}`),world.hits,world.damage];
+    readings.forEach((value,index) => {
+      if (counters[index].textContent !== String(value)) counters[index].textContent = value;
+    });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+EOF' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+/bin/bash: line 1: python: command not found
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p = Path('index.html')
+s = p.read_text().replace('((dx > 0 ? world.width : 0) - shot.x) / dx || Infinity','dx === 0 ? Infinity : ((dx > 0 ? world.width : 0) - shot.x) / dx').replace('((dy > 0 ? world.height : 0) - shot.y) / dy || Infinity','dy === 0 ? Infinity : ((dy > 0 ? world.height : 0) - shot.y) / dy')
+p.write_text(s)
+PY
+cat >> index.html <<'EOF'
+
+function runDemoSelftest() {
+  const result = byId(\"test\");
+  result.hidden = false;
+  let checked = 0;
+  for (const id of weaponIds) {
+    for (let level = 1; level <= DATA.maxLevel; level++) {
+      const world = createWorld(720,510,() => 0);
+      const {x,y} = world.player;
+      addDummy(world,\"slime\",x+64,y);
+      fire(world,id,level);
+      const enabled = new Map();
+      for (let i = 0; i < 30; i++) simulate(world,DATA.demo.step,{x:0,y:0},enabled);
+      const target = world.enemies.items[0];
+      if (world.enemies.used "'!== 1 || !target.active || world.hits < 1 ||
+          target.lastDamage !== damageAt(DATA.weapons[id],level)) {
+        throw new Error(`発動テスト失敗 ${id} Lv ${level}`);
+      }
+      checked++;
+    }
+  }
+  result.textContent = `デモ自己検証 ${checked} 件成功（全武器 × Lv 1〜5）／エラーなし`;
+}
+
+try {
+  const query = new URLSearchParams(location.search);
+  if (query.has("demo") || query.has("selftest")) {
+    startDemo();
+    if (query.has("selftest")) runDemoSelftest();
+  } else {
+    byId("landing").hidden = false;
+  }
+} catch (error) {
+  showError(error.message);
+}
+</script>
+</body>
+</html>
+EOF
+/opt/meta-chromium/chrome --version
+node -v
+python3 -c '"'import websocket'
+wc -c index.html" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 271ms:
+Muse Browser 158.0.8127.123 
+v24.22.1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'websocket'
+26117 index.html
+
+exec
+/bin/bash -lc '/opt/meta-chromium/chrome --headless --no-sandbox --disable-dev-shm-usage --disable-background-networking --user-data-dir=/tmp/hoshikuzu-chrome --remote-debugging-port=19382 about:blank' in /home/hatch/workspace/hoshikuzu-survival
+ exited 13 in 0ms:
+[1205/031311.202277:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+
+exec
+/bin/bash -lc "cat /opt/meta-chromium/README.md; ls /opt/muse; rg -l -i 'webgl.domain.policy' /opt/meta-chromium /opt/muse -g '*.md' -g '*.json' -g '*.sh'" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 77ms:
+# Feather VM Chromium amd64 payload (Git LFS)
+
+The amd64 half of the official HATCH_CVM Chromium pair (`is_hatch_cvm`), recorded
+in `config/feather-vm/release.json`: the `Nightly Hatch CVM Linux Chromium`
+build of the same `scratch-hatch/main` revision as the production pair, with
+Fortress and personas compiled out. `MANIFEST.json` is the producer's original
+inventory. The `libGLESv2_test.so -> libGLESv2.so` loader alias is HBI's.
+
+Only the Feather VM image installs it, at `/opt/meta-chromium`; see
+[docs/feather-vm.md](../../docs/feather-vm.md#browser-payload-slot). Replace
+both architectures together and update the receipt in the same diff.
+assets
+skills
+
+exec
+/bin/bash -lc "ps -eo comm | sort -u; rg --files --hidden /opt /etc /usr/local /home/hatch/.cache -g '*chrom*' -g '*webgl*' -g '*firefox*' 2>/dev/null | head -70" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 153ms:
+fatal library error, lookup self
+/etc/environment.d/90-meta-chromium.conf
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox/firefox.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromiumSwitches.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromium.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/third_party/firefoxPrefs.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/meta-chromium/chrome_crashpad_handler
+/opt/meta-chromium/chrome_200_percent.pak
+/opt/meta-chromium/chrome_100_percent.pak
+/opt/meta-chromium/chrome
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox/firefox.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromiumSwitches.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromium.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/third_party/firefoxPrefs.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/hatch/bin/hatch-chromium-sandbox
+
+exec
+/bin/bash -lc "cat /etc/environment.d/90-meta-chromium.conf; ls /opt/hatch/bin; ls /opt/hatch/skills; rg -n -i 'webgl.*policy|chromium.*executable' /opt/hatch/skills -g '*.md' -g '*.js' --max-count 2 | cut -c1-220 | head -35" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 30ms:
+JARVIS_CHROMIUM_BINARY=/opt/meta-chromium/chrome
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+gamma-connector-cli
+genui-display-render
+geocode
+getmattered
+ghl
+github
+google-travel
+gopuff-connector-cli
+grab-mcp
+granola-cli
+groundquote-connector-cli
+grubhub
+gumroad-mcp
+gusto-connector-cli
+hatch
+hatch-browser-lease-helper
+hatch-chromium-sandbox
+hatch-connector-output
+hatch-doctor
+hatch-execd
+hatch-healthd
+hatch-multicall
+hatch-rescue
+hatch-rescue-systemctl
+hatch-rescuectl
+hatch-slide-style
+hatch-vault
+hatch-ws-client
+hatch-zeitgeist
+hatch_gws_auth
+hatch_gws_cli
+hatch_igd_cli
+hatch_messenger_cli
+health-cli
+healthex
+healthkit-cli
+hootsuite-connector-cli
+hotels
+hubspot-connector-cli
+ifttt-connector-cli
+ilu-rennik-connector-cli
+image-search
+imap-email
+ingress-rev-proxy
+inkmotion
+inkspired-connector-cli
+instacart
+instagram-cli
+instagram-messages-cli
+instaport-connector-cli
+intellist-connector-cli
+jellypod-connector-cli
+justpark
+kavak
+klaviyo
+klynx-connector-cli
+krea-connector-cli
+kukini
+lemonpost-connector-cli
+linear
+local-falcon-connector-cli
+local-search
+lookfantastic
+lovable
+luau-connector-cli
+lugg
+luma-connector-cli
+manufact-connector-cli
+media-generation
+media-library
+meltflex-connector-cli
+mercury
+meta-ads-cli
+meta-catalog-search
+moneyforward-me
+movemate-connector-cli
+muse-mail
+myprotein
+native-comms-cli
+notion-cli
+onepassword
+opendoor-connector-cli
+opentable
+opusclip-connector-cli
+otter-connector-cli
+outlook-calendar
+outlook-contacts
+outlook-mail
+pandadoc-connector-cli
+pantry-persona-connector-cli
+pantryfy-connector-cli
+paperoffice-ai
+partypal-connector-cli
+paypal
+pcexpress
+peloton
+peristyle-grocery-cart-connector-cli
+pethubble-connector-cli
+philips-hue
+pickup-briefing-animation
+piki-connector-cli
+places
+plaid
+playdrop-connector-cli
+pool
+postiz-connector-cli
+postpone-connector-cli
+printify
+privsep-test-fully-isolated
+product-lists
+quickbooks
+rankify-connector-cli
+rappi-mcp
+readwise-mcp
+rememberthemilk-connector-cli
+remote-storage
+replit
+revup-connector-cli
+runway-mcp
+ryanair
+ryze-ai-connector-cli
+save-to-spotify
+secondpage-connector-cli
+security-ctf
+sentisense-connector-cli
+share
+shelvio-connector-cli
+shop-wallet-cli
+shopback-mcp
+shopify
+shopping
+shopsbuilder-connector-cli
+siftivo-connector-cli
+slack
+solmarrow-connector-cli
+spawnd
+spotify-api
+spreeflo-connector-cli
+stripe
+stripe-link
+studocu-connector-cli
+subscription-status
+super-ai-connector-cli
+superhuman
+swarm-by-foursquare-connector-cli
+sweetgreen
+tabico-connector-cli
+tailscale
+taim-connector-cli
+tella-connector-cli
+tessie-api
+testbunny-connector-cli
+the-prompting-company-connector-cli
+threads-cli
+threads-messages-cli
+ticketmaster
+todoist
+trainingdojo-connector-cli
+trustandwill-connector-cli
+tts
+turo-connector-cli
+typeform-connector-cli
+uber-courier
+ucp-cli
+vercel
+vidiq-mcp
+vritto-connector-cli
+vurbalize-connector-cli
+walmart
+warp-connector-cli
+wavelength-connector-cli
+wearables-display
+web-search
+wendy-connector-cli
+withings
+wix-connector-cli
+workouter-connector-cli
+xero-connector-cli
+zapier
+zendesk-connector-cli
+zocdoc
+zoom
+aftership
+apple-healthkit
+arlo
+artifacts
+asana
+audio
+beehiiv-mcp
+bfl-mcp
+booking
+box
+calendly
+canva
+circleback-mcp
+coinbase-mcp
+composio-mcp
+connections
+deepl-mcp
+deglaze-mcp
+descript-mcp
+device-data
+documents
+dropbox
+duffel
+evernote
+expedia
+facebook
+facebook-cli
+figma
+flexport-mcp
+flightaware
+forget
+form-mcp
+function-health
+gamma-mcp
+generate_podcast
+geo
+ghl
+github
+gmail
+goals
+google-calendar
+google-contacts
+google-docs
+google-drive
+google-forms
+google-health-connect
+google-sheets
+google-slides
+google-tasks
+granola
+guided-workout
+gumroad-mcp
+hasdata-mcp
+health
+healthex
+heygen-mcp
+home-assistant
+image-search
+instacart
+instagram
+instagram-messages
+intercom-mcp
+jellypod-mcp
+klaviyo
+krea-mcp
+life_management
+linear
+lovable
+magnific-mcp
+media-generation
+media-library
+meltflex-mcp
+mercury-mcp
+messenger
+meta-ads
+meta-threads
+mobimatter-mcp
+moltbook
+muse-early-access
+muse-feedback
+muse-mail
+muse_db
+navigation
+notion
+opentable
+otter-mcp
+outlook-calendar
+outlook-contacts
+outlook-mail
+peloton
+philips-hue
+places-search
+plaid
+podcast
+polymarket
+price-tracker
+printify
+proactivity
+quickbooks
+quo-mcp
+readai-mcp
+readwise-mcp
+rememberthemilk-mcp
+replit
+ring
+robinhood-mcp
+runway-mcp
+self-awareness
+share-ideas
+shop_wallet
+shopify
+shopify_ucp
+shopping
+skill-creator
+slack
+social-competitor-analysis
+social-content-performance
+spaces
+speak-ai-mcp
+spotify
+square
+stripe
+studocu-mcp
+subscription-status
+superhuman-mcp
+tailscale
+tessie
+threads
+threads-messages
+ticketmaster
+todoist
+travel-planning
+trustandwill-mcp
+tts
+typeform-mcp
+upload-post-mcp
+vercel
+vidiq-mcp
+voice-selector
+wearable-comms
+wearables-comms
+whatsapp
+wide-research
+withings
+wix-mcp
+zapier
+zite-mcp
+zocdoc
+zoom
+/opt/hatch/skills/spaces/ts-runtime/dist/probe-ui.js:1453:    launchOptions.executablePath = sandboxed ? CHROMIUM_SANDBOX_LAUNCHER : executablePath;
+/opt/hatch/skills/spaces/ts-runtime/dist/probe-ui.js:1474:        `--hatch-webgl-allowed-domains-file=${policyPath}`,
+/opt/hatch/skills/spaces/ts-runtime/dist/playwright-audit.js:3027:    launchOptions.executablePath = sandboxed ? CHROMIUM_SANDBOX_LAUNCHER : executablePath;
+/opt/hatch/skills/spaces/ts-runtime/dist/playwright-audit.js:3048:        `--hatch-webgl-allowed-domains-file=${policyPath}`,
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/recorder/recorderApp.js:193:        executablePath: inspectedContext._browser.options.isChromium ? inspectedContext._browser.options.custom
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/recorder/recorderApp.js:207:      executablePath: inspectedContext._browser.options.isChromium ? inspectedContext._browser.options.customEx
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/registry/index.js:524:    const chromiumExecutable = findExecutablePath(chromium.dir, "chromium");
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/registry/index.js:530:      executablePath: () => chromiumExecutable,
+
+exec
+/bin/bash -lc "sed -n '1455,1485p' /opt/hatch/skills/spaces/ts-runtime/dist/probe-ui.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+  if (sandboxed) {
+    launchOptions.chromiumSandbox = true;
+    launchOptions.args = [
+      ...launchOptions.args ?? [],
+      ...sandboxReadPaths.map((path) => `--hatch-sandbox-read=${path}`)
+    ];
+  }
+  if (executablePath === "/opt/meta-chromium/chrome") {
+    const policyPath = "/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt";
+    let policy = null;
+    try {
+      policy = fs.readFileSync(policyPath);
+    } catch (err) {
+      if (err.code !== "ENOENT")
+        throw err;
+    }
+    if (policy !== null) {
+      launchOptions.args = [
+        ...launchOptions.args ?? [],
+        `--hatch-webgl-allowed-domains-file=${policyPath}`,
+        `--hatch-webgl-allowed-domains-sha256=${createHash("sha256").update(policy).digest("hex")}`
+      ];
+    }
+  }
+  if (proxyServer !== null) {
+    if (proxyAuthToken !== null) {
+      throw new Error("proxy auth token must be injected by the transport ledger, not passed to Chromium");
+    }
+    const bypass = CHROME_PHONE_HOME_BYPASS_HOSTS.join(",");
+    if (sandboxProxy !== null) {
+      launchOptions.args = [
+
+exec
+/bin/bash -lc "ls -l /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt; ls /usr/bin | rg 'webkit|firefox|chrome'" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 0ms:
+-rw-r--r-- 1 nobody nogroup 27 Dec  5 03:09 /var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt
+
+codex
+6武器とダミー操作を実装しました。ブラウザで Lv 選択、命中表示、390px 幅でのドラッグ移動を確認します。
+exec
+/bin/bash -lc "cat >/tmp/hoshikuzu-browser.cjs <<'EOF'
+const {chromium} = require('/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core');
+const {readFileSync} = require('node:fs');
+const {createHash} = require('node:crypto');
+const {pathToFileURL} = require('node:url');
+const assert = require('node:assert/strict');
+(async () => {
+  const policy = '/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt';
+  const hash = createHash('sha256').update(readFileSync(policy)).digest('hex');
+  const browser = await chromium.launch({executablePath:'/opt/meta-chromium/chrome',args:[
+    '--hatch-webgl-allowed-domains-file='+policy,'--hatch-webgl-allowed-domains-sha256='+hash
+  ]});
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    const errors = [], requests = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', request => requests.push(request.url()));
+    const url = pathToFileURL(process.cwd()+'/index.html').href;
+    await page.goto(url+'?demo');
+    await page.waitForFunction(() => document.querySelector('#stats').textContent.includes('敵数 0'));
+    await page.waitForTimeout(1100);
+    assert.match(await page.locator('#stats').textContent(),/敵数 0.*敵プール 0\\/300.*星屑プール 0\\/500/);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth === 390));
+    await page.locator('#mute').tap();
+    await page.locator('#add').tap();
+    await page.waitForFunction(() => document.querySelector('#stats').textContent.includes('敵数 1'));
+    await page.locator('#moving').tap();
+    assert.equal(await page.locator('#moving').getAttribute('aria-pressed'),'true');
+    await page.locator('#moving').tap();
+    for (const [id,damage] of Object.entries({senbei:29,vacuum:24,marimba:17,orb:22,laser:54,sugar:10})) {
+      await page.locator('#level-'+id).selectOption('5');
+      await page.locator('#level-'+id+' + button').tap();
+      await page.waitForFunction(() => "'!document.querySelector('"'#stats').textContent.includes('弾プール 0/256'));
+      assert.match(await page.locator('#feedback').textContent(),new RegExp('Lv 5.*ダメージ '+damage));
+      await page.locator('#stop').tap();
+      await page.waitForFunction(() => document.querySelector('#stats').textContent.includes('弾プール 0/256'));
+    }
+    const canvas = page.locator('#arena');
+    await canvas.tap({position:{x:100,y:100}});
+    await page.waitForFunction(() => document.querySelector('#stats').textContent.includes('敵数 2'));
+    await page.locator('#clear').tap();
+    await page.waitForFunction(() => document.querySelector('#stats').textContent.includes('敵数 0'));
+    await canvas.scrollIntoViewIfNeeded();
+    const rect = await canvas.boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const x = Math.round(rect.x + rect.width/2), y = Math.round(rect.y + rect.height/2);
+    const before = await canvas.evaluate(c => c.toDataURL());
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+55,y}]});
+    await page.waitForTimeout(220);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.notEqual(await canvas.evaluate(c => c.toDataURL()),before);
+    assert.match(await page.locator('#stats').textContent(),/敵数 0/);
+    await page.goto(url+'?selftest');
+    await page.locator('#test').getByText('デモ自己検証 30 件成功（全武器 × Lv 1〜5）／エラーなし').waitFor();
+    assert.equal(await page.locator('#error').isVisible(),false);
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(requests,[url+'?demo',url+'?selftest']);
+    console.log('Chromium PASS: 390px, touch movement, no natural spawn, dummy controls, 6 weapon buttons, pools, 30 selftests, no external requests/errors');
+  } finally {await browser.close();}
+})().catch(error => {console.error(error);process.exitCode=1;});
+EOF
+node /tmp/hoshikuzu-browser.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 482ms:
+browserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --hatch-webgl-allowed-domains-file=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt --hatch-webgl-allowed-domains-sha256=8097045f0459c96c4cdc76e3a1af4e0f43f640b4b59c43d6db35e3641c0264c6 --user-data-dir=/tmp/playwright_chromiumdev_profile-Hnnqxd --remote-debugging-pipe --no-startup-window
+<launched> pid=15
+[pid=15][err] [15:15:1205/031349.219692:ERROR:third_party/crashpad/crashpad/util/linux/socket.cc:45] setsockopt: Operation not permitted (1)
+Call log:
+[2m  - <launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --hatch-webgl-allowed-domains-file=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt --hatch-webgl-allowed-domains-sha256=8097045f0459c96c4cdc76e3a1af4e0f43f640b4b59c43d6db35e3641c0264c6 --user-data-dir=/tmp/playwright_chromiumdev_profile-Hnnqxd --remote-debugging-pipe --no-startup-window[22m
+[2m  - <launched> pid=15[22m
+[2m  - [pid=15][err] [15:15:1205/031349.219692:ERROR:third_party/crashpad/crashpad/util/linux/socket.cc:45] setsockopt: Operation not permitted (1)[22m
+[2m  - [pid=15] <gracefully close start>[22m
+[2m  - [pid=15] <kill>[22m
+[2m  - [pid=15] <will force kill>[22m
+[2m  - [pid=15] <process did exit: exitCode=null, signal=SIGTRAP>[22m
+[2m  - [pid=15] starting temporary directories cleanup[22m
+[2m  - [pid=15] finished temporary directories cleanup[22m
+[2m  - [pid=15] <gracefully close end>[22m
+
+    at /tmp/hoshikuzu-browser.cjs:9:34
+    at Object.<anonymous> (/tmp/hoshikuzu-browser.cjs:60:3)
+
+exec
+/bin/bash -lc "sed -i \"s/'--hatch-webgl-allowed-domains-file='/'--disable-crashpad-for-testing','--hatch-webgl-allowed-domains-file='/\" /tmp/hoshikuzu-browser.cjs
+node /tmp/hoshikuzu-browser.cjs 2>&1 | tail -14" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 424ms:
+Call log:
+[2m  - <launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-extensions --disable-features=AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --enable-automation --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --disable-crashpad-for-testing --hatch-webgl-allowed-domains-file=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt --hatch-webgl-allowed-domains-sha256=8097045f0459c96c4cdc76e3a1af4e0f43f640b4b59c43d6db35e3641c0264c6 --user-data-dir=/tmp/playwright_chromiumdev_profile-0ujc2s --remote-debugging-pipe --no-startup-window[22m
+[2m  - <launched> pid=17[22m
+[2m  - [pid=17][err] [17:17:1205/031352.546001:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)[22m
+[2m  - [pid=17] <gracefully close start>[22m
+[2m  - [pid=17] <kill>[22m
+[2m  - [pid=17] <will force kill>[22m
+[2m  - [pid=17] <process did exit: exitCode=null, signal=SIGABRT>[22m
+[2m  - [pid=17] starting temporary directories cleanup[22m
+[2m  - [pid=17] finished temporary directories cleanup[22m
+[2m  - [pid=17] <gracefully close end>[22m
+
+    at /tmp/hoshikuzu-browser.cjs:9:34
+    at Object.<anonymous> (/tmp/hoshikuzu-browser.cjs:60:3)
+
+exec
+/bin/bash -lc "sed -i \"s/'--disable-crashpad-for-testing'/'--single-process','--disable-crashpad-for-testing'/\" /tmp/hoshikuzu-browser.cjs
+node /tmp/hoshikuzu-browser.cjs 2>&1 | grep -E 'FATAL|PASS|Error:'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 389ms:
+[pid=17][err] [17:17:1205/031357.009312:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+[2m  - [pid=17][err] [17:17:1205/031357.009312:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)[22m
+
+exec
+/bin/bash -lc "cat >/tmp/hoshikuzu-smoke.cjs <<'EOF'
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const elements = new Map();
+const noop = () => {};
+const ctx = new Proxy({}, {get:(obj,key) => obj[key] ?? noop});
+function element() {
+  const attrs = new Map();
+  return {hidden:true, children:[], listeners:{},value:'1',width:720,height:510,
+    add(option) { if ("'!this.children.length) this.value = option.value; this.children.push(option); },
+    append(...children) { this.children.push(...children); },
+    setAttribute:(k,v)=>attrs.set(k,String(v)), getAttribute:k=>attrs.get(k),
+    addEventListener(k,v) { this.listeners[k] = v; },
+    getContext:()=>ctx, focus:noop, setPointerCapture:noop,
+    getBoundingClientRect:()=>({left:0,top:0,width:360,height:255})
+  };
+}
+function find(id) {
+  if (!elements.has(id)) elements.set(id,element());
+  return elements.get(id);
+}
+let next;
+const sandbox = vm.createContext({
+  document:{getElementById:find,createElement:element}, window:{addEventListener:noop},
+  Option:class {constructor(label,value){this.value=String(value);}},
+  URLSearchParams, location:{search:'"'?selftest'}, requestAnimationFrame:callback=>{next=callback;}
+});
+const script = readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0];
+vm.runInContext(script,sandbox);
+assert.equal(find('error').textContent,undefined);
+assert.match(find('test').textContent,/30 件成功/);
+const stats = () => find('stats').children.map(row=>row.children[1].textContent);
+let now = 0;
+function frame() { next(now); now += 25; }
+frame();
+frame();
+assert.deepEqual(stats().slice(1,5),['0','0/300','0/256','0/500']);
+find('mute').onclick();
+find('add').onclick();
+find('moving').onclick();
+frame();
+assert.equal(find('moving').getAttribute('aria-pressed'),'true');
+assert.equal(stats()[1],'1');
+for (const row of find('weapons').children) {
+  row.children[1].value = '5';
+  row.children[2].onclick();
+  frame();
+  assert.match(find('feedback').textContent,/Lv 5/);
+  assert.notEqual(stats()[3],'0/256');
+  assert.equal(stats()[1],'1');
+  find('stop').onclick();
+  frame();
+  assert.equal(stats()[3],'0/256');
+}
+find('clear').onclick();
+frame();
+assert.equal(stats()[1],'0');
+vm.runInContext("'`
+  const checkWorld = createWorld(720,510);
+  for (let i = 0; i < DATA.limits.enemies; i++) addDummy(checkWorld,"rice",10,10);
+  if (addDummy(checkWorld,"rice",10,10)) throw Error("enemy overflow");
+  checkWorld.enemies.clear();
+  if (!addDummy(checkWorld,"rice",10,10) || checkWorld.enemies.used !== 1) throw Error("reuse");
+  const moveWorld = createWorld(720,510);
+  addDummy(moveWorld,"rice",100,100);
+  const movingEnemy = moveWorld.enemies.items[0];
+  const empty = new Map();
+  const zero = {x:0,y:0};
+  simulate(moveWorld,DATA.demo.step,zero,empty);
+  if (movingEnemy.x !== 100 || movingEnemy.y !== 100) throw Error("stationary dummy");
+  moveWorld.moving = true;
+  simulate(moveWorld,DATA.demo.step,zero,empty);
+  if (Math.abs(Math.hypot(movingEnemy.x-100,movingEnemy.y-100) - 105/60) > 1e-8) throw Error("moving dummy");
+  const laserWorld = createWorld(720,510);
+  addDummy(laserWorld,"golem",laserWorld.player.x,laserWorld.player.y+60);
+  addDummy(laserWorld,"rice",laserWorld.player.x,laserWorld.player.y+140);
+  fire(laserWorld,"laser",1);
+  if (laserWorld.hits !== 2) throw Error("vertical piercing laser");
+`,sandbox);
+console.log('"'PASS: 30 selftests, frame loop/UI handlers, 6 selectable weapons, counters, pool cap/reuse, dummy speed, laser piercing');
+EOF
+node /tmp/hoshikuzu-smoke.cjs
+wc -c index.html
+git diff --check
+git status --short" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 255ms:
+node:assert:152
+  throw new AssertionError(obj);
+  ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
++   0,
+-   '0',
+    '0/300',
+    '0/256',
+    '0/500'
+  ]
+
+    at Object.<anonymous> (/tmp/hoshikuzu-smoke.cjs:37:8)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [ 0, '0/300', '0/256', '0/500' ],
+  expected: [ '0', '0/300', '0/256', '0/500' ],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.1
+26117 index.html
+?? .logs/
+?? .prompts/
+?? CODEX_INSTRUCTION.md
+?? index.html
+
+exec
+/bin/bash -lc "sed -i 's/=>row.children\\[1\\].textContent/=>String(row.children[1].textContent)/' /tmp/hoshikuzu-smoke.cjs
+node /tmp/hoshikuzu-smoke.cjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 139ms:
+PASS: 30 selftests, frame loop/UI handlers, 6 selectable weapons, counters, pool cap/reuse, dummy speed, laser piercing
+
+exec
+/bin/bash -lc "cat > .prompts/02-demo-harness.md <<'EOF'
+2026-12-05: 「第1段階だけ。自然湧きなし、全6武器をLv1〜5で即発動、不死ダミーの配置と静止・移動切替、FPS・敵数・プール表示。SCHEMA準拠、単一HTML、コミット・pushなし」を実施。範囲指定とSCHEMA参照により、本編を追加せずデモを実装できた。Nodeでの検証は全30通りの命中・ダメージと操作ハンドラを確認できた。Chromium起動は実行環境の権限制限で失敗し、実ブラウザ確認には使えなかった。
+EOF
+node /tmp/hoshikuzu-smoke.cjs
+git diff --check
+git status --short --untracked-files=all" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 181ms:
+PASS: 30 selftests, frame loop/UI handlers, 6 selectable weapons, counters, pool cap/reuse, dummy speed, laser piercing
+?? .logs/codex-run2.log
+?? .prompts/01-initial-instruction.md
+?? .prompts/02-demo-harness.md
+?? CODEX_INSTRUCTION.md
+?? index.html
+
+codex
+第1段階の `?demo` を [index.html](/home/hatch/workspace/hoshikuzu-survival/index.html) に実装しました。作業記録は [.prompts/02-demo-harness.md](/home/hatch/workspace/hoshikuzu-survival/.prompts/02-demo-harness.md) に追加しました。コミットと push は行っていません。
+
+### 確認方法
+
+ブラウザで `index.html` を開き、「武器調整デモを開く」を選ぶか、URL の末尾に `?demo` を付けます。
+
+1. 「追加」またはフィールドのクリック・タップで不死ダミーを配置します。「静止中／移動中」で追尾を切り替えられます。敵は自然に湧きません。
+2. 各武器の Lv 1〜5 を選び、「発動」を押します。攻撃は即時に始まり、「全武器を停止」で止められます。
+3. フィールド下部で FPS、敵数、敵・弾・星屑のプール使用量、命中数、累積ダメージを確認できます。
+
+### 検証結果
+
+- `?demo` の発動・停止、ダミーの静止・移動、敵プールの上限と再利用を Node.js で確認しました。
+- `?selftest` のデモ用検証は、全6武器 × Lv 1〜5 の30通りで命中とダメージを確認しました。本編の自動プレイ検証は第2段階の範囲です。
+- HTML は約26 KBで、外部依存も外部リソース参照もありません。SCHEMA.md に指定のない弾速などは調整用の値として `DATA.demo` にまとめました。
+- Chromium が環境の権限制限で起動できなかったため、実ブラウザでの表示と390px幅でのドラッグは未確認です。
+- トップページからの本編開始、自然スポーン、星屑回収とレベルアップ・3択、クリア・敗北、GitHub Pages での公開確認は今回の範囲外です。
+tokens used
+63,452
+第1段階の `?demo` を [index.html](/home/hatch/workspace/hoshikuzu-survival/index.html) に実装しました。作業記録は [.prompts/02-demo-harness.md](/home/hatch/workspace/hoshikuzu-survival/.prompts/02-demo-harness.md) に追加しました。コミットと push は行っていません。
+
+### 確認方法
+
+ブラウザで `index.html` を開き、「武器調整デモを開く」を選ぶか、URL の末尾に `?demo` を付けます。
+
+1. 「追加」またはフィールドのクリック・タップで不死ダミーを配置します。「静止中／移動中」で追尾を切り替えられます。敵は自然に湧きません。
+2. 各武器の Lv 1〜5 を選び、「発動」を押します。攻撃は即時に始まり、「全武器を停止」で止められます。
+3. フィールド下部で FPS、敵数、敵・弾・星屑のプール使用量、命中数、累積ダメージを確認できます。
+
+### 検証結果
+
+- `?demo` の発動・停止、ダミーの静止・移動、敵プールの上限と再利用を Node.js で確認しました。
+- `?selftest` のデモ用検証は、全6武器 × Lv 1〜5 の30通りで命中とダメージを確認しました。本編の自動プレイ検証は第2段階の範囲です。
+- HTML は約26 KBで、外部依存も外部リソース参照もありません。SCHEMA.md に指定のない弾速などは調整用の値として `DATA.demo` にまとめました。
+- Chromium が環境の権限制限で起動できなかったため、実ブラウザでの表示と390px幅でのドラッグは未確認です。
+- トップページからの本編開始、自然スポーン、星屑回収とレベルアップ・3択、クリア・敗北、GitHub Pages での公開確認は今回の範囲外です。
