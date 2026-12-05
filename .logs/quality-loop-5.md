@@ -82,3 +82,9 @@ Major 5 / Minor 6。親側の照合結果:
 2. 音（40点）— 聴感確認と作り込みは依然手つかず。
 3. ミニマップの視認性（小物との見分け）と電話幅のレターボックス帯の扱い。
 4. 実機プロファイル（フレーム時間/確保）— GPT の最適化指摘の検証。
+
+## 公開記録
+- コミット: 85e0cf8（本体）。API で author/committer = ueda-misaki を確認。
+- GitHub Pages: status=built。ライブ照合: index.html / lib/phaser.min.js /
+  js/main.js / js/simulation.js / assets/player.webp の MD5 がローカル検証済みと全て一致。
+- Issue #10 は CLOSED。
