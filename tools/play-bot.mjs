@@ -1,0 +1,159 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import vm from 'node:vm';
+
+// PLAN v7: nearest dust, density-weighted kiting and a fixed upgrade priority.
+const POLICY = {
+  threatRadius: 140, magnetMargin: 20, gemWeight: 1,
+  repulsionScale: 100, heavyThreatMultiplier: 3, edgeMargin: 100, edgeWeight: 2,
+  decisionTicks: 6, sampleSeconds: 10, deathBinSeconds: 30
+};
+
+function steer(world, move) {
+  const { player, width, height } = world;
+  let nearest, nearestSquared = (player.magnet + POLICY.magnetMargin) ** 2;
+  // Search outside the magnet first; fall back to any dust elsewhere in the world.
+  let farthestLimit = Infinity, distant;
+  for (const gem of world.dust.items) {
+    if (!gem.active) continue;
+    const squared = (gem.x - player.x) ** 2 + (gem.y - player.y) ** 2;
+    if (squared < nearestSquared) {
+      nearest = gem;
+      nearestSquared = squared;
+    } else if (squared < farthestLimit) {
+      distant = gem;
+      farthestLimit = squared;
+    }
+  }
+  const gem = nearest ?? distant;
+  const idleAngle = world.time * 0.35;
+  move.x = Math.cos(idleAngle);
+  move.y = Math.sin(idleAngle);
+  if (gem) {
+    const dx = gem.x - player.x, dy = gem.y - player.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    move.x = POLICY.gemWeight * dx / distance;
+    move.y = POLICY.gemWeight * dy / distance;
+  }
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const dx = player.x - enemy.x, dy = player.y - enemy.y;
+    const squared = dx * dx + dy * dy;
+    if (squared === 0 || squared >= POLICY.threatRadius ** 2) continue;
+    const heavy = enemy.type === 'boss' || enemy.elite;
+    const weight = POLICY.repulsionScale * (heavy ? POLICY.heavyThreatMultiplier : 1) / squared;
+    move.x += dx * weight;
+    move.y += dy * weight;
+  }
+  const edgePush = (position, extent) => POLICY.edgeWeight * (
+    Math.max(0, 1 - position / POLICY.edgeMargin) -
+    Math.max(0, 1 - (extent - position) / POLICY.edgeMargin)
+  );
+  move.x += edgePush(player.x, width);
+  move.y += edgePush(player.y, height);
+}
+
+function run(H, seed) {
+  const { WORLD, simulation } = H.DATA;
+  // createGame wraps createWorld and supplies progression, weapons and encounters.
+  const world = H.createGame(WORLD.width, WORLD.height, H.selftestRandom(seed), {});
+  H.setPhase(world, 'playing');
+  const move = { x: 0, y: 0 };
+  const samples = [];
+  let nextSample = 0;
+  const sample = () => {
+    if (world.time < nextSample) return;
+    samples.push({ seconds: nextSample, level: world.level, hp: world.player.hp });
+    nextSample += POLICY.sampleSeconds;
+  };
+  sample();
+  while (world.phase === 'playing') {
+    if (world.ticks % POLICY.decisionTicks === 0) steer(world, move);
+    H.simulate(world, simulation.step, move, world.enabled);
+    while (world.phase === 'upgrade') {
+      const choices = world.choices;
+      const choice = choices.find(id => id.startsWith('evolve-')) ??
+        choices.find(id => H.DATA.weapons[id] && !world.enabled.has(id)) ??
+        choices.find(id => H.DATA.weapons[id]) ?? choices[0];
+      H.chooseUpgrade(world, choice);
+    }
+    world.soundEvents.clear();
+    sample();
+  }
+  const died = world.phase === 'defeat';
+  return {
+    seed, survivalSeconds: world.time, died, deathSeconds: died ? world.time : null,
+    // simulate applies contact damage but does not retain the attacker.
+    deathCause: died ? '不明' : null, samples, kills: world.kills,
+    weapons: Object.fromEntries(Array.from(world.enabled, ([id, { level, evolved }]) => [id, { level, evolved }]))
+  };
+}
+
+function quantile(sorted, fraction) {
+  if (!sorted.length) return null;
+  const index = (sorted.length - 1) * fraction;
+  const lower = Math.floor(index);
+  return sorted[lower] + (sorted[Math.ceil(index)] - sorted[lower]) * (index - lower);
+}
+
+function summarize(runs, H) {
+  const duration = H.DATA.difficulty.duration;
+  const deathsByTime = Array.from({ length: Math.ceil(duration / POLICY.deathBinSeconds) }, (_, index) => ({
+    start: index * POLICY.deathBinSeconds, end: (index + 1) * POLICY.deathBinSeconds, count: 0
+  }));
+  const deathsByCause = {};
+  for (const run of runs.filter(run => run.died)) {
+    deathsByTime[Math.floor(run.deathSeconds / POLICY.deathBinSeconds)].count++;
+    deathsByCause[run.deathCause] = (deathsByCause[run.deathCause] ?? 0) + 1;
+  }
+  const progression = Array.from({ length: Math.floor(duration / POLICY.sampleSeconds) + 1 }, (_, index) => {
+    const samples = runs.flatMap(run => run.samples[index] ?? []);
+    const levels = samples.map(sample => sample.level).sort((a, b) => a - b);
+    const hp = samples.map(sample => sample.hp).sort((a, b) => a - b);
+    return {
+      seconds: index * POLICY.sampleSeconds, count: samples.length, levelMedian: quantile(levels, 0.5),
+      hpQ1: quantile(hp, 0.25), hpMedian: quantile(hp, 0.5), hpQ3: quantile(hp, 0.75)
+    };
+  });
+  const weaponAcquisition = Object.fromEntries(H.weaponIds.map(id => [
+    id, runs.filter(run => Object.hasOwn(run.weapons, id)).length / runs.length
+  ]));
+  return { deathsByTime, deathsByCause, progression, weaponAcquisition };
+}
+
+function main() {
+  let count = 30, out;
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--out' && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
+    else if (args[i] === '--runs' && /^[1-9]\d*$/.test(args[i + 1] ?? '')) count = Number(args[++i]);
+    else throw new Error('Usage: node tools/play-bot.mjs [--runs 30] [--out path]');
+  }
+  if (!Number.isSafeInteger(count)) throw new Error('--runs must be a positive safe integer');
+  const context = vm.createContext({});
+  context.window = context;
+  const load = name => vm.runInContext(readFileSync(new URL('../js/' + name + '.js', import.meta.url), 'utf8'), context, { filename: name + '.js' });
+  load('data');
+  // The simulation does not need the browser error handlers in diagnostics.js.
+  context.Hoshikuzu.recordError = (source, error) => { throw new Error(source + ': ' + error); };
+  load('simulation');
+  const H = context.Hoshikuzu;
+  const start = performance.now();
+  const runs = Array.from({ length: count }, (_, index) => run(H, (H.DATA.selftest.seed + index) >>> 0));
+  const summary = summarize(runs, H);
+  const runtimeSeconds = (performance.now() - start) / 1000;
+  const deathCauseNote = '不明: sim は致死打を与えた敵を保持しない';
+  const result = { runtimeSeconds, deathCauseNote, policy: POLICY, summary, runs };
+  if (out) writeFileSync(out, JSON.stringify(result, null, 2) + '\n');
+  console.log(`${count} runs in ${runtimeSeconds.toFixed(2)}s; ${runs.filter(run => !run.died).length} cleared`);
+  console.log(deathCauseNote);
+  console.table(summary.deathsByTime);
+  console.log('Deaths by cause:', summary.deathsByCause);
+  console.table(summary.progression);
+  console.log('Weapon acquisition:', summary.weaponAcquisition);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try { main(); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}

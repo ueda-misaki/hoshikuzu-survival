@@ -1,0 +1,2261 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a245a1-271b-7c50-b739-ed7ffd82c9df
+--------
+user
+# Codex 指示書 26 — 計測器4点の構築 (Issue #11、品質ループ第6回・フェーズA)
+
+あなたはこのリポジトリの実装者です。まず次を全部読んでください:
+- `PLAN.md` の **v7 節**（本回の正本。特に「計測器」「事前登録する数値目標」）
+- `AGENTS.md`（作業ルール）／ `SCHEMA.md`（数値の正本）
+
+## 今回の範囲（厳守）
+- 作るのは `tools/` 以下の計測器4点だけ。**ゲーム本体のコード（js/、index.html、
+  assets/）は一切変更しない**。tools/ は GitHub Pages のゲームには載せない
+  （index.html から参照しない）。
+- 新規 npm 依存は追加しない。ブラウザ自動化は `tests/regression.mjs` と同じ流儀
+  （`puppeteer-core` を import、実行パスは環境変数 `PUPPETEER_EXECUTABLE_PATH`、
+  既定 `/opt/hatch/bin/hatch-chromium-sandbox`）。
+- git commit / push はしない。完了報告は末尾の形式で。
+
+## 計測器 1: tools/audio-analyze.mjs（純 Node、Chromium 不要）
+目的: 音の品質を「雰囲気」でなく数値で測る。
+- `node:vm` で `js/audio.js` を読み込む。実 AudioContext の代わりに **記録用フェイク** を
+  `window.AudioContext` として注入する:
+  - `createOscillator()` / `createGain()` は実ノードの代わりに記録オブジェクトを返し、
+    `type`、`frequency` の setValueAtTime / exponentialRampToValueAtTime、
+    gain の自動化イベント、`connect()` の接続関係（どの GainNode につながったか）、
+    `start(t)` / `stop(t)` を全部記録する。GainNode に `.label` が設定されていたら
+    それも保持する（将来のレイヤー帰属のため）。
+  - `currentTime` はツール側の仮想時計。`state` は 'running'、`resume()` は解決済み
+    Promise、`destination` はダミーノード。
+  - audio.js は `setInterval` で音楽スケジューラを回す。ツールはフェイクタイマーを
+    提供し、仮想時計を 10ms 刻みで進めながらタイマーを手動で発火させ、決定的に再現する。
+- 駆動手順: `Hoshikuzu.setupSound(recordError)` を取得 → `start(true)` →
+  フェーズごとに仮想時間を 12 秒進める。
+  - `sound.setIntensity` が存在すれば calm (0.15,false) / combat (0.75,false) /
+    boss (0.75,true) の3フェーズを測る。存在しなければ legacy として現行ループ
+    1フェーズだけを測る（現行コードが対象なので今回は legacy になる想定）。
+  - フェーズ切替時は `stopMusic()` 相当で前フェーズの発音を止めてから次へ。
+    できない場合はフェーズごとに vm コンテキストを作り直してよい。
+- 解析（フェーズごとに集計）:
+  - 各発音イベントのエネルギー近似 = ピークゲイン² × 持続時間。周波数は
+    ランプの時間平均で代表させ、帯域 bass <250 / mid 250–2000 / high 2k–8k /
+    sparkle >8k に配分する（基本波ベースの近似であることを出力に明記）。
+  - 帯域別エネルギー比率（dB 表示も併記）、スペクトル重心（エネルギー加重平均周波数）、
+    統合 RMS 近似値、同時発音オシレータ数の最大値（区間スイープで算出）、
+    バス/レイヤー別の発音数（接続チェーンと `.label` から帰属）。
+- SE ジッターモード (`--se <name>` オプション): `sound.play()` に該当 SE 名を含む
+  Set を渡す呼び出しを、gap を空けて50回行い、master バスへ出た発音の開始周波数と
+  ピークゲインの列を採取し、平均・標準偏差・最小・最大を出す。
+- 出力: `--out <path>` で JSON を保存し、標準出力には人間向けサマリ（フェーズ別の
+  帯域比率・重心・RMS・最大同時発音数）を印字する。終了コードは正常時 0。
+
+## 計測器 2: tools/sheet-check.mjs（Chromium 使用）
+目的: スプライトシートのフレーム一貫性を機械判定する。
+- 引数: `node tools/sheet-check.mjs <画像パス> <フレーム数> [--out <path>]`
+  （シートは横一列・等幅フレームを前提とする）。
+- Chromium のページ内で画像を読み、canvas に描いて `getImageData` で解析する。
+  フレーム毎に: alpha 閾値（例: 16）を超える画素の bbox（x/y/幅/高さ）、
+  alpha 加重の重心、alpha 被覆率（不透明画素/フレーム面積）、足元位置（bbox 下端 y）。
+- 判定閾値（PLAN v7 の事前登録値。ツール内の定数として PLAN の値を写し、出典コメントを付ける）:
+  bbox 幅・高さのばらつき ≤ 中央値の 12%、足元上下動 ≤ フレーム高の 4%、
+  重心の水平ドリフト ≤ フレーム幅の 6%、alpha 被覆率の相対変動 ≤ 25%。
+- 出力: フレーム毎の測定表＋各項目の PASS/FAIL＋総合判定。FAIL 時は終了コード 1。
+  `--out` で JSON も保存する。PNG と WebP の両方に対応すること。
+
+## 計測器 3: tools/perf-profile.mjs（Chromium 使用）
+目的: 実機に近い負荷でのフレーム時間を測る。
+- puppeteer-core で 390×844 のビューポートを開き、CDP
+  `Emulation.setCPUThrottlingRate` で **CPU 4倍スロットル** をかける。
+- ページ読み込み前に `evaluateOnNewDocument` で `requestAnimationFrame` を
+  フックし、全フレームの時刻差分を `window.__frameTimes` に記録する仕掛けを注入する。
+- ゲームの開始とボス戦区間への到達は、`tests/regression.mjs` の確立パターンを踏襲する
+  （`?demo` を開き `__hoshikuzuDebug.button('demo-boss')` 相当でボスを召喚し、
+  `__hoshikuzuDebug.state` で状態を監視する）。プレイヤー入力は、回帰テストの
+  タッチドラッグのパターンを参考に、ボス戦の間ゆっくり円を描くよう定期的に送る。
+- 計測区間: ボス出現（警告開始）から 45 秒間。その区間のフレーム時間について
+  p50 / p95 / p99、>33.4ms のドロップフレーム数と比率、>50ms の数、総フレーム数を出す。
+- 出力: 標準出力サマリ＋ `--out <path>` で JSON 保存。ゲームが開始できない/
+  ボスに到達できない場合は、その旨を明示して終了コード 2（推測で数値を出さない）。
+
+## 計測器 4: tools/play-bot.mjs（純 Node、Chromium 不要）
+目的: 人間風ボットの自動プレイからテレメトリを取り、磨きの判断材料にする。
+- `tests/regression.mjs --simulation` と同じ流儀で、`node:vm` に `js/data.js`、
+  `js/diagnostics.js` のスタブ、`js/simulation.js`（必要なら `js/selftest.js`）を
+  読み込み、`Hoshikuzu.createWorld` / `Hoshikuzu.simulate` / `Hoshikuzu.chooseUpgrade`
+  を使って実時間なしで 300 秒ランを回す。
+- ボットの移動ポリシー（固定。人間風）:
+  - 基本: 吸引範囲の少し外も含め、最寄りの星屑（ジェム）の方向へ移動する。
+  - 回避: 半径 140px 以内の敵について、距離の逆数で重み付けした反発ベクトルを加える
+    （敵密度の高い方向から離れるカイト移動）。
+  - ボス/エリートが近ければ反発を強める。端ではワールド内へ押し戻す。
+  - ポリシーの定数はツール冒頭にまとめ、PLAN の記述と一致させる。
+- アップグレード選択ポリシー（固定優先順位）: 進化候補 > 未所持武器 > 既存武器の
+  強化 > ステータス系（速度/最大HP/吸引）。`world.choices` から該当するものを選ぶ。
+- 記録（ラン毎）: 生存秒数、死亡したか、死亡時刻、**致死打を与えた敵種**
+  （sim の状態から特定できる場合のみ。特定の仕組みが無ければ「不明」と記録し、
+  近接していた敵種を参考値として併記してよいが、その場合は参考値であることを明記）、
+  10秒ごとのレベルと HP、取得した武器と最終レベル/進化、撃破数。
+- 集計（`--runs 30` 既定）: 30秒ビン別の死亡数、原因（敵種）別の死亡数、
+  時刻別レベルの中央値、武器別の取得率、10秒ビン別の HP 中央値と第1/第3四分位。
+- 出力: 標準出力サマリ＋ `--out <path>` で JSON 保存（ラン毎の生データも含める）。
+  30ランが妥当な時間（目安 5分以内）で終わること。終わらなければステップ効率を
+  見直し、その旨を報告する。
+
+## 検証（あなた自身で行うこと）
+- audio-analyze と play-bot は純 Node なので **必ず実走** させ、現行ビルドでの
+  出力サマリを報告に含める（audio は legacy フェーズの数値、play-bot は30ランの集計）。
+- sheet-check と perf-profile は、あなたのサンドボックスで Chromium が起動できない
+  場合は無理に通そうとせず、`node --check` と、ブラウザ不要部分（引数処理・集計関数）の
+  単体確認までを行い、「実ブラウザでの実走は未確認」と正直に報告する
+  （実走確認は親側で行う）。起動できるなら実走結果も報告する。
+- 既存ファイルを変更していないことを `git status` で確認して報告する。
+
+## 完了報告の形式
+- 作成したファイル一覧と、各ツールの使い方（コマンド例）。
+- audio-analyze / play-bot の実走結果サマリ（実数値）。
+- sheet-check / perf-profile の確認範囲（実走できたか、未確認か）。
+- PLAN v7 の「計測器」節の各要件をどう満たしたか、満たせなかった点とその理由。
+
+codex
+PLAN v7、AGENTS.md、SCHEMA.md と既存の回帰テストを読み、ゲーム本体に手を入れずに計測器を実装します。ブラウザ検証には cloud-desktop スキルを参照します。
+exec
+/bin/bash -lc "git status --short; cat AGENTS.md SCHEMA.md; rg -n 'v7|計測器|事前登録' PLAN.md; cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 24ms:
+ M PLAN.md
+?? .logs/codex-run28.log
+?? .prompts/26-instruments-q6.md
+?? node_modules/
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+# SCHEMA — データ定義（この表が数値の正本）
+
+## 武器 (weapons) — Lv1基準、強化は倍率/個数追加
+| id | 名前 | 方式 | 基礎ダメージ | 間隔/速度 | 備考 |
+|---|---|---|---|---|---|
+| senbei | 星煎餅ブーメラン | 最寄りへ投擲→帰還 | 12 | 1.1秒 | Lvで本数+1 (最大3) |
+| vacuum | 真空ドラム | 自機中心AoE | 10 | 2.6秒 | 半径110px、ノックバック強 |
+| marimba | 液体金属マリンバ | ランダム方向連射 | 7 | 0.45秒 | Lvで同時発射数+ |
+| orb | 星屑オーブ | 周回衛星 | 9 | 回転 2.4rad/s | 半径64px、Lvで個数+1 (最大4) |
+| laser | 焼きたてレーザー | 最寄りへビーム | 22 | 2.2秒 | 貫通、0.25秒表示 |
+| sugar | 粉糖スプレー | 移動方向扇形 | 4/0.2秒 | 持続 | 半径90px・扇60度 |
+
+強化共通: Lv上昇ごとに ダメージ ×1.25（端数四捨五入）、Lv5 が上限。
+
+## 敵 (enemies)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| slime | 焦げスライム | 18 | 55 | 8 | 1 | 0秒〜 |
+| golem | 煎餅ゴーレム | 140 | 28 | 16 | 5 | 60秒〜 |
+| rice | 米粒 | 8 | 105 | 5 | 1 | 120秒〜 |
+
+- スポーン: 画面外周から。間隔 = max(0.35, 1.4 - 経過秒×0.0035) 秒。
+- 敵HPスケール: ×(1 + 経過秒/150)。
+- 同時上限 300体（超過分はスポーン保留）。
+
+## プレイヤー / 成長
+- HP 100、速度 165 px/s、吸引半径 70px、接触無敵時間 0.5秒。
+- 経験値: 次レベル必要量 = 5 + (Lv-1)×4。
+- アップグレード候補: weapons の未所持取得 / 所持武器の強化（Lv5未満）/
+  速度+8% / 最大HP+20＆即時20回復 / 吸引+25px。候補から重複なし3つを抽選。
+
+## 手触り (feel) — 品質ループ第1回で追加（この表が正本）
+| 項目 | 値 | 備考 |
+|---|---|---|
+| ヒットストップ（通常撃破） | 40ms | sim のみ停止、描画は継続 |
+| ヒットストップ（ゴーレム撃破） | 80ms | 同時多発時は上限 90ms でクランプ |
+| 被弾フラッシュ | 80ms 白フラッシュ | 敵スプライトに白を重ねる |
+| ノックバック | インパルス 140px/s、減衰 τ=0.12s | 真空ドラムは従来通り強め (320px/s) |
+| 死亡パーティクル | 星型 8〜14個、寿命 0.35〜0.6s | プール上限 400 |
+| ダメージ数字 | 上昇 40px/s、寿命 0.6s、12px | プール上限 60、?demo で ON/OFF 可 |
+| 画面シェイク | プレイヤー被弾時のみ 振幅 4px、150ms 減衰 | 撃破では揺らさない |
+| 発射フラッシュ | 60ms | ブーメラン/マリンバ/レーザーの発射元 |
+
+## 音 (sound) — 品質ループ第1回で追加
+- BGM: Web Audio 合成のみ（外部ファイルなし）。明るい長調のアルペジオループ、
+  約112 BPM、控えめな音量（ゲイン 0.15 以下）。開始タップ後にのみ再生（自動再生規制）。
+- SE: ヒット/撃破/被弾/レベルアップ/星屑回収を周波数と波形で重ね分けし、
+  同時発音は上限を設ける（過密時は間引く）。
+- ミュートボタンは従来通り必須。ミュート操作で WASD フォーカスを壊さない
+  （Issue #5 の修正を回帰させない）。
+
+## イベント / ボス (v3) — 品質ループ第2回で追加（この表が正本）
+
+### 新敵: 焼き海苔カラス (crow)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 出現 |
+|---|---|---|---|---|---|---|
+| crow | 焼き海苔カラス | 12 | 190 | 7 | 2 | 150秒〜 |
+
+- 動き: 出現時にプレイヤーがいた位置へ向けて方向を固定し、直線で画面を横切る。
+  方向の再設定はしない。画面外へ十分離れたら消滅（星屑は落とさない）。
+- スポーン: 通常スポーンの抽選に 150秒以降 20% の重みで混ざる（間隔式は従来通り）。
+
+### 中間イベント
+| 時刻 | イベント | 内容 |
+|---|---|---|
+| 90秒 | 米粒ラッシュ | 10秒間、通常スポーンに加えて米粒を 0.25秒間隔で画面外周の全方位から追加スポーン。開始時にバナー「米粒ラッシュ！」＋美咲セリフ1行を表示 |
+| 180秒 | エリートゴーレム | ゴーレムを 1.8倍スケール＋色替え（濃い焦げ色）で1体スポーン。HP は通常ゴーレムの ×12（時刻スケール適用後の値に掛ける）。撃破で大ジェム（星屑15）＋回復おにぎりを落とす |
+
+### 回復アイテム: 回復おにぎり (heal item)
+- 拾うと HP +30（最大HPを超えない）。エリート撃破位置に出現し、吸引対象にはならない
+  （プレイヤーが触れて取得）。出現から 20秒で消滅。スプライトは GPT 生成。
+
+### ボス: 大焦げゴーレム王 (boss)
+| 項目 | 値 |
+|---|---|
+| 出現 | 240秒に1回だけ（プレイヤー生存時のみ）。画面上端の外から登場 |
+| HP | 2400（固定。時刻スケールは掛けない） |
+| 速度 | 追尾 34 px/s |
+| 接触ダメージ | 20 |
+| 突進 | 6秒ごと: 0.7秒の予告（本体が点滅＋小シェイク 2px）→ 予告終了時点のプレイヤー位置へ 260 px/s で 0.8秒直進 |
+| 子分召喚 | 12秒ごと: スライム/米粒を合計 4〜6体、ボス周囲に召喚（敵上限 300 は尊重） |
+| 表示サイズ | 約 150px（スプライトをスケール描画） |
+| HPバー | 画面上部に常時表示（ボス生存中のみ）。名前「大焦げゴーレム王」併記 |
+| 撃破報酬 | 星屑 40 分のジェム群 ＋ 結果画面に「ボス撃破！」の行 |
+| 未撃破で 300秒 | 通常クリアとして扱い、結果画面に「ボスは倒せなかったけど生き残った！」の行 |
+
+- ボスHP 2400 の根拠: Lv10〜14・武器複数所持時の想定集中 DPS を約 55〜80 と見積もり、
+  回避しながらの実効命中率を加味して 30〜45秒で倒せる量に置いた（第3回で実測調整）。
+
+## アニメーション (v3) — コード変換のみ、新規フレームなし
+| 対象 | 変換 | 値 |
+|---|---|---|
+| 全敵 | 歩行ボブ | 上下 ±2px、周期は速度連動（約 6〜9Hz を種別で変える） |
+| 全敵 | 移動傾き | 移動方向の横成分で ±0.08 rad |
+| 全敵・プレイヤー | 被弾スカッシュ | 被弾後 120ms、縦 0.85倍/横 1.12倍へ減衰 |
+| ボス | 呼吸スケール | 1 ± 0.03、周期 2.4秒 |
+- いずれも render 側の変換のみ。プール済みオブジェクトの再利用を崩さず、
+  ホットパスで毎フレーム新規オブジェクトを確保しない。
+
+## 武器進化 (v4) — 品質ループ第3回で追加（この表が正本）
+
+前提: Lv5 ダメージ = 基礎 ×1.25^4（四捨五入）で senbei 29 / vacuum 24 / marimba 17 /
+orb 22 / laser 54 / sugar 10。進化は Lv5 の武器を置き換える別ティア（Lv の概念なし、
+追加強化の対象にならない）。狙いは実効 DPS +60〜80% ＋ 仕組みの捻り1つ。
+
+| 元武器 | 進化名 | ダメージ | 変更点（捻り） | 実効DPS根拠 |
+|---|---|---|---|---|
+| senbei | 巨大星煎餅ドリル | 34 | 弾サイズ ×1.8、貫通（進路上の敵を全てヒット）、帰還速度 ×1.35（turnAfter 短縮＋弾速増） | 単体 +17% だが貫通で群れ相手は命中数が跳ね上がり実効 +60% 級 |
+| vacuum | 真空ドラム・改 | 26 | 半径 110→150、0.25秒後に 60% ダメージ (16) の第2波 | 1周期 26+16=42 vs Lv5 24 で +75% |
+| marimba | マリンバ・ラプソディ | 19 | 同時発射数 = Lv5 の数 +2、最寄りの敵へ緩やかに誘導 (旋回 3.5 rad/s) | 発射数と単発の積で約 +56%、誘導で命中率が上がり実効 +70% 級 |
+| orb | 星屑コンステレーション | 25 | オーブ数 6（Lv5 は最大4）、半径 64→84 | 個数 +50% × 単発 +14% で約 +71% |
+| laser | ツイン・カリカリビーム | 48/本 | 最も近い敵2体へ同時2本。対象が1体しかいない場合は2本ともその対象に収束 | 2体相手で 96 相当、単体収束でも 96 vs 54 で +78% |
+| sugar | 粉糖ブリザード | 11/0.2秒 | 扇 60°→90°、半径 90→120、ヒットした敵に 30% 鈍足を 1秒付与（範囲内では更新） | 面積約2.7倍＋単発 +10%。単体火力より制圧力型 |
+
+- 進化の提示: 所持武器が Lv5 かつ未進化なら、その進化がレベルアップ候補プールに入る。
+  進化可能な武器が1つ以上ある場合、3択のうち最低1枠は進化候補にする（複数ある場合は
+  その中から抽選）。進化の選択肢は進化名で表示し、金色の「進化」バッジ＋武器ごとに
+  異なるアイコン色で通常の強化と区別する（バッジはコード描画。素材化しない）。
+- 進化後の武器は強化候補・新規取得候補のどちらにも出ない。進化は1武器につき1回のみ。
+- ?demo: 各武器の装備ボタンに進化状態を直接選べる操作を追加する（進化名で表示）。
+
+## ボス登場演出 (v4) — 第2回の見せ方問題への修正（この節が正本）
+- 240秒: 警告バナー「警告：大焦げゴーレム王が近づいている！」を 1.5秒表示する。
+  同時にボスは画面上端の外から 1.5秒かけて所定位置まで降下する（登場フェーズ）。
+- 登場フェーズ中: ボスは無敵（ダメージを受けない）、接触ダメージも突進も召喚もしない。
+- HPバーは登場完了後にのみ表示する。ボスが HPバーの下に隠れる瞬間を作らない。
+- 突進/召喚タイマーは登場完了時点から数え始める。ボスHP 2400 等の数値は無変更。
+
+## カラス警告 (v4) — 視認性の修正（この節が正本）
+- カラスのスポーンが決まったら、実スポーンの 0.5秒前に侵入側の画面端（カラスの
+  レーン位置）へ小さな三角/矢印インジケータを表示する。警告中はカラス本体は存在しない。
+- カラスのスプライト描画に、控えめなドロップシャドウ（本体の少し下に半透明の楕円）を付ける。
+- カラスの数値（HP/速度/接触/出現率）は無変更。
+
+## エフェクト素材 (v4) — GPT 生成（この節が正本）
+| id | 用途 | 使い方 |
+|---|---|---|
+| fx-burst | 撃破時の星型バースト | 敵撃破位置にプール済みインスタンスを出し、拡大＋フェードで 0.3秒表示。同時上限 40 |
+| fx-levelup | レベルアップのリング/光柱 | プレイヤー位置に拡がるリング＋上昇する光柱を 0.6秒表示 |
+- どちらも第1回と同じスタイルアンカー＋マゼンタキーイングで生成し、原画は assets/src/。
+- 進化アイコンのバッジはコード描画（小さな表示サイズではスプライトが潰れて読めないため）。
+
+## 演出 (v5) — 品質ループ第4回で追加（この節が演出定数の正本）
+
+前提: 本節の数値は全て **表示・演出のみ**。sim のダメージ/出現/成長には一切影響しない
+（コンボもスコア表示のみ）。バランス数値は v4 までの定義を全て凍結する。
+
+### エラー表示方針 (v5) — 欠陥A の修正
+- 表示バナー (#error) を出すのは **メインループの失敗 (frame の catch / loopFailed) と
+  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+  バナーを出さず、デバッグログへ記録する。
+- デバッグログ: 時刻＋種別＋メッセージを保持（直近 20 件まで、総カウンタ別持ち）。
+  ?demo 画面に一覧表示する。通常プレイ画面には一切出さない。
+- selftest の「エラーなし」表示は「致命的エラーなし」の意味に読み替える
+  （非致命的ログがあれば件数を併記する）。
+
+### テキスト選択の抑止 (v5) — 欠陥B の修正
+- html, body, canvas, .stats, .game-overlay, .encounter, button 等の UI 全体に
+  `user-select:none; -webkit-user-select:none; -webkit-touch-callout:none`。
+- プレイ面 (canvas と .game-arena) は `touch-action:none`（canvas は既存）。
+- pointerdown（ドラッグ開始）で既存の選択範囲をクリアする。ドラッグ中の
+  preventDefault は選択誤爆の抑止に必要な範囲に限り、ボタン/3択のタップは壊さない。
+
+### アニメーション (v5)
+| 対象 | 内容 | 値 |
+|---|---|---|
+| プレイヤー | 第2ポーズ（がんばり顔/武器振り）との交互表示 | 攻撃周期に同期、切替 0.18秒 |
+| スライム | 第2ポーズ（つぶれ）との交互表示 | 歩行ボブ周期に同期 |
+| 敵全般 | 出現ポップ | 0.12秒で 0.6→1.0 スケール |
+| 敵全般 | 死亡ディゾルブ | バーストに加え本体が 0.18秒で 1.3倍＋フェード |
+| プレイヤー | ダッシュ傾き | 移動方向へ最大 0.12 rad（既存の敵傾きとは別） |
+| プレイヤー | 足元トレイル | 移動中 0.06秒ごとに星屑チップ（プール上限 120、寿命 0.3秒） |
+
+- 第2ポーズ素材: player-pose2 / enemy-slime-pose2（GPT 生成、第1回と同一パイプライン）。
+  別人化したら再生成は最大2回まで。それでもダメならコード変換のみに落とす。
+
+### ジュース (v5)
+| 項目 | 値 | 備考 |
+|---|---|---|
+| コンボ | 2.0秒以内の連続撃破で +1、窓を過ぎたらリセット | HUD に「○コンボ」表示、10 ごとにスケールポップ。スコア表示のみ |
+| レベルアップ演出 | 画面フラッシュリング＋上昇する星 12個 | 既存 fx-levelup と併用、0.6秒 |
+| 低HPビネット | HP < 30% で画面端が赤くパルス | 周期 1.2秒、最大不透明度 0.25 |
+| ボスHPゴースト | 白バーが実HPに 0.5秒遅れて追従 | ダメージの見える化のみ |
+| スローモーション | エリート/ボス撃破時 0.3秒・時間倍率 0.3 | sim の step は固定のまま **入力時間の倍率** で実装し不変条件を保つ。難しければヒットストップ 150ms 延長で代替（判断を記録） |
+| 武器トレイル | ブーメラン残像 3個 / レーザー発射前チャージ発光 0.15秒 / マリンバ音符スプライト | 音符は GPT 生成の小素材 (fx-note)、浮遊＋フェード 0.5秒、プール上限 40 |
+
+### UI (v5)
+| 項目 | 内容 |
+|---|---|
+| HPバー | 表示値を実HPへ滑らかに追従（減りは 8%/フレーム目安）、被弾時に白フラッシュ |
+| XPバー | HUD に XP バーを追加し充填をアニメーション。レベルアップ直前で金色に発光 |
+| 終盤表示 | 残り30秒から時計を「あと○秒」の緊急スタイル（赤＋拡大ポップ、1秒ごと） |
+| 結果画面 | 星（撃破数等）のカウントアップ表示、ランクスタンプ（ボス撃破=「工房防衛成功！」/ 生存=「守りきった！」/ 早期死亡=「次は守る！」相当）、結果別の美咲セリフ各1行以上 |
+| 美咲表情アイコン | HUD 隅に小アイコン。通常/被弾/歓喜（レベルアップ・ボス時）の3種を GPT 生成。被弾で 0.6秒、歓喜で 1.2秒表示して通常へ戻る |
+
+- ?demo トグル: コンボ表示 ON/OFF、スローモーション ON/OFF（OFF 時はヒットストップ
+  代替も切る）、エフェクト量（通常/控えめ）。
+
+## 不変条件 (invariants — テストで守る)
+- 武器は最大6種所持、各Lvは1〜5。
+- レベルアップ中は sim が停止する（敵も弾も動かない）。
+- 星屑はプール上限 500、超過時は最古を自動回収扱いにする。
+- 経過時間は 0〜300 の範囲外に出ない。300 到達で必ずクリア状態へ遷移。
+- (v3) ボスは 240秒に最大1体だけ出現する。ボスHPバーはボス生存中のみ表示される。
+- (v3) 米粒ラッシュは 85〜95秒の窓で1回だけ発火する。エリートは 180秒に1体だけ。
+- (v3) 回復おにぎりの回復で HP が最大HPを超えない。ボス撃破フラグは結果画面の
+  表示分岐に使われ、未撃破でも 300秒でクリアになる。
+- (v4) 進化は Lv5 の武器からのみ・1武器につき1回のみ。進化後の武器に強化候補は出ない。
+  進化可能な武器がある場合、レベルアップの3択には進化候補が最低1つ含まれる。
+- (v4) ボス登場フェーズ (240秒から1.5秒) の間、ボスは無敵で HPバーは表示されない。
+  HPバーが表示されるのは登場完了後のみ。
+- (v4) カラスは警告インジケータ表示 (0.5秒) が終わるまで出現しない。
+- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+  表示しない。バナーが出るのは loopFailed と起動失敗のみ。非致命的エラーは
+  デバッグログに記録され、タイマーは進み続ける。
+- (v5) ドラッグ操作でテキスト選択が発生しない (user-select 等の computed style と
+  選択範囲の空をテストで確認)。ボタン/3択パネルのタップは引き続き動作する。
+- (v5) コンボ数と演出は sim の数値 (ダメージ/出現/XP) に影響しない。
+  スローモーション中も sim の step は 1/60 固定で、300秒到達で必ずクリア遷移する。
+- (v5) バランス差分ガードの対象に v5 で追加した演出定数を含めない
+  （演出定数は DATA.presentation 等の別名前空間に置き、既存の数値名前空間を汚さない）。
+255:## v7 変更 (2026-12-05、品質ループ第6回 — 「一段高い Codex の使い方」: 計測器先行＋並行ワークストリーム)
+262:- 本回の方法論そのものが主題: **計測器を先に作り、数値で判断し、並行ワークストリームで
+272:### スコープ (v7)
+305:### 計測器 (tools/ — Pages には載せない。本編より先に作る)
+324:### 事前登録する数値目標（結果を見る前に固定する）
+374:| 計測器自体の誤り（フェイク AudioContext の近似など） | 近似の前提をレポートに明記し、実ブラウザの ?demo 目視/耳確認と併用 | 数値が実感と矛盾したら計測器側を先に疑い、検証方法を記録して直す |
+398:### 受け入れ基準 (v7)
+399:PLAN v7 の先行記載、計測器4点の完成とベースライン計測の保存、並行3WS＋統合ランの
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+exec
+/bin/bash -lc "sed -n '255,430p' PLAN.md; cat js/audio.js; rg -n 'simulation|puppeteer|demo-boss|touch|selftest|server' tests/regression.mjs; rg -n 'createWorld|simulate|chooseUpgrade|player.hp|choices|random|gems|elapsed' js/simulation.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+## v7 変更 (2026-12-05、品質ループ第6回 — 「一段高い Codex の使い方」: 計測器先行＋並行ワークストリーム)
+
+- 一次入力は小浜の指示（2026-12-05）: 「僕が直接 codex を使うんじゃなくて美咲を介して
+  codex を使ってるのは、より一段高いレベルの使い方をしてほしいから」「プロのゲーム
+  プランナーやエンジニアになったつもりで開発よろしく」。あわせて Phaser 版の実プレイで
+  「ゲームエンジンを入れたおかげですごく遊びやすくなった」と操作感が確定し、難易度は
+  従来通り「適度」= **バランス・難易度数値は本回も完全凍結**（差分ガードで機械確認）。
+- 本回の方法論そのものが主題: **計測器を先に作り、数値で判断し、並行ワークストリームで
+  実装し、統合ランでマージする**。感覚ではなく計測値で before/after を報告する。
+
+### 設計柱 (design pillars — 全ての演出判断はこの3つに照らす)
+1. **5分で気持ちよく薙ぎ倒す** — 爽快感とテンポが最優先。演出はこのためにある。
+2. **ビルドが育つ実感** — 選択と成長がプレイヤーに見えること。
+3. **星煎餅工房の世界観** — くすみ花柄・星煎餅・ありえない楽器のトーン一貫性。
+- WS3 の磨き判断は全て柱に照らして記録する。柱と矛盾する判断をしたら、その旨を
+  名前を挙げて .logs/quality-loop-6.md に書く（黙って入れない）。
+
+### スコープ (v7)
+- WS1 音: 適応型ミュージックエンジン（打楽器/ベース/メロディ/キラキラの4層を、
+  近傍敵数＋ボス状態から算出する強度でミックス）＋ SE のピッチ/ベロシティ・ジッター。
+- WS2 アニメ: 実フレームアニメーション（プレイヤー歩行4フレーム＋攻撃ボブ、
+  スライム4フレーム、ゴーレム2フレーム踏み鳴らし）。GPT 生成シートを sheet-check で
+  機械検証してから Phaser アニメーションとして統合する。
+- WS3 磨き: play-bot テレメトリ駆動の予告/視認性改善、ミニマップ可読性、
+  レターボックス帯の改善、タイトル画面のバージョン表記「Ver 1.6.0」。
+- やらないこと: バランス数値の変更、新武器/新敵/新イベント、ステージ追加、
+  セーブ/ランキング、Phaser 本体の差し替え、所有マップを越えたリファクタリング。
+
+### ファイル所有マップ (並行ワークストリーム — 所有外のファイルは触らない)
+| WS | 所有ファイル | 備考 |
+|---|---|---|
+| WS1 音 | `js/audio.js`, `js/scenes/GameScene.js` | GameScene は強度フィードの呼び出し側のため。world は読取専用 |
+| WS2 アニメ | `assets/`（新規シート＋ `assets/src/` 原画）, `js/scenes/BootScene.js`, `js/scenes/WorldView.js` | テクスチャ登録とエンティティ描画 |
+| WS3 磨き | `js/scenes/UIScene.js`, `js/scenes/DemoPanel.js`, `js/scenes/TitleScene.js`, `index.html`, `js/main.js` | HUD/ミニマップ/警告表示/帯/?demo トグル配線/バージョン表記 |
+| 凍結（誰も触らない） | `js/data.js`, `js/simulation.js`, `js/selftest.js`, `js/diagnostics.js`, `tests/` | 統合ランが理由つきで最小変更する場合のみ例外 |
+
+インターフェース契約（並行開始前に固定。契約を変えたくなったら統合ラン経由）:
+- 音: `sound.setIntensity(i, bossActive)`（i は 0..1）。GameScene が 250ms 間引きで
+  「プレイヤー近傍（半径 320px）の敵数 → i = min(1, 敵数/18)」とボス状態を算出して渡す。
+  レイヤーの GainNode には `.label`（'percussion'/'bass'/'melody'/'sparkle'）を付け、
+  audio-analyze がバス帰属を辿れるようにする。レイヤートグル API:
+  `sound.setLayer(name, on)` / `sound.layerState()`。
+- アニメ: BootScene がシートをフレーム分割して登録し、Phaser アニメーションを定義する。
+  トグルは `Hoshikuzu.presentationFlags.anim`（boolean、既定 true）。false のとき
+  WorldView は従来の単枚スプライト＋コード変換にフォールバックする。
+- ?demo トグル（WS3/DemoPanel）は上記2契約だけを使う。WS3 は audio.js / WorldView.js を
+  直接編集しない。
+- 統合順: **WS2 → WS1 → WS3** の順に main へマージする（素材→音→UI の依存順）。
+  競合は統合ランが解消し、理由を .logs/quality-loop-6.md に残す。
+
+### 計測器 (tools/ — Pages には載せない。本編より先に作る)
+1. `tools/audio-analyze.mjs` — js/audio.js を記録用フェイク AudioContext で Node 上に
+   読み込み、仮想時計を進めて楽譜（発音イベント列）を採取し、フェーズ別に
+   帯域エネルギー/スペクトル重心/統合 RMS/同時発音数を算出する。`setIntensity` が
+   存在すれば calm/combat/boss の3フェーズを、無ければ legacy 1フェーズを測る。
+   SE ジッターモード: 同一 SE を50回発音し基本周波数とゲインのばらつきを測る。
+2. `tools/sheet-check.mjs` — スプライトシート（PNG/WebP）を Chromium の canvas で読み、
+   フレーム毎に alpha bbox/重心/被覆率/足元位置を測り、下記閾値で PASS/FAIL を出す。
+3. `tools/perf-profile.mjs` — Chromium（390×844、CPU 4倍スロットル）で実プレイし、
+   rAF のフレーム時間を記録。ボス戦区間（240秒以降45秒間）の p50/p95/p99 と
+   ドロップフレーム数を出す。駆動は回帰テストの確立パターン（?demo のボス召喚と
+   __hoshikuzuDebug.button）に従う。
+4. `tools/play-bot.mjs` — Node 上で simulation.js を直接実行する人間風ボット
+   （最寄りの星屑へ寄り、敵密度の高い方向から離れるカイト移動。アップグレードは
+   固定優先順位: 進化 > 未所持武器 > 強化 > ステータス）。30ラン以上を回し、
+   テレメトリ JSON（時刻帯・原因別の死亡分布、レベル到達曲線、武器取得率、
+   HP 曲線の中央値と四分位）を出す。死亡原因は「致死打を与えた敵種」を sim 側で
+   特定できる範囲で記録し、特定できない場合はその旨を明記する。
+
+### 事前登録する数値目標（結果を見る前に固定する）
+**音**（audio-analyze で測定。フェーズ = calm: setIntensity(0.15,false) /
+combat: setIntensity(0.75,false) / boss: setIntensity(0.75,true)、各12秒）:
+帯域は bass <250Hz / mid 250–2000Hz / high 2k–8kHz / sparkle >8kHz
+（エネルギー近似は基本波ベースとし、近似であることをレポートに明記する）。
+- 目標A1: combat は calm に対し、パーカッション層が OFF→ON になり、
+  high+sparkle 帯域のエネルギー比率が **+6dB 以上**。
+- 目標A2: boss は combat に対し bass 帯域比率が **+4dB 以上**。
+- 目標A3: スペクトル重心が calm→combat で **+25% 以上**。
+- 目標A4: フェーズ間の統合 RMS は **±3dB 以内**（音量ジャンプなし）。
+  同時発音オシレータ数は **24 以下**（SE 込み、CPU 上限）。
+- 目標A5: SE ジッター — 同一 SE 50回の基本周波数の標準偏差 > 0 かつ変動幅が
+  **±3% 以内**、ゲイン変動が **±15% 以内** で実際にばらつくこと。
+
+**シート**（sheet-check の閾値）:
+- フレーム間 bbox 幅・高さのばらつき ≤ 中央値の **12%**、足元（bbox 下端）の
+  上下動 ≤ フレーム高の **4%**、重心の水平ドリフト ≤ フレーム幅の **6%**、
+  alpha 被覆率の相対変動 ≤ **25%**。超過フレームは不合格として個別に報告する。
+
+**性能**（perf-profile、4倍スロットル、390×844、ボス戦区間）:
+- 予算ルール（ベースライン実測後に数値を確定し、本節へ追記してから WS を開始する）:
+  統合後の **p95 ≤ ベースライン p95 かつ p95 ≤ 40ms**、**p99 ≤ 66ms**、
+  ドロップフレーム（>33.4ms）比率 ≤ **5%**。超過は未達として扱う。
+
+**テレメトリ駆動**（WS3）:
+- WS3 の予告/視認性改善は、play-bot の死亡分布で集中が確認できたフェーズにだけ入れる。
+  どの数値を見て何を直したかを .logs/quality-loop-6.md に必ず書く。
+
+### Definition of Done（WS 別 — 実装前に固定）
+- **WS1**: audio-analyze が目標A1–A5 を全て満たし、before/after の数値が
+  .logs/instruments-*.json と .logs/quality-loop-6.md に残る。?demo でレイヤー
+  トグルが効く。所有外ファイルを変更していない（git diff で確認）。
+- **WS2**: 全シートが sheet-check 合格（不合格は再生成2回まで → それでもダメな
+  キャラはコード変換フォールバックとし、判断を記録）。390×844 スクショで歩行の
+  中間フレームが目視できる。アニメ OFF トグルで従来表示に戻る。総重量 ≤5MB。
+- **WS3**: テレメトリ根拠つきの改善が入る。ミニマップがスクショで工房小物と
+  判別できる（枠・ドット拡大・色分け）。レターボックス帯がスクショで「ページ」
+  ではなくゲーム画面の一部に見える。タイトルに Ver 1.6.0 が表示される。
+- **共通**: 回帰テスト ALL PASS（バランス差分ガードのゼロドリフト、スクロール不可/
+  フルスクリーンを含む）、?selftest 不変条件 ALL PASS、?demo 全確認、GPT 独立
+  レビュー（バグに加えコード品質/保守性も評価軸）通過、QA チェックリスト全項目実施。
+
+### リスク登録簿（緩和とフォールバックを事前に決める）
+| リスク | 緩和 | フォールバック（事前決定） |
+|---|---|---|
+| スプライトシートの一貫性崩壊（別人化・サイズ暴れ） | 既存スプライトをアンカーに生成し、sheet-check で機械判定 | 2回失敗したキャラはコード変換アニメに落とす（v3 方式） |
+| シートのグリッドずれ（imagegen が形式を守らない） | 生成指示にグリッド仕様（横一列・等幅・余白なし）を明記し即検証 | フレーム単枚を個別生成し、Codex 側でシートへ合成する |
+| 音響の CPU 負荷が電話のフレーム時間を圧迫 | 同時発音上限24、強度算出は250ms間引き、perf-profile で前後比較 | レイヤーを3層に削減（sparkle は combat 以上でのみ有効化） |
+| 並行 WS のマージ競合 | 所有マップ＋インターフェース契約を事前固定、凍結ファイルを置く | 競合箇所は所有 WS 側を正として統合ランが再適用し、理由を記録 |
+| Phaser パーティクル過多で p95 悪化 | 既存プール上限を維持、WS3 は新規エミッタ追加を原則禁止 | エフェクト量トグル「控えめ」を既定にする |
+| 計測器自体の誤り（フェイク AudioContext の近似など） | 近似の前提をレポートに明記し、実ブラウザの ?demo 目視/耳確認と併用 | 数値が実感と矛盾したら計測器側を先に疑い、検証方法を記録して直す |
+
+### QA チェックリスト（リリース前 — QA エンジニア方式で実施し、結果を .logs に残す）
+- [ ] 初回体験: キャッシュなし相当で読み込み → タイトル → 開始 → 初レベルアップまで
+- [ ] ミュート/アンミュート往復（ミュート中は SE/BGM が完全停止、フォーカスが壊れない）
+- [ ] タブ切替/バックグラウンド → 復帰（BGM 二重化なし、sim 暴走なし）
+- [ ] プレイ中の画面回転（縦↔横）で HUD が崩れない
+- [ ] CPU 4倍スロットル下のボス戦（perf-profile の結果と連動）
+- [ ] 敗北 → リトライを3連続（プール/リスナー/音の重なりにリーク兆候がない）
+- [ ] レベルアップの一時停止中にタブ切替 → 復帰しても停止が維持される
+- [ ] ?demo / ?selftest に到達し全項目 PASS
+- 各項目 pass/fail＋証拠（スクショ/ログ）を記録する。fail は修正するか、
+  severity つきで Issue に起票してから報告する。
+
+### リリース規律
+- `CHANGELOG.md` を新設し、プレイヤー向けの言葉で本リリース分を書く
+  （v1.5.0 = Phaser 移行も遡及記載する）。本リリースは **Ver 1.6.0**。
+- タイトル画面にバージョン表記を表示する（WS3 の範囲）。
+- 公開後にライブビルドで簡易検証する（タイトル表示・開始・バージョン表記・
+  ライブバイト一致）。
+- 工学基準: デッドコードを残さない。SCHEMA にある数値をマジックナンバーで
+  複製しない（定数は SCHEMA 由来の名前で参照する）。GPT レビューではバグだけでなく
+  コード品質/保守性も評価させる。
+
+### 受け入れ基準 (v7)
+PLAN v7 の先行記載、計測器4点の完成とベースライン計測の保存、並行3WS＋統合ランの
+実施、数値目標（音A1–A5／シート閾値／性能予算）の達成可否の明示、回帰・?selftest・
+?demo の全 PASS、GPT 独立レビュー通過、390×844 と 1280×800 のスクショ確認、
+QA チェックリスト全項目実施、CHANGELOG とバージョン表記、Pages 公開＋ライブ
+バイト照合、コミット author が ueda-misaki であることの API 確認。
+"use strict";
+
+{
+const SOUND_EFFECTS = {
+  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25},
+  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25},
+  kill:{wave:"sine",from:392,to:784,life:0.13,volume:0.14,gap:0.075},
+  pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+  hit:{wave:"square",from:240,to:155,life:0.06,volume:0.035,gap:0.065}
+};
+const soundEffectNames = Object.keys(SOUND_EFFECTS);
+const MUSIC = {
+  bpm:112, volume:0.11,
+  notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+    53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+};
+
+function setupSound(recordError) {
+  let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+  let audio, master, music, resumePending = false, unavailable = false;
+  const voices = new Set(), notes = new Set(), lastEffect = new Map();
+
+  function tone(bus, active, wave, from, to, time, life, volume) {
+    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(from,time);
+    oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+    gain.gain.setValueAtTime(0.001,time);
+    gain.gain.exponentialRampToValueAtTime(volume,time+0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+    oscillator.connect(gain).connect(bus);
+    active.add(oscillator);
+    oscillator.onended = () => {
+      active.delete(oscillator);
+      oscillator.disconnect();
+      gain.disconnect();
+    };
+    oscillator.start(time);
+    oscillator.stop(time+life);
+  }
+
+  function scheduleMusic() {
+    if (muted || audio.state !== "running") return;
+    const now = audio.currentTime;
+    nextNote = Math.max(nextNote,now);
+    const interval = 30/MUSIC.bpm;
+    while (nextNote < now+0.12) {
+      const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+      tone(music,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
+      musicIndex = (musicIndex+1)%MUSIC.notes.length;
+      nextNote += interval;
+    }
+  }
+
+  function stopMusic() {
+    clearInterval(musicTimer);
+    musicTimer = undefined;
+    for (const note of notes) note.stop();
+    musicIndex = 0;
+    nextNote = 0;
+  }
+
+  function toggle() {
+    muted = !muted;
+    if (master) master.gain.value = muted ? 0 : 1;
+    if (muted) {
+      for (const voice of voices) voice.stop();
+      for (const note of notes) note.stop();
+      nextNote = 0;
+    } else if (audio && musicTimer !== undefined) {
+      scheduleMusic();
+    }
+    return muted;
+  }
+
+  return {
+    start(withMusic) {
+      if (unavailable) return;
+      try {
+        if (!audio) {
+          const Context = window.AudioContext || window.webkitAudioContext;
+          if (!Context) {
+            unavailable = true;
+            recordError("audio.start","Web Audio を利用できません。");
+            return;
+          }
+          audio = new Context();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
+        }
+        if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+          resumePending = true;
+          void audio.resume().then(
+            () => { resumePending = false; },
+            error => { resumePending = false; recordError("audio.resume",error); }
+          );
+        }
+        if (withMusic && musicTimer === undefined) {
+          scheduleMusic();
+          musicTimer = setInterval(scheduleMusic,50);
+        }
+      } catch (error) {
+        resumePending = false;
+        recordError("audio.start",error);
+      }
+    },
+    stopMusic,
+    play(events) {
+      if (!muted && audio?.state === "running") {
+        const now = audio.currentTime;
+        for (const name of soundEffectNames) {
+          if (voices.size >= 5) break;
+          const effect = SOUND_EFFECTS[name];
+          if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+          lastEffect.set(name,now);
+          tone(master,voices,effect.wave,effect.from,effect.to,now,effect.life,effect.volume);
+        }
+      }
+      events.clear();
+    }
+  };
+}
+
+Hoshikuzu.setupSound = setupSound;
+}
+2:// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+10:const simulationOnly = process.argv.includes("--simulation");
+11:const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+20:if (simulationOnly) {
+31:  for (const script of ['diagnostics','simulation','selftest']) {
+38:  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+40:  const step = H.DATA.simulation.step;
+88:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+91:  const move = H.createAutopilot(H.selftestRandom());
+107:const {default:puppeteer} = await import('puppeteer-core');
+108:const browser = await puppeteer.launch({
+137:async function tap(page,id,touch = false) {
+141:  if (touch) await page.touchscreen.tap(position.x,position.y);
+215:  await check('keyboard after mute, camera follow, touch drag, rotation and world clamp',async () => {
+232:    await page.touchscreen.touchStart(c.x,c.y);
+233:    await page.touchscreen.touchMove(c.x-90,c.y);
+235:    await page.touchscreen.touchEnd();
+253:  await check('pointer capture failures, selected text removal, pause and real touch choice',async () => {
+262:      const opts = {pointerId:900001,pointerType:'touch',button:0,bubbles:true,clientX:box.x+50,clientY:box.y+250};
+270:      return [s.userSelect,s.webkitUserSelect,s.touchAction];
+341:    await tap(page,'demo-boss',true);
+403:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+404:    const {page,errors} = await pageFor('selftest');
+410:    assert.equal(s.selftest.length,60);
+411:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+415:    await capture(page,'selftest-390x844');
+39:function createWorld(width, height, random = Math.random) {
+41:    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[],
+42:    player:{x:width/2, y:height/2, angle:0, hp:DATA.player.hp, maxHp:DATA.player.hp, magnet:DATA.player.magnet, hurtAt:-Infinity},
+46:      levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:DATA.player.hp, displayXp:0,
+120:  const count = min+Math.floor(Math.random()*(max-min+1));
+124:    const angle = (i+Math.random())*tau/count;
+125:    const speed = 30+Math.random()*85;
+126:    const life = lifeMin+Math.random()*(lifeMax-lifeMin);
+205:      const {gems,dust,gemSpread} = DATA.enemies.boss;
+206:      for (let i = 0; i < gems; i++) {
+207:        const angle = i*tau/gems;
+208:        dropDust(world,enemy,dust/gems,enemy.x+Math.cos(angle)*gemSpread,enemy.y+Math.sin(angle)*gemSpread);
+281:function advanceWorld(world, elapsed, accumulator, move, enabled, accelerated = false) {
+284:  let remaining = Math.min(elapsed,maxFrame);
+288:  visual.slowRemaining = Math.max(0,visual.slowRemaining-(elapsed-remaining));
+306:    simulate(world,step,move(world),enabled);
+308:      chooseUpgrade(world,autopilotUpgrade(world));
+314:function updateVisualFrame(world, elapsed) {
+316:  visual.comboPop = Math.max(0,visual.comboPop-elapsed);
+317:  visual.levelFlash = Math.max(0,visual.levelFlash-elapsed);
+318:  visual.happy = Math.max(0,visual.happy-elapsed);
+319:  visual.damage = Math.max(0,visual.damage-elapsed);
+320:  visual.hpFlash = Math.max(0,visual.hpFlash-elapsed);
+321:  world.levelup.life = Math.max(0,world.levelup.life-elapsed);
+324:    particle.life -= elapsed;
+430:      newShot(world,"marimba",world.random()*tau,damage,DATA.tuning.noteLife,evolution);
+599:function simulate(world, dt, move, enabled) {
+724:      player.hp = Math.max(0,player.hp-type.contact);
+732:      if (player.hp === 0) {
+785:      player.hp = Math.min(player.maxHp,player.hp+DATA.growth.heal);
+815:function createGame(width, height, random, lineCounts) {
+816:  const world = createWorld(width,height,random);
+819:    enabled:new Map(), choices:[], choiceVersion:0, upgradeCandidates:[], lineCounts
+836:    if (world.time >= crow.unlock && world.random() < crow.chance) {
+841:      type = enemyIds[Math.floor(world.random()*count)];
+847:    const length = world.random()*2*(width+height);
+859:  const length = world.random()*2*(width+height);
+883:  if (world.bossSpawnedAt !== null || world.player.hp <= 0) return false;
+911:  const fraction = world.random();
+921:  const count = minMinions+Math.floor(world.random()*(maxMinions-minMinions+1));
+922:  const offset = world.random()*tau;
+925:    if (!addEnemy(world,world.random()<0.5 ? "slime" : "rice",
+964:      player.hp = Math.min(player.maxHp,player.hp+amount);
+1033:  world.choices.length = 0;
+1035:  for (let i = 0; i < DATA.growth.choices; i++) {
+1036:    const roll = world.random();
+1040:    world.choices.push(candidates[index]);
+1062:function chooseUpgrade(world, id) {
+1063:  if (world.phase !== "upgrade" || !world.choices.includes(id)) return;
+1079:  world.choices.length = 0;
+1091:function createAutopilot(random) {
+1098:    heading = (heading+(random()-0.5)*0.6)%tau;
+1141:  for (const id of world.choices) if (id.startsWith("evolve-")) return id;
+1143:  const first = player.hp <= player.maxHp-DATA.growth.heal ? "hp" : "speed";
+1144:  if (world.choices.includes(first)) return first;
+1145:  for (const id of upgradePriorities) if (world.choices.includes(id)) return id;
+1158:Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnElite,startRush,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+
+exec
+/bin/bash -lc "sed -n '1,42p;105,155p;327,368p;400,430p' tests/regression.mjs
+sed -n '39,65p;599,642p;701,749p;811,831p;1050,1092p' js/simulation.js
+rg -n 'WORLD|worldWidth|worldHeight|duration|step' js/data.js
+rg -n 'hoshikuzuDebug|demo-boss' js
+ls -ld tools /opt/hatch/bin/hatch-chromium-sandbox; ls assets | head
+git diff -- PLAN.md | sha256sum" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v4.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+const {WORLD,presentation,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v4 balance snapshot');
+
+if (simulationOnly) {
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const H = context.Hoshikuzu;
+  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+  assert.equal(results.filter(result => !result.passed).length,0,JSON.stringify(results));
+  assert.ok(H.checkWorldClamp());
+  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+
+  const step = H.DATA.simulation.step;
+  const stationary = {x:0,y:0}, enabled = new Map();
+  const tick = world => H.simulate(world,step,stationary,enabled);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']
+});
+
+let failed = 0;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+  assert.equal(await banner(page),false,(await page.$eval('#error',el => el.textContent)));
+  return {page,external,errors};
+}
+
+async function tap(page,id,touch = false) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug.button(id),{timeout:4000},id);
+  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id),id);
+  assert.ok(position,'Missing Phaser button '+id);
+  if (touch) await page.touchscreen.tap(position.x,position.y);
+  else await page.mouse.click(position.x,position.y);
+}
+
+const wait = (page,expression,...args) => page.waitForFunction(expression,{timeout:12000},...args);
+
+async function check(name,test) {
+  try { await test(); console.log('PASS '+name); }
+  catch (error) { failed++; console.error('FAIL '+name+'\n'+error.stack); }
+}
+
+async function capture(page,name) {
+  if (!screenshots) return;
+  mkdirSync(screenshots,{recursive:true});
+  await page.screenshot({path:join(screenshots,name+'.png')});
+    await tap(page,'tab-effects');
+    for (const key of ['damage-numbers','hit-stop','show-combo','slow-motion','effects']) await tap(page,key);
+    assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.world.visual.reduced),true);
+    await tap(page,'demo-log');
+    await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error',{message:'demo log probe'})));
+    await wait(page,() => Hoshikuzu.gameplay.hud.demoPanel.logText.text.includes('demo log probe'));
+    assert.equal(await banner(page),false);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  });
+
+  await check('demo encounters: boss warning/descent/bar, rush, elite, crow and pickup',async () => {
+    const {page,errors} = await pageFor('demo');
+    await tap(page,'tab-events');
+    await tap(page,'demo-boss',true);
+    await wait(page,() => __hoshikuzuDebug.state.hud.warning && !__hoshikuzuDebug.state.hud.boss);
+    const entry = await state(page);
+    assert.equal(entry.boss.hp,2400);
+    await page.keyboard.down('s');
+    let boss;
+    try {
+      const landing = await wait(page,() => {
+        const {world,camera,hud} = Hoshikuzu.gameplay;
+        if (!world.boss.entryLanded || !hud.bossBar.visible) return false;
+        return {scrollY:camera.scrollY,y:world.boss.y,halfSprite:Hoshikuzu.DATA.enemies.boss.size/2};
+      });
+      const {scrollY,y,halfSprite} = await landing.jsonValue();
+      assert.ok(scrollY > entry.camera.y+30,'Camera must move during the descent');
+      assert.ok(y-scrollY-halfSprite > 203,'Boss sprite must land below the HP bar');
+      boss = await state(page);
+    } finally {
+      await page.keyboard.up('s');
+    }
+    assert.ok(boss.boss.y > entry.boss.y);
+    assert.equal(boss.boss.ghost,2400);
+    await capture(page,'boss-390x844');
+    await tap(page,'demo-rush');
+    await wait(page,() => __hoshikuzuDebug.state.hud.rush && __hoshikuzuDebug.state.events.rush !== null);
+    await tap(page,'demo-elite');
+    await wait(page,() => __hoshikuzuDebug.state.events.elite !== null);
+    await tap(page,'demo-crow');
+    await wait(page,() => Hoshikuzu.gameplay.world.crowWarnings.used > 0);
+    await page.close();
+  });
+
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,60);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/60\/60 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+if (failed) process.exitCode = 1;
+function createWorld(width, height, random = Math.random) {
+  return {
+    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[],
+    player:{x:width/2, y:height/2, angle:0, hp:DATA.player.hp, maxHp:DATA.player.hp, magnet:DATA.player.magnet, hurtAt:-Infinity},
+    visual:{
+      combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
+      slowRemaining:0, attackAt:-Infinity, tilt:0, trailAt:0, laserCharge:0,
+      levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:DATA.player.hp, displayXp:0,
+      bossHistory:new Float64Array(Math.round(presentation.bossGhostDelay/DATA.simulation.step)+1),
+      bossHistoryIndex:0, bossGhost:DATA.enemies.boss.hp,
+      dissolves:new Pool(DATA.limits.enemies), trails:new Pool(presentation.trailCapacity),
+      notes:new Pool(presentation.noteCapacity), levelStars:new Pool(presentation.levelStars)
+    },
+    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
+    lineCounts:{}, line:"", rushLine:"", healEffect:0,
+    crowWarnings:new Pool(DATA.limits.enemies),
+    bursts:new Pool(DATA.v4.burstCapacity),
+    levelup:{life:0,x:0,y:0},
+    secondWaves:new Pool(DATA.limits.shots),
+    heals:new Pool(DATA.limits.enemies),
+    enemies:new Pool(DATA.limits.enemies),
+    shots:new Pool(DATA.limits.shots, () => ({
+      hit:new Uint8Array(DATA.limits.enemies),
+      ghosts:Array.from({length:presentation.senbeiGhosts},() => ({x:0,y:0,angle:0}))
+    })),
+    dust:new Pool(DATA.limits.dust),
+function simulate(world, dt, move, enabled) {
+  if (world.game && world.phase !== "playing") return;
+  updateEffects(world,dt);
+  world.time += dt;
+  if (world.game) {
+    world.time = Math.min(++world.ticks * DATA.simulation.step,DATA.difficulty.duration);
+    if (world.time >= DATA.difficulty.duration) {
+      setPhase(world,"clear");
+      return;
+    }
+    if (world.time >= DATA.events.rush.start && world.time <= DATA.events.rush.latest &&
+        world.rushStartedAt === null) startRush(world);
+    if (world.time >= DATA.events.elite.start && world.eliteSpawnedAt === null) spawnElite(world);
+    if (world.time >= DATA.enemies.boss.unlock && world.bossSpawnedAt === null) spawnBoss(world);
+    if (world.time >= world.nextSpawn && spawnEnemy(world)) {
+      const {spawnMin,spawnStart,spawnSlope} = DATA.difficulty;
+      world.nextSpawn = world.time + Math.max(spawnMin,spawnStart-world.time*spawnSlope);
+    }
+  }
+  for (const warning of world.crowWarnings.items) {
+    if (!warning.active || world.time+1e-9 < warning.at) continue;
+    world.crowWarnings.release(warning);
+    const crow = addEnemy(world,"crow",warning.x,warning.y);
+    if (crow) {
+      crow.flightLeft = warning.flightLeft;
+      crow.flightTop = warning.flightTop;
+      crow.flightRight = warning.flightRight;
+      crow.flightBottom = warning.flightBottom;
+    }
+  }
+  const player = world.player;
+  const length = Math.hypot(move.x,move.y);
+  world.movingPlayer = length > 0;
+  const radius = DATA.simulation.playerRadius;
+  const speed = player.speed ?? DATA.player.speed;
+  if (length) {
+    player.angle = Math.atan2(move.y,move.x);
+    player.x = clamp(player.x + move.x/length*speed*dt,radius,world.width-radius);
+    player.y = clamp(player.y + move.y/length*speed*dt,radius,world.height-radius);
+  }
+  const visual = world.visual;
+  visual.tilt = length ? move.x/length*presentation.dashTilt : 0;
+  if (!length || visual.reduced) visual.trailAt = world.time;
+  if (length && !visual.reduced && world.time >= visual.trailAt) {
+          directionX = enemy.headingX;
+          directionY = enemy.headingY;
+        }
+        knockback = false;
+      }
+    } else if (enemy.type === "crow") {
+      directionX = enemy.headingX;
+      directionY = enemy.headingY;
+    }
+    enemy.moveX = directionX*speed + (knockback ? enemy.vx : 0);
+    enemy.moveY = directionY*speed + (knockback ? enemy.vy : 0);
+    enemy.x += enemy.moveX*dt;
+    enemy.y += enemy.moveY*dt;
+    if (enemy.type === "crow" && (enemy.x < enemy.flightLeft-type.exitMargin || enemy.x > enemy.flightRight+type.exitMargin ||
+        enemy.y < enemy.flightTop-type.exitMargin || enemy.y > enemy.flightBottom+type.exitMargin)) {
+      world.enemies.release(enemy);
+      continue;
+    }
+    if (enemy.dummy) {
+      enemy.x = clamp(enemy.x,enemy.radius,world.width-enemy.radius);
+      enemy.y = clamp(enemy.y,enemy.radius,world.height-enemy.radius);
+    } else if (world.game && world.time >= player.invulnerableUntil &&
+        Math.hypot(player.x-enemy.x,player.y-enemy.y) <= enemy.radius+radius) {
+      player.hp = Math.max(0,player.hp-type.contact);
+      player.hurtAt = world.time;
+      visual.damage = presentation.faceDamage;
+      visual.hpFlash = presentation.hpFlash;
+      player.invulnerableUntil = world.time+DATA.player.invulnerability;
+      world.shake = DATA.feel.shake.life;
+      world.soundEvents.add("hurt");
+      speak(world,"hit");
+      if (player.hp === 0) {
+        setPhase(world,"defeat");
+        return;
+      }
+    }
+    enemy.vx *= friction;
+    enemy.vy *= friction;
+    enemy.flash = Math.max(0,enemy.flash-dt);
+  }
+  for (const command of world.commands) command();
+  world.commands.length = 0;
+  enabled.forEach(fireDueWeapon,world);
+  const laser = enabled.get("laser");
+  visual.laserCharge = laser
+    ? clamp(1-(laser.next-world.time)/presentation.laserCharge,0,1) : 0;
+  for (const wave of world.secondWaves.items) {
+    if (!wave.active || world.time+1e-9 < wave.at) continue;
+    const evolution = DATA.evolutions.vacuum;
+    speak(world,phase);
+  }
+}
+
+function createGame(width, height, random, lineCounts) {
+  const world = createWorld(width,height,random);
+  Object.assign(world, {
+    game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
+    enabled:new Map(), choices:[], choiceVersion:0, upgradeCandidates:[], lineCounts
+  });
+  world.weaponStates = Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}]));
+  world.weaponStates.senbei.level = 1;
+  world.enabled.set("senbei",world.weaponStates.senbei);
+  const {hp,speed,magnet} = DATA.player;
+  Object.assign(world.player,{hp,maxHp:hp,speed,magnet,invulnerableUntil:0});
+  return world;
+}
+
+function spawnEnemy(world, type) {
+  // Keep pool slots for the two scheduled encounters until they arrive.
+  const reserved = world.game
+    const angle = i*tau/presentation.levelStars;
+    particle.x = world.player.x+Math.cos(angle)*presentation.levelStarRadius;
+    particle.y = world.player.y+Math.sin(angle)*presentation.levelStarRadius;
+    particle.life = presentation.levelLife;
+  }
+  world.levelup.x = world.player.x;
+  world.levelup.y = world.player.y;
+  world.levelup.life = DATA.v4.levelupLife;
+  world.soundEvents.add("level");
+  setPhase(world,"upgrade");
+}
+
+function chooseUpgrade(world, id) {
+  if (world.phase !== "upgrade" || !world.choices.includes(id)) return;
+  if (id.startsWith("evolve-")) {
+    const state = world.enabled.get(id.slice("evolve-".length));
+    if (!canEvolve(state)) return;
+    state.evolved = true;
+    state.next = world.time;
+  } else if (DATA.weapons[id]) {
+    const level = (world.enabled.get(id)?.level ?? 0)+1;
+    const state = world.weaponStates[id];
+    state.level = level;
+    state.next = world.time;
+    state.evolved = false;
+    world.enabled.set(id,state);
+  } else {
+    growthChoices[id].apply(world.player);
+  }
+  world.choices.length = 0;
+  setPhase(world,"playing");
+  checkLevel(world);
+}
+
+function selftestRandom(seed = DATA.selftest.seed) {
+  return () => {
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+    return seed/0x100000000;
+  };
+}
+
+function createAutopilot(random) {
+  let heading = 0, nextDecision = 0;
+5:  WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+51:    rush:{start:90, earliest:85, latest:95, duration:10, interval:0.25, dialogueTime:2},
+59:  difficulty: {duration:300, spawnMin:0.35, spawnStart:1.4, spawnSlope:0.0035, hpScaleSeconds:150},
+63:  simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, pickupRadius:12},
+js/main.js:9:window.__hoshikuzuDebug = Object.freeze({
+ls: cannot access 'tools': No such file or directory
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+bg-pattern.webp
+enemy-boss.webp
+enemy-crow.webp
+enemy-golem.webp
+enemy-rice.webp
+enemy-slime-pose2.webp
+enemy-slime.webp
+face-damage.webp
+face-happy.webp
+face-normal.webp
+0fe7caad909da6bc8cb2e570d3363380f1c4e0df19a01d7086f972f9476a215a  -
+
+exec
+/bin/bash -lc "mkdir -p tools
+cat > tools/play-bot.mjs <<'EOF'
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import vm from 'node:vm';
+
+// PLAN v7: nearest dust, density-weighted kiting and a fixed upgrade priority.
+const POLICY = {
+  threatRadius: 140, magnetMargin: 20, gemWeight: 1,
+  repulsionScale: 100, heavyThreatMultiplier: 3, edgeMargin: 100, edgeWeight: 2,
+  decisionTicks: 6, sampleSeconds: 10, deathBinSeconds: 30
+};
+
+function steer(world, move) {
+  const { player, width, height } = world;
+  let nearest, nearestSquared = (player.magnet + POLICY.magnetMargin) ** 2;
+  // Search outside the magnet first; fall back to any dust elsewhere in the world.
+  let farthestLimit = Infinity, distant;
+  for (const gem of world.dust.items) {
+    if ("'!gem.active) continue;
+    const squared = (gem.x - player.x) ** 2 + (gem.y - player.y) ** 2;
+    if (squared < nearestSquared) {
+      nearest = gem;
+      nearestSquared = squared;
+    } else if (squared < farthestLimit) {
+      distant = gem;
+      farthestLimit = squared;
+    }
+  }
+  const gem = nearest ?? distant;
+  const idleAngle = world.time * 0.35;
+  move.x = Math.cos(idleAngle);
+  move.y = Math.sin(idleAngle);
+  if (gem) {
+    const dx = gem.x - player.x, dy = gem.y - player.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    move.x = POLICY.gemWeight * dx / distance;
+    move.y = POLICY.gemWeight * dy / distance;
+  }
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const dx = player.x - enemy.x, dy = player.y - enemy.y;
+    const squared = dx * dx + dy * dy;
+    if (squared === 0 || squared >= POLICY.threatRadius ** 2) continue;
+    const heavy = enemy.type === '"'boss' || enemy.elite;
+    const weight = POLICY.repulsionScale * (heavy ? POLICY.heavyThreatMultiplier : 1) / squared;
+    move.x += dx * weight;
+    move.y += dy * weight;
+  }
+  const edgePush = (position, extent) => POLICY.edgeWeight * (
+    Math.max(0, 1 - position / POLICY.edgeMargin) -
+    Math.max(0, 1 - (extent - position) / POLICY.edgeMargin)
+  );
+  move.x += edgePush(player.x, width);
+  move.y += edgePush(player.y, height);
+}
+
+function run(H, seed) {
+  const { WORLD, simulation } = H.DATA;
+  // createGame wraps createWorld and supplies progression, weapons and encounters.
+  const world = H.createGame(WORLD.width, WORLD.height, H.selftestRandom(seed), {});
+  H.setPhase(world, 'playing');
+  const move = { x: 0, y: 0 };
+  const samples = [];
+  let nextSample = 0;
+  const sample = () => {
+    if (world.time < nextSample) return;
+    samples.push({ seconds: nextSample, level: world.level, hp: world.player.hp });
+    nextSample += POLICY.sampleSeconds;
+  };
+  sample();
+  while (world.phase === 'playing') {
+    if (world.ticks % POLICY.decisionTicks === 0) steer(world, move);
+    H.simulate(world, simulation.step, move, world.enabled);
+    while (world.phase === 'upgrade') {
+      const choices = world.choices;
+      const choice = choices.find(id => id.startsWith('evolve-')) ??
+        choices.find(id => H.DATA.weapons[id] && "'!world.enabled.has(id)) ??
+        choices.find(id => H.DATA.weapons[id]) ?? choices[0];
+      H.chooseUpgrade(world, choice);
+    }
+    world.soundEvents.clear();
+    sample();
+  }
+  const died = world.phase === '"'defeat';
+  return {
+    seed, survivalSeconds: world.time, died, deathSeconds: died ? world.time : null,
+    // simulate applies contact damage but does not retain the attacker.
+    deathCause: died ? '不明' : null, samples, kills: world.kills,
+    weapons: Object.fromEntries(Array.from(world.enabled, ([id, { level, evolved }]) => [id, { level, evolved }]))
+  };
+}
+
+function quantile(sorted, fraction) {
+  if ("'!sorted.length) return null;
+  const index = (sorted.length - 1) * fraction;
+  const lower = Math.floor(index);
+  return sorted[lower] + (sorted[Math.ceil(index)] - sorted[lower]) * (index - lower);
+}
+
+function summarize(runs, H) {
+  const duration = H.DATA.difficulty.duration;
+  const deathsByTime = Array.from({ length: Math.ceil(duration / POLICY.deathBinSeconds) }, (_, index) => ({
+    start: index * POLICY.deathBinSeconds, end: (index + 1) * POLICY.deathBinSeconds, count: 0
+  }));
+  const deathsByCause = {};
+  for (const run of runs.filter(run => run.died)) {
+    deathsByTime[Math.floor(run.deathSeconds / POLICY.deathBinSeconds)].count++;
+    deathsByCause[run.deathCause] = (deathsByCause[run.deathCause] ?? 0) + 1;
+  }
+  const progression = Array.from({ length: Math.floor(duration / POLICY.sampleSeconds) + 1 }, (_, index) => {
+    const samples = runs.flatMap(run => run.samples[index] ?? []);
+    const levels = samples.map(sample => sample.level).sort((a, b) => a - b);
+    const hp = samples.map(sample => sample.hp).sort((a, b) => a - b);
+    return {
+      seconds: index * POLICY.sampleSeconds, count: samples.length, levelMedian: quantile(levels, 0.5),
+      hpQ1: quantile(hp, 0.25), hpMedian: quantile(hp, 0.5), hpQ3: quantile(hp, 0.75)
+    };
+  });
+  const weaponAcquisition = Object.fromEntries(H.weaponIds.map(id => [
+    id, runs.filter(run => Object.hasOwn(run.weapons, id)).length / runs.length
+  ]));
+  return { deathsByTime, deathsByCause, progression, weaponAcquisition };
+}
+
+function main() {
+  let count = 30, out;
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '"'--out' && args[i + 1] && "'!args[i + 1].startsWith('"'--')) out = args[++i];
+    else if (args[i] === '--runs' && /"'^[1-9]'"\\d*"'$/.test(args[i + 1] ?? '"'')) count = Number(args[++i]);
+    else throw new Error('Usage: node tools/play-bot.mjs [--runs 30] [--out path]');
+  }
+  if ("'!Number.isSafeInteger(count)) throw new Error('"'--runs must be a positive safe integer');
+  const context = vm.createContext({});
+  context.window = context;
+  const load = name => vm.runInContext(readFileSync(new URL('../js/' + name + '.js', import.meta.url), 'utf8'), context, { filename: name + '.js' });
+  load('data');
+  // The simulation does not need the browser error handlers in diagnostics.js.
+  context.Hoshikuzu.recordError = (source, error) => { throw new Error(source + ': ' + error); };
+  load('simulation');
+  const H = context.Hoshikuzu;
+  const start = performance.now();
+  const runs = Array.from({ length: count }, (_, index) => run(H, (H.DATA.selftest.seed + index) >>> 0));
+  const summary = summarize(runs, H);
+  const runtimeSeconds = (performance.now() - start) / 1000;
+  const deathCauseNote = '不明: sim は致死打を与えた敵を保持しない';
+  const result = { runtimeSeconds, deathCauseNote, policy: POLICY, summary, runs };
+  if (out) writeFileSync(out, JSON.stringify(result, null, 2) + '\\n');
+  console.log("'`${count} runs in ${runtimeSeconds.toFixed(2)}s; ${runs.filter(run => !run.died).length} cleared`);
+  console.log(deathCauseNote);
+  console.table(summary.deathsByTime);
+  console.log('"'Deaths by cause:', summary.deathsByCause);
+  console.table(summary.progression);
+  console.log('Weapon acquisition:', summary.weaponAcquisition);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try { main(); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+EOF
+node tools/play-bot.mjs --out /tmp/hoshikuzu-bot.json > /tmp/hoshikuzu-bot.txt" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "cat > tools/audio-analyze.mjs <<'EOF'
+import { readFileSync, writeFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const PHASE_SECONDS = 12;
+const CLOCK_STEP_MS = 10;
+const SE_GAP_MS = 1000;
+const SE_TRIALS = 50;
+const APPROXIMATION = 'Fundamental only: time-averaged frequency; energy = peak gain² × duration. ' +
+  'Peak gain uses the product of individual gain-node peaks; harmonics, envelope integration and interference are omitted.';
+const source = readFileSync(new URL('../js/audio.js', import.meta.url), 'utf8');
+
+function parameter(value) {
+  const events = [];
+  const record = type => (value, time) => events.push({ type, value, time });
+  return {
+    value, events, setValueAtTime: record('set'), exponentialRampToValueAtTime: record('exponential'),
+    linearRampToValueAtTime: record('linear'),
+    cancelScheduledValues(time) {
+      for (let i = events.length - 1; i >= 0; i--) if (events[i].time >= time) events.splice(i, 1);
+    }
+  };
+}
+
+function recorder() {
+  let now = 0, timerId = 0;
+  const timers = new Map(), oscillators = [], pending = new Set();
+  const node = kind => ({
+    kind, connections: new Set(), connectionHistory: new Set(),
+    connect(target) {
+      this.connections.add(target);
+      this.connectionHistory.add(target);
+      return target;
+    },
+    disconnect() { this.connections.clear(); }
+  });
+  const destination = node('destination');
+  class AudioContext {
+    state = 'running';
+    destination = destination;
+    get currentTime() { return now / 1000; }
+    resume() { return Promise.resolve(); }
+    createGain() { return Object.assign(node('gain'), { gain: parameter(1) }); }
+    createOscillator() {
+      const oscillator = Object.assign(node('oscillator'), {
+        type: 'sine', frequency: parameter(440), starts: [], stops: [],
+        start(time = now / 1000) { this.starts.push(time); pending.add(this); },
+        stop(time = now / 1000) { this.stops.push(time); }
+      });
+      oscillators.push(oscillator);
+      return oscillator;
+    }
+  }
+  const context = vm.createContext({
+    Hoshikuzu: {}, window: { AudioContext },
+    setInterval(callback, interval) {
+      const id = ++timerId;
+      timers.set(id, { callback, interval, next: now + interval });
+      return id;
+    },
+    clearInterval(id) { timers.delete(id); }
+  });
+  vm.runInContext(source, context, { filename: 'js/audio.js' });
+  const sound = context.Hoshikuzu.setupSound((where, error) => { throw new Error(where + ': ' + error); });
+  function advance(milliseconds) {
+    const target = now + milliseconds;
+    while (now < target) {
+      now = Math.min(target, now + CLOCK_STEP_MS);
+      for (const oscillator of pending) {
+        if ((oscillator.stops.at(-1) ?? Infinity) > now / 1000) continue;
+        pending.delete(oscillator);
+        oscillator.onended?.();
+      }
+      for (const [id, timer] of timers) {
+        while (timers.has(id) && timer.next <= now) {
+          timer.next += timer.interval;
+          timer.callback();
+        }
+      }
+    }
+  }
+  return { sound, oscillators, advance };
+}
+
+function curve({ value, events }) {
+  const points = events.slice().sort((a, b) => a.time - b.time);
+  function valueAt(time, leftLimit = false) {
+    let previous = { value, time: 0 };
+    for (const point of points) {
+      if (point.time < time || ("'!leftLimit && point.time === time)) {
+        previous = point;
+        continue;
+      }
+      if (point.type === '"'set' || point.time <= previous.time) return previous.value;
+      const fraction = (time - previous.time) / (point.time - previous.time);
+      if (point.type === 'linear') return previous.value + (point.value - previous.value) * fraction;
+      return previous.value * (point.value / previous.value) ** fraction;
+    }
+    return previous.value;
+  }
+  const cuts = (start, end) => [start, ...new Set(points.map(p => p.time).filter(t => t > start && t < end)), end];
+  return {
+    peak(start, end) {
+      return Math.max(...cuts(start, end).flatMap(time =>
+        time === end ? [valueAt(time, true)] : [valueAt(time), ...(time === start ? [] : [valueAt(time, true)])]));
+    },
+    mean(start, end) {
+      const times = cuts(start, end);
+      let integral = 0;
+      for (let i = 1; i < times.length; i++) {
+        const left = valueAt(times[i - 1]), right = valueAt(times[i], true);
+        const next = points.find(point => point.time >= times[i]);
+        const average = next?.type === 'exponential' && left "'!== right
+          ? (right - left) / Math.log(right / left) : (left + right) / 2;
+        integral += average * (times[i] - times[i - 1]);
+      }
+      return integral / (end - start);
+    },
+    valueAt
+  };
+}
+
+function gainPaths(node, visited = new Set()) {
+  if (node.kind === '"'destination') return [[]];
+  if (visited.has(node)) return [];
+  const nextVisited = new Set([...visited, node]);
+  return [...node.connectionHistory].flatMap(target =>
+    gainPaths(target, nextVisited).map(path => node.kind === 'gain' ? [node, ...path] : path));
+}
+
+function note(oscillator, from, until) {
+  const scheduledStart = oscillator.starts[0];
+  const start = Math.max(from, scheduledStart ?? Infinity);
+  const end = Math.min(until, oscillator.stops.at(-1) ?? Infinity);
+  if (end <= start) return null;
+  const paths = gainPaths(oscillator);
+  if ("'!paths.length) return null;
+  const labels = new Set();
+  let peakGain = 0;
+  for (const path of paths) {
+    const named = path.slice(1).map(node => node.label).filter(Boolean);
+    if (named.length) named.forEach(label => labels.add(label));
+    else labels.add(path.length > 2 ? '"'music' : 'master');
+    peakGain += path.reduce((gain, node) => gain * curve(node.gain).peak(start, end), 1);
+  }
+  const frequency = curve(oscillator.frequency);
+  return {
+    start, end, wave: oscillator.type, startHz: frequency.valueAt(scheduledStart),
+    meanHz: frequency.mean(start, end), peakGain, buses: [...labels]
+  };
+}
+
+function summarize(notes, seconds) {
+  const energy = { bass: 0, mid: 0, high: 0, sparkle: 0 };
+  const voicesByBus = {};
+  const edges = [];
+  let total = 0, weightedHz = 0;
+  for (const { start, end, meanHz, peakGain, buses } of notes) {
+    const value = peakGain ** 2 * (end - start);
+    const band = meanHz < 250 ? 'bass' : meanHz < 2000 ? 'mid' : meanHz <= 8000 ? 'high' : 'sparkle';
+    energy[band] += value;
+    total += value;
+    weightedHz += value * meanHz;
+    for (const bus of buses) voicesByBus[bus] = (voicesByBus[bus] ?? 0) + 1;
+    edges.push([start, 1], [end, -1]);
+  }
+  edges.sort(([a, deltaA], [b, deltaB]) => a - b || deltaA - deltaB);
+  let active = 0, maxPolyphony = 0;
+  for (const [, delta] of edges) {
+    active += delta;
+    maxPolyphony = Math.max(maxPolyphony, active);
+  }
+  return {
+    seconds, bands: Object.fromEntries(Object.entries(energy).map(([band, value]) => {
+      const ratio = total ? value / total : 0;
+      return [band, { ratio, dB: ratio ? 10 * Math.log10(ratio) : null }];
+    })),
+    centroidHz: total ? weightedHz / total : null,
+    rms: Math.sqrt(total / seconds), maxPolyphony, voicesByBus, notes
+  };
+}
+
+function stats(values) {
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return {
+    mean, standardDeviation: Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length),
+    min: Math.min(...values), max: Math.max(...values)
+  };
+}
+
+function measureEffect(name) {
+  const { sound, advance, oscillators } = recorder();
+  sound.start(false);
+  const trials = [];
+  for (let i = 0; i < SE_TRIALS; i++) {
+    const first = oscillators.length;
+    sound.play(new Set([name]));
+    advance(SE_GAP_MS);
+    const voices = oscillators.slice(first).map(oscillator => note(oscillator, 0, Infinity)).filter(Boolean);
+    if ("'!voices.length) throw new Error(`No routed oscillator for SE "${name}" in trial ${i + 1}`);
+    trials.push(voices.map(({ startHz, peakGain }) => ({ startHz, peakGain })));
+  }
+  const voices = trials.flat();
+  return { name, trials, startHz: stats(voices.map(voice => voice.startHz)), peakGain: stats(voices.map(voice => voice.peakGain)) };
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const options = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const [key, value] = args.slice(i, i + 2);
+    if (!['"'--se', '--out'].includes(key) || "'!value || value.startsWith('"'--')) {
+      throw new Error('Usage: node tools/audio-analyze.mjs [--se name] [--out path]');
+    }
+    options[key] = value;
+  }
+  const result = { approximation: APPROXIMATION, phases: {} };
+  const phaseSettings = typeof recorder().sound.setIntensity === 'function'
+    ? { calm: [0.15, false], combat: [0.75, false], boss: [0.75, true] } : { legacy: [] };
+  console.log(APPROXIMATION);
+  for (const [phase, settings] of Object.entries(phaseSettings)) {
+    // Each phase gets a fresh clock and scheduler so it starts without prior voices.
+    const { sound, advance, oscillators } = recorder();
+    sound.start(true);
+    if (settings.length) sound.setIntensity(...settings);
+    advance(PHASE_SECONDS * 1000);
+    const report = summarize(oscillators.map(oscillator => note(oscillator, 0, PHASE_SECONDS)).filter(Boolean), PHASE_SECONDS);
+    sound.stopMusic?.();
+    result.phases[phase] = report;
+    console.log(phase, "'`centroid=${report.centroidHz?.toFixed(2) ?? '"'n/a'} Hz RMS="'${report.rms.toFixed(5)} polyphony=${report.maxPolyphony}`);
+    console.table(Object.fromEntries(Object.entries(report.bands).map(([band, { ratio, dB }]) =>
+      [band, { percent: (ratio * 100).toFixed(3), dB: dB?.toFixed(2) ?? '"'-Infinity' }])));
+    console.log('Voices by bus:', report.voicesByBus);
+  }
+  if (options['--se']) {
+    result.se = measureEffect(options['--se']);
+    console.log("'`SE ${result.se.name}, ${SE_TRIALS} trials`);
+    console.table({ startHz: result.se.startHz, peakGain: result.se.peakGain });
+  }
+  if (options['"'--out']) writeFileSync(options['--out'], JSON.stringify(result, null, 2) + '\\n');
+}
+
+try { main(); }
+catch (error) { console.error(error.message); process.exitCode = 1; }
+EOF
+node tools/audio-analyze.mjs --se hit --out /tmp/hoshikuzu-audio.json
+cat js/main.js | head -100
+rg -n 'position|phase|warning|canvas' js/scenes/GameScene.js | head -40
+cat /tmp/hoshikuzu-bot.txt" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 180ms:
+Fundamental only: time-averaged frequency; energy = peak gain² × duration. Peak gain uses the product of individual gain-node peaks; harmonics, envelope integration and interference are omitted.
+legacy centroid=313.14 Hz RMS=0.05682 polyphony=1
+┌─────────┬──────────┬─────────────┐
+│ (index) │ percent  │ dB          │
+├─────────┼──────────┼─────────────┤
+│ bass    │ '22.267' │ '-6.52'     │
+│ mid     │ '77.733' │ '-1.09'     │
+│ high    │ '0.000'  │ '-Infinity' │
+│ sparkle │ '0.000'  │ '-Infinity' │
+└─────────┴──────────┴─────────────┘
+Voices by bus: { music: 45 }
+SE hit, 50 trials
+┌──────────┬──────────────────────┬────────────────────────┬───────┬───────┐
+│ (index)  │ mean                 │ standardDeviation      │ min   │ max   │
+├──────────┼──────────────────────┼────────────────────────┼───────┼───────┤
+│ startHz  │ 240                  │ 0                      │ 240   │ 240   │
+│ peakGain │ 0.034999999999999976 │ 2.7755575615628914e-17 │ 0.035 │ 0.035 │
+└──────────┴──────────────────────┴────────────────────────┴───────┴───────┘
+"use strict";
+
+{
+const H = Hoshikuzu;
+H.query = new URLSearchParams(location.search);
+const {WORLD} = H.DATA;
+const diagnostics = H.query.has("diagnostics");
+
+window.__hoshikuzuDebug = Object.freeze({
+  get state() {
+    const game = H.gameplay, world = game?.world, hud = game?.hud;
+    if (!hud || !world) return null;
+    return {
+      phase:world.phase,time:world.time,hp:world.player.hp,maxHp:world.player.maxHp,kills:world.kills,
+      level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
+      camera:{x:game.camera.scrollX,y:game.camera.scrollY,width:game.camera.width,height:game.camera.height},
+      world:{width:world.width,height:world.height},
+      scroll:{x:scrollX,y:scrollY,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},
+      hud:{
+        hp:Boolean(hud.hp?.visible),xp:Boolean(hud.bars?.visible),time:Boolean(hud.clock?.visible),
+        level:Boolean(hud.level?.visible),kills:Boolean(hud.kills?.visible),combo:Boolean(hud.combo?.visible),
+        face:Boolean(hud.face?.visible),mute:Boolean(hud.buttons.get("mute")?.group.visible),
+        minimap:Boolean(hud.minimap?.visible && hud.mapDraws),mapDots:hud.mapDots,mapDraws:hud.mapDraws,
+        boss:hud.boss?.visible,warning:hud.warning?.visible,rush:hud.rush?.visible
+      },
+      boss:world.boss?.active ? {hp:world.boss.hp,y:world.boss.y,ghost:world.visual.bossGhost} : null,
+      events:{rush:world.rushStartedAt,elite:world.eliteSpawnedAt,boss:world.bossSpawnedAt},
+      heals:world.heals.used,choices:[...(world.choices ?? [])],
+      weapons:Array.from(world.enabled,([id,state]) => ({id,level:state.level,evolved:state.evolved})),
+      shots:world.shots.items.filter(s => s.active).map(s => ({kind:s.kind,damage:s.damage,evolved:Boolean(s.evolution)})),
+      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+      fatal:H.errors.fatal
+    };
+  },
+  get count() { return H.errors.count; },
+  get entries() { return H.errors.entries.map(entry => ({...entry})); },
+  get data() { return JSON.parse(JSON.stringify(H.DATA)); },
+  button(id) {
+    const info = H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
+    if (!info?.enabled || !info.group.visible || !info.group.parentContainer?.visible) return null;
+    const canvas = H.gameplay.game.canvas.getBoundingClientRect();
+    return {x:canvas.left+info.x/WORLD.viewWidth*canvas.width,y:canvas.top+info.y/WORLD.viewHeight*canvas.height};
+  },
+  failFrame() { if (diagnostics) H.failNextFrame = true; },
+  grantXp() {
+    if (!diagnostics) return;
+    const world = H.gameplay.world;
+    if (world.phase === "playing" && world.game) world.xp += H.xpNeeded(world.level);
+  }
+});
+
+try {
+  if (H.errors.fatal) throw new Error("ゲームを読み込めませんでした。");
+  // Canvas rendering permits file:// image textures without cross-origin WebGL uploads.
+  class Game extends Phaser.Game {
+    boot() {
+      try { super.boot(); } catch (error) { H.recordError("boot",error,true); }
+    }
+
+    step(time,delta) {
+      if (H.errors.fatal) return;
+      try { super.step(time,delta); } catch (error) {
+        H.gameplay?.sound?.stopMusic();
+        H.recordError(H.gameplay ? "frame" : "boot",error,true);
+      }
+    }
+  }
+
+  H.game = new Game({
+    type:Phaser.CANVAS,parent:"game",width:WORLD.viewWidth,height:WORLD.viewHeight,
+    transparent:true,audio:{noAudio:true},
+    scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+    input:{touch:{capture:true},mouse:{preventDefaultWheel:true}},
+    scene:[H.BootScene,H.GameScene,H.UIScene,H.TitleScene]
+  });
+} catch (error) {
+  if (!H.errors.fatal) H.recordError("boot",error,true);
+}
+}
+45:      world.phase = "playing";
+59:    if (this.world.phase === "playing") return;
+73:    const canvas = this.game.canvas;
+81:      if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+89:    canvas.setAttribute("aria-label","星煎餅工房のフィールド");
+93:      if (this.world.phase === "title" && !event.repeat &&
+97:      if (!event.repeat && (this.world.phase === "clear" || this.world.phase === "defeat") &&
+103:      if (this.world.phase === "upgrade" && this.hud?.upgradeKey(key,event.shiftKey)) {
+113:    listen(canvas,"pointerdown",event => {
+116:      if (this.world.phase !== "playing") return;
+117:      const rect = canvas.getBoundingClientRect();
+123:      try { canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic or inactive pointer. */ }
+134:        const rect = canvas.getBoundingClientRect(), {view} = this.world;
+176:      if (world.phase === "playing") {
+
+exec
+/bin/bash -lc "sed -n '1,70p;109,156p' js/scenes/GameScene.js; rg -n 'demo-boss|tab-events|demo:' js/scenes; ls -l node_modules/puppeteer-core; command -v convert; git status --short" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, clamp} = H;
+const size = DATA.WORLD;
+const directions = {
+  a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+  w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+};
+
+class GameScene extends Phaser.Scene {
+  constructor() { super("GameScene"); }
+
+  create() {
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+      this.camera = this.renderWorld.camera;
+      this.syncView();
+      this.setupControls();
+      H.gameplay = this;
+      this.scene.launch("UIScene",{gameplay:this});
+      if (this.selftest) {
+        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+        if (!this.demo) this.begin();
+      }
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  newWorld() {
+    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+    const world = this.demo ? H.createWorld(size.width,size.height,random)
+      : H.createGame(size.width,size.height,random,this.lineCounts);
+    world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
+    if (this.demo) {
+      world.enabled = new Map();
+      world.phase = "playing";
+      world.level = 1;
+      world.kills = 0;
+    }
+    return world;
+  }
+
+  syncView() {
+    const view = this.world.view;
+    view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
+    view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
+  }
+
+  begin() {
+    if (this.world.phase === "playing") return;
+    if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+    this.resetDrag();
+    this.world = this.newWorld();
+    H.setPhase(this.world,"playing");
+    H.speak(this.world,"playing");
+    this.accumulator = 0;
+    this.renderWorld.reset(this.world);
+    this.syncView();
+    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+    this.sound?.start(true);
+  }
+      held.add(key);
+    });
+    listen(window,"keyup",event => held.delete(event.key.toLowerCase()));
+    listen(window,"blur",() => { held.clear(); pointer = null; });
+    listen(canvas,"pointerdown",event => {
+      if (pointer || event.button !== 0) return;
+      window.getSelection()?.removeAllRanges();
+      if (this.world.phase !== "playing") return;
+      const rect = canvas.getBoundingClientRect();
+      const x = (event.clientX-rect.left)*size.viewWidth/rect.width;
+      const y = (event.clientY-rect.top)*size.viewHeight/rect.height;
+      if (this.hud?.blocksPointer(x,y)) return;
+      pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+      this.sound?.start(!this.demo);
+      try { canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic or inactive pointer. */ }
+    });
+    listen(window,"pointermove",event => {
+      if (pointer?.id !== event.pointerId) return;
+      pointer.dx = event.clientX-pointer.x;
+      pointer.dy = event.clientY-pointer.y;
+      pointer.dragged ||= Math.hypot(pointer.dx,pointer.dy) >= DATA.tuning.dragThreshold;
+    });
+    listen(window,"pointerup",event => {
+      if (pointer?.id !== event.pointerId) return;
+      if (this.demo && !pointer.dragged) {
+        const rect = canvas.getBoundingClientRect(), {view} = this.world;
+        this.hud.demoPanel.addAt(view.x+(event.clientX-rect.left)*view.width/rect.width,
+          view.y+(event.clientY-rect.top)*view.height/rect.height);
+      }
+      pointer = null;
+    });
+    for (const type of ["pointercancel","lostpointercapture"]) listen(window,type,event => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    });
+    this.readMove = () => {
+      move.x = 0;
+      move.y = 0;
+      for (const key of held) {
+        move.x += directions[key][0];
+        move.y += directions[key][1];
+      }
+      if (pointer?.dragged) {
+        move.x = pointer.dx;
+        move.y = pointer.dy;
+      }
+      return move;
+    };
+  }
+total 12
+-rw-rw---- 1 root nogroup 3013 Dec  5 09:55 README.md
+drwxrwx--- 1 root nogroup   76 Dec  5 09:55 lib
+-rw-rw---- 1 root nogroup 4110 Dec  5 09:55 package.json
+drwxrwx--- 1 root nogroup  318 Dec  5 09:55 src
+ M PLAN.md
+?? .logs/codex-run28.log
+?? .prompts/26-instruments-q6.md
+?? .prompts/27-ws1-audio-q6.md
+?? .prompts/28-ws2-animation-q6.md
+?? node_modules/
+?? tools/
+
+codex
+現行音源の legacy 計測では、重心は 313.14 Hz、最大同時発音数は 1 でした。シート判定はフレーム間の最大差で評価し、閾値を超える組に含まれるフレームを個別に出力します。
+ succeeded in 97940ms:
+exec
+/bin/bash -lc "cat > tools/sheet-check.mjs <<'EOF'
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const ALPHA_THRESHOLD = 16;
+// PLAN.md v7「事前登録する数値目標」シート.
+const LIMITS = { bboxWidth: 0.12, bboxHeight: 0.12, foot: 0.04, centerX: 0.06, coverage: 0.25 };
+
+export function parseArgs(args) {
+  const [file, count, flag, out] = args;
+  const frameCount = Number(count);
+  if ("'!file || file.startsWith('"'--') || "'!/''^[1-9]'"\\d*"'$/.test(count ?? '"'') || "'!Number.isSafeInteger(frameCount) ||
+      (args.length !== 2 && (args.length !== 4 || flag !== '"'--out' || "'!out || out.startsWith('"'--')))) {
+    throw new Error('Usage: node tools/sheet-check.mjs image.png|image.webp frame-count [--out path]');
+  }
+  return { file, frameCount, out };
+}
+
+function median(values) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2;
+}
+
+export function assess({ frames, frameWidth, frameHeight }) {
+  const populated = frames.filter(frame => frame.bbox);
+  const rule = (key, read, scale) => {
+    const values = populated.map(read);
+    const reference = scale ?? median(values);
+    const min = Math.min(...values), max = Math.max(...values);
+    const variation = populated.length ? (max - min) / reference : null;
+    const failedFrames = frames.filter(frame => "'!frame.bbox ||
+      Math.max(read(frame) - min, max - read(frame)) > reference * LIMITS[key]).map(frame => frame.frame);
+    return { key, variation, limit: LIMITS[key], failedFrames, pass: failedFrames.length === 0 };
+  };
+  const checks = [
+    rule('"'bboxWidth', frame => frame.bbox.width),
+    rule('bboxHeight', frame => frame.bbox.height),
+    rule('foot', frame => frame.foot, frameHeight),
+    rule('centerX', frame => frame.centroid.x, frameWidth),
+    rule('coverage', frame => frame.coverage)
+  ];
+  return { checks, pass: checks.every(check => check.pass) };
+}
+
+async function measure(page, dataUrl, frameCount) {
+  return page.evaluate(async (src, count, threshold) => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const { naturalWidth: width, naturalHeight: frameHeight } = image;
+    if (width % count "'!== 0) throw new Error('"'Image width must be divisible by frame count');
+    const frameWidth = width / count;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = frameHeight;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    const frames = Array.from({ length: count }, (_, index) => {
+      const pixels = context.getImageData(index * frameWidth, 0, frameWidth, frameHeight).data;
+      let minX = frameWidth, minY = frameHeight, maxX = -1, maxY = -1;
+      let covered = 0, weight = 0, sumX = 0, sumY = 0;
+      for (let y = 0; y < frameHeight; y++) {
+        for (let x = 0; x < frameWidth; x++) {
+          const alpha = pixels[4 * (y * frameWidth + x) + 3];
+          if (alpha <= threshold) continue;
+          covered++;
+          weight += alpha;
+          sumX += x * alpha;
+          sumY += y * alpha;
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+      return {
+        frame: index + 1,
+        bbox: covered ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null,
+        centroid: covered ? { x: sumX / weight, y: sumY / weight } : null,
+        coverage: covered / (frameWidth * frameHeight), foot: covered ? maxY : null
+      };
+    });
+    return { width, frameWidth, frameHeight, frames };
+  }, dataUrl, frameCount, ALPHA_THRESHOLD);
+}
+
+async function main() {
+  const { file, frameCount, out } = parseArgs(process.argv.slice(2));
+  const bytes = readFileSync(file);
+  const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const webp = bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+  if ("'!png && !webp) throw new Error('"'Expected a PNG or WebP image');
+  const dataUrl = "'`data:image/${png ? '"'png' : 'webp'};base64,"'${bytes.toString('"'base64')}"'`;
+  const { default: puppeteer } = await import('"'puppeteer-core');
+  const browser = await puppeteer.launch({
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+    headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
+  });
+  try {
+    const metrics = await measure(await browser.newPage(), dataUrl, frameCount);
+    const verdict = assess(metrics);
+    const result = { file, alphaThreshold: ALPHA_THRESHOLD, ...metrics, ...verdict };
+    if (out) writeFileSync(out, JSON.stringify(result, null, 2) + '\\n');
+    console.table(metrics.frames.map(({ frame, bbox, centroid, coverage, foot }) => ({
+      frame, ...bbox, centerX: centroid?.x.toFixed(2), centerY: centroid?.y.toFixed(2),
+      coverage: (coverage * 100).toFixed(2) + '%', foot
+    })));
+    for (const check of verdict.checks) {
+      console.log("'`${check.key}: ${check.pass ? '"'PASS' : 'FAIL'} ("'${check.variation === null ? '"'n/a' : (check.variation * 100).toFixed(2) + '%'}; limit "'${check.limit * 100}%)` +
+        (check.pass ? '"'' : "'` frames ${check.failedFrames.join('"', ')}"'`));
+    }
+    console.log(verdict.pass ? '"'PASS' : 'FAIL');
+    return verdict.pass ? 0 : 1;
+  } finally {
+    await browser.close();
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try { process.exitCode = await main(); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+EOF
+cat > tools/perf-profile.mjs <<'EOF'
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const VIEWPORT = { width: 390, height: 844, hasTouch: true };
+const CPU_RATE = 4;
+const WINDOW_MS = 45_000;
+const INPUT_MS = 100;
+const CIRCLE_MS = 10_000;
+const DROP_MS = 33.4;
+const LONG_MS = 50;
+
+export function parseArgs(args) {
+  let target = new URL('../index.html', import.meta.url), out, hasTarget = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--out' && "'!out && args[i + 1] && !args[i + 1].startsWith('"'--')) out = args[++i];
+    else if ("'!hasTarget && !arg.startsWith('"'--')) {
+      target = /"'^[a-z]+:/i.test(arg) ? new URL(arg) : pathToFileURL(resolve(arg));
+      hasTarget = true;
+    } else throw new Error('"'Usage: node tools/perf-profile.mjs [file-or-http-url] [--out path]');
+  }
+  if ("'!['"'file:', 'http:', 'https:'].includes(target.protocol)) throw new Error('Expected a file or HTTP(S) URL');
+  target.searchParams.delete('selftest');
+  target.searchParams.set('demo', '');
+  return { target, out };
+}
+
+export function summarize(frameTimes) {
+  if ("'!frameTimes.length) throw new Error('"'No frame intervals in the boss window');
+  const sorted = frameTimes.slice().sort((a, b) => a - b);
+  const percentile = p => sorted[Math.ceil(sorted.length * p) - 1];
+  const dropped = sorted.filter(time => time > DROP_MS).length;
+  return {
+    frames: sorted.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99),
+    dropped, droppedRatio: dropped / sorted.length, over50Ms: sorted.filter(time => time > LONG_MS).length
+  };
+}
+
+function installFrameProbe(windowMs) {
+  const nativeRequest = window.requestAnimationFrame;
+  window.__frameTimes = [];
+  const profile = window.__bossProfile = { startedAt: null, finished: false, armed: false };
+  let previous;
+  window.requestAnimationFrame = function (callback) {
+    return nativeRequest.call(window, function (timestamp) {
+      callback.call(this, timestamp);
+      if (timestamp === previous) return;
+      // Check once per browser frame after the game callback has updated the HUD.
+      if (profile.armed && profile.startedAt === null) {
+        const state = window.__hoshikuzuDebug?.state;
+        if (state?.boss && state.hud.warning && "'!state.hud.boss) profile.startedAt = timestamp;
+      }
+      if (profile.startedAt !== null && !profile.finished) {
+        if (timestamp > profile.startedAt + windowMs) profile.finished = true;
+        else if (previous >= profile.startedAt) window.__frameTimes.push(timestamp - previous);
+      }
+      previous = timestamp;
+    });
+  };
+}
+
+async function tap(page, id) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug?.button(id), { timeout: 5000 }, id);
+  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id), id);
+  await page.touchscreen.tap(position.x, position.y);
+}
+
+async function profile(page, target) {
+  await page.setViewport(VIEWPORT);
+  const cdp = await page.createCDPSession();
+  await cdp.send('"'Emulation.setCPUThrottlingRate', { rate: CPU_RATE });
+  await page.evaluateOnNewDocument(installFrameProbe, WINDOW_MS);
+  try {
+    await page.goto(target.href, { waitUntil: 'load', timeout: 20_000 });
+    await page.waitForFunction(() => {
+      const state = window.__hoshikuzuDebug?.state;
+      return document.querySelector('#error')?.hidden && state?.phase === 'playing' && "'!state.fatal;
+    }, { timeout: 8000 });
+  } catch (error) {
+    throw new Error('"'Game could not start in ?demo: ' + error.message);
+  }
+
+  try {
+    await tap(page, 'tab-events');
+    await page.evaluate(() => { window.__bossProfile.armed = true; });
+    await tap(page, 'demo-boss');
+    await page.waitForFunction(() => window.__bossProfile.startedAt "'!== null, { timeout: 8000 });
+  } catch (error) {
+    throw new Error('"'Boss warning could not be reached: ' + error.message);
+  }
+
+  const canvas = await page."'$('"'canvas');
+  const box = await canvas?.boundingBox();
+  if ("'!box) throw new Error('"'Game canvas is unavailable');
+  const x = box.x + box.width * 0.5, y = box.y + box.height * 0.62;
+  const radius = Math.min(box.width, box.height) * 0.12;
+  const first = await page.evaluate(() => window.__hoshikuzuDebug.state.player);
+  let started = false;
+  try {
+    await page.touchscreen.touchStart(x, y);
+    started = true;
+    const deadline = performance.now() + WINDOW_MS + 10_000;
+    let status;
+    do {
+      if (performance.now() > deadline) throw new Error('Boss profiling window did not finish');
+      const angle = 2 * Math.PI * statusElapsed(status) / CIRCLE_MS;
+      await page.touchscreen.touchMove(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+      await sleep(INPUT_MS);
+      status = await page.evaluate(() => {
+        const { startedAt, finished } = window.__bossProfile;
+        const state = window.__hoshikuzuDebug.state;
+        return { elapsed: performance.now() - startedAt, finished, fatal: state.fatal, phase: state.phase, player: state.player };
+      });
+      if (status.fatal || status.phase "'!== '"'playing') throw new Error('Gameplay stopped during the boss window');
+    } while ("'!status.finished);
+    if (Math.hypot(status.player.x - first.x, status.player.y - first.y) < 1) {
+      // A completed circle can return to its starting location, so check the recorded drag separately.
+      if (!await page.evaluate(() => Hoshikuzu.gameplay.world.movingPlayer)) throw new Error('"'Circular touch drag did not move the player');
+    }
+  } finally {
+    if (started) await page.touchscreen.touchEnd();
+  }
+
+  const frameTimesMs = await page.evaluate(() => window.__frameTimes);
+  return {
+    target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: WINDOW_MS / 1000,
+    ...summarize(frameTimesMs), frameTimesMs
+  };
+}
+
+function statusElapsed(status) {
+  return status?.elapsed ?? 0;
+}
+
+async function main() {
+  const { target, out } = parseArgs(process.argv.slice(2));
+  const { default: puppeteer } = await import('puppeteer-core');
+  const browser = await puppeteer.launch({
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+    headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
+  });
+  try {
+    const report = await profile(await browser.newPage(), target);
+    if (out) writeFileSync(out, JSON.stringify(report, null, 2) + '\\n');
+    console.log("'`Boss warning + 45s, 390×844, CPU 4×: ${report.frames} frame intervals`);
+    console.log(`p50 ${report.p50Ms.toFixed(2)} ms, p95 ${report.p95Ms.toFixed(2)} ms, p99 ${report.p99Ms.toFixed(2)} ms`);
+    console.log(`>${DROP_MS} ms: ${report.dropped} (${(report.droppedRatio * 100).toFixed(2)}%), >${LONG_MS} ms: ${report.over50Ms}`);
+  } finally {
+    await browser.close();
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '"'').href) {
+  try { await main(); }
+  catch (error) { console.error('Profiling failed: ' + error.message); process.exitCode = 2; }
+}
+EOF
+node tools/sheet-check.mjs assets/enemy-slime.webp 1 --out /tmp/hoshikuzu-sheet.json
+node tools/perf-profile.mjs --out /tmp/hoshikuzu-perf.json" in /home/hatch/workspace/hoshikuzu-survival
+ exited 2 in 577ms:
+Cannot find package '@puppeteer/browsers' imported from /home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js
+Profiling failed: Cannot find package '@puppeteer/browsers' imported from /home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js
+
+exec
+/bin/bash -lc "ls -a node_modules; ls /opt/hatch; ls /tmp | head -60; rg -n -i 'demo-boss|tab-events|blocksPointer|elite:' js/scenes/DemoPanel.js js/scenes/UIScene.js js/simulation.js; head -23 /tmp/hoshikuzu-bot.txt; tail -15 /tmp/hoshikuzu-bot.txt; git status --short" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+.
+..
+puppeteer-core
+assets
+bin
+connectors
+prompts
+runtime-cell
+skills
+workflow-skills
+batch2work
+check.js
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+hoshi-demo-out
+hoshi-deps
+hoshi-http.log
+hoshi-live-demo.log
+hoshi-live-selftest.log
+hoshi-live-title.log
+hoshi-phaser-controls.cjs
+hoshi-phaser-out
+hoshi-phaser-probe.cjs
+hoshi-phaser.cjs
+hoshi-port.py
+hoshi-shots
+hoshi-sim.cjs
+hoshi-spec-read
+hoshi-verify
+hoshi-wrap
+hoshikuzu-audio.json
+hoshikuzu-bot.json
+hoshikuzu-bot.txt
+jarvis-tool-output-TTpCqv.txt
+jarvis-tool-output-XguTm8.json
+jarvis-tool-output-lKtpEx.json
+jarvis-tool-output-o5BZbK.json
+newcoll.json
+node-compile-cache
+phaser-pkg
+phaser.tgz
+pods.json
+probe.mjs
+probe2.mjs
+js/simulation.js:33:const dummyOptions = {dummy:true}, eliteOptions = {elite:true};
+js/scenes/UIScene.js:122:  blocksPointer(x,y) {
+30 runs in 97.92s; 19 cleared
+不明: sim は致死打を与えた敵を保持しない
+┌─────────┬───────┬─────┬───────┐
+│ (index) │ start │ end │ count │
+├─────────┼───────┼─────┼───────┤
+│ 0       │ 0     │ 30  │ 0     │
+│ 1       │ 30    │ 60  │ 0     │
+│ 2       │ 60    │ 90  │ 0     │
+│ 3       │ 90    │ 120 │ 0     │
+│ 4       │ 120   │ 150 │ 0     │
+│ 5       │ 150   │ 180 │ 0     │
+│ 6       │ 180   │ 210 │ 0     │
+│ 7       │ 210   │ 240 │ 1     │
+│ 8       │ 240   │ 270 │ 1     │
+│ 9       │ 270   │ 300 │ 9     │
+└─────────┴───────┴─────┴───────┘
+Deaths by cause: { '不明': 11 }
+┌─────────┬─────────┬───────┬─────────────┬───────┬──────────┬──────┐
+│ (index) │ seconds │ count │ levelMedian │ hpQ1  │ hpMedian │ hpQ3 │
+├─────────┼─────────┼───────┼─────────────┼───────┼──────────┼──────┤
+│ 0       │ 0       │ 30    │ 1           │ 100   │ 100      │ 100  │
+│ 1       │ 10      │ 30    │ 1           │ 100   │ 100      │ 100  │
+│ 2       │ 20      │ 30    │ 1           │ 100   │ 100      │ 100  │
+│ 25      │ 250     │ 28    │ 11          │ 77.75 │ 92.5     │ 100  │
+│ 26      │ 260     │ 28    │ 12          │ 69.25 │ 92.5     │ 100  │
+│ 27      │ 270     │ 28    │ 12          │ 63.5  │ 79.5     │ 100  │
+│ 28      │ 280     │ 26    │ 13          │ 46.5  │ 75       │ 91.5 │
+│ 29      │ 290     │ 23    │ 13          │ 37    │ 60       │ 87.5 │
+│ 30      │ 300     │ 19    │ 14          │ 27    │ 45       │ 68.5 │
+└─────────┴─────────┴───────┴─────────────┴───────┴──────────┴──────┘
+Weapon acquisition: {
+  senbei: 1,
+  vacuum: 0.9333333333333333,
+  marimba: 0.9666666666666667,
+  orb: 1,
+  laser: 0.9666666666666667,
+  sugar: 0.9333333333333333
+}
+ M PLAN.md
+?? .logs/codex-run28.log
+?? .prompts/26-instruments-q6.md
+?? .prompts/27-ws1-audio-q6.md
+?? .prompts/28-ws2-animation-q6.md
+?? node_modules/
+?? tools/
+
+exec
+/bin/bash -lc "ls -la /tmp/hoshi-deps; ls /tmp/hoshi-deps/node_modules | head; ls -l /tmp/hoshi-wrap; sed -n '114,139p' js/scenes/UIScene.js; rg -n 'boss|events' js/scenes/DemoPanel.js | head -40; sha256sum /tmp/hoshikuzu-{audio,bot}.json; git diff -- PLAN.md | sha256sum" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+total 0
+drwxrwx---  2 root root  40 Dec  5 08:15 .
+drwxrwxrwt 19 root root 880 Dec  5 09:58 ..
+ls: cannot access '/tmp/hoshi-deps/node_modules': No such file or directory
+total 0
+        this.report.setVisible(!gameplay.demo);
+      }
+      this.sync(gameplay.world,0,0);
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  blocksPointer(x,y) {
+    if (this.demoPanel?.expanded && y >= 674) return true;
+    if (this.demoPanel?.logOpen && y >= 300) return true;
+    for (const info of this.buttons.values()) {
+      if (!info.enabled || !info.group.visible || !info.group.parentContainer?.visible) continue;
+      if (Math.abs(x-info.x) <= info.w/2 && Math.abs(y-info.y) <= info.h/2) return true;
+    }
+    return false;
+  }
+
+  upgradeKey(key,shift) {
+    if (this.gameplay.selftest) return false;
+    const {choices} = this.gameplay.world;
+    if (/^[123]$/.test(key)) {
+      this.gameplay.choose(choices[Number(key)-1]);
+    } else if (key === "enter" || key === " ") {
+      this.gameplay.choose(choices[this.selectedChoice ?? 0]);
+    } else if (key === "tab" || key === "arrowup" || key === "arrowdown") {
+11:    this.enemyIds = ["slime","golem","rice","crow","boss"];
+32:    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","エフェクト"]]) {
+96:    } else if (tab === "events") {
+97:      const events = [
+98:        ["boss","ボス召喚",world => {
+99:          if (!world.boss) { world.bossSpawnedAt = null; world.bossDefeated = false; }
+112:          const {player} = world, {demoMissingHp,demoOffset} = DATA.events.heal;
+119:      events.forEach(([id,words,action],i) => add(`demo-${id}`,180+i%2*340,721+Math.floor(i/2)*63,288,words,() => {
+123:          if (this.selected === "events" && !this.logOpen) this.feedback.setText(message);
+143:          world.boss = null;
+b31426be0759aa1599e28c64fd5db2ae592d3f6e70c49af4f15c3f45924a9c75  /tmp/hoshikuzu-audio.json
+ab7c87376514c05f7bfa042ca20bea4bee4304079ea7e682c60cb09aaa9ef20b  /tmp/hoshikuzu-bot.json
+0fe7caad909da6bc8cb2e570d3363380f1c4e0df19a01d7086f972f9476a215a  -
+

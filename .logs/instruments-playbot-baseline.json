@@ -1,0 +1,5894 @@
+{
+  "runtimeSeconds": 94.88226834,
+  "deathCauseNote": "不明: sim は致死打を与えた敵を保持しない",
+  "policy": {
+    "threatRadius": 140,
+    "magnetMargin": 20,
+    "gemWeight": 1,
+    "repulsionScale": 100,
+    "heavyThreatMultiplier": 3,
+    "edgeMargin": 100,
+    "edgeWeight": 2,
+    "decisionTicks": 6,
+    "sampleSeconds": 10,
+    "deathBinSeconds": 30
+  },
+  "summary": {
+    "deathsByTime": [
+      {
+        "start": 0,
+        "end": 30,
+        "count": 0
+      },
+      {
+        "start": 30,
+        "end": 60,
+        "count": 0
+      },
+      {
+        "start": 60,
+        "end": 90,
+        "count": 0
+      },
+      {
+        "start": 90,
+        "end": 120,
+        "count": 0
+      },
+      {
+        "start": 120,
+        "end": 150,
+        "count": 0
+      },
+      {
+        "start": 150,
+        "end": 180,
+        "count": 0
+      },
+      {
+        "start": 180,
+        "end": 210,
+        "count": 0
+      },
+      {
+        "start": 210,
+        "end": 240,
+        "count": 1
+      },
+      {
+        "start": 240,
+        "end": 270,
+        "count": 1
+      },
+      {
+        "start": 270,
+        "end": 300,
+        "count": 9
+      }
+    ],
+    "deathsByCause": {
+      "不明": 11
+    },
+    "progression": [
+      {
+        "seconds": 0,
+        "count": 30,
+        "levelMedian": 1,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 10,
+        "count": 30,
+        "levelMedian": 1,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 20,
+        "count": 30,
+        "levelMedian": 1,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 30,
+        "count": 30,
+        "levelMedian": 1,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 40,
+        "count": 30,
+        "levelMedian": 2,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 50,
+        "count": 30,
+        "levelMedian": 3,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 60,
+        "count": 30,
+        "levelMedian": 3,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 70,
+        "count": 30,
+        "levelMedian": 4,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 80,
+        "count": 30,
+        "levelMedian": 4,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 90,
+        "count": 30,
+        "levelMedian": 5,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 100,
+        "count": 30,
+        "levelMedian": 5,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 110,
+        "count": 30,
+        "levelMedian": 5,
+        "hpQ1": 100,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 120,
+        "count": 30,
+        "levelMedian": 5.5,
+        "hpQ1": 96.25,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 130,
+        "count": 30,
+        "levelMedian": 6,
+        "hpQ1": 96.25,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 140,
+        "count": 30,
+        "levelMedian": 6,
+        "hpQ1": 96.25,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 150,
+        "count": 30,
+        "levelMedian": 7,
+        "hpQ1": 95,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 160,
+        "count": 30,
+        "levelMedian": 7,
+        "hpQ1": 92.75,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 170,
+        "count": 30,
+        "levelMedian": 7,
+        "hpQ1": 92,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 180,
+        "count": 30,
+        "levelMedian": 8,
+        "hpQ1": 92,
+        "hpMedian": 100,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 190,
+        "count": 30,
+        "levelMedian": 8,
+        "hpQ1": 92,
+        "hpMedian": 95,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 200,
+        "count": 30,
+        "levelMedian": 8.5,
+        "hpQ1": 86.25,
+        "hpMedian": 95,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 210,
+        "count": 30,
+        "levelMedian": 8.5,
+        "hpQ1": 85,
+        "hpMedian": 95,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 220,
+        "count": 30,
+        "levelMedian": 10,
+        "hpQ1": 85,
+        "hpMedian": 94,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 230,
+        "count": 30,
+        "levelMedian": 10.5,
+        "hpQ1": 80.5,
+        "hpMedian": 92.5,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 240,
+        "count": 29,
+        "levelMedian": 11,
+        "hpQ1": 79,
+        "hpMedian": 92,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 250,
+        "count": 28,
+        "levelMedian": 11,
+        "hpQ1": 77.75,
+        "hpMedian": 92.5,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 260,
+        "count": 28,
+        "levelMedian": 12,
+        "hpQ1": 69.25,
+        "hpMedian": 92.5,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 270,
+        "count": 28,
+        "levelMedian": 12,
+        "hpQ1": 63.5,
+        "hpMedian": 79.5,
+        "hpQ3": 100
+      },
+      {
+        "seconds": 280,
+        "count": 26,
+        "levelMedian": 13,
+        "hpQ1": 46.5,
+        "hpMedian": 75,
+        "hpQ3": 91.5
+      },
+      {
+        "seconds": 290,
+        "count": 23,
+        "levelMedian": 13,
+        "hpQ1": 37,
+        "hpMedian": 60,
+        "hpQ3": 87.5
+      },
+      {
+        "seconds": 300,
+        "count": 19,
+        "levelMedian": 14,
+        "hpQ1": 27,
+        "hpMedian": 45,
+        "hpQ3": 68.5
+      }
+    ],
+    "weaponAcquisition": {
+      "senbei": 1,
+      "vacuum": 0.9333333333333333,
+      "marimba": 0.9666666666666667,
+      "orb": 1,
+      "laser": 0.9666666666666667,
+      "sugar": 0.9333333333333333
+    }
+  },
+  "runs": [
+    {
+      "seed": 20261205,
+      "survivalSeconds": 279.76666666666665,
+      "died": true,
+      "deathSeconds": 279.76666666666665,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 200,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 210,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 220,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 230,
+          "level": 7,
+          "hp": 79
+        },
+        {
+          "seconds": 240,
+          "level": 8,
+          "hp": 79
+        },
+        {
+          "seconds": 250,
+          "level": 8,
+          "hp": 79
+        },
+        {
+          "seconds": 260,
+          "level": 8,
+          "hp": 64
+        },
+        {
+          "seconds": 270,
+          "level": 8,
+          "hp": 59
+        }
+      ],
+      "kills": 280,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 1,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261206,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 230,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 240,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 250,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 260,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 270,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 280,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 290,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 300,
+          "level": 15,
+          "hp": 60
+        }
+      ],
+      "kills": 312,
+      "weapons": {
+        "senbei": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261207,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 79
+        },
+        {
+          "seconds": 120,
+          "level": 7,
+          "hp": 79
+        },
+        {
+          "seconds": 130,
+          "level": 7,
+          "hp": 79
+        },
+        {
+          "seconds": 140,
+          "level": 7,
+          "hp": 79
+        },
+        {
+          "seconds": 150,
+          "level": 8,
+          "hp": 79
+        },
+        {
+          "seconds": 160,
+          "level": 9,
+          "hp": 79
+        },
+        {
+          "seconds": 170,
+          "level": 9,
+          "hp": 79
+        },
+        {
+          "seconds": 180,
+          "level": 9,
+          "hp": 79
+        },
+        {
+          "seconds": 190,
+          "level": 9,
+          "hp": 79
+        },
+        {
+          "seconds": 200,
+          "level": 10,
+          "hp": 79
+        },
+        {
+          "seconds": 210,
+          "level": 12,
+          "hp": 79
+        },
+        {
+          "seconds": 220,
+          "level": 13,
+          "hp": 79
+        },
+        {
+          "seconds": 230,
+          "level": 14,
+          "hp": 79
+        },
+        {
+          "seconds": 240,
+          "level": 15,
+          "hp": 79
+        },
+        {
+          "seconds": 250,
+          "level": 15,
+          "hp": 79
+        },
+        {
+          "seconds": 260,
+          "level": 15,
+          "hp": 79
+        },
+        {
+          "seconds": 270,
+          "level": 15,
+          "hp": 79
+        },
+        {
+          "seconds": 280,
+          "level": 16,
+          "hp": 59
+        },
+        {
+          "seconds": 290,
+          "level": 16,
+          "hp": 39
+        },
+        {
+          "seconds": 300,
+          "level": 17,
+          "hp": 39
+        }
+      ],
+      "kills": 330,
+      "weapons": {
+        "senbei": {
+          "level": 5,
+          "evolved": true
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 1,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 4,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261208,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 230,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 240,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 250,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 260,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 270,
+          "level": 14,
+          "hp": 40
+        },
+        {
+          "seconds": 280,
+          "level": 14,
+          "hp": 20
+        },
+        {
+          "seconds": 290,
+          "level": 15,
+          "hp": 20
+        },
+        {
+          "seconds": 300,
+          "level": 15,
+          "hp": 20
+        }
+      ],
+      "kills": 320,
+      "weapons": {
+        "senbei": {
+          "level": 4,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        },
+        "laser": {
+          "level": 3,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261209,
+      "survivalSeconds": 289.6666666666667,
+      "died": true,
+      "deathSeconds": 289.6666666666667,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 7,
+          "hp": 84
+        },
+        {
+          "seconds": 160,
+          "level": 7,
+          "hp": 72
+        },
+        {
+          "seconds": 170,
+          "level": 8,
+          "hp": 72
+        },
+        {
+          "seconds": 180,
+          "level": 8,
+          "hp": 72
+        },
+        {
+          "seconds": 190,
+          "level": 8,
+          "hp": 72
+        },
+        {
+          "seconds": 200,
+          "level": 8,
+          "hp": 67
+        },
+        {
+          "seconds": 210,
+          "level": 8,
+          "hp": 67
+        },
+        {
+          "seconds": 220,
+          "level": 10,
+          "hp": 67
+        },
+        {
+          "seconds": 230,
+          "level": 10,
+          "hp": 67
+        },
+        {
+          "seconds": 240,
+          "level": 10,
+          "hp": 67
+        },
+        {
+          "seconds": 250,
+          "level": 10,
+          "hp": 67
+        },
+        {
+          "seconds": 260,
+          "level": 10,
+          "hp": 67
+        },
+        {
+          "seconds": 270,
+          "level": 10,
+          "hp": 67
+        },
+        {
+          "seconds": 280,
+          "level": 11,
+          "hp": 54
+        }
+      ],
+      "kills": 303,
+      "weapons": {
+        "senbei": {
+          "level": 2,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261210,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 230,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 240,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 250,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 260,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 270,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 280,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 290,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 300,
+          "level": 12,
+          "hp": 80
+        }
+      ],
+      "kills": 315,
+      "weapons": {
+        "senbei": {
+          "level": 3,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261211,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 10,
+          "hp": 93
+        },
+        {
+          "seconds": 190,
+          "level": 12,
+          "hp": 93
+        },
+        {
+          "seconds": 200,
+          "level": 12,
+          "hp": 93
+        },
+        {
+          "seconds": 210,
+          "level": 13,
+          "hp": 93
+        },
+        {
+          "seconds": 220,
+          "level": 13,
+          "hp": 93
+        },
+        {
+          "seconds": 230,
+          "level": 13,
+          "hp": 93
+        },
+        {
+          "seconds": 240,
+          "level": 14,
+          "hp": 93
+        },
+        {
+          "seconds": 250,
+          "level": 14,
+          "hp": 93
+        },
+        {
+          "seconds": 260,
+          "level": 14,
+          "hp": 93
+        },
+        {
+          "seconds": 270,
+          "level": 14,
+          "hp": 53
+        },
+        {
+          "seconds": 280,
+          "level": 14,
+          "hp": 13
+        },
+        {
+          "seconds": 290,
+          "level": 14,
+          "hp": 13
+        },
+        {
+          "seconds": 300,
+          "level": 15,
+          "hp": 13
+        }
+      ],
+      "kills": 318,
+      "weapons": {
+        "senbei": {
+          "level": 2,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261212,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 170,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 180,
+          "level": 7,
+          "hp": 92
+        },
+        {
+          "seconds": 190,
+          "level": 8,
+          "hp": 92
+        },
+        {
+          "seconds": 200,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 210,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 220,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 230,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 240,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 250,
+          "level": 8,
+          "hp": 65
+        },
+        {
+          "seconds": 260,
+          "level": 8,
+          "hp": 65
+        },
+        {
+          "seconds": 270,
+          "level": 8,
+          "hp": 65
+        },
+        {
+          "seconds": 280,
+          "level": 9,
+          "hp": 25
+        },
+        {
+          "seconds": 290,
+          "level": 9,
+          "hp": 25
+        },
+        {
+          "seconds": 300,
+          "level": 9,
+          "hp": 25
+        }
+      ],
+      "kills": 271,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "orb": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261213,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 230,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 240,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 250,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 260,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 270,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 280,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 290,
+          "level": 13,
+          "hp": 95
+        },
+        {
+          "seconds": 300,
+          "level": 13,
+          "hp": 39
+        }
+      ],
+      "kills": 315,
+      "weapons": {
+        "senbei": {
+          "level": 4,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261214,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 230,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 240,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 250,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 260,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 270,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 280,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 290,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 300,
+          "level": 14,
+          "hp": 80
+        }
+      ],
+      "kills": 319,
+      "weapons": {
+        "senbei": {
+          "level": 4,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261215,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 230,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 240,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 250,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 260,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 270,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 280,
+          "level": 10,
+          "hp": 80
+        },
+        {
+          "seconds": 290,
+          "level": 10,
+          "hp": 80
+        },
+        {
+          "seconds": 300,
+          "level": 10,
+          "hp": 60
+        }
+      ],
+      "kills": 324,
+      "weapons": {
+        "senbei": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261216,
+      "survivalSeconds": 278.25,
+      "died": true,
+      "deathSeconds": 278.25,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 5,
+          "hp": 92
+        },
+        {
+          "seconds": 170,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 180,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 190,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 200,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 210,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 220,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 230,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 240,
+          "level": 7,
+          "hp": 71
+        },
+        {
+          "seconds": 250,
+          "level": 8,
+          "hp": 20
+        },
+        {
+          "seconds": 260,
+          "level": 8,
+          "hp": 20
+        },
+        {
+          "seconds": 270,
+          "level": 9,
+          "hp": 8
+        }
+      ],
+      "kills": 271,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261217,
+      "survivalSeconds": 240.79999999999998,
+      "died": true,
+      "deathSeconds": 240.79999999999998,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 200,
+          "level": 7,
+          "hp": 69
+        },
+        {
+          "seconds": 210,
+          "level": 8,
+          "hp": 50
+        },
+        {
+          "seconds": 220,
+          "level": 10,
+          "hp": 36
+        },
+        {
+          "seconds": 230,
+          "level": 11,
+          "hp": 22
+        },
+        {
+          "seconds": 240,
+          "level": 11,
+          "hp": 3
+        }
+      ],
+      "kills": 229,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 4,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261218,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 230,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 240,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 250,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 260,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 270,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 280,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 290,
+          "level": 15,
+          "hp": 100
+        },
+        {
+          "seconds": 300,
+          "level": 15,
+          "hp": 100
+        }
+      ],
+      "kills": 333,
+      "weapons": {
+        "senbei": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 4,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261219,
+      "survivalSeconds": 290.9166666666667,
+      "died": true,
+      "deathSeconds": 290.9166666666667,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 95
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 95
+        },
+        {
+          "seconds": 130,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 140,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 150,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 160,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 170,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 180,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 190,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 200,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 210,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 220,
+          "level": 9,
+          "hp": 95
+        },
+        {
+          "seconds": 230,
+          "level": 9,
+          "hp": 95
+        },
+        {
+          "seconds": 240,
+          "level": 9,
+          "hp": 95
+        },
+        {
+          "seconds": 250,
+          "level": 9,
+          "hp": 95
+        },
+        {
+          "seconds": 260,
+          "level": 12,
+          "hp": 95
+        },
+        {
+          "seconds": 270,
+          "level": 13,
+          "hp": 75
+        },
+        {
+          "seconds": 280,
+          "level": 13,
+          "hp": 75
+        },
+        {
+          "seconds": 290,
+          "level": 13,
+          "hp": 35
+        }
+      ],
+      "kills": 292,
+      "weapons": {
+        "senbei": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 4,
+          "evolved": false
+        },
+        "orb": {
+          "level": 3,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261220,
+      "survivalSeconds": 232.68333333333334,
+      "died": true,
+      "deathSeconds": 232.68333333333334,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 84
+        },
+        {
+          "seconds": 130,
+          "level": 5,
+          "hp": 84
+        },
+        {
+          "seconds": 140,
+          "level": 5,
+          "hp": 84
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 84
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 84
+        },
+        {
+          "seconds": 170,
+          "level": 7,
+          "hp": 84
+        },
+        {
+          "seconds": 180,
+          "level": 7,
+          "hp": 84
+        },
+        {
+          "seconds": 190,
+          "level": 7,
+          "hp": 84
+        },
+        {
+          "seconds": 200,
+          "level": 7,
+          "hp": 84
+        },
+        {
+          "seconds": 210,
+          "level": 7,
+          "hp": 77
+        },
+        {
+          "seconds": 220,
+          "level": 8,
+          "hp": 56
+        },
+        {
+          "seconds": 230,
+          "level": 8,
+          "hp": 14
+        }
+      ],
+      "kills": 205,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "orb": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261221,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 230,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 240,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 250,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 260,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 270,
+          "level": 13,
+          "hp": 100
+        },
+        {
+          "seconds": 280,
+          "level": 14,
+          "hp": 100
+        },
+        {
+          "seconds": 290,
+          "level": 15,
+          "hp": 100
+        },
+        {
+          "seconds": 300,
+          "level": 15,
+          "hp": 100
+        }
+      ],
+      "kills": 323,
+      "weapons": {
+        "senbei": {
+          "level": 4,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 3,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 4,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261222,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 230,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 240,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 250,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 260,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 270,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 280,
+          "level": 13,
+          "hp": 80
+        },
+        {
+          "seconds": 290,
+          "level": 13,
+          "hp": 52
+        },
+        {
+          "seconds": 300,
+          "level": 14,
+          "hp": 45
+        }
+      ],
+      "kills": 303,
+      "weapons": {
+        "senbei": {
+          "level": 3,
+          "evolved": false
+        },
+        "orb": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261223,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 95
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 95
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 95
+        },
+        {
+          "seconds": 140,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 150,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 160,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 170,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 180,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 190,
+          "level": 9,
+          "hp": 95
+        },
+        {
+          "seconds": 200,
+          "level": 9,
+          "hp": 95
+        },
+        {
+          "seconds": 210,
+          "level": 9,
+          "hp": 95
+        },
+        {
+          "seconds": 220,
+          "level": 9,
+          "hp": 95
+        },
+        {
+          "seconds": 230,
+          "level": 10,
+          "hp": 95
+        },
+        {
+          "seconds": 240,
+          "level": 10,
+          "hp": 95
+        },
+        {
+          "seconds": 250,
+          "level": 11,
+          "hp": 95
+        },
+        {
+          "seconds": 260,
+          "level": 12,
+          "hp": 95
+        },
+        {
+          "seconds": 270,
+          "level": 12,
+          "hp": 95
+        },
+        {
+          "seconds": 280,
+          "level": 12,
+          "hp": 75
+        },
+        {
+          "seconds": 290,
+          "level": 12,
+          "hp": 55
+        },
+        {
+          "seconds": 300,
+          "level": 13,
+          "hp": 55
+        }
+      ],
+      "kills": 326,
+      "weapons": {
+        "senbei": {
+          "level": 4,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261224,
+      "survivalSeconds": 296.1333333333333,
+      "died": true,
+      "deathSeconds": 296.1333333333333,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 7,
+          "hp": 88
+        },
+        {
+          "seconds": 220,
+          "level": 7,
+          "hp": 88
+        },
+        {
+          "seconds": 230,
+          "level": 7,
+          "hp": 88
+        },
+        {
+          "seconds": 240,
+          "level": 7,
+          "hp": 88
+        },
+        {
+          "seconds": 250,
+          "level": 7,
+          "hp": 72
+        },
+        {
+          "seconds": 260,
+          "level": 7,
+          "hp": 57
+        },
+        {
+          "seconds": 270,
+          "level": 9,
+          "hp": 57
+        },
+        {
+          "seconds": 280,
+          "level": 10,
+          "hp": 57
+        },
+        {
+          "seconds": 290,
+          "level": 10,
+          "hp": 57
+        }
+      ],
+      "kills": 292,
+      "weapons": {
+        "senbei": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        },
+        "orb": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261225,
+      "survivalSeconds": 292.43333333333334,
+      "died": true,
+      "deathSeconds": 292.43333333333334,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 95
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 95
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 95
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 95
+        },
+        {
+          "seconds": 150,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 160,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 170,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 180,
+          "level": 7,
+          "hp": 95
+        },
+        {
+          "seconds": 190,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 200,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 210,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 220,
+          "level": 8,
+          "hp": 95
+        },
+        {
+          "seconds": 230,
+          "level": 9,
+          "hp": 95
+        },
+        {
+          "seconds": 240,
+          "level": 9,
+          "hp": 85
+        },
+        {
+          "seconds": 250,
+          "level": 9,
+          "hp": 85
+        },
+        {
+          "seconds": 260,
+          "level": 9,
+          "hp": 85
+        },
+        {
+          "seconds": 270,
+          "level": 9,
+          "hp": 80
+        },
+        {
+          "seconds": 280,
+          "level": 9,
+          "hp": 80
+        },
+        {
+          "seconds": 290,
+          "level": 10,
+          "hp": 80
+        }
+      ],
+      "kills": 286,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "orb": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 1,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261226,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 90
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 90
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 90
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 90
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 90
+        },
+        {
+          "seconds": 170,
+          "level": 7,
+          "hp": 90
+        },
+        {
+          "seconds": 180,
+          "level": 7,
+          "hp": 74
+        },
+        {
+          "seconds": 190,
+          "level": 7,
+          "hp": 74
+        },
+        {
+          "seconds": 200,
+          "level": 7,
+          "hp": 74
+        },
+        {
+          "seconds": 210,
+          "level": 7,
+          "hp": 74
+        },
+        {
+          "seconds": 220,
+          "level": 8,
+          "hp": 74
+        },
+        {
+          "seconds": 230,
+          "level": 8,
+          "hp": 74
+        },
+        {
+          "seconds": 240,
+          "level": 8,
+          "hp": 74
+        },
+        {
+          "seconds": 250,
+          "level": 8,
+          "hp": 74
+        },
+        {
+          "seconds": 260,
+          "level": 8,
+          "hp": 74
+        },
+        {
+          "seconds": 270,
+          "level": 8,
+          "hp": 74
+        },
+        {
+          "seconds": 280,
+          "level": 9,
+          "hp": 74
+        },
+        {
+          "seconds": 290,
+          "level": 9,
+          "hp": 74
+        },
+        {
+          "seconds": 300,
+          "level": 9,
+          "hp": 74
+        }
+      ],
+      "kills": 269,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 4,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261227,
+      "survivalSeconds": 296.7833333333333,
+      "died": true,
+      "deathSeconds": 296.7833333333333,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 120
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 120
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 120
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 120
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 120
+        },
+        {
+          "seconds": 140,
+          "level": 7,
+          "hp": 120
+        },
+        {
+          "seconds": 150,
+          "level": 7,
+          "hp": 120
+        },
+        {
+          "seconds": 160,
+          "level": 8,
+          "hp": 120
+        },
+        {
+          "seconds": 170,
+          "level": 8,
+          "hp": 120
+        },
+        {
+          "seconds": 180,
+          "level": 8,
+          "hp": 110
+        },
+        {
+          "seconds": 190,
+          "level": 8,
+          "hp": 110
+        },
+        {
+          "seconds": 200,
+          "level": 8,
+          "hp": 110
+        },
+        {
+          "seconds": 210,
+          "level": 8,
+          "hp": 110
+        },
+        {
+          "seconds": 220,
+          "level": 8,
+          "hp": 110
+        },
+        {
+          "seconds": 230,
+          "level": 8,
+          "hp": 110
+        },
+        {
+          "seconds": 240,
+          "level": 9,
+          "hp": 110
+        },
+        {
+          "seconds": 250,
+          "level": 9,
+          "hp": 110
+        },
+        {
+          "seconds": 260,
+          "level": 9,
+          "hp": 98
+        },
+        {
+          "seconds": 270,
+          "level": 9,
+          "hp": 90
+        },
+        {
+          "seconds": 280,
+          "level": 9,
+          "hp": 90
+        },
+        {
+          "seconds": 290,
+          "level": 9,
+          "hp": 70
+        }
+      ],
+      "kills": 280,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 1,
+          "evolved": false
+        },
+        "orb": {
+          "level": 3,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261228,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 230,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 240,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 250,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 260,
+          "level": 12,
+          "hp": 100
+        },
+        {
+          "seconds": 270,
+          "level": 13,
+          "hp": 80
+        },
+        {
+          "seconds": 280,
+          "level": 14,
+          "hp": 80
+        },
+        {
+          "seconds": 290,
+          "level": 14,
+          "hp": 60
+        },
+        {
+          "seconds": 300,
+          "level": 14,
+          "hp": 40
+        }
+      ],
+      "kills": 317,
+      "weapons": {
+        "senbei": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 4,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261229,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 8,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 9,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 200,
+          "level": 10,
+          "hp": 100
+        },
+        {
+          "seconds": 210,
+          "level": 11,
+          "hp": 100
+        },
+        {
+          "seconds": 220,
+          "level": 12,
+          "hp": 92
+        },
+        {
+          "seconds": 230,
+          "level": 12,
+          "hp": 92
+        },
+        {
+          "seconds": 240,
+          "level": 13,
+          "hp": 92
+        },
+        {
+          "seconds": 250,
+          "level": 13,
+          "hp": 92
+        },
+        {
+          "seconds": 260,
+          "level": 13,
+          "hp": 92
+        },
+        {
+          "seconds": 270,
+          "level": 13,
+          "hp": 92
+        },
+        {
+          "seconds": 280,
+          "level": 14,
+          "hp": 92
+        },
+        {
+          "seconds": 290,
+          "level": 14,
+          "hp": 47
+        },
+        {
+          "seconds": 300,
+          "level": 15,
+          "hp": 27
+        }
+      ],
+      "kills": 334,
+      "weapons": {
+        "senbei": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        },
+        "laser": {
+          "level": 4,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261230,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 92
+        },
+        {
+          "seconds": 150,
+          "level": 7,
+          "hp": 92
+        },
+        {
+          "seconds": 160,
+          "level": 7,
+          "hp": 92
+        },
+        {
+          "seconds": 170,
+          "level": 7,
+          "hp": 92
+        },
+        {
+          "seconds": 180,
+          "level": 7,
+          "hp": 92
+        },
+        {
+          "seconds": 190,
+          "level": 8,
+          "hp": 92
+        },
+        {
+          "seconds": 200,
+          "level": 8,
+          "hp": 92
+        },
+        {
+          "seconds": 210,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 220,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 230,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 240,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 250,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 260,
+          "level": 8,
+          "hp": 85
+        },
+        {
+          "seconds": 270,
+          "level": 8,
+          "hp": 65
+        },
+        {
+          "seconds": 280,
+          "level": 9,
+          "hp": 15
+        },
+        {
+          "seconds": 290,
+          "level": 10,
+          "hp": 8
+        },
+        {
+          "seconds": 300,
+          "level": 10,
+          "hp": 8
+        }
+      ],
+      "kills": 277,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261231,
+      "survivalSeconds": 286.98333333333335,
+      "died": true,
+      "deathSeconds": 286.98333333333335,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 95
+        },
+        {
+          "seconds": 170,
+          "level": 7,
+          "hp": 70
+        },
+        {
+          "seconds": 180,
+          "level": 8,
+          "hp": 51
+        },
+        {
+          "seconds": 190,
+          "level": 9,
+          "hp": 51
+        },
+        {
+          "seconds": 200,
+          "level": 11,
+          "hp": 51
+        },
+        {
+          "seconds": 210,
+          "level": 11,
+          "hp": 51
+        },
+        {
+          "seconds": 220,
+          "level": 12,
+          "hp": 51
+        },
+        {
+          "seconds": 230,
+          "level": 12,
+          "hp": 51
+        },
+        {
+          "seconds": 240,
+          "level": 12,
+          "hp": 51
+        },
+        {
+          "seconds": 250,
+          "level": 13,
+          "hp": 44
+        },
+        {
+          "seconds": 260,
+          "level": 13,
+          "hp": 44
+        },
+        {
+          "seconds": 270,
+          "level": 13,
+          "hp": 44
+        },
+        {
+          "seconds": 280,
+          "level": 14,
+          "hp": 44
+        }
+      ],
+      "kills": 308,
+      "weapons": {
+        "senbei": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261232,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 7,
+          "hp": 88
+        },
+        {
+          "seconds": 190,
+          "level": 7,
+          "hp": 88
+        },
+        {
+          "seconds": 200,
+          "level": 9,
+          "hp": 66
+        },
+        {
+          "seconds": 210,
+          "level": 10,
+          "hp": 52
+        },
+        {
+          "seconds": 220,
+          "level": 10,
+          "hp": 47
+        },
+        {
+          "seconds": 230,
+          "level": 13,
+          "hp": 47
+        },
+        {
+          "seconds": 240,
+          "level": 13,
+          "hp": 47
+        },
+        {
+          "seconds": 250,
+          "level": 14,
+          "hp": 47
+        },
+        {
+          "seconds": 260,
+          "level": 15,
+          "hp": 47
+        },
+        {
+          "seconds": 270,
+          "level": 16,
+          "hp": 47
+        },
+        {
+          "seconds": 280,
+          "level": 16,
+          "hp": 27
+        },
+        {
+          "seconds": 290,
+          "level": 16,
+          "hp": 27
+        },
+        {
+          "seconds": 300,
+          "level": 18,
+          "hp": 27
+        }
+      ],
+      "kills": 368,
+      "weapons": {
+        "senbei": {
+          "level": 3,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 5,
+          "evolved": true
+        },
+        "laser": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        },
+        "orb": {
+          "level": 2,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 3,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261233,
+      "survivalSeconds": 280.3333333333333,
+      "died": true,
+      "deathSeconds": 280.3333333333333,
+      "deathCause": "不明",
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 140,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 150,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 160,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 170,
+          "level": 6,
+          "hp": 100
+        },
+        {
+          "seconds": 180,
+          "level": 7,
+          "hp": 100
+        },
+        {
+          "seconds": 190,
+          "level": 7,
+          "hp": 93
+        },
+        {
+          "seconds": 200,
+          "level": 7,
+          "hp": 93
+        },
+        {
+          "seconds": 210,
+          "level": 7,
+          "hp": 93
+        },
+        {
+          "seconds": 220,
+          "level": 7,
+          "hp": 93
+        },
+        {
+          "seconds": 230,
+          "level": 7,
+          "hp": 88
+        },
+        {
+          "seconds": 240,
+          "level": 8,
+          "hp": 88
+        },
+        {
+          "seconds": 250,
+          "level": 8,
+          "hp": 88
+        },
+        {
+          "seconds": 260,
+          "level": 8,
+          "hp": 88
+        },
+        {
+          "seconds": 270,
+          "level": 8,
+          "hp": 88
+        },
+        {
+          "seconds": 280,
+          "level": 9,
+          "hp": 8
+        }
+      ],
+      "kills": 269,
+      "weapons": {
+        "senbei": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 2,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 1,
+          "evolved": false
+        },
+        "laser": {
+          "level": 3,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 1,
+          "evolved": false
+        },
+        "orb": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    },
+    {
+      "seed": 20261234,
+      "survivalSeconds": 300,
+      "died": false,
+      "deathSeconds": null,
+      "deathCause": null,
+      "samples": [
+        {
+          "seconds": 0,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 10,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 20,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 30,
+          "level": 1,
+          "hp": 100
+        },
+        {
+          "seconds": 40,
+          "level": 2,
+          "hp": 100
+        },
+        {
+          "seconds": 50,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 60,
+          "level": 3,
+          "hp": 100
+        },
+        {
+          "seconds": 70,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 80,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 90,
+          "level": 4,
+          "hp": 100
+        },
+        {
+          "seconds": 100,
+          "level": 5,
+          "hp": 100
+        },
+        {
+          "seconds": 110,
+          "level": 5,
+          "hp": 90
+        },
+        {
+          "seconds": 120,
+          "level": 5,
+          "hp": 90
+        },
+        {
+          "seconds": 130,
+          "level": 6,
+          "hp": 90
+        },
+        {
+          "seconds": 140,
+          "level": 7,
+          "hp": 90
+        },
+        {
+          "seconds": 150,
+          "level": 7,
+          "hp": 90
+        },
+        {
+          "seconds": 160,
+          "level": 8,
+          "hp": 90
+        },
+        {
+          "seconds": 170,
+          "level": 8,
+          "hp": 90
+        },
+        {
+          "seconds": 180,
+          "level": 8,
+          "hp": 90
+        },
+        {
+          "seconds": 190,
+          "level": 11,
+          "hp": 90
+        },
+        {
+          "seconds": 200,
+          "level": 11,
+          "hp": 90
+        },
+        {
+          "seconds": 210,
+          "level": 12,
+          "hp": 90
+        },
+        {
+          "seconds": 220,
+          "level": 13,
+          "hp": 90
+        },
+        {
+          "seconds": 230,
+          "level": 13,
+          "hp": 90
+        },
+        {
+          "seconds": 240,
+          "level": 13,
+          "hp": 90
+        },
+        {
+          "seconds": 250,
+          "level": 13,
+          "hp": 90
+        },
+        {
+          "seconds": 260,
+          "level": 13,
+          "hp": 70
+        },
+        {
+          "seconds": 270,
+          "level": 14,
+          "hp": 70
+        },
+        {
+          "seconds": 280,
+          "level": 14,
+          "hp": 70
+        },
+        {
+          "seconds": 290,
+          "level": 14,
+          "hp": 70
+        },
+        {
+          "seconds": 300,
+          "level": 15,
+          "hp": 63
+        }
+      ],
+      "kills": 317,
+      "weapons": {
+        "senbei": {
+          "level": 3,
+          "evolved": false
+        },
+        "orb": {
+          "level": 4,
+          "evolved": false
+        },
+        "sugar": {
+          "level": 1,
+          "evolved": false
+        },
+        "marimba": {
+          "level": 3,
+          "evolved": false
+        },
+        "vacuum": {
+          "level": 2,
+          "evolved": false
+        },
+        "laser": {
+          "level": 1,
+          "evolved": false
+        }
+      }
+    }
+  ]
+}
