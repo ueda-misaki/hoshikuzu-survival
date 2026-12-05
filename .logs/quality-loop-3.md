@@ -89,4 +89,13 @@
    カラスのレーン位置、フォールバックが実際に描画しているかのピクセル確認は未追加）。
 
 ## 公開記録
-- commit は公開節に追記する。
+- commit db102b989841d703c89434de2e1b8ee922567904 (author/committer ともに
+  ueda-misaki、API で確認)。Pages status=built。
+- ライブ index.html の MD5 (fb2af84801b0548ead3aacfed160d85c) がローカル検証済み
+  ファイルと完全一致。新規 WebP 2点 (fx-burst / fx-levelup) もライブ/ローカルで
+  MD5 一致。よってローカルの実ブラウザ検証 (回帰58項目/selftest 6シード/demo/
+  スクショ) はライブ版にそのまま適用できる。
+- ページ重量: index.html + assets/*.webp 合計 **396,191 bytes**（上限 3MB の約 13%）。
+  外部リクエスト 0 件。
+- 実機 (iPhone) での最終確認は小浜の実プレイ待ち（音 40・手触り 35 暫定の確定も
+  実プレイ後）。
