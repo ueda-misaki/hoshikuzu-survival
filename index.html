@@ -7,8 +7,17 @@
 <style>
 html,body,#game{position:fixed;inset:0;width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none;touch-action:none}
 *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
-body{background:linear-gradient(#3a2f2ac9,#3a2f2ac9),#684c36 url("assets/bg-pattern.webp") repeat center / 320px;color:#f7f0e1;font:18px sans-serif}
+body{
+  --game-width:min(100vw,100vh * var(--game-aspect));
+  background:linear-gradient(#49362e99,#49362e99),#96766a url("assets/bg-pattern.webp") repeat center / calc(var(--game-width) * var(--tile-fraction));
+  color:#f7f0e1;font:18px sans-serif
+}
 canvas{display:block;outline:none}
+#game::after{
+  content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:var(--game-width);aspect-ratio:var(--game-aspect);pointer-events:none;
+  box-shadow:inset 0 0 20px #3a2f2a65
+}
 #error{position:fixed;z-index:2;inset:1rem 1rem auto;padding:1rem;background:#852c3e;border-radius:8px}
 </style>
 <script>
