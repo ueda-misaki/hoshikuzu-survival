@@ -63,3 +63,14 @@
   Chromium のタッチエミュレーションと computed style では確認済みだが、WebKit 実機の
   選択挙動そのものはこの環境では再現できない。
 - 音は本回の対象外（聴感未検証のまま）。
+
+## 公開記録
+- commit 89d05d8d4592c452a05e1c8577910955327d8adf（author/committer ともに
+  ueda-misaki、API で確認）。Pages status=built。
+- ライブ index.html の MD5 (8de94ee65f96ab98c4b09a876f02a398) がローカル検証済み
+  ファイルと完全一致。新規 WebP 6点もライブ/ローカルで MD5 一致。
+  よってローカルの実ブラウザ検証（回帰77項目/selftest 6シード/demo/スクショ）は
+  ライブ版にそのまま適用できる。
+- サンドボックス内 Chromium からライブ URL への直接アクセスは
+  ERR_INTERNET_DISCONNECTED で不可（従来通り）。curl では到達し MD5 を照合した。
+- ページ重量: index.html + assets/*.webp = 613,704 bytes（上限 3.5MB の約 17%）。
