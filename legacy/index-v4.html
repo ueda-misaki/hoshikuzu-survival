@@ -1,0 +1,2991 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="preload" as="image" href="assets/player.webp">
+<link rel="preload" as="image" href="assets/enemy-slime.webp">
+<link rel="preload" as="image" href="assets/enemy-golem.webp">
+<link rel="preload" as="image" href="assets/enemy-rice.webp">
+<link rel="preload" as="image" href="assets/gem.webp">
+<link rel="preload" as="image" href="assets/title.webp">
+<link rel="preload" as="image" href="assets/bg-pattern.webp">
+<title>星屑サバイバル</title>
+<style>
+:root { color-scheme: light; --paper:#f7f0e1; --ink:#3a2f2a; --pink:#d98a9e; --sage:#9caf88; --gold:#d9a441 }
+* { box-sizing:border-box; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+[hidden] { display:none !important }
+.game-arena { touch-action:none }
+.boss-track { display:grid; background:#65544a; border-radius:6px; overflow:hidden; height:10px }
+.boss-track > * { grid-area:1/1; height:100% }
+.boss-ghost { background:#fff; transform-origin:left }
+.boss-track progress { appearance:none; -webkit-appearance:none; border:0; background:transparent }
+.boss-track progress::-webkit-progress-bar { background:transparent }
+.boss-track progress::-webkit-progress-value { background:#d98a9e }
+.boss-track progress::-moz-progress-bar { background:#d98a9e }
+.damage-bar { filter:brightness(0) invert(1) }
+.xp-ready { filter:drop-shadow(0 0 5px #d9a441) }
+#hud .xp-ready { accent-color:#b67a11 }
+.urgent { color:#a42d42; font-weight:bold }
+.pop-counter { display:inline-block; transform-origin:center }
+#face { width:34px; height:34px; object-fit:contain; margin-inline-start:auto }
+#rank { display:inline-block; padding:2px 10px; border:2px solid; border-radius:8px; color:#974259; font-weight:bold }
+#debug-log { overflow-wrap:anywhere; max-height:18em; overflow:auto }
+
+body { margin:0; color:var(--ink); background:var(--paper); font:15px/1.5 system-ui,sans-serif }
+main { width:min(1100px,100% - 32px); margin:30px auto }
+header { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:10px; margin-bottom:16px }
+h1 { font-family:Georgia,"Yu Mincho",serif; font-size:clamp(26px,5vw,46px); margin:0; line-height:1.15 }
+h2 { margin:0 0 10px; font-size:17px }
+p { margin:6px 0 }
+a { color:inherit }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; align-items:start }
+.field,.panel { border:1px solid #cfc1a9; border-radius:17px; background:#fff9ed; overflow:hidden }
+.panel { padding:14px }
+.panel + .panel { margin-top:12px }
+canvas { display:block; width:100%; height:auto; touch-action:none; outline-offset:-4px }
+.stats { margin:0; padding:10px 12px; display:flex; gap:8px 16px; flex-wrap:wrap; border-top:1px solid #dfd1bc; font-variant-numeric:tabular-nums }
+.stats span { white-space:nowrap }
+.hint { color:#65544a; font-size:13px }
+.controls { display:flex; gap:6px; flex-wrap:wrap; align-items:center }
+.weapon { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:5px; margin:7px 0 }
+.weapon label { font-size:13px; font-weight:650 }
+button,select { font:inherit; color:inherit; border:1px solid #bfae99; border-radius:8px; padding:5px 8px; background:#fffdf6; min-height:36px }
+button { cursor:pointer }
+button:hover { background:#f5ead8 }
+button[aria-pressed="true"] { background:#e8b4c1; border-color:#aa6577 }
+output { display:block; margin-top:8px }
+#error { padding:10px; background:#fbd9db; overflow-wrap:anywhere }
+#game { max-width:820px; margin:auto }
+body:has(#game:not([hidden])) header { max-width:820px; margin-inline:auto }
+.game-arena { position:relative }
+.encounter { position:absolute; top:8px; left:8%; width:84%; text-align:center; pointer-events:none }
+.encounter p,.boss-health { margin:0 auto 5px; padding:4px 8px; background:var(--ink); color:var(--paper); border-radius:8px; font-weight:bold }
+.boss-health progress { display:block; width:100%; accent-color:var(--pink) }
+.game-overlay { position:absolute; inset:0; display:grid; place-items:center; padding:12px; background:#f7f0e1cc; overflow:auto }
+.game-overlay[hidden] { display:none }
+.game-card { width:min(100%,420px); padding:clamp(14px,4vw,28px); border:1px solid #cfc1a9; border-radius:17px; background:#fff9ed; text-align:center }
+.game-overlay.has-levelup { background:#f7f0e159 }
+.game-overlay.has-levelup .game-card { background:#fff9eda6 }
+.evolution-icon { display:inline-block; width:12px; height:12px; margin-right:8px; background:var(--weapon-color); transform:rotate(45deg); border-radius:2px }
+.evolution-badge { display:inline-block; margin-left:8px; padding:1px 6px; border-radius:4px; background:#edc566; font-weight:bold }
+#title-art { display:block; width:100%; height:auto; border-radius:9px }
+#title-art[hidden] { display:none }
+.game-card h2 { font-size:clamp(19px,3vw,30px) }
+.game-card button { min-height:44px }
+#choices { display:grid; gap:6px; margin-top:10px }
+#start,#retry { margin-top:10px; background:#ebbbc7; font-weight:bold; padding-inline:22px }
+#hud { align-items:center }
+#hud progress { width:74px; accent-color:#ac5970 }
+#commentary { min-height:1.5em }
+@media (max-width:760px) { .layout { grid-template-columns:1fr } main { margin-top:16px } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>星屑サバイバル</h1><p id="subtitle">星煎餅工房を守ろう！</p></div>
+  <button id="mute" type="button" aria-pressed="false" hidden>ミュート</button>
+</header>
+<p id="error" role="alert" hidden></p>
+<section id="game" hidden>
+  <div class="field">
+    <div class="game-arena">
+      <canvas id="game-canvas" width="720" height="510" tabindex="0" aria-label="星煎餅工房のフィールド"></canvas>
+      <div class="encounter">
+        <div class="boss-health" id="game-canvas-boss" hidden>
+          <label for="game-canvas-boss-hp">大焦げゴーレム王</label>
+          <div class="boss-track">
+            <div class="boss-ghost" id="game-canvas-boss-ghost" aria-hidden="true"></div>
+            <progress id="game-canvas-boss-hp"></progress>
+          </div>
+        </div>
+        <p id="game-canvas-warning" role="status" hidden>警告：大焦げゴーレム王が近づいている！</p>
+        <p id="game-canvas-rush" role="status" hidden>米粒ラッシュ！</p>
+      </div>
+      <div class="game-overlay" id="overlay">
+        <div class="game-card">
+          <h2 id="game-heading">星煎餅工房、防衛開始！</h2>
+          <p id="game-detail">先輩、星煎餅を動かして５分間守りきりましょう！</p>
+          <img id="title-art" src="assets/title.webp" width="1200" height="675" alt="">
+          <button id="start" type="button">ゲーム開始</button>
+          <p id="rank" hidden></p>
+          <p id="boss-result" hidden></p>
+          <p id="result-line" hidden></p>
+          <div id="choices"></div>
+          <button id="retry" type="button" hidden>もう一回！</button>
+        </div>
+      </div>
+    </div>
+    <div class="stats" id="hud">
+      <span id="clock" class="pop-counter"></span>
+      <span><progress id="hp-bar" aria-label="体力"></progress> <span id="hp"></span></span>
+      <span id="level"></span><span id="kills"></span>
+      <span>XP <progress id="xp-bar" aria-label="経験値" max="1" value="0"></progress></span>
+      <strong id="combo" class="pop-counter" hidden></strong>
+      <img id="face" width="34" height="34" alt="美咲" hidden>
+    </div>
+  </div>
+  <p id="commentary" aria-live="polite"></p>
+  <p class="hint" id="game-hint">WASD・矢印キー・ドラッグで移動。攻撃はおまかせ！</p>
+  <output id="selftest" role="status" hidden></output>
+  <p class="hint"><a href="?demo">武器調整デモ</a></p>
+</section>
+<div id="demo" hidden>
+  <div class="layout">
+    <section>
+      <div class="field game-arena">
+        <canvas id="arena" width="720" height="510" tabindex="0" aria-label="武器調整フィールド"></canvas>
+      <div class="encounter">
+        <div class="boss-health" id="arena-boss" hidden>
+          <label for="arena-boss-hp">大焦げゴーレム王</label>
+          <div class="boss-track">
+            <div class="boss-ghost" id="arena-boss-ghost" aria-hidden="true"></div>
+            <progress id="arena-boss-hp"></progress>
+          </div>
+        </div>
+        <p id="arena-warning" role="status" hidden>警告：大焦げゴーレム王が近づいている！</p>
+        <p id="arena-rush" role="status" hidden>米粒ラッシュ！</p>
+      </div>
+        <p class="stats" id="stats"></p>
+      </div>
+      <p class="hint">WASD・矢印キー・ドラッグで移動。フィールドをクリック／タップするとダミーを置けます。</p>
+    </section>
+    <aside>
+      <section class="panel">
+        <h2>武器</h2>
+        <div id="weapons"></div>
+        <div class="controls">
+          <button id="damage-numbers" type="button" aria-pressed="true">ダメージ数字 ON</button>
+          <button id="hit-stop" type="button" aria-pressed="true">ヒットストップ ON</button>
+        </div>
+        <div class="controls">
+          <button id="show-combo" type="button" aria-pressed="true">コンボ表示 ON</button>
+          <button id="slow-motion" type="button" aria-pressed="true">スローモーション ON</button>
+          <button id="effects" type="button" aria-pressed="false">エフェクト 通常</button>
+          <strong id="demo-combo" class="pop-counter" hidden></strong>
+        </div>
+        <button id="stop" type="button">全武器を停止</button>
+        <output id="feedback" aria-live="polite">先輩、武器と Lv を選んで試してみましょう！</output>
+      </section>
+      <section class="panel">
+        <h2>不死ダミー</h2>
+        <div class="controls">
+          <label for="enemyType">種類</label>
+          <select id="enemyType"></select>
+          <button id="add" type="button">追加</button>
+          <button id="moving" type="button" aria-pressed="false">静止中</button>
+          <button id="clear" type="button">全削除</button>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>イベント</h2>
+        <div class="controls">
+          <button id="demo-boss" type="button">ボス召喚</button>
+          <button id="demo-rush" type="button">米粒ラッシュ発火</button>
+          <button id="demo-elite" type="button">エリート出現</button>
+          <button id="demo-crow" type="button">カラス出現</button>
+          <button id="demo-heal" type="button">おにぎり出現</button>
+        </div>
+        <output id="demo-status" aria-live="polite"></output>
+      </section>
+      <section class="panel">
+        <h2>デバッグログ</h2>
+        <p id="debug-count">0 件</p>
+        <ol id="debug-log"></ol>
+      </section>
+    </aside>
+  </div>
+  <output id="test" hidden></output>
+</div>
+</main>
+<script>
+"use strict";
+
+const debugLog = [];
+const debugCapacity = 20;
+let debugCount = 0;
+let nonFatalCount = 0;
+let fatalError = false;
+let failNextFrame = false;
+let demoSelftestSummary;
+
+function recordError(type, reason, fatal = false) {
+  let message;
+  try { message = String(reason); } catch { message = "(文字列化できないエラー)"; }
+  const time = new Date().toISOString();
+  debugCount++;
+  if (!fatal) nonFatalCount++;
+  debugLog.push({time,type,message});
+  if (debugLog.length > debugCapacity) debugLog.shift();
+  const list = document.getElementById("debug-log");
+  if (!document.getElementById("demo").hidden) {
+    const row = document.createElement("li");
+    row.textContent = `${time} [${type}] ${message}`;
+    list.prepend(row);
+    if (list.childElementCount > debugCapacity) list.lastElementChild.remove();
+    document.getElementById("debug-count").textContent = `${debugCount} 件`;
+    if (!fatal && demoSelftestSummary) updateDemoSelftestReport();
+  }
+}
+
+function showError(type, reason) {
+  fatalError = true;
+  recordError(type,reason,true);
+  const message = debugLog[debugLog.length-1].message;
+  const error = document.getElementById("error");
+  error.textContent = `エラーが発生しました。 ${message}`;
+  error.hidden = false;
+  const result = document.getElementById("selftest");
+  const query = new URLSearchParams(location.search);
+  if (query.has("selftest") && !query.has("demo")) {
+    result.hidden = false;
+    const game = document.getElementById("game");
+    if (game.hidden) document.querySelector("main").append(result);
+    result.textContent = (result.textContent.split(" ／ 致命的エラー")[0] ||
+      "生存 0.0秒 ／ 撃破 0体 ／ Lv 1") + ` ／ 致命的エラーあり：${message}` + nonFatalReport();
+  }
+}
+
+function updateDemoSelftestReport() {
+  document.getElementById("test").textContent = demoSelftestSummary + nonFatalReport();
+}
+
+function nonFatalReport() {
+  return nonFatalCount ? ` ／ 非致命的ログ ${nonFatalCount}件` : "";
+}
+
+window.addEventListener("error", event => {
+  recordError("error",event.message || event.target?.getAttribute?.("src") || "読み込みエラー");
+},true);
+window.addEventListener("unhandledrejection", event => recordError("unhandledrejection",event.reason));
+
+if (new URLSearchParams(location.search).has("diagnostics")) {
+  window.__hoshikuzuDebug = Object.freeze({
+    get count() { return debugCount; },
+    get entries() { return debugLog.map(entry => ({...entry})); },
+    failFrame() { failNextFrame = true; }
+  });
+}
+
+function checkFrameFailure() {
+  if (!failNextFrame) return;
+  failNextFrame = false;
+  throw new Error("診断用メインループエラー");
+}
+</script>
+<script>
+"use strict";
+
+const byId = id => document.getElementById(id);
+
+const DATA = {
+  presentation: {
+    poseInterval:0.18, spawnLife:0.12, spawnScale:0.6,
+    dissolveLife:0.18, dissolveScale:1.3, dashTilt:0.12,
+    trailInterval:0.06, trailCapacity:120, trailLife:0.3, trailSize:4, footOffset:22,
+    comboWindow:2, comboMilestone:10, popLife:0.24, popScale:0.22,
+    levelLife:0.6, levelStars:12, levelStarSpeed:95, levelStarRadius:25,
+    levelRingWidth:8, levelRingAlpha:0.65,
+    lowHp:0.3, vignettePeriod:1.2, vignetteAlpha:0.25, vignetteInner:0.42,
+    bossGhostDelay:0.5, slowLife:0.3, slowRate:0.3,
+    senbeiGhosts:3, senbeiGhostInterval:0.035, senbeiGhostAlpha:0.23, senbeiSpin:15,
+    laserCharge:0.15, chargeRadius:40, chargeAlpha:0.75,
+    noteLife:0.5, noteCapacity:40, noteSize:24, noteRise:38,
+    hpFollow:0.08, hpFlash:0.12, xpFollow:0.18, xpGlow:0.9,
+    countdown:30, resultLife:0.8, faceDamage:0.6, faceHappy:1.2
+  },
+  evolutions: {
+    senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},
+    vacuum:{name:"真空ドラム・改", damage:26, range:150, secondDelay:0.25, secondScale:0.6, color:"#698448"},
+    marimba:{name:"マリンバ・ラプソディ", damage:19, extraCount:2, turnRate:3.5, color:"#8656a0"},
+    orb:{name:"星屑コンステレーション", damage:25, count:6, range:84, color:"#445fa4"},
+    laser:{name:"ツイン・カリカリビーム", damage:48, count:2, color:"#b75066"},
+    sugar:{name:"粉糖ブリザード", damage:11, spread:Math.PI/2, range:120,
+      slowScale:0.7, slowLife:1, color:"#428580"}
+  },
+  v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
+  weapons: {
+    senbei: {name:"星煎餅ブーメラン", damage:12, interval:1.1, maxCount:3},
+    vacuum: {name:"真空ドラム", damage:10, interval:2.6, range:110},
+    marimba: {name:"液体金属マリンバ", damage:7, interval:0.45},
+    orb: {name:"星屑オーブ", damage:9, spin:2.4, range:64, maxCount:4},
+    laser: {name:"焼きたてレーザー", damage:22, interval:2.2, visibleFor:0.25},
+    sugar: {name:"粉糖スプレー", damage:4, interval:0.2, range:90, spread:Math.PI/3}
+  },
+  enemies: {
+    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},
+    golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},
+    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10},
+    crow: {name:"焼き海苔カラス", hp:12, speed:190, contact:7, dust:2, unlock:150,
+      radius:13, size:52, chance:0.2, exitMargin:52},
+    boss: {name:"大焦げゴーレム王", hp:2400, speed:34, contact:20, dust:40, unlock:240,
+      radius:55, size:150, dashEvery:6, warning:0.7, dashSpeed:260, dashLife:0.8,
+      warningShake:2, blinkHz:8, summonEvery:12, minMinions:4, maxMinions:6,
+      summonRadius:90, knockbackScale:0.15, gems:8, gemSpread:34}
+  },
+  events: {
+    rush:{start:90, earliest:85, latest:95, duration:10, interval:0.25, dialogueTime:2},
+    elite:{start:180, scale:1.8, hpMultiplier:12, dust:15, gemSize:28,
+      tint:"rgba(70,37,21,0.58)"},
+    heal:{amount:30, life:20, radius:11, size:36, effectLife:0.6, demoMissingHp:45, demoOffset:78}
+  },
+  animation: {bob:2, minHz:6, maxHz:9, tilt:0.08, squashLife:0.12,
+    squashX:1.12, squashY:0.85, breath:0.03, breathPeriod:2.4},
+  player: {hp:100, speed:165, magnet:70, invulnerability:0.5},
+  difficulty: {duration:300, spawnMin:0.35, spawnStart:1.4, spawnSlope:0.0035, hpScaleSeconds:150},
+  growth: {xpStart:5, xpPerLevel:4, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},
+  maxLevel:5, damageMultiplier:1.25,
+  limits: {enemies:300, shots:256, dust:500},
+  simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, pickupRadius:12},
+  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+  feel: {
+    killStop:0.04, golemStop:0.08, maxStop:0.09, hitFlash:0.08,
+    knockback:140, drumKnockback:320, knockbackTau:0.12,
+    stars:{capacity:400,min:8,max:14,lifeMin:0.35,lifeMax:0.6},
+    numbers:{capacity:60,speed:40,life:0.6,fontSize:12},
+    shake:{amplitude:4,life:0.15}, fireFlash:0.06
+  },
+  tuning: { senbeiSpeed:360, turnAfter:0.44,
+    senbeiFan:0.28, noteSpeed:260, noteLife:1.3, orbHitInterval:0.35,
+    orbSize:10, drumVisibleFor:0.32,
+    laserWidth:7, dragThreshold:5
+  }
+};
+
+class Pool {
+  constructor(capacity, makeItem = () => ({})) {
+    this.items = Array.from({length:capacity}, () => Object.assign(makeItem(), {active:false}));
+    this.used = 0;
+  }
+  take() {
+    for (const item of this.items) {
+      if (item.active) continue;
+      item.active = true;
+      this.used++;
+      return item;
+    }
+    return null;
+  }
+  release(item) {
+    if (!item.active) return;
+    item.active = false;
+    this.used--;
+  }
+  clear() {
+    for (const item of this.items) this.release(item);
+  }
+}
+
+const presentation = DATA.presentation;
+const effectPools = ["dissolves","trails","notes"];
+const weaponIds = Object.keys(DATA.weapons);
+const enemySpriteNames = {slime:"enemy-slime",golem:"enemy-golem",rice:"enemy-rice",crow:"enemy-crow",boss:"enemy-boss"};
+const dummyOptions = {dummy:true}, eliteOptions = {elite:true};
+const enemyIds = ["slime","golem","rice"];
+const tau = 2 * Math.PI;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const damageAt = (weapon, level) => Math.round(weapon.damage * DATA.damageMultiplier ** (level - 1));
+
+function createWorld(width, height, random = Math.random) {
+  return {
+    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[],
+    player:{x:width/2, y:height/2, angle:0, hp:DATA.player.hp, maxHp:DATA.player.hp, magnet:DATA.player.magnet, hurtAt:-Infinity},
+    visual:{
+      combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
+      slowRemaining:0, attackAt:-Infinity, tilt:0, trailAt:0, laserCharge:0,
+      levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:DATA.player.hp, displayXp:0,
+      bossHistory:new Float64Array(Math.round(presentation.bossGhostDelay/DATA.simulation.step)+1),
+      bossHistoryIndex:0, bossGhost:DATA.enemies.boss.hp,
+      dissolves:new Pool(DATA.limits.enemies), trails:new Pool(presentation.trailCapacity),
+      notes:new Pool(presentation.noteCapacity), levelStars:new Pool(presentation.levelStars)
+    },
+    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
+    lineCounts:{}, line:"", rushLine:"", healEffect:0,
+    crowWarnings:new Pool(DATA.limits.enemies),
+    bursts:new Pool(DATA.v4.burstCapacity),
+    levelup:{life:0,x:0,y:0},
+    secondWaves:new Pool(DATA.limits.shots),
+    heals:new Pool(DATA.limits.enemies),
+    enemies:new Pool(DATA.limits.enemies),
+    shots:new Pool(DATA.limits.shots, () => ({
+      hit:new Uint8Array(DATA.limits.enemies),
+      ghosts:Array.from({length:presentation.senbeiGhosts},() => ({x:0,y:0,angle:0}))
+    })),
+    dust:new Pool(DATA.limits.dust),
+    stars:new Pool(DATA.feel.stars.capacity),
+    numbers:new Pool(DATA.feel.numbers.capacity),
+    showNumbers:true, hitStopEnabled:true, hitStop:0, pausedTime:0,
+    shake:0, fireFlash:0, soundEvents:new Set()
+  };
+}
+
+function addEnemy(world, type, x, y, options) {
+  const elite = options?.elite ?? false, dummy = options?.dummy ?? false;
+  if (world.enemies.used+world.crowWarnings.used >= DATA.limits.enemies) return false;
+  const enemy = world.enemies.take();
+  if (!enemy) return false;
+  const {radius,hp} = DATA.enemies[type];
+  const index = world.enemies.items.indexOf(enemy);
+  for (const shot of world.shots.items) shot.hit[index] = 0;
+  const boss = DATA.enemies.boss;
+  const stats = DATA.events.elite;
+  const maxHp = type === "boss" ? hp :
+    hp*(1+world.time/DATA.difficulty.hpScaleSeconds)*(elite ? stats.hpMultiplier : 1);
+  const angle = Math.atan2(world.player.y-y,world.player.x-x);
+  enemy.type = type;
+  enemy.index = index;
+  enemy.radius = radius*(elite ? stats.scale : 1);
+  enemy.x = x;
+  enemy.y = y;
+  enemy.vx = enemy.vy = 0;
+  enemy.hp = enemy.maxHp = maxHp;
+  enemy.elite = elite;
+  enemy.dummy = dummy;
+  enemy.spriteName = enemySpriteNames[type];
+  enemy.spawnedAt = world.time;
+  enemy.moveX = enemy.moveY = 0;
+  enemy.headingX = Math.cos(angle);
+  enemy.headingY = Math.sin(angle);
+  enemy.damage = enemy.lastDamage = enemy.flash = enemy.orbReady = 0;
+  enemy.hurtAt = -Infinity;
+  enemy.nextDash = world.time+boss.dashEvery;
+  enemy.nextSummon = world.time+boss.summonEvery;
+  enemy.entryEnd = enemy.slowUntil = 0;
+  enemy.dashStart = enemy.dashEnd = Infinity;
+  enemy.dashAimed = false;
+  return enemy;
+}
+
+function addDummy(world, type, x, y) {
+  const {radius} = DATA.enemies[type];
+  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius),dummyOptions);
+}
+
+function burst(world, enemy) {
+  const {min,max,lifeMin,lifeMax} = DATA.feel.stars;
+  const count = min+Math.floor(Math.random()*(max-min+1));
+  for (let i = 0; i < count; i++) {
+    const star = world.stars.take();
+    if (!star) break;
+    const angle = (i+Math.random())*tau/count;
+    const speed = 30+Math.random()*85;
+    const life = lifeMin+Math.random()*(lifeMax-lifeMin);
+    star.x = enemy.x;
+    star.y = enemy.y;
+    star.vx = Math.cos(angle)*speed;
+    star.vy = Math.sin(angle)*speed;
+    star.life = star.maxLife = life;
+    star.angle = angle;
+  }
+}
+
+function bossEntering(world, enemy = world.boss) {
+  return enemy?.type === "boss" && world.time < enemy.entryEnd;
+}
+
+function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
+    impulse = DATA.feel.knockback) {
+  if (bossEntering(world,enemy)) return;
+  const dx = enemy.x-x, dy = enemy.y-y;
+  const distance = Math.hypot(dx,dy);
+  if (enemy.type === "boss") impulse *= DATA.enemies.boss.knockbackScale;
+  if (enemy.type === "crow") impulse = 0;
+  enemy.vx = distance ? dx/distance*impulse : impulse;
+  enemy.vy = distance ? dy/distance*impulse : 0;
+  enemy.damage += damage;
+  enemy.lastDamage = damage;
+  enemy.flash = DATA.feel.hitFlash;
+  enemy.hurtAt = world.time;
+  world.hits++;
+  world.damage += damage;
+  if (world.showNumbers) {
+    const number = world.numbers.take();
+    if (number) {
+      number.x = enemy.x;
+      number.y = enemy.y-enemy.radius;
+      number.damage = damage;
+      number.life = DATA.feel.numbers.life;
+    }
+  }
+  enemy.hp -= damage;
+  if (enemy.hp > 0) {
+    world.soundEvents.add("hit");
+    return;
+  }
+  world.soundEvents.add("kill");
+  const visual = world.visual;
+  visual.combo = world.time-visual.lastKill <= presentation.comboWindow ? visual.combo+1 : 1;
+  visual.lastKill = world.time;
+  if (visual.combo%presentation.comboMilestone === 0) visual.comboPop = presentation.popLife;
+  if (!enemy.dummy && (enemy.elite || enemy.type === "boss") && visual.slowEnabled) {
+    visual.slowRemaining = presentation.slowLife;
+  }
+  const dissolve = visual.dissolves.take();
+  if (dissolve) {
+    dissolve.x = enemy.x;
+    dissolve.y = enemy.y;
+    dissolve.type = enemy.type;
+    dissolve.spriteName = enemyPose(world,enemy);
+    dissolve.elite = enemy.elite;
+    dissolve.life = presentation.dissolveLife;
+  }
+  if (!enemy.dummy) {
+    world.enemies.release(enemy);
+    if (world.game) world.kills++;
+    if (enemy.type === "boss") {
+      world.boss = null;
+      world.bossDefeated = true;
+      const {gems,dust,gemSpread} = DATA.enemies.boss;
+      for (let i = 0; i < gems; i++) {
+        const angle = i*tau/gems;
+        dropDust(world,enemy,dust/gems,enemy.x+Math.cos(angle)*gemSpread,enemy.y+Math.sin(angle)*gemSpread);
+      }
+    } else {
+      dropDust(world,enemy);
+      if (enemy.elite) {
+        // Even the arena corners are within pickup range of the player's movement bounds.
+        addHeal(world,clamp(enemy.x,0,world.width),clamp(enemy.y,0,world.height));
+      }
+    }
+  } else {
+    // Preview lethal-hit feedback while keeping the practice dummy in place.
+    enemy.hp = DATA.enemies[enemy.type].hp;
+  }
+  burst(world,enemy);
+  const effect = world.bursts.take();
+  if (effect) {
+    effect.x = enemy.x;
+    effect.y = enemy.y;
+    effect.size = Math.max(46,enemy.radius*3);
+    effect.life = DATA.v4.burstLife;
+  }
+  if (world.hitStopEnabled) {
+    const {golemStop,killStop,maxStop} = DATA.feel;
+    world.hitStop = Math.min(maxStop,world.hitStop+((enemy.type === "golem" || enemy.type === "boss") ? golemStop : killStop));
+  }
+}
+
+function updateEffects(world, dt) {
+  const visual = world.visual;
+  for (const key of effectPools) {
+    const pool = visual[key];
+    for (const effect of pool.items) {
+      if (!effect.active) continue;
+      effect.life -= dt;
+      if (effect.life <= 0) pool.release(effect);
+    }
+  }
+  for (const effect of world.bursts.items) {
+    if (!effect.active) continue;
+    effect.life -= dt;
+    if (effect.life <= 1e-9) world.bursts.release(effect);
+  }
+  world.healEffect = Math.max(0,world.healEffect-dt);
+  world.shake = Math.max(0,world.shake-dt);
+  world.fireFlash = Math.max(0,world.fireFlash-dt);
+  for (const star of world.stars.items) {
+    if (!star.active) continue;
+    star.life -= dt;
+    if (star.life <= 0) world.stars.release(star);
+    star.x += star.vx*dt;
+    star.y += star.vy*dt;
+    star.angle += dt*7;
+  }
+  for (const number of world.numbers.items) {
+    if (!number.active) continue;
+    number.life -= dt;
+    if (number.life <= 0) world.numbers.release(number);
+    number.y -= DATA.feel.numbers.speed*dt;
+  }
+}
+
+// Consume pause time before taking another fixed step, including within a frame
+// with several steps queued. Rendering continues with the last simulation state.
+function consumeHitStop(world, budget) {
+  const paused = Math.min(world.hitStop,budget);
+  world.hitStop -= paused;
+  world.pausedTime += paused;
+  return budget-paused;
+}
+
+// Consume real-time input up to the next fixed step so a kill can slow the
+// remainder of the current frame, including in accelerated selftest mode.
+function advanceWorld(world, elapsed, accumulator, move, enabled, accelerated = false) {
+  const {step,maxFrame} = DATA.simulation;
+  const frameRate = accelerated ? DATA.selftest.timeScale : 1;
+  let remaining = Math.min(elapsed,maxFrame);
+  if (accelerated) remaining = Math.min(remaining,DATA.selftest.maxStepsPerFrame*step/frameRate);
+  const visual = world.visual;
+  // Age the effect through discarded time before simulating the retained part of the frame.
+  visual.slowRemaining = Math.max(0,visual.slowRemaining-(elapsed-remaining));
+  while (remaining > 1e-9 && (!world.game || world.phase === "playing")) {
+    const slow = visual.slowEnabled && visual.slowRemaining > 1e-9;
+    const rate = frameRate*(slow ? presentation.slowRate : 1);
+    const slice = slow ? Math.min(remaining,visual.slowRemaining) : remaining;
+    if (world.hitStop > 0) {
+      const paused = Math.min(slice,world.hitStop/frameRate);
+      consumeHitStop(world,paused*frameRate);
+      remaining -= paused;
+      if (slow) visual.slowRemaining -= paused;
+      continue;
+    }
+    const used = Math.min(slice,Math.max(0,step-accumulator)/rate);
+    remaining -= used;
+    if (slow) visual.slowRemaining -= used;
+    accumulator += used*rate;
+    if (accumulator+1e-9 < step) continue;
+    accumulator = 0;
+    simulate(world,step,move(world),enabled);
+    while (accelerated && world.phase === "upgrade") {
+      chooseUpgrade(world,autopilotUpgrade(world));
+    }
+  }
+  return !world.game || world.phase === "playing" ? accumulator : 0;
+}
+
+function updateVisualFrame(world, elapsed) {
+  const visual = world.visual;
+  visual.comboPop = Math.max(0,visual.comboPop-elapsed);
+  visual.levelFlash = Math.max(0,visual.levelFlash-elapsed);
+  visual.happy = Math.max(0,visual.happy-elapsed);
+  visual.damage = Math.max(0,visual.damage-elapsed);
+  visual.hpFlash = Math.max(0,visual.hpFlash-elapsed);
+  world.levelup.life = Math.max(0,world.levelup.life-elapsed);
+  for (const particle of visual.levelStars.items) {
+    if (!particle.active) continue;
+    particle.life -= elapsed;
+    if (particle.life <= 0) visual.levelStars.release(particle);
+  }
+}
+
+function nearestEnemy(world, x = world.player.x, y = world.player.y, exclude) {
+  let target;
+  let shortest = Infinity;
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active || enemy === exclude || bossEntering(world,enemy)) continue;
+    const dx = enemy.x-x, dy = enemy.y-y;
+    const distance = dx*dx + dy*dy;
+    if (distance < shortest) {
+      shortest = distance;
+      target = enemy;
+    }
+  }
+  return target;
+}
+
+function aim(world, target = nearestEnemy(world)) {
+  const player = world.player;
+  if (!target || (target.x === player.x && target.y === player.y)) return player.angle;
+  return Math.atan2(target.y-player.y,target.x-player.x);
+}
+
+function newShot(world, kind, angle, damage, life, evolution) {
+  const shot = world.shots.take();
+  if (!shot) return null;
+  shot.hit.fill(0);
+  shot.kind = kind;
+  shot.angle = angle;
+  shot.damage = damage;
+  shot.life = life;
+  shot.age = 0;
+  shot.x = world.player.x;
+  shot.y = world.player.y;
+  shot.evolution = evolution;
+  shot.offset = 0;
+  shot.ghostCount = 0;
+  return shot;
+}
+
+const isSugarShot = shot => shot.active && shot.kind === "sugar";
+
+function drumWave(world, x, y, damage, range, evolution) {
+  const shot = newShot(world,"vacuum",0,damage,DATA.tuning.drumVisibleFor,evolution);
+  if (shot) {
+    shot.x = x;
+    shot.y = y;
+    shot.range = range;
+  }
+  for (const enemy of world.enemies.items) {
+    if (enemy.active && Math.hypot(enemy.x-x,enemy.y-y) <= range+enemy.radius) {
+      strike(world,enemy,damage,x,y,DATA.feel.drumKnockback);
+    }
+  }
+}
+
+function laserBeam(world, target, damage, evolution, offset = 0) {
+  const angle = aim(world,target);
+  const shot = newShot(world,"laser",angle,damage,DATA.weapons.laser.visibleFor,evolution);
+  if (!shot) return;
+  shot.offset = offset;
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  shot.length = Math.min(
+    dx === 0 ? Infinity : ((dx > 0 ? world.width : 0) - shot.x) / dx,
+    dy === 0 ? Infinity : ((dy > 0 ? world.height : 0) - shot.y) / dy
+  );
+  if (evolution) {
+    if (target) shot.length = Math.hypot(target.x-shot.x,target.y-shot.y);
+    if (target?.active) strike(world,target,damage);
+    return;
+  }
+  const reach = target ? Math.max(shot.length,Math.hypot(target.x-shot.x,target.y-shot.y)) : shot.length;
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const x = enemy.x-shot.x, y = enemy.y-shot.y;
+    const along = x*dx+y*dy;
+    if (along >= -enemy.radius && along <= reach + enemy.radius &&
+        Math.abs(x*dy-y*dx) <= enemy.radius + DATA.tuning.laserWidth) strike(world,enemy,damage);
+  }
+}
+
+const attacks = {
+  senbei(world, level, damage, evolution) {
+    const count = Math.min(level, DATA.weapons.senbei.maxCount);
+    const angle = aim(world);
+    for (let i = 0; i < count; i++) {
+      newShot(world,"senbei",angle + (i-(count-1)/2)*DATA.tuning.senbeiFan,damage,Infinity,evolution);
+    }
+  },
+  vacuum(world, level, damage, evolution) {
+    const range = evolution?.range ?? DATA.weapons.vacuum.range;
+    const {x,y} = world.player;
+    drumWave(world,x,y,damage,range,evolution);
+    if (!evolution) return;
+    const wave = world.secondWaves.take();
+    if (!wave) return;
+    wave.x = x;
+    wave.y = y;
+    wave.at = world.time+evolution.secondDelay;
+    wave.damage = Math.round(damage*evolution.secondScale);
+  },
+  marimba(world, level, damage, evolution) {
+    for (let i = 0; i < level+(evolution?.extraCount ?? 0); i++) {
+      newShot(world,"marimba",world.random()*tau,damage,DATA.tuning.noteLife,evolution);
+    }
+  },
+  orb(world, level, damage, evolution) {
+    for (const shot of world.shots.items) {
+      if (shot.active && shot.kind === "orb") world.shots.release(shot);
+    }
+    const count = evolution?.count ?? Math.min(level,DATA.weapons.orb.maxCount);
+    const range = evolution?.range ?? DATA.weapons.orb.range;
+    for (const enemy of world.enemies.items) enemy.orbReady = world.time;
+    for (let i = 0; i < count; i++) {
+      const angle = i*tau/count;
+      const shot = newShot(world,"orb",angle,damage,Infinity,evolution);
+      if (!shot) break;
+      shot.x += Math.cos(angle)*range;
+      shot.y += Math.sin(angle)*range;
+    }
+  },
+  laser(world, level, damage, evolution) {
+    const target = nearestEnemy(world);
+    if (!evolution) {
+      laserBeam(world,target,damage);
+      return;
+    }
+    const second = target && nearestEnemy(world,world.player.x,world.player.y,target);
+    for (let i = 0; i < evolution.count; i++) {
+      laserBeam(world,i === 0 ? target : second || target,damage,evolution,
+        i === 0 ? -8 : 8);
+    }
+  },
+  sugar(world, level, damage, evolution) {
+    const weapon = evolution ?? DATA.weapons.sugar;
+    const player = world.player;
+    const spray = world.shots.items.find(isSugarShot) ??
+      newShot(world,"sugar",player.angle,damage,Infinity,evolution);
+    if (spray) spray.evolution = evolution;
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active) continue;
+      const dx = enemy.x-player.x, dy = enemy.y-player.y;
+      const distance = Math.hypot(dx,dy);
+      if (distance <= weapon.range + enemy.radius &&
+          dx*Math.cos(player.angle) + dy*Math.sin(player.angle) >= distance*Math.cos(weapon.spread/2)) {
+        if (bossEntering(world,enemy)) continue;
+        strike(world,enemy,damage);
+        if (evolution && enemy.active) enemy.slowUntil = world.time+evolution.slowLife;
+      }
+    }
+  }
+};
+
+function fire(world, id, level, evolved = false) {
+  world.visual.attackAt = world.time;
+  if (id === "senbei" || id === "marimba" || id === "laser") {
+    world.fireFlash = DATA.feel.fireFlash;
+  }
+  const evolution = evolved ? DATA.evolutions[id] : undefined;
+  if (evolution) {
+    for (const shot of world.shots.items) {
+      if (shot.active && shot.kind === id && !shot.evolution) world.shots.release(shot);
+    }
+  }
+  attacks[id](world,level,evolution?.damage ?? damageAt(DATA.weapons[id],level),evolution);
+}
+
+function updateShots(world, dt) {
+  const player = world.player;
+  for (const shot of world.shots.items) {
+    if (!shot.active) continue;
+    const previousAge = shot.age;
+    shot.age += dt;
+    if (shot.age >= shot.life) {
+      world.shots.release(shot);
+      continue;
+    }
+    let radius;
+    if (shot.kind === "senbei") {
+      const returnScale = shot.evolution?.returnScale ?? 1;
+      const turnAfter = DATA.tuning.turnAfter/returnScale;
+      const returning = shot.age >= turnAfter;
+      const speed = DATA.tuning.senbeiSpeed*(returning ? returnScale : 1);
+      if (returning) {
+        if (previousAge < turnAfter) shot.hit.fill(0);
+        const dx = player.x-shot.x, dy = player.y-shot.y;
+        if (Math.hypot(dx,dy) <= speed*dt) {
+          world.shots.release(shot);
+          continue;
+        }
+        shot.angle = Math.atan2(dy,dx);
+      }
+      if (!world.visual.reduced && Math.floor(previousAge/presentation.senbeiGhostInterval) !==
+          Math.floor(shot.age/presentation.senbeiGhostInterval)) {
+        for (let i = Math.min(shot.ghostCount,shot.ghosts.length-1); i > 0; i--) {
+          const ghost = shot.ghosts[i], previous = shot.ghosts[i-1];
+          ghost.x = previous.x;
+          ghost.y = previous.y;
+          ghost.angle = previous.angle;
+        }
+        const ghost = shot.ghosts[0];
+        ghost.x = shot.x;
+        ghost.y = shot.y;
+        ghost.angle = previousAge*presentation.senbeiSpin;
+        shot.ghostCount = Math.min(shot.ghostCount+1,shot.ghosts.length);
+      }
+      shot.x += Math.cos(shot.angle)*speed*dt;
+      shot.y += Math.sin(shot.angle)*speed*dt;
+      radius = 12*(shot.evolution?.sizeScale ?? 1);
+      if (shot.evolution && Math.floor(previousAge*24) !== Math.floor(shot.age*24)) {
+        const trail = world.stars.take();
+        if (trail) {
+          trail.x = shot.x;
+          trail.y = shot.y;
+          trail.vx = 0;
+          trail.vy = 0;
+          trail.angle = shot.angle;
+          trail.life = trail.maxLife = 0.15;
+        }
+      }
+    } else if (shot.kind === "marimba") {
+      if (shot.evolution) {
+        const target = nearestEnemy(world,shot.x,shot.y);
+        if (target) {
+          const diff = Math.atan2(target.y-shot.y,target.x-shot.x)-shot.angle;
+          const turn = Math.atan2(Math.sin(diff),Math.cos(diff));
+          const limit = shot.evolution.turnRate*dt;
+          shot.angle += clamp(turn,-limit,limit);
+        }
+      }
+      shot.x += Math.cos(shot.angle)*DATA.tuning.noteSpeed*dt;
+      shot.y += Math.sin(shot.angle)*DATA.tuning.noteSpeed*dt;
+      radius = 5;
+    } else if (shot.kind === "orb") {
+      shot.angle += DATA.weapons.orb.spin*dt;
+      const range = shot.evolution?.range ?? DATA.weapons.orb.range;
+      shot.x = player.x + Math.cos(shot.angle)*range;
+      shot.y = player.y + Math.sin(shot.angle)*range;
+      radius = DATA.tuning.orbSize;
+    } else {
+      continue;
+    }
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active || shot.hit[enemy.index] || bossEntering(world,enemy)) continue;
+      if (Math.hypot(enemy.x-shot.x,enemy.y-shot.y) > radius + enemy.radius) continue;
+      if (shot.kind === "orb") {
+        if (world.time < enemy.orbReady) continue;
+        enemy.orbReady = world.time + DATA.tuning.orbHitInterval;
+      } else {
+        shot.hit[enemy.index] = 1;
+      }
+      strike(world,enemy,shot.damage);
+      if (shot.kind === "marimba") {
+        const note = world.visual.notes.take();
+        if (note) {
+          note.x = enemy.x;
+          note.y = enemy.y;
+          note.life = presentation.noteLife;
+        }
+        world.shots.release(shot);
+        break;
+      }
+    }
+  }
+}
+
+function fireDueWeapon(state, id) {
+  if (this.time < state.next) return;
+  fire(this,id,state.level,state.evolved);
+  state.next += DATA.weapons[id].interval ?? Infinity;
+}
+
+function simulate(world, dt, move, enabled) {
+  if (world.game && world.phase !== "playing") return;
+  updateEffects(world,dt);
+  world.time += dt;
+  if (world.game) {
+    world.time = Math.min(++world.ticks * DATA.simulation.step,DATA.difficulty.duration);
+    if (world.time >= DATA.difficulty.duration) {
+      setPhase(world,"clear");
+      return;
+    }
+    if (world.time >= DATA.events.rush.start && world.time <= DATA.events.rush.latest &&
+        world.rushStartedAt === null) startRush(world);
+    if (world.time >= DATA.events.elite.start && world.eliteSpawnedAt === null) spawnElite(world);
+    if (world.time >= DATA.enemies.boss.unlock && world.bossSpawnedAt === null) spawnBoss(world);
+    if (world.time >= world.nextSpawn && spawnEnemy(world)) {
+      const {spawnMin,spawnStart,spawnSlope} = DATA.difficulty;
+      world.nextSpawn = world.time + Math.max(spawnMin,spawnStart-world.time*spawnSlope);
+    }
+  }
+  for (const warning of world.crowWarnings.items) {
+    if (!warning.active || world.time+1e-9 < warning.at) continue;
+    world.crowWarnings.release(warning);
+    addEnemy(world,"crow",warning.x,warning.y);
+  }
+  const player = world.player;
+  const length = Math.hypot(move.x,move.y);
+  const radius = DATA.simulation.playerRadius;
+  const speed = player.speed ?? DATA.player.speed;
+  if (length) {
+    player.angle = Math.atan2(move.y,move.x);
+    player.x = clamp(player.x + move.x/length*speed*dt,radius,world.width-radius);
+    player.y = clamp(player.y + move.y/length*speed*dt,radius,world.height-radius);
+  }
+  const visual = world.visual;
+  visual.tilt = length ? move.x/length*presentation.dashTilt : 0;
+  if (!length || visual.reduced) visual.trailAt = world.time;
+  if (length && !visual.reduced && world.time >= visual.trailAt) {
+    visual.trailAt = Math.max(visual.trailAt+presentation.trailInterval,world.time);
+    const trail = visual.trails.take();
+    if (trail) {
+      trail.x = player.x;
+      trail.y = player.y+presentation.footOffset;
+      trail.life = presentation.trailLife;
+    }
+  }
+  if (world.time-visual.lastKill > presentation.comboWindow) visual.combo = 0;
+  updateRush(world);
+  const friction = Math.exp(-dt/DATA.feel.knockbackTau);
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const dx = player.x-enemy.x, dy = player.y-enemy.y;
+    const distance = Math.hypot(dx,dy);
+    const type = DATA.enemies[enemy.type];
+    let speed = !enemy.dummy || (world.moving && distance > enemy.radius + radius) ? type.speed : 0;
+    if (world.time < enemy.slowUntil) speed *= DATA.evolutions.sugar.slowScale;
+    let directionX = distance ? dx/distance : 0;
+    let directionY = distance ? dy/distance : 0;
+    let knockback = true;
+    if (enemy.type === "boss") {
+      if (bossEntering(world,enemy)) {
+        const progress = 1-(enemy.entryEnd-world.time)/DATA.v4.bossEntry;
+        enemy.y = enemy.entryFrom+(enemy.entryTo-enemy.entryFrom)*progress;
+        continue;
+      }
+      if (enemy.entryEnd && !enemy.entryLanded) {
+        enemy.y = enemy.entryTo;
+        enemy.entryLanded = true;
+        continue;
+      }
+      if (world.time >= enemy.nextSummon) {
+        summonMinions(world,enemy);
+        enemy.nextSummon += type.summonEvery;
+      }
+      if (world.time >= enemy.nextDash) {
+        enemy.dashAimed = false;
+        enemy.dashStart = enemy.nextDash+type.warning;
+        enemy.dashEnd = enemy.dashStart+type.dashLife;
+        enemy.nextDash += type.dashEvery;
+      }
+      if (world.time < enemy.dashEnd && enemy.dashStart !== Infinity) {
+        if (world.time < enemy.dashStart) {
+          speed = 0;
+        } else {
+          if (!enemy.dashAimed) {
+            enemy.dashAimed = true;
+            enemy.headingX = directionX;
+            enemy.headingY = directionY;
+          }
+          speed = type.dashSpeed;
+          directionX = enemy.headingX;
+          directionY = enemy.headingY;
+        }
+        knockback = false;
+      }
+    } else if (enemy.type === "crow") {
+      directionX = enemy.headingX;
+      directionY = enemy.headingY;
+    }
+    enemy.moveX = directionX*speed + (knockback ? enemy.vx : 0);
+    enemy.moveY = directionY*speed + (knockback ? enemy.vy : 0);
+    enemy.x += enemy.moveX*dt;
+    enemy.y += enemy.moveY*dt;
+    if (enemy.type === "crow" && (enemy.x < -type.exitMargin || enemy.x > world.width+type.exitMargin ||
+        enemy.y < -type.exitMargin || enemy.y > world.height+type.exitMargin)) {
+      world.enemies.release(enemy);
+      continue;
+    }
+    if (enemy.dummy) {
+      enemy.x = clamp(enemy.x,enemy.radius,world.width-enemy.radius);
+      enemy.y = clamp(enemy.y,enemy.radius,world.height-enemy.radius);
+    } else if (world.game && world.time >= player.invulnerableUntil &&
+        Math.hypot(player.x-enemy.x,player.y-enemy.y) <= enemy.radius+radius) {
+      player.hp = Math.max(0,player.hp-type.contact);
+      player.hurtAt = world.time;
+      visual.damage = presentation.faceDamage;
+      visual.hpFlash = presentation.hpFlash;
+      player.invulnerableUntil = world.time+DATA.player.invulnerability;
+      world.shake = DATA.feel.shake.life;
+      world.soundEvents.add("hurt");
+      speak(world,"hit");
+      if (player.hp === 0) {
+        setPhase(world,"defeat");
+        return;
+      }
+    }
+    enemy.vx *= friction;
+    enemy.vy *= friction;
+    enemy.flash = Math.max(0,enemy.flash-dt);
+  }
+  for (const command of world.commands) command();
+  world.commands.length = 0;
+  enabled.forEach(fireDueWeapon,world);
+  const laser = enabled.get("laser");
+  visual.laserCharge = laser
+    ? clamp(1-(laser.next-world.time)/presentation.laserCharge,0,1) : 0;
+  for (const wave of world.secondWaves.items) {
+    if (!wave.active || world.time+1e-9 < wave.at) continue;
+    const evolution = DATA.evolutions.vacuum;
+    drumWave(world,wave.x,wave.y,wave.damage,evolution.range,evolution);
+    world.secondWaves.release(wave);
+  }
+  updateShots(world,dt);
+  if (world.boss) {
+    const history = visual.bossHistory;
+    history[visual.bossHistoryIndex] = world.boss.hp;
+    visual.bossHistoryIndex = (visual.bossHistoryIndex+1)%history.length;
+    visual.bossGhost = history[visual.bossHistoryIndex];
+  }
+  collectHeals(world);
+  collectDust(world,dt);
+  if (world.game) {
+    checkLevel(world);
+  }
+}
+
+const COLORS = {ink:"#3a2f2a", paper:"#f7f0e1", pink:"#d98a9e", sage:"#9caf88", gold:"#d9a441"};
+const ENEMY_COLORS = {slime:"#8d715f",golem:"#b48160",rice:"#ede0aa",crow:"#353124",boss:"#543527",elite:"#62422f"};
+const ENEMY_EYE_OFFSETS = [-0.33,0.33];
+const PLAYER_EYE_OFFSETS = [-5,5];
+
+function circle(ctx,x,y,r) {
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,tau);
+}
+function star(ctx,x,y,r,angle) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = angle+i*Math.PI/5, size = i%2 ? r*0.56 : r;
+    ctx.lineTo(x+Math.cos(a)*size,y+Math.sin(a)*size);
+  }
+  ctx.closePath();
+}
+
+let eliteSprite;
+let sprites;
+function loadSprites() {
+  return Object.fromEntries(
+    ["player","player-pose2",...Object.values(enemySpriteNames),"enemy-slime-pose2",
+      "item-onigiri","gem","bg-pattern","fx-burst","fx-levelup","fx-note",
+      "face-normal","face-damage","face-happy"].map(name => {
+      const image = new Image();
+      image.addEventListener("error",() => recordError("image",image.getAttribute("src")),{once:true});
+      if (name.startsWith("enemy-")) {
+        image.addEventListener("load",() => {
+          if (name === "enemy-golem") eliteSprite = tintSprite(image,DATA.events.elite.tint);
+          flashSprites.set(image,tintSprite(image,"#fff"));
+        },{once:true});
+      }
+      image.src = `assets/${name}.webp`;
+      return [name,image];
+    })
+  );
+}
+const enemySpriteSizes = {slime:44,golem:84,rice:32,crow:DATA.enemies.crow.size,boss:DATA.enemies.boss.size};
+const flashSprites = new Map();
+const imageReady = image => image.complete && image.naturalWidth > 0;
+
+function tintSprite(image, color) {
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return undefined;
+  ctx.drawImage(image,0,0);
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = color;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  return canvas;
+}
+
+function drawSprite(ctx, name, x, y, size, flash = false, variant) {
+  const image = sprites[name];
+  if (!imageReady(image)) return false;
+  const scale = size/Math.max(image.naturalWidth,image.naturalHeight);
+  const w = image.naturalWidth*scale, h = image.naturalHeight*scale;
+  const sprite = (flash ? flashSprites.get(image) : variant) ?? image;
+  ctx.drawImage(sprite,x-w/2,y-h/2,w,h);
+  return true;
+}
+
+function drawCrowWarnings(ctx, world) {
+  for (const warning of world.crowWarnings.items) {
+    if (!warning.active) continue;
+    ctx.save();
+    ctx.translate(clamp(warning.x,12,world.width-12),clamp(warning.y,12,world.height-12));
+    ctx.rotate(warning.angle);
+    ctx.fillStyle = "#a53e50";
+    ctx.strokeStyle = COLORS.paper;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(8,0);
+    ctx.lineTo(-6,-7);
+    ctx.lineTo(-6,7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawLevelup(ctx, world) {
+  const {life,x,y} = world.levelup;
+  if (life <= 0) return;
+  const progress = 1-life/DATA.v4.levelupLife;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.globalAlpha = 1-progress;
+  ctx.scale(1+progress,1+progress*1.25);
+  if (!drawSprite(ctx,"fx-levelup",0,-18-progress*26,118)) {
+    ctx.strokeStyle = COLORS.gold;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0,0,34,13,0,0,tau);
+    ctx.stroke();
+    ctx.fillStyle = "#edc56677";
+    ctx.fillRect(-12,-36-progress*28,24,36+progress*28);
+  }
+  ctx.restore();
+}
+
+function enemyBobPhase(world, enemy) {
+  const {minHz,maxHz} = DATA.animation;
+  const speed = DATA.enemies[enemy.type].speed;
+  const hz = minHz+(maxHz-minHz)*(speed-DATA.enemies.golem.speed)/
+    (DATA.enemies.crow.speed-DATA.enemies.golem.speed);
+  return world.time*hz*tau+enemy.index;
+}
+
+function enemyPose(world, enemy) {
+  return enemy.type === "slime" && (enemy.moveX || enemy.moveY) &&
+    Math.sin(enemyBobPhase(world,enemy)) < 0 && imageReady(sprites["enemy-slime-pose2"])
+    ? "enemy-slime-pose2" : enemy.spriteName;
+}
+
+function drawEnemyBody(ctx, name, type, elite, x, y, size, flash = false) {
+  if (drawSprite(ctx,name,x,y,size,flash,elite ? eliteSprite : undefined)) return;
+  const r = type === "boss" ? size/2 : DATA.enemies[type].radius*(elite ? DATA.events.elite.scale : 1);
+  ctx.fillStyle = flash ? "#fff" : ENEMY_COLORS[elite ? "elite" : type];
+  ctx.strokeStyle = COLORS.ink;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (type === "golem" || type === "boss") {
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(x-r,y-r,2*r,2*r,8);
+    } else {
+      ctx.moveTo(x-r+8,y-r);
+      ctx.arcTo(x+r,y-r,x+r,y+r,8);
+      ctx.arcTo(x+r,y+r,x-r,y+r,8);
+      ctx.arcTo(x-r,y+r,x-r,y-r,8);
+      ctx.arcTo(x-r,y-r,x+r,y-r,8);
+      ctx.closePath();
+    }
+  } else {
+    ctx.ellipse(x,y,r,r*(type === "rice" ? 1.4 : 0.8),0,0,tau);
+  }
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = COLORS.ink;
+  for (const offset of ENEMY_EYE_OFFSETS) {
+    circle(ctx,x+r*offset,y-2,2);
+    ctx.fill();
+  }
+}
+
+function drawNote(ctx, x, y) {
+  if (drawSprite(ctx,"fx-note",x,y,presentation.noteSize)) return;
+  ctx.fillStyle = "#795382";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText("♪",x-6,y+6);
+}
+
+function drawSenbei(ctx, x, y, radius, rotation) {
+  ctx.fillStyle = COLORS.gold;
+  ctx.beginPath();
+  ctx.moveTo(x,y);
+  ctx.arc(x,y,radius,rotation-Math.PI/3,rotation+Math.PI/3);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function setupVignette(ctx, width, height) {
+  const radius = Math.hypot(width,height)/2;
+  const gradient = ctx.createRadialGradient(width/2,height/2,radius*presentation.vignetteInner,
+    width/2,height/2,radius);
+  gradient.addColorStop(0,"#ac132800");
+  gradient.addColorStop(1,"#ac1328");
+  return gradient;
+}
+
+function render(ctx, world, vignette) {
+  const visual = world.visual;
+  const player = world.player;
+  ctx.fillStyle = COLORS.paper;
+  ctx.fillRect(0,0,world.width,world.height);
+  const background = sprites["bg-pattern"];
+  if (imageReady(background)) {
+    ctx.globalAlpha = 0.18;
+    for (let y = 0; y < world.height; y += 320) {
+      for (let x = 0; x < world.width; x += 320) {
+        ctx.drawImage(background,x,y,320,320);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.save();
+  if (world.shake > 0) {
+    const strength = DATA.feel.shake.amplitude*world.shake/DATA.feel.shake.life;
+    ctx.translate(Math.sin(world.time*115)*strength,Math.cos(world.time*115)*strength);
+  }
+  if (!visual.reduced) {
+    for (const trail of visual.trails.items) {
+      if (!trail.active) continue;
+      ctx.globalAlpha = trail.life/presentation.trailLife;
+      ctx.fillStyle = COLORS.gold;
+      star(ctx,trail.x,trail.y,presentation.trailSize,world.time);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  for (const dissolve of visual.dissolves.items) {
+    if (!dissolve.active) continue;
+    const fade = dissolve.life/presentation.dissolveLife;
+    const scale = 1+(1-fade)*(presentation.dissolveScale-1);
+    const size = enemySpriteSizes[dissolve.type]*(dissolve.elite ? DATA.events.elite.scale : 1);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(dissolve.x,dissolve.y);
+    ctx.scale(scale,scale);
+    drawEnemyBody(ctx,dissolve.spriteName,dissolve.type,dissolve.elite,0,0,size);
+    ctx.restore();
+  }
+  for (const note of visual.notes.items) {
+    if (!note.active) continue;
+    ctx.globalAlpha = note.life/presentation.noteLife;
+    drawNote(ctx,note.x,note.y-(presentation.noteLife-note.life)*presentation.noteRise);
+  }
+  ctx.globalAlpha = 1;
+  for (const shot of world.shots.items) {
+    if (!shot.active) continue;
+    ctx.save();
+    if (shot.kind === "vacuum") {
+      const progress = shot.age/shot.life;
+      ctx.globalAlpha = 1-progress;
+      ctx.strokeStyle = "#697c54";
+      ctx.lineWidth = 5;
+      circle(ctx,shot.x,shot.y,shot.range*progress);
+      ctx.stroke();
+    } else if (shot.kind === "laser") {
+      ctx.globalAlpha = 1-shot.age/shot.life;
+      ctx.strokeStyle = "#b75066";
+      ctx.lineWidth = DATA.tuning.laserWidth*2;
+      ctx.beginPath();
+      const startX = shot.x-Math.sin(shot.angle)*shot.offset;
+      const startY = shot.y+Math.cos(shot.angle)*shot.offset;
+      ctx.moveTo(startX,startY);
+      ctx.lineTo(shot.x+Math.cos(shot.angle)*shot.length,shot.y+Math.sin(shot.angle)*shot.length);
+      ctx.stroke();
+      ctx.strokeStyle = "#fff5c8";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (shot.kind === "sugar") {
+      const {range,spread} = shot.evolution ?? DATA.weapons.sugar;
+      ctx.fillStyle = "#d98a9e66";
+      ctx.beginPath();
+      ctx.moveTo(player.x,player.y);
+      ctx.arc(player.x,player.y,range,player.angle-spread/2,player.angle+spread/2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#fff9ed";
+      for (let i = 1; i <= 13; i++) {
+        const angle = player.angle + Math.sin(i*4.7)*spread*0.45;
+        const r = ((i*0.381 + world.time*1.8)%1)*range;
+        circle(ctx,player.x+Math.cos(angle)*r,player.y+Math.sin(angle)*r,2);
+        ctx.fill();
+      }
+    } else if (shot.kind === "marimba") {
+      drawNote(ctx,shot.x,shot.y);
+    } else if (shot.kind === "senbei") {
+      const radius = 13*(shot.evolution?.sizeScale ?? 1);
+      if (!visual.reduced) {
+        for (let i = shot.ghostCount-1; i >= 0; i--) {
+          const ghost = shot.ghosts[i];
+          ctx.globalAlpha = presentation.senbeiGhostAlpha*(1-i/shot.ghosts.length);
+          drawSenbei(ctx,ghost.x,ghost.y,radius,ghost.angle);
+        }
+        ctx.globalAlpha = 1;
+      }
+      drawSenbei(ctx,shot.x,shot.y,radius,shot.age*presentation.senbeiSpin);
+      ctx.strokeStyle = COLORS.ink;
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = COLORS.ink;
+      ctx.fillStyle = "#c58ba8";
+      star(ctx,shot.x,shot.y,DATA.tuning.orbSize,shot.age*15);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  for (const enemy of world.enemies.items) {
+    if (!enemy.active) continue;
+    const type = DATA.enemies[enemy.type];
+    const animation = DATA.animation;
+    if (enemy.type === "crow") {
+      ctx.fillStyle = "rgba(58,47,42,0.24)";
+      ctx.beginPath();
+      ctx.ellipse(enemy.x,enemy.y+17,17,5,0,0,tau);
+      ctx.fill();
+    }
+    const stride = Math.hypot(enemy.moveX,enemy.moveY);
+    const bob = stride ? Math.sin(enemyBobPhase(world,enemy))*animation.bob : 0;
+    const pop = presentation.spawnScale+(1-presentation.spawnScale)*
+      clamp((world.time-enemy.spawnedAt)/presentation.spawnLife,0,1);
+    const warning = world.time >= enemy.dashStart-type.warning && world.time < enemy.dashStart;
+    const flicker = warning && Math.floor(world.time*type.blinkHz*2)%2 === 0;
+    const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+    const breath = enemy.type === "boss"
+      ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+    ctx.save();
+    ctx.translate(enemy.x+(warning ? Math.sin(world.time*type.blinkHz*tau)*type.warningShake : 0),enemy.y+bob);
+    ctx.rotate(stride ? enemy.moveX/stride*animation.tilt : 0);
+    ctx.scale(pop*breath*(1+(animation.squashX-1)*hit),pop*breath*(1+(animation.squashY-1)*hit));
+    const x = 0, y = 0;
+    const size = enemySpriteSizes[enemy.type]*(enemy.elite ? DATA.events.elite.scale : 1);
+    drawEnemyBody(ctx,enemyPose(world,enemy),enemy.type,enemy.elite,x,y,size,enemy.flash > 0 || flicker);
+    ctx.restore();
+  }
+  for (const effect of world.bursts.items) {
+    if (!effect.active) continue;
+    const progress = 1-effect.life/DATA.v4.burstLife;
+    const size = effect.size*(0.65+0.85*progress);
+    ctx.globalAlpha = 1-progress;
+    if (!drawSprite(ctx,"fx-burst",effect.x,effect.y,size)) {
+      ctx.fillStyle = COLORS.gold;
+      star(ctx,effect.x,effect.y,size/2,progress);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  for (const particle of world.stars.items) {
+    if (!particle.active) continue;
+    ctx.globalAlpha = particle.life/particle.maxLife;
+    ctx.fillStyle = COLORS.gold;
+    star(ctx,particle.x,particle.y,4,particle.angle);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  for (const dust of world.dust.items) {
+    if (!dust.active) continue;
+    if (drawSprite(ctx,"gem",dust.x,dust.y,dust.size)) continue;
+    ctx.fillStyle = COLORS.gold;
+    star(ctx,dust.x,dust.y,dust.size === 16 ? 5+Math.min(dust.value,5) : dust.size/2,world.time*2);
+    ctx.fill();
+  }
+  for (const item of world.heals.items) {
+    if (!item.active || drawSprite(ctx,"item-onigiri",item.x,item.y,DATA.events.heal.size)) continue;
+    const {x,y} = item, r = DATA.events.heal.radius;
+    ctx.fillStyle = "#fff8df";
+    ctx.strokeStyle = COLORS.ink;
+    ctx.beginPath();
+    ctx.moveTo(x,y-r);
+    ctx.lineTo(x+r,y+r);
+    ctx.lineTo(x-r,y+r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = COLORS.ink;
+    ctx.fillRect(x-r/3,y,r*2/3,r);
+  }
+  const {squashLife,squashX,squashY} = DATA.animation;
+  const playerHit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
+  ctx.save();
+  if (!visual.reduced && visual.laserCharge > 0) {
+    ctx.save();
+    ctx.globalAlpha = visual.laserCharge*presentation.chargeAlpha;
+    ctx.fillStyle = "#fff5c8";
+    ctx.shadowColor = "#ff8bb1";
+    ctx.shadowBlur = presentation.chargeRadius;
+    circle(ctx,player.x,player.y,presentation.chargeRadius*visual.laserCharge);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.translate(player.x,player.y);
+  ctx.rotate(visual.tilt);
+  ctx.scale(1+(squashX-1)*playerHit,1+(squashY-1)*playerHit);
+  ctx.translate(-player.x,-player.y);
+  if (world.time < player.invulnerableUntil && Math.floor(world.time*20)%2) ctx.globalAlpha = 0.45;
+  const pose = world.time-visual.attackAt < presentation.poseInterval &&
+    imageReady(sprites["player-pose2"]) ? "player-pose2" : "player";
+  if (!drawSprite(ctx,pose,player.x,player.y,56)) {
+    ctx.fillStyle = COLORS.gold;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 2;
+    star(ctx,player.x,player.y,23,-Math.PI/2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = COLORS.ink;
+    for (const offset of PLAYER_EYE_OFFSETS) {
+      circle(ctx,player.x+offset,player.y-1,1.9);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(player.x,player.y+2,4,0.25,Math.PI-0.25);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#ae6579";
+  circle(ctx,player.x+Math.cos(player.angle)*29,player.y+Math.sin(player.angle)*29,3);
+  ctx.fill();
+  ctx.restore();
+  if (world.healEffect > 0) {
+    const fade = world.healEffect/DATA.events.heal.effectLife;
+    ctx.globalAlpha = fade;
+    ctx.strokeStyle = "#527541";
+    ctx.lineWidth = 3;
+    circle(ctx,player.x,player.y,24+(1-fade)*28);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (!visual.reduced && world.fireFlash > 0) {
+    ctx.globalAlpha = world.fireFlash/DATA.feel.fireFlash;
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 3;
+    circle(ctx,player.x,player.y,28);
+    ctx.stroke();
+  }
+  ctx.font = `bold ${DATA.feel.numbers.fontSize}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#fff";
+  ctx.fillStyle = COLORS.ink;
+  for (const number of world.numbers.items) {
+    if (!number.active) continue;
+    ctx.globalAlpha = number.life/DATA.feel.numbers.life;
+    ctx.strokeText(`−${number.damage}`,number.x,number.y);
+    ctx.fillText(`−${number.damage}`,number.x,number.y);
+  }
+  ctx.globalAlpha = 1;
+  if (!visual.reduced) drawLevelup(ctx,world);
+  ctx.restore();
+  if (!visual.reduced) {
+    if (vignette && player.hp/player.maxHp < presentation.lowHp) {
+      const pulse = (1+Math.cos(world.time*tau/presentation.vignettePeriod))/2;
+      ctx.globalAlpha = pulse*presentation.vignetteAlpha;
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0,0,world.width,world.height);
+    }
+    if (visual.levelFlash > 0) {
+      const fade = visual.levelFlash/presentation.levelLife;
+      ctx.globalAlpha = fade*presentation.levelRingAlpha;
+      ctx.strokeStyle = "#fff3c2";
+      ctx.lineWidth = presentation.levelRingWidth*fade;
+      ctx.strokeRect(0,0,world.width,world.height);
+      for (const particle of visual.levelStars.items) {
+        if (!particle.active) continue;
+        ctx.globalAlpha = particle.life/presentation.levelLife;
+        ctx.fillStyle = COLORS.gold;
+        star(ctx,particle.x,particle.y-(presentation.levelLife-particle.life)*presentation.levelStarSpeed,
+          presentation.trailSize,world.time);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  drawCrowWarnings(ctx,world);
+}
+
+const SOUND_EFFECTS = {
+  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25},
+  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25},
+  kill:{wave:"sine",from:392,to:784,life:0.13,volume:0.14,gap:0.075},
+  pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+  hit:{wave:"square",from:240,to:155,life:0.06,volume:0.035,gap:0.065}
+};
+const soundEffectNames = Object.keys(SOUND_EFFECTS);
+const MUSIC = {
+  bpm:112, volume:0.11,
+  notes:[60,64,67,72,67,64,67,64,57,60,64,69,64,60,64,60,
+    53,57,60,65,60,57,60,57,55,59,62,67,62,59,62,59]
+};
+
+function setupSound(restoreFocus) {
+  const button = byId("mute");
+  button.hidden = false;
+  let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+  let audio, master, music, resumePending = false;
+  const voices = new Set(), notes = new Set(), lastEffect = new Map();
+
+  function tone(bus, active, wave, from, to, time, life, volume) {
+    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(from,time);
+    oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+    gain.gain.setValueAtTime(0.001,time);
+    gain.gain.exponentialRampToValueAtTime(volume,time+0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+    oscillator.connect(gain).connect(bus);
+    active.add(oscillator);
+    oscillator.onended = () => {
+      active.delete(oscillator);
+      oscillator.disconnect();
+      gain.disconnect();
+    };
+    oscillator.start(time);
+    oscillator.stop(time+life);
+  }
+
+  function scheduleMusic() {
+    if (muted || audio.state !== "running") return;
+    const now = audio.currentTime;
+    nextNote = Math.max(nextNote,now);
+    const interval = 30/MUSIC.bpm;
+    while (nextNote < now+0.12) {
+      const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+      tone(music,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
+      musicIndex = (musicIndex+1)%MUSIC.notes.length;
+      nextNote += interval;
+    }
+  }
+
+  function stopMusic() {
+    clearInterval(musicTimer);
+    musicTimer = undefined;
+    for (const note of notes) note.stop();
+    musicIndex = 0;
+    nextNote = 0;
+  }
+
+  button.onclick = () => {
+    muted = !muted;
+    button.setAttribute("aria-pressed",muted);
+    button.textContent = muted ? "ミュート解除" : "ミュート";
+    if (master) master.gain.value = muted ? 0 : 1;
+    if (muted) {
+      for (const voice of voices) voice.stop();
+      for (const note of notes) note.stop();
+      nextNote = 0;
+    } else if (audio && musicTimer !== undefined) {
+      scheduleMusic();
+    }
+    restoreFocus();
+  };
+
+  return {
+    start(withMusic) {
+      try {
+        if (!audio) {
+          audio = new AudioContext();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
+        }
+        if (audio.state === "suspended" && !resumePending) {
+          resumePending = true;
+          void audio.resume().then(
+            () => { resumePending = false; },
+            error => { resumePending = false; recordError("audio.resume",error); }
+          );
+        }
+        if (withMusic && musicTimer === undefined) {
+          scheduleMusic();
+          musicTimer = setInterval(scheduleMusic,50);
+        }
+      } catch (error) {
+        resumePending = false;
+        recordError("audio.start",error);
+      }
+    },
+    stopMusic,
+    play(events) {
+      if (!muted && audio?.state === "running") {
+        const now = audio.currentTime;
+        for (const name of soundEffectNames) {
+          if (voices.size >= 5) break;
+          const effect = SOUND_EFFECTS[name];
+          if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+          lastEffect.set(name,now);
+          tone(master,voices,effect.wave,effect.from,effect.to,now,effect.life,effect.volume);
+        }
+      }
+      events.clear();
+    }
+  };
+}
+
+function setupInput(canvas, place) {
+  const held = new Set();
+  const directions = new Map([
+    ["a",[-1,0]], ["arrowleft",[-1,0]], ["d",[1,0]], ["arrowright",[1,0]],
+    ["w",[0,-1]], ["arrowup",[0,-1]], ["s",[0,1]], ["arrowdown",[0,1]]
+  ]);
+  window.addEventListener("keydown", event => {
+    const key = event.key.toLowerCase();
+    if (!directions.has(key) || event.target.closest?.("select, input, button, a")) return;
+    event.preventDefault();
+    held.add(key);
+  });
+  window.addEventListener("keyup", event => held.delete(event.key.toLowerCase()));
+  window.addEventListener("blur", () => { held.clear(); pointer = null; });
+
+  let pointer = null;
+  canvas.addEventListener("pointerdown", event => {
+    if (pointer || event.button !== 0) return;
+    window.getSelection()?.removeAllRanges();
+    pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Continue handling pointer events delivered to the canvas without capture.
+    }
+  });
+  canvas.addEventListener("pointermove", event => {
+    if (pointer?.id !== event.pointerId) return;
+    pointer.dx = event.clientX-pointer.x;
+    pointer.dy = event.clientY-pointer.y;
+    pointer.dragged ||= Math.hypot(pointer.dx,pointer.dy) >= DATA.tuning.dragThreshold;
+  });
+  canvas.addEventListener("pointerup", event => {
+    if (pointer?.id !== event.pointerId) return;
+    if (!pointer.dragged) {
+      const rect = canvas.getBoundingClientRect();
+      place((event.clientX-rect.left)*canvas.width/rect.width,
+            (event.clientY-rect.top)*canvas.height/rect.height);
+    }
+    pointer = null;
+  });
+  for (const name of ["pointercancel","lostpointercapture"]) {
+    canvas.addEventListener(name, event => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    });
+  }
+  for (const name of ["pointerup","pointercancel"]) {
+    window.addEventListener(name, event => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    });
+  }
+  const move = {x:0,y:0};
+  return () => {
+    move.x = 0;
+    move.y = 0;
+    for (const key of held) {
+      const [x,y] = directions.get(key);
+      move.x += x;
+      move.y += y;
+    }
+    if (pointer?.dragged) {
+      move.x = pointer.dx;
+      move.y = pointer.dy;
+    }
+    return move;
+  };
+}
+
+function startDemo(selftest) {
+  byId("demo").hidden = false;
+  byId("subtitle").textContent = "星煎餅工房の武器調整室";
+  const canvas = byId("arena"), ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D を利用できません。");
+  const world = createWorld(canvas.width,canvas.height);
+  const vignette = setupVignette(ctx,canvas.width,canvas.height);
+  const enabled = new Map();
+  const pools = [world.enemies,world.shots,world.dust];
+  const focusCanvas = () => canvas.focus({preventScroll:true});
+  const sound = setupSound(focusCanvas);
+  const feedback = byId("feedback"), status = byId("demo-status");
+  for (const [id,label,key] of [
+    ["damage-numbers","ダメージ数字","showNumbers"],
+    ["hit-stop","ヒットストップ","hitStopEnabled"],
+    ["show-combo","コンボ表示","showCombo"],
+    ["slow-motion","スローモーション","slowEnabled"],
+    ["effects","エフェクト","reduced"]
+  ]) {
+    const button = byId(id);
+    button.onclick = () => {
+      const state = key in world.visual ? world.visual : world;
+      const on = state[key] = !state[key];
+      button.setAttribute("aria-pressed",on);
+      button.textContent = `${label} ${key === "reduced" ? (on ? "控えめ" : "通常") : (on ? "ON" : "OFF")}`;
+      if (!on && key === "slowEnabled") world.visual.slowRemaining = 0;
+      if (on && key === "reduced") {
+        world.visual.trails.clear();
+        for (const shot of world.shots.items) shot.ghostCount = 0;
+      }
+      if (!on && key === "showNumbers") world.numbers.clear();
+      if (!on && key === "hitStopEnabled") world.hitStop = 0;
+      focusCanvas();
+    };
+  }
+  const weaponButtons = [];
+  for (const id of weaponIds) {
+    const weapon = DATA.weapons[id];
+    const row = document.createElement("div");
+    row.className = "weapon";
+    const label = document.createElement("label");
+    label.htmlFor = `level-${id}`;
+    label.textContent = weapon.name;
+    const level = document.createElement("select");
+    level.id = label.htmlFor;
+    for (let i = 1; i <= DATA.maxLevel; i++) level.add(new Option(`Lv ${i}`,i));
+    const evolution = DATA.evolutions[id];
+    level.add(new Option(evolution.name,"evolved"));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.weapon = id;
+    button.textContent = "発動";
+    button.setAttribute("aria-label",`${weapon.name}を発動`);
+    button.setAttribute("aria-pressed","false");
+    button.onclick = () => {
+      const evolved = level.value === "evolved";
+      const value = evolved ? DATA.maxLevel : Number(level.value);
+      const state = {level:value,evolved,next:0};
+      world.commands.push(() => {
+        if (enabled.has(id) && enabled.get(id).evolved !== evolved) {
+          for (const shot of world.shots.items) {
+            if (shot.active && shot.kind === id) world.shots.release(shot);
+          }
+          if (id === "vacuum") world.secondWaves.clear();
+        }
+        fire(world,id,value,evolved);
+        state.next = world.time+(weapon.interval ?? Infinity);
+        enabled.set(id,state);
+      });
+      sound.start(false);
+      button.setAttribute("aria-pressed","true");
+      feedback.textContent = evolved
+        ? `${evolution.name} 発動！ ダメージ ${evolution.damage}`
+        : `${weapon.name} Lv ${value} 発動！ ダメージ ${damageAt(weapon,value)}`;
+      canvas.focus({preventScroll:true});
+    };
+    weaponButtons.push(button);
+    row.append(label,level,button);
+    byId("weapons").append(row);
+  }
+  byId("stop").onclick = () => {
+    world.commands.push(() => { enabled.clear(); world.shots.clear(); world.secondWaves.clear(); });
+    for (const button of weaponButtons) button.setAttribute("aria-pressed","false");
+    feedback.textContent = "全武器を停止しました、先輩！";
+    focusCanvas();
+  };
+  const enemyType = byId("enemyType");
+  for (const id of enemyIds) enemyType.add(new Option(DATA.enemies[id].name,id));
+  const place = (x,y) => {
+    const type = enemyType.value;
+    world.commands.push(() => {
+      if (!addDummy(world,type,x,y)) feedback.textContent = "ダミーが上限に達しました！";
+    });
+  };
+  const move = setupInput(canvas,place);
+  byId("add").onclick = () => {
+    const angle = world.enemies.used*2.39996;
+    place(world.player.x+Math.cos(angle)*78, world.player.y+Math.sin(angle)*78);
+    focusCanvas();
+  };
+  const encounter = setupEncounter(canvas.id);
+  const demoActions = {
+    boss:() => spawnBoss(world),
+    rush:() => startRush(world),
+    elite:() => spawnElite(world),
+    crow:() => spawnEnemy(world,"crow"),
+    heal:() => {
+      const {player} = world;
+      const {demoMissingHp,demoOffset} = DATA.events.heal;
+      const direction = player.x < world.width/2 ? 1 : -1;
+      const item = addHeal(world,player.x+direction*demoOffset,player.y);
+      if (item) player.hp = player.maxHp-demoMissingHp;
+      return item;
+    }
+  };
+  for (const [id,action] of Object.entries(demoActions)) {
+    byId(`demo-${id}`).onclick = () => {
+      world.commands.push(() => {
+        if (id === "boss" && !world.boss) world.bossSpawnedAt = null;
+        if (id === "elite" && !world.enemies.items.some(enemy => enemy.active && enemy.elite)) {
+          world.eliteSpawnedAt = null;
+        }
+        if (id === "rush" && world.time >= world.rushEnd) world.rushStartedAt = null;
+        const success = action();
+        feedback.textContent = success ? byId(`demo-${id}`).textContent+"！" : "出現中、または上限です。";
+      });
+      focusCanvas();
+    };
+  }
+  byId("clear").onclick = () => {
+    world.commands.push(() => {
+      world.enemies.clear();
+      world.crowWarnings.clear();
+      world.boss = null;
+      world.rushEnd = 0;
+    });
+    focusCanvas();
+  };
+  const movingButton = byId("moving");
+  movingButton.onclick = () => {
+    const moving = movingButton.getAttribute("aria-pressed") !== "true";
+    movingButton.setAttribute("aria-pressed",moving);
+    movingButton.textContent = moving ? "移動中" : "静止中";
+    world.commands.push(() => { world.moving = moving; });
+    focusCanvas();
+  };
+
+  const labels = ["FPS","敵数","敵プール","弾プール","星屑プール","命中","累積ダメージ"];
+  const counters = labels.map(label => {
+    const span = document.createElement("span"), value = document.createElement("strong");
+    span.append(`${label} `,value);
+    byId("stats").append(span);
+    return value;
+  });
+  const combo = byId("demo-combo");
+  let previous, accumulator = 0, fps = 0, frames = 0, sampledTime = 0;
+  let loopFailed = false;
+  function frame(now) {
+    if (loopFailed) return;
+    try {
+      checkFrameFailure();
+      const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+      previous = now;
+      sampledTime += elapsed;
+      frames++;
+      if (sampledTime >= 0.25) {
+        fps = Math.round(frames/sampledTime);
+        sampledTime = 0;
+        frames = 0;
+      }
+      updateVisualFrame(world,elapsed);
+      accumulator = advanceWorld(world,elapsed,accumulator,move,enabled);
+      sound.play(world.soundEvents);
+      render(ctx,world,vignette);
+      encounter(world);
+      updateCombo(combo,world.visual);
+      updateText(status,`HP ${world.player.hp}/${world.player.maxHp} ${commentaryLine(world)}`);
+      updateText(counters[0],String(fps));
+      updateText(counters[1],String(world.enemies.used));
+      for (let i = 0; i < pools.length; i++) {
+        const pool = pools[i];
+        updateText(counters[i+2],`${pool.used}/${pool.items.length}`);
+      }
+      updateText(counters[5],String(world.hits));
+      updateText(counters[6],String(world.damage));
+      requestAnimationFrame(frame);
+    } catch (error) {
+      loopFailed = true;
+      showError("frame",error);
+    }
+  }
+  if (selftest) runDemoSelftest();
+  requestAnimationFrame(frame);
+}
+
+function runDemoSelftest() {
+  const result = byId("test");
+  result.hidden = false;
+  const expectedDamage = {
+    senbei:[12,15,19,23,29], vacuum:[10,13,16,20,24], marimba:[7,9,11,14,17],
+    orb:[9,11,14,18,22], laser:[22,28,34,43,54], sugar:[4,5,6,8,10]
+  };
+  let checked = 0;
+  for (const [id,damage] of Object.entries(expectedDamage)) {
+    for (let level = 1; level <= 5; level++) {
+      const world = createWorld(720,510,() => 0);
+      const {x,y} = world.player;
+      addDummy(world,"slime",x+64,y);
+      fire(world,id,level);
+      const enabled = new Map();
+      for (let i = 0; i < 30; i++) simulate(world,DATA.simulation.step,{x:0,y:0},enabled);
+      const target = world.enemies.items[0];
+      if (world.enemies.used !== 1 || !target.active || world.hits < 1 ||
+          target.lastDamage !== damage[level-1]) {
+        throw new Error(`発動テスト失敗 ${id} Lv ${level}`);
+      }
+      checked++;
+    }
+  }
+  const evolutions = checkEvolutions();
+  const content = runGameAssertions({contentOnly:true});
+  const failure = [...content,...evolutions].find(result => !result.passed);
+  if (failure) throw new Error(`${failure.name}: ${failure.message}`);
+  demoSelftestSummary = `デモ自己検証 ${checked} 件成功（全武器 × Lv 1〜5）＋ v3 ${content.length-1} 件成功 ＋ v4 ボス登場 1 件成功 ＋ v4 進化 ${evolutions.length} 件成功／致命的エラーなし`;
+  updateDemoSelftestReport();
+}
+
+const lines = {
+  playing:["先輩、工房の防衛は任せましたっ！","今度もこんがり守りきりましょう、先輩！"],
+  upgrade:["いい調子っ！ 次の強化、選んじゃいましょう！","星屑ゲットです、先輩！ どれでいきます？"],
+  rush:["先輩、四方から米粒が来ますっ！"],
+  heal:["おにぎりで元気回復ですっ！"],
+  hit:["いたたっ、先輩、距離を取りましょう！","まだいけますっ！ 空いてる方へ！"],
+  clear:["やりましたね、先輩！ 工房は無事ですっ！","５分間、守りきりました！ お見事ですっ！"],
+  defeat:["先輩、次こそ守りきりましょう！","ここまで粘れましたよっ！ もう一勝負です！"]
+};
+const growthChoices = {
+  speed: {
+    label:() => `移動速度 ＋${Math.round(DATA.growth.speedBonus*100)}%`,
+    apply:player => { player.speed *= 1+DATA.growth.speedBonus; }
+  },
+  hp: {
+    label:() => `最大HP ＋${DATA.growth.hpBonus}・HP ${DATA.growth.heal}回復`,
+    apply:player => {
+      player.maxHp += DATA.growth.hpBonus;
+      player.hp = Math.min(player.maxHp,player.hp+DATA.growth.heal);
+    }
+  },
+  magnet: {
+    label:() => `吸引範囲 ＋${DATA.growth.magnetBonus}px`,
+    apply:player => { player.magnet += DATA.growth.magnetBonus; }
+  }
+};
+
+function speak(world, event) {
+  const index = world.lineCounts[event] ?? 0;
+  world.lineCounts[event] = index+1;
+  const line = lines[event][index % lines[event].length];
+  if (event === "rush") world.rushLine = line;
+  else world.line = line;
+}
+
+function commentaryLine(world) {
+  return world.rushStartedAt !== null && world.time < world.rushStartedAt+DATA.events.rush.dialogueTime
+    ? world.rushLine : world.line;
+}
+
+function setPhase(world, phase) {
+  world.phase = phase;
+  if (phase !== "playing") {
+    world.visual.slowRemaining = 0;
+    speak(world,phase);
+  }
+}
+
+function createGame(width, height, random, lineCounts) {
+  const world = createWorld(width,height,random);
+  Object.assign(world, {
+    game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
+    enabled:new Map(), choices:[], choiceVersion:0, upgradeCandidates:[], lineCounts
+  });
+  world.weaponStates = Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}]));
+  world.weaponStates.senbei.level = 1;
+  world.enabled.set("senbei",world.weaponStates.senbei);
+  const {hp,speed,magnet} = DATA.player;
+  Object.assign(world.player,{hp,maxHp:hp,speed,magnet,invulnerableUntil:0});
+  return world;
+}
+
+function spawnEnemy(world, type) {
+  // Keep pool slots for the two scheduled encounters until they arrive.
+  const reserved = world.game
+    ? Number(world.bossSpawnedAt === null)+Number(world.eliteSpawnedAt === null) : 0;
+  if (world.enemies.used+world.crowWarnings.used >= DATA.limits.enemies-reserved) return false;
+  if (!type) {
+    const crow = DATA.enemies.crow;
+    if (world.time >= crow.unlock && world.random() < crow.chance) {
+      type = "crow";
+    } else {
+      let count = 0;
+      for (const id of enemyIds) if (world.time >= DATA.enemies[id].unlock) count++;
+      type = enemyIds[Math.floor(world.random()*count)];
+    }
+  }
+  const radius = DATA.enemies[type].radius;
+  // Uniform position along the perimeter, with the whole enemy outside the arena.
+  const {width,height} = world;
+  const length = world.random()*2*(width+height);
+  if (length < width) return enterFromEdge(world,type,length,-radius,Math.PI/2);
+  if (length < width+height) return enterFromEdge(world,type,width+radius,length-width,Math.PI);
+  if (length < 2*width+height) return enterFromEdge(world,type,2*width+height-length,height+radius,-Math.PI/2);
+  return enterFromEdge(world,type,-radius,2*(width+height)-length,0);
+}
+
+function enterFromEdge(world, type, x, y, angle) {
+  if (type !== "crow") return addEnemy(world,type,x,y);
+  const warning = world.crowWarnings.take();
+  if (!warning) return false;
+  warning.x = x;
+  warning.y = y;
+  warning.angle = angle;
+  warning.at = world.time+DATA.v4.crowWarning;
+  return warning;
+}
+
+function spawnBoss(world) {
+  if (world.bossSpawnedAt !== null || world.player.hp <= 0) return false;
+  const stats = DATA.enemies.boss;
+  const boss = addEnemy(world,"boss",world.width/2,-stats.size);
+  if (boss) {
+    boss.entryFrom = boss.y;
+    boss.entryTo = stats.size/2+DATA.v4.entryClearance;
+    boss.entryEnd = world.time+DATA.v4.bossEntry;
+    boss.entryLanded = false;
+    boss.nextDash = boss.entryEnd+stats.dashEvery;
+    boss.nextSummon = boss.entryEnd+stats.summonEvery;
+  }
+  if (!boss) return false;
+  world.boss = boss;
+  world.visual.happy = presentation.faceHappy;
+  world.visual.bossGhost = boss.hp;
+  world.visual.bossHistory.fill(boss.hp);
+  world.visual.bossHistoryIndex = 0;
+  world.bossSpawnedAt = world.time;
+  return boss;
+}
+
+function spawnElite(world) {
+  if (world.eliteSpawnedAt !== null) return false;
+  const radius = DATA.enemies.golem.radius*DATA.events.elite.scale;
+  const enemy = addEnemy(world,"golem",world.width*world.random(),-radius,eliteOptions);
+  if (enemy) world.eliteSpawnedAt = world.time;
+  return enemy;
+}
+
+function summonMinions(world, boss) {
+  const {minMinions,maxMinions,summonRadius} = DATA.enemies.boss;
+  const count = minMinions+Math.floor(world.random()*(maxMinions-minMinions+1));
+  const offset = world.random()*tau;
+  for (let i = 0; i < count; i++) {
+    const angle = offset+i*tau/count;
+    if (!addEnemy(world,world.random()<0.5 ? "slime" : "rice",
+        boss.x+Math.cos(angle)*summonRadius,boss.y+Math.sin(angle)*summonRadius)) break;
+  }
+}
+
+function startRush(world) {
+  if (world.rushStartedAt !== null) return false;
+  world.rushStartedAt = world.time;
+  world.rushNext = world.time;
+  world.rushEnd = world.time+DATA.events.rush.duration;
+  speak(world,"rush");
+  return true;
+}
+
+function updateRush(world) {
+  if (world.time < world.rushNext || world.time >= world.rushEnd) return;
+  spawnEnemy(world,"rice");
+  world.rushNext += DATA.events.rush.interval;
+}
+
+function addHeal(world, x, y) {
+  const item = world.heals.take();
+  if (item) {
+    item.x = x;
+    item.y = y;
+    item.expires = world.time+DATA.events.heal.life;
+  }
+  return item;
+}
+
+function collectHeals(world) {
+  const {player} = world;
+  const {amount,radius,effectLife} = DATA.events.heal;
+  for (const item of world.heals.items) {
+    if (!item.active) continue;
+    if (world.time >= item.expires) {
+      world.heals.release(item);
+    } else if (Math.hypot(player.x-item.x,player.y-item.y) <= radius+DATA.simulation.playerRadius) {
+      world.heals.release(item);
+      player.hp = Math.min(player.maxHp,player.hp+amount);
+      world.healEffect = effectLife;
+      world.soundEvents.add("pickup");
+      speak(world,"heal");
+    }
+  }
+}
+
+function dropDust(world, enemy, value = enemy.elite ? DATA.events.elite.dust : DATA.enemies[enemy.type].dust,
+    x = enemy.x, y = enemy.y) {
+  let dust = world.dust.take();
+  if (!dust) {
+    dust = world.dust.items[0];
+    for (const item of world.dust.items) if (item.order < dust.order) dust = item;
+    world.xp += dust.value;
+    world.soundEvents.add("pickup");
+  }
+  dust.x = x;
+  dust.y = y;
+  dust.value = value;
+  dust.size = enemy.elite ? DATA.events.elite.gemSize : 16;
+  dust.order = ++world.dustOrder;
+}
+
+function collectDust(world, dt) {
+  const {player} = world;
+  for (const dust of world.dust.items) {
+    if (!dust.active) continue;
+    const dx = player.x-dust.x, dy = player.y-dust.y;
+    const distance = Math.hypot(dx,dy);
+    if (distance > player.magnet) continue;
+    const travel = DATA.simulation.dustSpeed*dt;
+    if (distance <= DATA.simulation.pickupRadius+travel) {
+      world.xp += dust.value;
+      world.dust.release(dust);
+      world.soundEvents.add("pickup");
+    } else {
+      dust.x += dx/distance*travel;
+      dust.y += dy/distance*travel;
+    }
+  }
+}
+
+function xpNeeded(level) {
+  return DATA.growth.xpStart+(level-1)*DATA.growth.xpPerLevel;
+}
+
+const evolutionChoice = id => `evolve-${id}`;
+const evolutionChoices = weaponIds.map(evolutionChoice);
+const growthIds = Object.keys(growthChoices);
+const canEvolve = state => state?.level === DATA.maxLevel && !state.evolved;
+
+function checkLevel(world) {
+  const needed = xpNeeded(world.level);
+  if (world.xp < needed) return;
+  world.xp -= needed;
+  world.level++;
+  const candidates = world.upgradeCandidates;
+  candidates.length = 0;
+  for (const id of weaponIds) {
+    const state = world.enabled.get(id);
+    if (!state?.evolved && (state?.level ?? 0) < DATA.maxLevel) candidates.push(id);
+  }
+  const evolutionStart = candidates.length;
+  for (let i = 0; i < weaponIds.length; i++) {
+    if (canEvolve(world.enabled.get(weaponIds[i]))) candidates.push(evolutionChoices[i]);
+  }
+  const evolutionCount = candidates.length-evolutionStart;
+  for (const id of growthIds) candidates.push(id);
+  world.choices.length = 0;
+  world.choiceVersion++;
+  for (let i = 0; i < DATA.growth.choices; i++) {
+    const roll = world.random();
+    const index = i === 0 && evolutionCount
+      ? evolutionStart+Math.floor(roll*evolutionCount)
+      : Math.floor(roll*candidates.length);
+    world.choices.push(candidates[index]);
+    candidates.copyWithin(index,index+1);
+    candidates.length--;
+  }
+  const visual = world.visual;
+  visual.happy = presentation.faceHappy;
+  visual.levelFlash = presentation.levelLife;
+  visual.levelStars.clear();
+  for (let i = 0; i < presentation.levelStars; i++) {
+    const particle = visual.levelStars.take();
+    const angle = i*tau/presentation.levelStars;
+    particle.x = world.player.x+Math.cos(angle)*presentation.levelStarRadius;
+    particle.y = world.player.y+Math.sin(angle)*presentation.levelStarRadius;
+    particle.life = presentation.levelLife;
+  }
+  world.levelup.x = world.player.x;
+  world.levelup.y = world.player.y;
+  world.levelup.life = DATA.v4.levelupLife;
+  world.soundEvents.add("level");
+  setPhase(world,"upgrade");
+}
+
+function chooseUpgrade(world, id) {
+  if (world.phase !== "upgrade" || !world.choices.includes(id)) return;
+  if (id.startsWith("evolve-")) {
+    const state = world.enabled.get(id.slice("evolve-".length));
+    if (!canEvolve(state)) return;
+    state.evolved = true;
+    state.next = world.time;
+  } else if (DATA.weapons[id]) {
+    const level = (world.enabled.get(id)?.level ?? 0)+1;
+    const state = world.weaponStates[id];
+    state.level = level;
+    state.next = world.time;
+    state.evolved = false;
+    world.enabled.set(id,state);
+  } else {
+    growthChoices[id].apply(world.player);
+  }
+  world.choices.length = 0;
+  setPhase(world,"playing");
+  checkLevel(world);
+}
+
+function checkEvolutions() {
+  const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11};
+  return weaponIds.map(id => {
+    const world = createWorld(720,510,() => 0);
+    const {x,y} = world.player;
+    const target = addDummy(world,"golem",x+(id === "orb" ? 84 : 64),y);
+    const enabled = new Map();
+    const step = DATA.simulation.step;
+    const move = {x:0,y:0};
+    fire(world,id,5,true);
+    const shots = world.shots.items.filter(shot => shot.active);
+    let behavior = true;
+    if (id === "vacuum") {
+      behavior = target.damage === 26 && world.secondWaves.used === 1;
+      for (let i = 0; i < 14; i++) simulate(world,step,move,enabled);
+      behavior &&= target.damage === 26;
+      simulate(world,step,move,enabled);
+      behavior &&= target.damage === 42 && target.lastDamage === 16 && target.vx === 320;
+    } else {
+      if (id === "laser") {
+        behavior = shots.length === 2 && shots.every(shot => shot.damage === 48) && target.damage === 96;
+      }
+      if (id === "sugar") behavior = target.slowUntil === 1;
+      if (id === "marimba") behavior = shots.length === 7;
+      if (id === "orb") behavior = shots.length === 6 &&
+        shots.every(shot => Math.abs(Math.hypot(shot.x-x,shot.y-y)-84) < 1e-9);
+      for (let i = 0; i < 30 && !target.damage; i++) simulate(world,step,move,enabled);
+    }
+    const single = id === "vacuum" ? shots[0]?.damage : target.lastDamage;
+    return {name:DATA.evolutions[id].name,passed:behavior && single === expected[id],
+      message:"進化の単発ダメージまたは特殊効果が不一致"};
+  });
+}
+
+function runGameAssertions({contentOnly = false, injectError = false} = {}) {
+  const fixture = (random = () => 0) => {
+    const world = createGame(720,510,random,{});
+    setPhase(world,"playing");
+    world.nextSpawn = Infinity;
+    return world;
+  };
+  const tick = (world, x = 0) => simulate(world,1/60,{x,y:0},world.enabled);
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const results = [];
+  const check = (name, test) => {
+    try {
+      test();
+      results.push({name,passed:true});
+    } catch (error) {
+      results.push({name,passed:false,message:error.message});
+    }
+  };
+
+  if (contentOnly) {
+    checkContent(check,fixture,tick,assert);
+    return results;
+  }
+
+  if (injectError) check("非致命的エラーはログのみ", () => {
+    const before = nonFatalCount;
+    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+    assert(nonFatalCount === before+1 && !fatalError && byId("error").hidden,
+      "非致命的エラーの記録またはバナー表示が不一致");
+  });
+  check("スローモーション中も1/60固定・300秒でクリア", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.hitStopEnabled = false;
+    world.ticks = 17998;
+    world.time = world.ticks/60;
+    world.bossSpawnedAt = world.eliteSpawnedAt = 0;
+    const target = addEnemy(world,"golem",0,0,eliteOptions);
+    strike(world,target,target.hp);
+    assert(DATA.simulation.step === 1/60 && world.visual.slowRemaining === presentation.slowLife,
+      "エリート撃破時の時間倍率設定が不一致");
+    const move = {x:1,y:0}, input = () => move;
+    const x = world.player.x;
+    const accumulator = advanceWorld(world,0.06,0,input,world.enabled);
+    assert(world.ticks === 17999 && Math.abs(world.player.x-x-DATA.player.speed/60) < 1e-9 &&
+      world.visual.slowRemaining > 0,"スロー中の固定ステップが不一致");
+    advanceWorld(world,0.06,accumulator,input,world.enabled);
+    assert(world.phase === "clear" && world.time === 300 && world.ticks === 18000,
+      "スロー中のクリア遷移または時間上限が不一致");
+  });
+  check("スローモーションは実時間とフェーズ遷移で終了", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.visual.slowRemaining = presentation.slowLife;
+    advanceWorld(world,presentation.slowLife+DATA.simulation.maxFrame,0,() => ({x:0,y:0}),world.enabled);
+    assert(world.visual.slowRemaining === 0,"フレームの入力上限を超えた実時間でスローが終了しません");
+    world.visual.slowRemaining = presentation.slowLife;
+    world.xp = xpNeeded(world.level);
+    checkLevel(world);
+    assert(world.phase === "upgrade" && world.visual.slowRemaining === 0,
+      "レベルアップの一時停止にスローが持ち越されました");
+  });
+  const maxed = fixture();
+  const ids = ["senbei","vacuum","marimba","orb","laser","sugar"];
+  check("武器 Lv5・6種上限", () => {
+    for (let i = 0; i < 35; i++) {
+      maxed.xp += 5 + i*4;
+      checkLevel(maxed);
+      chooseUpgrade(maxed,maxed.choices[0]);
+      assert(maxed.enabled.size <= 6 && [...maxed.enabled].every(([id,state]) =>
+        ids.includes(id) && state.level >= 1 && state.level <= 5),"強化後に武器上限を超過");
+    }
+    assert(maxed.enabled.size === 6 && ids.every(id => maxed.enabled.get(id)?.level === 5),
+      "6種すべてが Lv5 に到達しません");
+  });
+  check("全武器最大時のステータス3択", () => {
+    const world = fixture();
+    for (const id of ids) world.enabled.set(id,{level:5,next:Infinity,evolved:true});
+    world.xp = 5;
+    checkLevel(world);
+    assert(world.phase === "upgrade" && world.choices.slice().sort().join(",") === "hp,magnet,speed",
+      "候補がステータス3種と一致しません");
+  });
+  check("進化はLv5から各武器1回・3択に必ず提示", () => {
+    const world = fixture();
+    const id = evolutionChoice("senbei");
+    const state = {level:4,next:Infinity,evolved:false};
+    world.enabled.set("senbei",state);
+    world.xp = xpNeeded(world.level);
+    checkLevel(world);
+    assert(world.choices.length === 3 && !world.choices.includes(id),"Lv4で進化が提示されました");
+    world.choices.push(id);
+    chooseUpgrade(world,id);
+    assert(!state.evolved,"Lv4で進化しました");
+    setPhase(world,"playing");
+    state.level = 5;
+    world.xp = xpNeeded(world.level);
+    checkLevel(world);
+    assert(world.choices.length === 3 && world.choices.includes(id),"進化候補がありません");
+    chooseUpgrade(world,id);
+    assert(state.evolved && state.level === 5,"進化が適用されません");
+    world.xp = xpNeeded(world.level);
+    checkLevel(world);
+    assert(!world.choices.includes(id) && !world.choices.includes("senbei"),"進化後も候補に残りました");
+    world.choices.push(id);
+    state.next = Infinity;
+    chooseUpgrade(world,id);
+    assert(state.next === Infinity,"2回目の進化が発生しました");
+  });
+  check("強化中の sim 凍結", () => {
+    const world = fixture(() => 0.4);
+    const {player} = world;
+    addEnemy(world,"slime",player.x+140,player.y);
+    const enemy = world.enemies.items[0];
+    world.enabled.set("orb",{level:1,next:0});
+    tick(world);
+    const orb = world.shots.items.find(shot => shot.active && shot.kind === "orb");
+    assert(orb?.damage === 9,"Lv1 オーブが生成されません");
+    world.xp = 14;
+    checkLevel(world);
+    const snapshot = () => JSON.stringify([world.time,world.ticks,player,enemy,orb,world.shots.used]);
+    const frozen = snapshot();
+    tick(world,1);
+    chooseUpgrade(world,"orb");
+    tick(world,1);
+    assert(world.phase === "upgrade" && world.enabled.get("orb").level === 2 && snapshot() === frozen,
+      "連続の強化待ち中に sim が進行しました");
+    chooseUpgrade(world,"orb");
+    assert(world.phase === "playing" && snapshot() === frozen,"再開前にオーブが変化しました");
+    tick(world,1);
+    const orbiters = world.shots.items.filter(shot => shot.active && shot.kind === "orb");
+    assert(world.ticks === 2 && orbiters.length === 3 && orbiters.every(shot =>
+      shot.damage === 14 && Math.abs(Math.hypot(shot.x-player.x,shot.y-player.y)-64) < 1e-9),
+      "再開直後の tick で Lv3 オーブが周回位置に生成されません");
+  });
+  check("星屑501個目で最古を回収", () => {
+    const world = fixture();
+    dropDust(world,{type:"golem",x:1,y:0});
+    for (let i = 2; i <= 500; i++) dropDust(world,{type:"slime",x:i,y:0});
+    assert(world.dust.used === 500 && world.xp === 0,"500個の時点でプールまたは XP が不正");
+    dropDust(world,{type:"slime",x:501,y:0});
+    const active = world.dust.items.filter(dust => dust.active);
+    assert(world.dust.used === 500 && active.length === 500 && world.xp === 5 &&
+      active.every(dust => dust.x !== 1) && active.some(dust => dust.x === 501),
+      "最古の星屑を XP に加算し、501個目を保持できません");
+  });
+  check("300秒到達でクリア", () => {
+    const world = fixture();
+    world.ticks = 17998;
+    tick(world);
+    assert(world.phase === "playing" && world.time < 300,"300秒より前にクリアしました");
+    world.player.hp = 1;
+    addEnemy(world,"slime",world.player.x,world.player.y);
+    tick(world);
+    tick(world);
+    assert(world.phase === "clear" && world.time === 300 && world.ticks === 18000 &&
+      world.player.hp === 1,"300秒到達時にクリアが優先されません");
+  });
+  check("致死接触が星屑回収より先", () => {
+    const world = fixture();
+    const {x,y} = world.player;
+    world.player.hp = 1;
+    world.xp = 4;
+    addEnemy(world,"slime",x,y);
+    dropDust(world,{type:"slime",x,y});
+    tick(world);
+    assert(world.phase === "defeat" && world.player.hp === 0 && world.xp === 4 &&
+      world.dust.used === 1,"敗北 tick に星屑回収または強化が発生しました");
+  });
+  checkContent(check,fixture,tick,assert);
+  check("進化レーザーは近い2体を狙う", () => {
+    const world = fixture();
+    const {x,y} = world.player;
+    const far = addDummy(world,"golem",x+140,y);
+    const near = addDummy(world,"golem",x+64,y);
+    const middle = addDummy(world,"golem",x+100,y);
+    fire(world,"laser",5,true);
+    assert(near.damage === 48 && middle.damage === 48 && far.damage === 0,
+      "距離順で最も近い2体に命中しません");
+  });
+  check("進化スプレーは移動速度を1秒間0.7倍にする", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.moving = true;
+    const {x,y} = world.player;
+    const target = addDummy(world,"golem",x+110,y);
+    tick(world);
+    const normalDistance = x+110-target.x;
+    const before = target.x;
+    fire(world,"sugar",5,true);
+    target.vx = target.vy = 0; // 鈍足だけを測るため、命中時のノックバックを除く。
+    tick(world);
+    assert(normalDistance > 0 && Math.abs((before-target.x)/normalDistance-0.7) < 1e-9,
+      "鈍足中の実移動速度が通常の0.7倍になりません");
+    for (let i = 0; i < 58; i++) tick(world);
+    const beforeExpiry = target.x;
+    tick(world);
+    assert(Math.abs(beforeExpiry-target.x-normalDistance) < 1e-9,
+      "命中から1秒後に通常の移動速度へ戻りません");
+  });
+  check("進化マリンバは毎秒3.5ラジアン以内で旋回する", () => {
+    const world = fixture();
+    world.enabled.clear();
+    const {x,y} = world.player;
+    addDummy(world,"golem",x,y+100);
+    fire(world,"marimba",5,true);
+    const shot = world.shots.items.find(shot => shot.active);
+    const initialAngle = shot.angle;
+    tick(world);
+    const turn = shot.angle-initialAngle;
+    assert(turn > 0 && Math.abs(turn-3.5*DATA.simulation.step) < 1e-9,
+      "進行方向外の敵へ旋回しないか、旋回角が上限と一致しません");
+  });
+  return results;
+}
+
+function checkContent(check, fixture, tick, assert) {
+  const step = DATA.simulation.step;
+  const at = (world, time) => {
+    world.ticks = Math.round(time/step)-1;
+    world.time = world.ticks*step;
+    tick(world);
+  };
+  check("ボスは240秒に1体・報酬40・生存中のみHPバー", () => {
+    const world = fixture();
+    const panel = byId("game-canvas-boss");
+    const encounter = setupEncounter("game-canvas");
+    at(world,239);
+    encounter(world);
+    assert(world.boss === null && panel.hidden,"早期出現またはHPバー表示");
+    world.ticks = 240/step-1;
+    tick(world);
+    encounter(world);
+    const boss = world.boss;
+    assert(world.bossSpawnedAt === 240 && boss?.hp === 2400 && boss.y < 0 &&
+      panel.hidden,"出現・固定HP・HPバーが不一致");
+    at(world,241.5);
+    encounter(world);
+    assert(!panel.hidden && byId("game-canvas-boss-hp").value === 2400,"登場後にHPバーが出ません");
+    strike(world,boss,2400);
+    tick(world);
+    encounter(world);
+    assert(world.boss === null && world.bossDefeated && panel.hidden && world.dust.used > 1 &&
+      world.dust.items.reduce((sum,item) => sum+(item.active ? item.value : 0),0) === 40 &&
+      bossResult(world) === "ボス撃破！","再出現・報酬・結果・HPバーが不一致");
+  });
+  check("ボスの突進予告・直進・子分召喚上限", () => {
+    const world = fixture();
+    world.enabled.clear();
+    at(world,240);
+    const boss = world.boss;
+    at(world,241.5);
+    at(world,247.5);
+    const x = boss.x, y = boss.y;
+    at(world,248.2-step);
+    assert(boss.x === x && boss.y === y && !boss.dashAimed,"予告中に移動");
+    at(world,248.2);
+    const heading = boss.headingY;
+    world.player.x += 100;
+    tick(world);
+    assert(boss.dashAimed && boss.headingY === heading &&
+      Math.abs(Math.hypot(boss.moveX,boss.moveY)-260) < 1e-9,"突進方向または速度が不一致");
+    at(world,249);
+    assert(Math.abs(Math.hypot(boss.moveX,boss.moveY)-34) < 1e-9,"突進が0.8秒で終了しません");
+    const beforeSummon = world.enemies.used;
+    at(world,253.5);
+    assert(world.enemies.used === beforeSummon+4,"子分の最小数が不一致");
+    while (world.enemies.used < 299) addEnemy(world,"slime",0,0);
+    at(world,265.5);
+    assert(world.enemies.used === 300,"召喚がプール上限を尊重しません");
+  });
+  check("米粒ラッシュは85〜95秒に1回・0.25秒間隔", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.player.invulnerableUntil = Infinity;
+    const {start,earliest,latest,duration,interval} = DATA.events.rush;
+    at(world,start-step);
+    assert(world.rushStartedAt === null,"早期発火");
+    at(world,start);
+    assert(world.rushStartedAt >= earliest && world.rushStartedAt <= latest &&
+      world.enemies.used === 1 && world.lineCounts.rush === 1,"初回発火なし");
+    speak(world,"hit");
+    speak(world,"upgrade");
+    assert(commentaryLine(world) === lines.rush[0],"同じステップの実況でラッシュのセリフが消えました");
+    at(world,start+interval-step);
+    assert(world.enemies.used === 1,"追加スポーンが早すぎます");
+    tick(world);
+    assert(world.enemies.used === 2,"0.25秒経過時の追加スポーンなし");
+    while (world.time < start+2-step) tick(world);
+    assert(commentaryLine(world) === lines.rush[0],"ラッシュのセリフの表示が2秒未満です");
+    tick(world);
+    assert(commentaryLine(world) === world.line,"通常の実況表示に戻りません");
+    while (world.time < start+duration+step) tick(world);
+    assert(world.enemies.used === duration/interval && world.lineCounts.rush === 1 &&
+      !startRush(world),"追加湧きの総数または発火回数が不一致");
+  });
+  check("エリートは180秒に1体・大ジェム15とおにぎり", () => {
+    const world = fixture();
+    world.enabled.clear();
+    at(world,180-step);
+    assert(world.enemies.used === 0,"早期出現");
+    at(world,180);
+    const elite = world.enemies.items[0];
+    assert(elite.active && elite.elite && elite.hp === 140*(1+180/150)*12 &&
+      elite.radius === 23*1.8,"エリートのHPまたはサイズが不一致");
+    elite.x = -100;
+    elite.y = world.height+100;
+    strike(world,elite,elite.hp);
+    tick(world);
+    assert(world.eliteSpawnedAt === 180 && world.enemies.used === 0 && world.heals.used === 1 &&
+      world.dust.items[0].value === 15,"再出現、または撃破報酬が不一致");
+    const cornerDrop = world.heals.items.find(item => item.active);
+    assert(cornerDrop?.x === 0 && cornerDrop.y === world.height,"おにぎりがアリーナの外です");
+    world.player.x = DATA.simulation.playerRadius;
+    world.player.y = world.height-DATA.simulation.playerRadius;
+    world.player.hp = 50;
+    collectHeals(world);
+    assert(world.heals.used === 0 && world.player.hp === 80,"可動範囲の角から取得できません");
+    const inside = addEnemy(world,"golem",world.width/2,world.height/2,{elite:true});
+    strike(world,inside,inside.hp);
+    const insideDrop = world.heals.items.find(item => item.active);
+    assert(insideDrop?.x === inside.x && insideDrop.y === inside.y,"アリーナ内の死亡位置が変わりました");
+  });
+  check("おにぎりは接触で+30・上限クランプ・20秒で消滅", () => {
+    const world = fixture();
+    const {player} = world;
+    player.hp = 50;
+    const remote = addHeal(world,player.x+player.magnet-1,player.y);
+    const x = remote.x;
+    tick(world);
+    assert(remote.active && remote.x === x && player.hp === 50,"吸引が発生");
+    addHeal(world,player.x,player.y);
+    tick(world);
+    assert(player.hp === 80 && world.healEffect > 0 && world.lineCounts.heal === 1,"回復量または演出が不一致");
+    addHeal(world,player.x,player.y);
+    tick(world);
+    assert(player.hp === player.maxHp,"最大HPを超過");
+    at(world,20);
+    assert(world.heals.used === 0,"20秒で消滅しません");
+  });
+  check("カラスは150秒から20%・方向固定・退出時のドロップなし", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.player.invulnerableUntil = Infinity;
+    world.time = 149;
+    assert(spawnEnemy(world).type !== "crow" && !world.crowWarnings.used,"解禁前に出現");
+    world.time = 150;
+    assert(spawnEnemy(world)?.at === 150.5 && world.crowWarnings.used === 1,"解禁時に抽選されません");
+    world.random = () => DATA.enemies.crow.chance;
+    assert(spawnEnemy(world).type !== "crow" && world.crowWarnings.used === 1,"抽選の上端が不一致");
+    at(world,150.5-step);
+    assert(!world.enemies.items.some(enemy => enemy.active && enemy.type === "crow"),"警告中に出現");
+    tick(world);
+    const crow = world.enemies.items.find(enemy => enemy.active && enemy.type === "crow");
+    assert(crow && !world.crowWarnings.used,"警告終了時に出現しません");
+    const x = crow.headingX, y = crow.headingY;
+    world.player.x += 100;
+    while (crow.active && world.time < 156) tick(world);
+    assert(crow.headingX === x && crow.headingY === y && !crow.active &&
+      world.dust.used === 0,"再追尾、退出失敗、または退出時ドロップ");
+  });
+  check("ボス登場中は無敵・接触なし・HPバー非表示", () => {
+    const world = fixture();
+    const encounter = setupEncounter("game-canvas");
+    const panel = byId("game-canvas-boss");
+    const warning = byId("game-canvas-warning");
+    at(world,240);
+    const boss = world.boss;
+    assert(boss?.active && bossEntering(world,boss) && Number.isFinite(boss.entryTo),
+      "240秒でボスが登場フェーズに入りません");
+    world.player.y = boss.entryTo;
+    at(world,241.5-step);
+    encounter(world);
+    strike(world,boss,100);
+    assert(boss.hp === 2400 && world.player.hp === 100 && panel.hidden && !warning.hidden &&
+      boss.dashStart === Infinity && boss.nextSummon === 253.5,"登場中に戦闘が発生しました");
+    tick(world);
+    encounter(world);
+    assert(boss.y === boss.entryTo && !panel.hidden && warning.hidden,"降下終了時の表示が不一致");
+    assert(boss.y-DATA.enemies.boss.size/2 >= 70,"着地したボスの頭がHPバーに重なります");
+  });
+  check("ボス未撃破でも300秒でクリア", () => {
+    const world = fixture();
+    at(world,240);
+    at(world,300);
+    assert(world.boss?.active && world.phase === "clear" &&
+      bossResult(world) === "ボスは倒せなかったけど生き残った！","未撃破クリアの結果が不一致");
+  });
+}
+
+function selftestRandom(seed = DATA.selftest.seed) {
+  return () => {
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+    return seed/0x100000000;
+  };
+}
+
+function createAutopilot(random) {
+  let heading = 0, nextDecision = 0;
+  const move = {x:0,y:0};
+  return world => {
+    if (world.time < nextDecision) return move;
+    nextDecision = world.time+0.10;
+    // Follow a loose circuit so the AI keeps moving when no threat is nearby.
+    heading = (heading+(random()-0.5)*0.6)%tau;
+    const {player,width,height} = world;
+    const lookahead = 0.35;
+    let target = null, closest = 230;
+    for (const dust of world.dust.items) {
+      if (!dust.active) continue;
+      const distance = Math.hypot(dust.x-player.x,dust.y-player.y);
+      if (distance < closest) {
+        closest = distance;
+        target = dust;
+      }
+    }
+    const around = Math.atan2((player.y-height/2)/height,(player.x-width/2)/width)+0.55;
+    const goal = Math.atan2(height/2+Math.sin(around)*height*0.34-player.y,
+      width/2+Math.cos(around)*width*0.34-player.x);
+    let bestScore = -Infinity;
+    for (let i = 0; i < 12; i++) {
+      const angle = goal+heading+i*tau/12;
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      const x = player.x+dx*player.speed*lookahead, y = player.y+dy*player.speed*lookahead;
+      const edge = Math.min(x,y,width-x,height-y);
+      let score = Math.min(edge,100)*0.34+Math.cos(angle-goal)*65;
+      if (edge < 18) score -= 100;
+      if (target) score -= Math.hypot(target.x-x,target.y-y)*0.15;
+      for (const enemy of world.enemies.items) {
+        if (!enemy.active) continue;
+        const ex = player.x-enemy.x, ey = player.y-enemy.y;
+        const approach = Math.min(1,DATA.enemies[enemy.type].speed*lookahead/(Math.hypot(ex,ey) || 1));
+        const distance = Math.hypot(enemy.x+ex*approach-x,enemy.y+ey*approach-y)-enemy.radius;
+        score -= Math.max(0,145-distance)**2/28;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        move.x = dx;
+        move.y = dy;
+      }
+    }
+    return move;
+  };
+}
+
+const upgradePriorities = ["orb","senbei","sugar","vacuum","laser","speed","magnet","marimba","hp"];
+function autopilotUpgrade(world) {
+  for (const id of world.choices) if (id.startsWith("evolve-")) return id;
+  const {player} = world;
+  const first = player.hp <= player.maxHp-DATA.growth.heal ? "hp" : "speed";
+  if (world.choices.includes(first)) return first;
+  for (const id of upgradePriorities) if (world.choices.includes(id)) return id;
+}
+
+function setupEncounter(id) {
+  const panel = byId(id+"-boss"), bar = byId(id+"-boss-hp"), rush = byId(id+"-rush");
+  const warning = byId(id+"-warning"), ghost = byId(id+"-boss-ghost");
+  bar.max = DATA.enemies.boss.hp;
+  return world => {
+    warning.hidden = !bossEntering(world);
+    panel.hidden = !world.boss?.active || !warning.hidden;
+    if (!panel.hidden) {
+      const hp = world.boss.hp;
+      if (bar.value !== hp) bar.value = hp;
+      ghost.style.transform = `scaleX(${Math.max(hp,world.visual.bossGhost)/bar.max})`;
+    }
+    rush.hidden = world.time >= world.rushEnd;
+  };
+}
+
+function bossResult(world) {
+  if (world.bossDefeated) return "ボス撃破！";
+  return world.phase === "clear" ? "ボスは倒せなかったけど生き残った！" : "";
+}
+
+function gameRecord(world, progress = 1) {
+  const time = world.phase === "defeat" ? Math.floor(world.time*10)/10 : world.time;
+  return `生存 ${(time*progress).toFixed(1)}秒 ／ 撃破 ${Math.floor(world.kills*progress)}体 ／ Lv ${Math.floor(world.level*progress)}`;
+}
+
+function scalePop(element, life) {
+  const scale = 1+presentation.popScale*Math.sin(Math.PI*life/presentation.popLife);
+  element.style.transform = life > 0 ? `scale(${scale})` : "";
+}
+
+function updateCombo(element, visual) {
+  element.hidden = !visual.showCombo || visual.combo === 0;
+  if (element.hidden) return;
+  updateText(element,`${visual.combo}コンボ`);
+  scalePop(element,visual.comboPop);
+}
+
+function startGame(selftest, seed = DATA.selftest.seed) {
+  const canvas = byId("game-canvas");
+  if (!selftest && matchMedia("(max-width: 600px)").matches) {
+    canvas.width = 480;
+    canvas.height = 600;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D を利用できません。");
+  const vignette = setupVignette(ctx,canvas.width,canvas.height);
+  byId("game").hidden = false;
+  const result = byId("selftest");
+  result.hidden = !selftest;
+  const assertions = selftest ? runGameAssertions({injectError:true}) : [];
+  const encounter = setupEncounter(canvas.id);
+  const bossSummary = byId("boss-result"), rank = byId("rank"), resultLine = byId("result-line");
+  const clock = byId("clock"), combo = byId("combo"), xp = byId("xp-bar"), face = byId("face");
+  let clockValue, clockPop = 0, resultAge = 0;
+  const brokenPortraits = new Set();
+  face.addEventListener("error",() => {
+    brokenPortraits.add(face.src);
+    face.hidden = true;
+  });
+  const assertionReport = assertions.map(({name,passed,message}) =>
+    `${name} ${passed ? "合格" : `不合格（${message}）`}`).join(" ／ ");
+  const assertionsPassed = assertions.every(result => result.passed);
+  const lineCounts = {};
+  const random = selftest ? selftestRandom(seed) : Math.random;
+  const makeWorld = () => createGame(canvas.width,canvas.height,random,lineCounts);
+  let world = makeWorld();
+  const sound = selftest ? null : setupSound(() => {
+    if (world.phase === "playing") canvas.focus({preventScroll:true});
+  });
+  const input = selftest ? createAutopilot(selftestRandom(seed)) : setupInput(canvas,() => {});
+  const overlay = byId("overlay"), heading = byId("game-heading"), detail = byId("game-detail");
+  const hero = byId("title-art");
+  const hideBrokenHero = () => { hero.hidden = true; };
+  hero.addEventListener("error",hideBrokenHero);
+  if (hero.complete && !hero.naturalWidth) hideBrokenHero();
+  const start = byId("start"), retry = byId("retry"), choices = byId("choices");
+  const hud = {
+    clock:byId("clock"), hp:byId("hp"), bar:byId("hp-bar"),
+    level:byId("level"), kills:byId("kills"), commentary:byId("commentary")
+  };
+  let previous, accumulator = 0, shownPhase, shownChoiceVersion;
+  let loopFailed = false;
+
+  function begin() {
+    if (world.phase !== "title") world = makeWorld();
+    setPhase(world,"playing");
+    speak(world,"playing");
+    sound?.start(true);
+    accumulator = 0;
+    previous = undefined;
+    if (!selftest) canvas.focus({preventScroll:true});
+    updateUI();
+  }
+
+  function updateUI(elapsed = 0) {
+    const {phase,player,visual} = world;
+    const ended = phase === "clear" || phase === "defeat";
+    if (shownPhase !== phase || shownChoiceVersion !== world.choiceVersion) {
+      shownPhase = phase;
+      shownChoiceVersion = world.choiceVersion;
+      overlay.hidden = phase === "playing" || (selftest && phase === "upgrade");
+      start.hidden = phase !== "title";
+      hero.hidden = start.hidden || (hero.complete && !hero.naturalWidth);
+      retry.hidden = !ended || selftest;
+      choices.replaceChildren();
+      bossSummary.hidden = !ended || !bossResult(world);
+      rank.hidden = resultLine.hidden = !ended;
+      resultAge = 0;
+      if (!bossSummary.hidden) updateText(bossSummary,bossResult(world));
+      if (phase === "upgrade" && !selftest) {
+        heading.textContent = `レベルアップ！ Lv ${world.level}`;
+        detail.textContent = world.line;
+        for (const id of world.choices) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.choice = id;
+          const level = world.enabled.get(id)?.level ?? 0;
+          if (id.startsWith("evolve-")) {
+            const evolution = DATA.evolutions[id.slice("evolve-".length)];
+            const icon = document.createElement("span"), badge = document.createElement("span");
+            icon.className = "evolution-icon";
+            icon.style.setProperty("--weapon-color",evolution.color);
+            badge.className = "evolution-badge";
+            badge.textContent = "進化";
+            button.append(icon,evolution.name,badge);
+          } else {
+            button.textContent = DATA.weapons[id]
+              ? `${DATA.weapons[id].name} ${level ? `Lv ${level+1} に強化` : "を取得"}`
+              : growthChoices[id].label();
+          }
+          button.onclick = () => {
+            chooseUpgrade(world,id);
+            accumulator = 0;
+            previous = undefined;
+            canvas.focus({preventScroll:true});
+            updateUI();
+          };
+          choices.append(button);
+        }
+        choices.firstElementChild?.focus({preventScroll:true});
+      } else if (ended) {
+        sound?.stopMusic();
+        heading.textContent = phase === "clear" ? "工房防衛クリア！" : "ゲームオーバー";
+        rank.textContent = world.bossDefeated ? "工房防衛成功！" :
+          phase === "clear" ? "守りきった！" : "次は守る！";
+        resultLine.textContent = world.bossDefeated ? "先輩、王さままで追い返せましたっ！" : world.line;
+        if (!selftest) retry.focus({preventScroll:true});
+      }
+    }
+    if (ended) {
+      resultAge += elapsed;
+      updateText(detail,gameRecord(world,clamp(resultAge/presentation.resultLife,0,1)));
+    }
+    encounter(world);
+    const remaining = Math.ceil(DATA.difficulty.duration-world.time);
+    const urgent = remaining <= presentation.countdown;
+    if (urgent && remaining !== clockValue) clockPop = presentation.popLife;
+    clockValue = remaining;
+    clockPop = Math.max(0,clockPop-elapsed);
+    clock.classList.toggle("urgent",urgent);
+    scalePop(clock,urgent ? clockPop : 0);
+    updateText(clock,urgent ? `あと${remaining}秒` : `${Math.floor(world.time)} / ${DATA.difficulty.duration}秒`);
+    updateText(hud.hp,`HP ${player.hp}/${player.maxHp}`);
+    if (hud.bar.max !== player.maxHp) hud.bar.max = player.maxHp;
+    visual.displayHp = player.hp === 0 ? 0 :
+      visual.displayHp+(player.hp-visual.displayHp)*presentation.hpFollow;
+    hud.bar.value = visual.displayHp;
+    hud.bar.classList.toggle("damage-bar",visual.hpFlash > 0 && !visual.reduced);
+    const needed = xpNeeded(world.level);
+    const fraction = clamp(world.xp/needed,0,1);
+    visual.displayXp += (fraction-visual.displayXp)*presentation.xpFollow;
+    xp.value = visual.displayXp;
+    xp.classList.toggle("xp-ready",fraction >= presentation.xpGlow);
+    updateText(hud.level,`Lv ${world.level} ・ 星屑 ${world.xp}/${needed}`);
+    updateCombo(combo,visual);
+    const portrait = sprites[visual.damage > 0 ? "face-damage" : visual.happy > 0 ? "face-happy" : "face-normal"];
+    face.hidden = !imageReady(portrait) || brokenPortraits.has(portrait.src);
+    if (!face.hidden && face.src !== portrait.src) face.src = portrait.src;
+    updateText(hud.kills,`撃破 ${world.kills}`);
+    updateText(hud.commentary,commentaryLine(world));
+    if (selftest && !fatalError) {
+      const status = ended ? "完走" : "実行中";
+      const bossTime = world.bossSpawnedAt;
+      const bossReport = bossTime === null ? "ボス出現未到達" : `ボス出現 ${bossTime.toFixed(1)}秒`;
+      updateText(result,`シード ${seed} ／ ${bossReport} ／ 自動プレイ ${status} ／ ${gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒 ／ ${assertionReport} ／ 致命的エラーなし${nonFatalReport()}`);
+    }
+  }
+
+  function frame(now) {
+    if (loopFailed) return;
+    try {
+      const elapsed = previous === undefined ? 0 : (now-previous)/1000;
+      previous = now;
+      checkFrameFailure();
+      updateVisualFrame(world,elapsed);
+      if (world.phase === "playing") {
+        accumulator = advanceWorld(world,elapsed,accumulator,input,world.enabled,selftest);
+      }
+      if (sound) sound.play(world.soundEvents);
+      else world.soundEvents.clear();
+      overlay.classList.toggle("has-levelup",world.phase === "upgrade" && world.levelup.life > 0);
+      render(ctx,world,vignette);
+      updateUI(elapsed);
+      if (!selftest || world.phase === "playing" || resultAge < presentation.resultLife) {
+        requestAnimationFrame(frame);
+      }
+    } catch (error) {
+      loopFailed = true;
+      showError("frame",error);
+    }
+  }
+
+  start.onclick = retry.onclick = begin;
+  window.addEventListener("keydown", event => {
+    if (world.phase !== "title" || event.repeat || event.ctrlKey || event.metaKey ||
+        event.altKey || event.target.closest?.("button, a")) return;
+    if (event.key.length !== 1 &&
+        !["Enter","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    begin();
+  });
+  if (selftest) {
+    byId("game-hint").hidden = true;
+    if (!assertionsPassed) {
+      result.textContent = assertionReport;
+      recordError("selftest","不変条件の検証に失敗しました。");
+      return;
+    }
+    begin();
+  }
+  requestAnimationFrame(frame);
+}
+
+function updateText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+try {
+  sprites = loadSprites();
+  const query = new URLSearchParams(location.search);
+  if (query.has("demo")) {
+    startDemo(query.has("selftest"));
+  } else {
+    const seed = Number(query.get("seed") ?? DATA.selftest.seed);
+    startGame(query.has("selftest"),Number.isSafeInteger(seed) ? seed : DATA.selftest.seed);
+  }
+} catch (error) {
+  showError("boot",error);
+}
+</script>
+</body>
+</html>
