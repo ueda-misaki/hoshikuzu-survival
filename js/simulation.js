@@ -270,6 +270,8 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
       number.x = enemy.x;
       number.y = enemy.y-enemy.radius;
       number.damage = damage;
+      number.enemyId = enemy.order;
+      number.hitAt = world.time;
       number.life = DATA.feel.numbers.life;
     }
   }
@@ -623,7 +625,7 @@ const attacks = {
     const count = evolution?.count ?? weapon.count+Number(level >= weapon.extraCountLevel);
     world.okaki.damage = damage;
     world.okaki.evolution = evolution;
-    world.okaki.satellites = Array.from({length:count},(_,i) => ({angle:i*tau/count}));
+    world.okaki.satellites = Array.from({length:count},(_,index) => ({index,angle:index*tau/count}));
     positionSatellites(world,0);
   },
   sugar(world, level, damage, evolution) {
@@ -660,9 +662,76 @@ function fire(world, id, level, evolved = false) {
   attacks[id](world,level,evolution?.damage ?? damageAt(DATA.weapons[id],level),evolution);
 }
 
+const collisionCellSize = 96;
+const collisionGridMinPairs = 1024;
+const satelliteGridMinPairs = 128;
+const collisionCell = position => Math.floor(position/collisionCellSize);
+const byCollisionId = (a,b) => a.index-b.index;
+
+class CollisionGrid {
+  constructor() {
+    this.rows = new Map();
+    this.buckets = [];
+    this.candidates = [];
+  }
+
+  build(items) {
+    this.rows.clear();
+    this.used = 0;
+    this.maxRadius = 0;
+    for (const item of items) {
+      if (item.active === false) continue;
+      this.maxRadius = Math.max(this.maxRadius,item.radius ?? item.size/2);
+      const x = collisionCell(item.x), y = collisionCell(item.y);
+      let row = this.rows.get(y);
+      if (!row) this.rows.set(y,row = new Map());
+      let bucket = row.get(x);
+      if (!bucket) {
+        bucket = this.buckets[this.used] ?? (this.buckets[this.used] = []);
+        this.used++;
+        bucket.length = 0;
+        row.set(x,bucket);
+      }
+      bucket.push(item);
+    }
+  }
+
+  query(x, y, radius) {
+    const reach = radius+this.maxRadius;
+    const left = collisionCell(x-reach), right = collisionCell(x+reach);
+    const candidates = this.candidates;
+    candidates.length = 0;
+    let buckets = 0;
+    for (let cy = collisionCell(y-reach); cy <= collisionCell(y+reach); cy++) {
+      const row = this.rows.get(cy);
+      if (!row) continue;
+      for (let cx = left; cx <= right; cx++) {
+        const bucket = row.get(cx);
+        if (!bucket) continue;
+        buckets++;
+        for (const item of bucket) candidates.push(item);
+      }
+    }
+    // The pool slot is the collision ID. Recycled slots keep their original priority.
+    if (buckets > 1) candidates.sort(byCollisionId);
+    return candidates;
+  }
+}
+
+const enemyCollisionGrids = new WeakMap();
+
+function collisionGrid(world) {
+  let grid = enemyCollisionGrids.get(world);
+  if (!grid) enemyCollisionGrids.set(world,grid = new CollisionGrid());
+  grid.build(world.enemies.items);
+  return grid;
+}
+
 function updateShots(world, dt) {
-  const player = world.player;
-  for (const shot of world.shots.items) {
+  const {player,enemies,shots} = world;
+  const useGrid = enemies.used*shots.used >= collisionGridMinPairs;
+  let grid, indexedOrder;
+  for (const shot of shots.items) {
     if (!shot.active) continue;
     const previousAge = shot.age;
     shot.age += dt;
@@ -750,7 +819,14 @@ function updateShots(world, dt) {
     } else {
       continue;
     }
-    for (const enemy of world.enemies.items) {
+    if (useGrid && indexedOrder !== world.enemyOrder) {
+      grid = collisionGrid(world);
+      indexedOrder = world.enemyOrder;
+    }
+    let candidates = grid?.query(shot.x,shot.y,radius) ?? enemies.items;
+    let cursor = 0;
+    while (cursor < candidates.length) {
+      const enemy = candidates[cursor++];
       if (!enemy.active || shot.hit[enemy.index] || bossEntering(world,enemy)) continue;
       if (Math.hypot(enemy.x-shot.x,enemy.y-shot.y) > radius + enemy.radius) continue;
       if (shot.kind === "orb") {
@@ -792,6 +868,11 @@ function updateShots(world, dt) {
         world.shots.release(shot);
         break;
       }
+      // Splits can add targets in later slots during a piercing hit.
+      if (candidates !== enemies.items && indexedOrder !== world.enemyOrder) {
+        candidates = enemies.items;
+        cursor = enemy.index+1;
+      }
     }
   }
 }
@@ -813,12 +894,24 @@ function updateSatellites(world) {
   const {satellites,damage,evolution} = world.okaki;
   if (!satellites.length || world.ult.casts.some(cast => cast.weapon === "okaki")) return;
   const weapon = DATA.weapons.okaki;
-  for (const enemy of world.enemies.items) {
+  const {enemies,player} = world;
+  const indexedOrder = world.enemyOrder;
+  let candidates = enemies.items, cursor = 0;
+  if (enemies.used*satellites.length >= collisionGridMinPairs) {
+    const reach = (evolution?.range ?? weapon.range)+satellites[0].size/2;
+    candidates = collisionGrid(world).query(player.x,player.y,reach);
+  }
+  while (cursor < candidates.length) {
+    const enemy = candidates[cursor++];
     if (!enemy.active || world.time < enemy.okakiReady || bossEntering(world,enemy)) continue;
     const satellite = satellites.find(item => Math.hypot(enemy.x-item.x,enemy.y-item.y) <= enemy.radius+item.size/2);
     if (!satellite) continue;
     enemy.okakiReady = world.time+weapon.hitInterval;
     strike(world,enemy,damage,satellite.x,satellite.y,evolution?.knockback ?? weapon.knockback);
+    if (candidates !== enemies.items && indexedOrder !== world.enemyOrder) {
+      candidates = enemies.items;
+      cursor = enemy.index+1;
+    }
   }
 }
 
@@ -1124,9 +1217,17 @@ function simulate(world, dt, move, enabled) {
     if (enemy.dummy) {
       enemy.x = clamp(enemy.x,enemy.radius,world.width-enemy.radius);
       enemy.y = clamp(enemy.y,enemy.radius,world.height-enemy.radius);
-    } else if (Math.hypot(player.x-enemy.x,player.y-enemy.y) <= enemy.radius+radius) {
-      hurtPlayer(world,type.contact);
-      if (world.phase === "defeat") return;
+    } else if (world.game && world.time >= player.invulnerableUntil) {
+      // Query the player's contact cells inline. A revive can change the motion of later enemies.
+      const reach = enemy.radius+radius;
+      if (collisionCell(enemy.x) >= collisionCell(player.x-reach) &&
+          collisionCell(enemy.x) <= collisionCell(player.x+reach) &&
+          collisionCell(enemy.y) >= collisionCell(player.y-reach) &&
+          collisionCell(enemy.y) <= collisionCell(player.y+reach) &&
+          Math.hypot(player.x-enemy.x,player.y-enemy.y) <= reach) {
+        hurtPlayer(world,type.contact);
+        if (world.phase === "defeat") return;
+      }
     }
     enemy.vx *= friction;
     enemy.vy *= friction;
@@ -1232,6 +1333,12 @@ function updateEnemyShots(world, dt) {
     enemyShots.clear();
     return;
   }
+  const {satellites} = world.okaki;
+  let grid;
+  if (enemyShots.used*satellites.length >= satelliteGridMinPairs) {
+    grid = new CollisionGrid();
+    grid.build(satellites);
+  }
   for (const shot of enemyShots.items) {
     if (!shot.active) continue;
     shot.x += shot.vx*dt;
@@ -1241,7 +1348,8 @@ function updateEnemyShots(world, dt) {
     if (shot.life <= 0 || shot.x < -margin || shot.x > world.width+margin ||
         shot.y < -margin || shot.y > world.height+margin) {
       enemyShots.release(shot);
-    } else if (world.okaki.satellites.some(item => Math.hypot(item.x-shot.x,item.y-shot.y) <= item.size/2+shot.radius)) {
+    } else if ((grid?.query(shot.x,shot.y,shot.radius) ?? satellites)
+        .some(item => Math.hypot(item.x-shot.x,item.y-shot.y) <= item.size/2+shot.radius)) {
       enemyShots.release(shot);
     } else if (Math.hypot(player.x-shot.x,player.y-shot.y) <= DATA.simulation.playerRadius+shot.radius &&
         hurtPlayer(world,shot.damage,false)) {

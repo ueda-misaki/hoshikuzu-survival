@@ -5,6 +5,10 @@ const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
 const GOLD = 0xd9a441;
 const INK = 0x3a2f2a;
 const slimeSize = 44;
+const particleLimit = 180;
+const numberLimit = 24;
+const numberWindow = 0.1;
+const frameWeight = 2/(30+1);
 const enemyArt = {
   slime:{size:slimeSize,walk:"slime"},
   split:{size:slimeSize*1.3,walk:"slime",tint:"rgba(75,36,20,0.42)"},
@@ -140,9 +144,10 @@ function props(scene,world) {
 
 class WorldView {
   constructor(scene,world) {
-    if (new URLSearchParams(location.search).has("perf")) {
-      this.measurePerformance();
-    }
+    const params = new URLSearchParams(location.search);
+    if (params.has("perf")) this.measurePerformance();
+    else if (params.has("demo")) window.__perfSplit ??= {};
+    this.perfSplit = params.has("perf") || params.has("demo") ? window.__perfSplit : null;
     this.scene = scene;
     this.camera = scene.cameras.main;
     this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
@@ -193,16 +198,27 @@ class WorldView {
     this.bombs = pool(scene,DATA.items.bomb.capacity,6);
     this.enemyShots = pool(scene,DATA.limits.enemyShots,7);
     this.numbers = pool(scene,DATA.feel.numbers.capacity,11,true);
+    this.numberHits = [];
+    this.numberGroups = Array.from({length:numberLimit},() => ({}));
     const mote = scene.make.graphics({add:false});
     star(mote,16,16,15,0,GOLD);
     mote.generateTexture("gold-particle",32,32);
     mote.destroy();
     this.particles = scene.add.particles(0,0,"gold-particle",{
-      emitting:false,maxParticles:180,maxAliveParticles:180,
+      emitting:false,maxAliveParticles:particleLimit,
       lifespan:420,speed:{min:22,max:95},scale:{start:0.18,end:0},alpha:{start:0.8,end:0},
       rotate:{min:0,max:360}
     }).setDepth(7);
-    this.particles.reserve(180);
+    // Phaser counts reserved particles toward maxParticles, even when they are dead.
+    this.particles.reserve(particleLimit);
+    const {life,rise} = P.fountain;
+    this.fountain = scene.add.particles(0,0,this.texture("gem"),{
+      emitting:false,maxAliveParticles:particleLimit,
+      lifespan:life*1000,gravityY:2*rise/life,
+      speedX:{min:-rise/2,max:rise/2},speedY:{min:-rise,max:-rise*0.6},
+      scale:{start:0.4,end:0.15},alpha:{start:1,end:0},rotate:{min:0,max:360}
+    }).setDepth(8);
+    this.fountain.reserve(particleLimit);
     this.burstIds = new Uint32Array(DATA.v4.burstCapacity);
     this.reset(world);
   }
@@ -214,6 +230,14 @@ class WorldView {
     this.camera.resetFX().centerOn(world.player.x,world.player.y);
     this.camera.preRender();
     this.particles.killAll();
+    this.fountain.killAll();
+    this.fountainCursor = 0;
+    this.resetNumberGroups();
+    this.qualityLevel = 0;
+    this.frameEma = undefined;
+    this.lastFrameAt = undefined;
+    this.slowMs = this.fastMs = 0;
+    if (this.perfSplit) this.perfSplit.qualityLevel = this.qualityLevel;
     this.burstIds.fill(0);
     this.lastTrailAt = 0;
     this.boss = null;
@@ -261,7 +285,7 @@ class WorldView {
       const breath = enemy.type === "boss" && !(this.animEnabled && this.bossWalk) ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
       sx = pop*breath*(1+(animation.squashX-1)*hit);
       sy = pop*breath*(1+(animation.squashY-1)*hit);
-      if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+      if (this.qualityLevel === 0 && enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
     }
     const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
     const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
@@ -304,7 +328,7 @@ class WorldView {
     display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
     if (item.serial !== this.burstIds[index]) {
       this.burstIds[index] = item.serial;
-      if (!this.world.visual.reduced && !this.densityLod) this.particles.explode(8,item.x,item.y);
+      if (!this.world.visual.reduced && !this.densityLod) this.emitParticles(this.particles,8,item.x,item.y);
     }
   }
 
@@ -315,7 +339,7 @@ class WorldView {
 
   gem(image,item) {
     display(image,this.texture("gem"),item.x,item.y,item.size);
-    if (this.glowsEnabled && !this.densityLod) {
+    if (this.glowsEnabled && !this.densityLod && this.qualityLevel < 3) {
       display(this.gemGlows[this.gemGlowUsed++],"glow-dot",item.x,item.y,P.glow.gemSize,P.glow.alpha);
     }
   }
@@ -339,6 +363,55 @@ class WorldView {
       text.setText(`−${damage}`);
     }
     text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life).setVisible(true);
+  }
+
+  resetNumberGroups() {
+    this.seenNumbers = new WeakMap();
+    for (const group of this.numberGroups) group.until = -Infinity;
+  }
+
+  drawNumbers(world) {
+    if (this.qualityLevel < 3 || !world.showNumbers) {
+      this.sync(this.numbers,world.numbers.items,this.number);
+      if (!world.showNumbers) this.resetNumberGroups();
+      return;
+    }
+    const hits = this.numberHits, groups = this.numberGroups;
+    const {life,speed} = DATA.feel.numbers;
+    hits.length = 0;
+    for (const hit of world.numbers.items) {
+      if (!hit.active || this.seenNumbers.get(hit) === hit.hitAt) continue;
+      this.seenNumbers.set(hit,hit.hitAt);
+      hits.push(hit);
+    }
+    hits.sort((a,b) => a.hitAt-b.hitAt);
+    for (const hit of hits) {
+      let group = groups.find(item => item.until > hit.hitAt && item.enemyId === hit.enemyId &&
+        hit.hitAt-item.hitAt <= numberWindow+1e-9);
+      if (group) {
+        group.damage += hit.damage;
+      } else {
+        group = groups.find(item => item.until <= world.time);
+        if (!group) continue;
+        group.enemyId = hit.enemyId;
+        group.hitAt = hit.hitAt;
+        group.damage = hit.damage;
+      }
+      group.until = world.time+hit.life;
+      group.x = hit.x;
+      group.originY = hit.y+(life-hit.life)*speed;
+    }
+    for (let i = 0; i < this.numbers.length; i++) {
+      const text = this.numbers[i], group = groups[i];
+      if (group && group.until > world.time) {
+        group.life = group.until-world.time;
+        group.y = group.originY-(life-group.life)*speed;
+        text.setActive(true);
+        this.number(text,group);
+      } else if (text.active) {
+        text.setActive(false).setVisible(false);
+      }
+    }
   }
 
   shots(world) {
@@ -371,7 +444,7 @@ class WorldView {
         this.ultimateGlow(x,y);
       } else if (shot.kind === "senbei") {
         const radius = 13*(shot.evolution?.sizeScale ?? 1);
-        if (!visual.reduced) {
+        if (!visual.reduced && this.qualityLevel < 2) {
           for (let j = shot.ghostCount-1; j >= 0; j--) {
             const ghost = shot.ghosts[j];
             wedge(g,ghost.x,ghost.y,radius,ghost.angle,2*Math.PI/3,GOLD,P.senbeiGhostAlpha*(1-j/shot.ghosts.length));
@@ -499,9 +572,44 @@ class WorldView {
     this.ultimateGlow(this.reviveX,this.reviveY,P.glow.ultSize,1-progress);
   }
 
+  updateQuality(now) {
+    const elapsed = now-this.lastFrameAt;
+    this.lastFrameAt = now;
+    if (!(elapsed > 0)) return;
+    this.frameEma = this.frameEma === undefined ? elapsed : this.frameEma+(elapsed-this.frameEma)*frameWeight;
+    this.slowMs = this.frameEma > 19 ? this.slowMs+elapsed : 0;
+    this.fastMs = this.frameEma < 12 ? this.fastMs+elapsed : 0;
+    const level = clamp(this.qualityLevel+(this.slowMs >= 500 ? 1 : this.fastMs >= 3000 ? -1 : 0),0,3);
+    if (level !== this.qualityLevel) {
+      this.qualityLevel = level;
+      if (level === 3) this.resetNumberGroups();
+      this.slowMs = this.fastMs = 0;
+      if (this.perfSplit) this.perfSplit.qualityLevel = level;
+      if (level === 2 && this.particles.getAliveParticleCount()+this.fountain.getAliveParticleCount() > particleLimit/2) {
+        this.particles.killAll();
+        if (this.fountain.getAliveParticleCount() > particleLimit/2) this.fountain.killAll();
+      }
+    }
+  }
+
+  emitParticles(emitter,count,x,y) {
+    const limit = this.qualityLevel >= 2 ? particleLimit/2 : particleLimit;
+    const available = limit-this.particles.getAliveParticleCount()-this.fountain.getAliveParticleCount();
+    if (available > 0) emitter.explode(Math.min(count,available),x,y);
+  }
+
+  drawFountains(world) {
+    while (this.fountainCursor < world.fxEvents.length) {
+      const event = world.fxEvents[this.fountainCursor++];
+      if (event.type !== "fountain" || world.visual.reduced) continue;
+      this.emitParticles(this.fountain,Math.ceil(Math.sqrt(event.total)),event.x,event.y);
+    }
+  }
+
   measurePerformance() {
-    if (!window.__perfSplit) {
-      const split = window.__perfSplit = {simMs:0,renderMs:0,frames:0};
+    const split = window.__perfSplit ??= {};
+    if (split.simMs === undefined) {
+      Object.assign(split,{simMs:0,renderMs:0,frames:0});
       const advanceWorld = Hoshikuzu.advanceWorld;
       Hoshikuzu.advanceWorld = function (...args) {
         const start = performance.now();
@@ -510,7 +618,6 @@ class WorldView {
         return result;
       };
     }
-    const split = window.__perfSplit;
     const render = this.render;
     this.render = function (world) {
       const start = performance.now();
@@ -521,6 +628,7 @@ class WorldView {
   }
 
   render(world) {
+    this.updateQuality(performance.now());
     this.world = world;
     this.densityLod = this.densityLod
       ? world.enemies.used >= P.lodReleaseThreshold
@@ -548,7 +656,7 @@ class WorldView {
     if (bossFlash) this.camera.flash(350,255,239,183,true);
     if (world.level > this.level && !visual.reduced) {
       if (!bossFlash) this.camera.flash(280,255,243,194,true);
-      this.particles.explode(32,x,y-18);
+      this.emitParticles(this.particles,32,x,y-18);
     }
     if (world.shake > this.shake && !visual.reduced) {
       this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
@@ -558,9 +666,13 @@ class WorldView {
     this.level = world.level;
     this.shake = world.shake;
     if (!visual.reduced) {
-      if (world.movingPlayer && visual.trailAt > this.lastTrailAt) this.particles.emitParticleAt(x,y+P.footOffset,1);
-      for (const trail of visual.trails.items) if (trail.active) {
-        star(g,trail.x,trail.y,P.trailSize,world.time,GOLD,trail.life/P.trailLife);
+      if (this.qualityLevel < 2) {
+        if (world.movingPlayer && visual.trailAt > this.lastTrailAt) {
+          this.emitParticles(this.particles,1,x,y+P.footOffset);
+        }
+        for (const trail of visual.trails.items) if (trail.active) {
+          star(g,trail.x,trail.y,P.trailSize,world.time,GOLD,trail.life/P.trailLife);
+        }
       }
       if (visual.laserCharge > 0) {
         const r = P.chargeRadius*visual.laserCharge;
@@ -585,7 +697,8 @@ class WorldView {
     this.sync(this.heals,world.heals.items,this.heal);
     this.sync(this.bombs,world.bombs.items,this.bomb);
     this.sync(this.enemyShots,world.enemyShots.items,this.enemyShot);
-    this.sync(this.numbers,world.numbers.items,this.number);
+    this.drawNumbers(world);
+    this.drawFountains(world);
     const attackAge = world.time-visual.attackAt;
     const attacking = attackAge < P.poseInterval;
     const attackPose = attacking && this.scene.textures.exists("player-pose2");
