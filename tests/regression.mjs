@@ -485,7 +485,7 @@ try {
   });
 
   await check('enemy density LOD uses separate entry and release thresholds',async () => {
-    const {page,errors} = await pageFor('demo');
+    const {page,errors} = await pageFor('demo&lockQualityLevel0');
     try {
       const {normal,dense,atEntry,atRelease,restored,nextBurst} = await page.evaluate(() => {
         const H = Hoshikuzu;
@@ -585,7 +585,7 @@ try {
       renderer:__hoshikuzuDebug.state.renderer,
       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
       version:Hoshikuzu.gameplay.title.children.list.some(group =>
-        group.list?.some(child => child.text === 'Ver 2.0.0'))
+        group.list?.some(child => child.text === 'Ver 2.1.0'))
     }));
     assert.equal(display.renderer,display.expected);
     assert.equal(display.version,true);
@@ -797,9 +797,9 @@ try {
     assert.equal(s.phase,'clear',s.report);
     assert.equal(s.time,300);
     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
-    assert.equal(s.selftest.length,77);
+    assert.equal(s.selftest.length,101);
     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
-    assert.match(s.report,/77\/77 PASS/);
+    assert.match(s.report,/101\/101 PASS/);
     assert.deepEqual(errors,[]);
     assert.equal(await banner(page),false);
     await capture(page,'selftest-390x844');

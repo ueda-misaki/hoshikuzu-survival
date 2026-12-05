@@ -54,8 +54,8 @@ function steer(world, move) {
   move.y += edgePush(player.y, height);
 }
 
-// Extend the existing choice-order policy with priorities for the new weapons and passives.
-const upgradePriorities = ['arare', 'okaki', 'might', 'armor', 'xp'];
+// Preserve the weapon and passive priorities, then consider the remaining three passives.
+const upgradePriorities = ['arare', 'okaki', 'might', 'armor', 'xp', 'speed', 'magnet', 'hp'];
 const newWeapons = new Set(upgradePriorities.slice(0, 2));
 
 const heapCheckpoints = [300, 450, 600, 750, 900];

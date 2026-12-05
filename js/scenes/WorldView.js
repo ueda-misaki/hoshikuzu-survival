@@ -148,6 +148,7 @@ class WorldView {
     if (params.has("perf")) this.measurePerformance();
     else if (params.has("demo")) window.__perfSplit ??= {};
     this.perfSplit = params.has("perf") || params.has("demo") ? window.__perfSplit : null;
+    this.qualityLocked = this.perfSplit !== null && params.has("lockQualityLevel0");
     this.scene = scene;
     this.camera = scene.cameras.main;
     this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
@@ -573,6 +574,7 @@ class WorldView {
   }
 
   updateQuality(now) {
+    if (this.qualityLocked) return;
     const elapsed = now-this.lastFrameAt;
     this.lastFrameAt = now;
     if (!(elapsed > 0)) return;
