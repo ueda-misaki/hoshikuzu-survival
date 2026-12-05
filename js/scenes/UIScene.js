@@ -1,0 +1,344 @@
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, presentation:P, clamp, tau} = H;
+const {viewWidth:W,viewHeight:V,mapInterval} = DATA.WORLD;
+const ink = 0x3a2f2a;
+const cream = 0xfff6e6;
+const gold = 0xd9a441;
+const pink = 0xb75066;
+
+function label(scene,x,y,words,size = 24,color = "#3a2f2a",bold = false) {
+  return scene.add.text(x,y,words,{
+    fontFamily:'"Hiragino Sans","Noto Sans CJK JP",sans-serif',
+    fontSize:size,color,fontStyle:bold ? "bold" : ""
+  });
+}
+
+function button(scene,parent,id,x,y,w,h,words,action,options = {}) {
+  const background = scene.add.rectangle(0,0,w,h,options.color ?? 0xe9c675)
+    .setStrokeStyle(2,0x694935,0.7).setInteractive({useHandCursor:true});
+  const name = label(scene,0,0,words,options.size ?? 26,options.textColor ?? "#3a2f2a",true).setOrigin(0.5);
+  const group = scene.add.container(x,y,[background,name]);
+  parent.add(group);
+  let pressed = null, downX = 0, downY = 0;
+  background.on("pointerdown",pointer => {
+    pressed = pointer.id;
+    downX = pointer.x;
+    downY = pointer.y;
+    background.setAlpha(0.77);
+  });
+  background.on("pointerout",() => {
+    pressed = null;
+    background.setAlpha(1);
+  });
+  background.on("pointerup",pointer => {
+    const threshold = DATA.tuning.dragThreshold*W/scene.scale.displaySize.width;
+    const activate = pressed === pointer.id && Math.hypot(pointer.x-downX,pointer.y-downY) < threshold;
+    pressed = null;
+    background.setAlpha(1);
+    if (!activate) return;
+    try { action(); } catch (error) { H.recordError("input",error); }
+  });
+  const info = {x,y,w,h,group,background,name,enabled:true};
+  scene.buttons.set(id,info);
+  return info;
+}
+
+function bar(graphics,x,y,w,h,fraction,color,ghost = fraction,ghostColor = 0xe8b282) {
+  graphics.fillStyle(0x4c332b).fillRoundedRect(x,y,w,h,h/2);
+  if (ghost > 0) graphics.fillStyle(ghostColor).fillRoundedRect(x+2,y+2,(w-4)*ghost,h-4,Math.min((w-4)*ghost/2,(h-4)/2));
+  if (fraction > 0) graphics.fillStyle(color).fillRoundedRect(x+2,y+2,(w-4)*fraction,h-4,Math.min((w-4)*fraction/2,(h-4)/2));
+}
+
+function makeVignette(scene) {
+  const texture = scene.textures.createCanvas("vignette",360,640);
+  const ctx = texture.context;
+  const radius = Math.hypot(360,640)/2;
+  const tint = ctx.createRadialGradient(180,320,radius*P.vignetteInner,180,320,radius);
+  tint.addColorStop(0,"rgba(148,25,49,0)");
+  tint.addColorStop(0.62,"rgba(148,25,49,0.35)");
+  tint.addColorStop(1,"rgba(148,25,49,1)");
+  ctx.fillStyle = tint;
+  ctx.fillRect(0,0,360,640);
+  texture.refresh();
+  return scene.add.image(W/2,V/2,"vignette").setDisplaySize(W,V).setAlpha(0);
+}
+
+class UIScene extends Phaser.Scene {
+  constructor() { super("UIScene"); }
+
+  create({gameplay}) {
+    try {
+      this.gameplay = gameplay;
+      gameplay.hud = this;
+      this.buttons = new Map();
+      this.encounter = {};
+      this.vignette = makeVignette(this);
+      this.edge = this.add.graphics();
+      this.hud = this.add.container(0,0);
+      this.hud.add(this.add.rectangle(360,81,680,124,cream,0.96).setStrokeStyle(2,0x987452,0.65));
+      this.bars = this.add.graphics();
+      this.hud.add(this.bars);
+      this.hp = label(this,107,33,"",26,"#3a2f2a",true);
+      this.level = label(this,107,98,"",21);
+      this.clock = label(this,473,32,"",32,"#3a2f2a",true).setOrigin(0.5,0);
+      this.kills = label(this,678,101,"",24).setOrigin(1,0);
+      this.combo = label(this,680,295,"",37,"#a53e50",true).setOrigin(1,0).setStroke("#fff6e6",4);
+      this.face = this.add.image(66,79,"face-normal").setDisplaySize(65,65);
+      const mute = button(this,this.hud,"mute",630,62,126,56,"ミュート",() => {
+        const muted = gameplay.sound?.toggle();
+        if (!muted && gameplay.world.phase === "playing") gameplay.sound?.start(!gameplay.demo);
+        mute.name.setText(muted ? "ミュート解除" : "ミュート");
+      },{size:17});
+      this.hud.add([this.hp,this.level,this.clock,this.kills,this.combo,this.face]);
+      this.boss = label(this,360,158,DATA.enemies.boss.name,27,"#fff6e6",true).setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
+      this.bossBar = this.add.graphics();
+      this.crowWarnings = this.add.graphics();
+      this.warning = label(this,360,197,"警告：大焦げゴーレム王が近づいている！",28,"#fff6e6",true)
+        .setOrigin(0.5).setBackgroundColor("#963f50").setPadding(17,10);
+      this.rush = label(this,360,252,"米粒ラッシュ！",26,"#fff6e6",true).setOrigin(0.5)
+        .setBackgroundColor("#775039").setPadding(15,8);
+      this.minimap = this.add.graphics();
+      this.nextMap = 0;
+      this.comment = label(this,33,1234,"",22,"#fff6e6",true)
+        .setBackgroundColor("#533b30").setPadding(10,6).setWordWrapWidth(640);
+      this.root = this.add.container(0,0).setDepth(20);
+      this.overlay = this.add.container(0,0);
+      this.root.add(this.overlay);
+      if (gameplay.demo) this.demoPanel = new H.DemoPanel(this);
+      if (gameplay.selftest) {
+        this.report = label(this,30,309,"",18,"#fff6e6").setBackgroundColor("#49362e")
+          .setPadding(10).setWordWrapWidth(640).setDepth(30).setLineSpacing(2);
+        this.report.setVisible(!gameplay.demo);
+      }
+      this.sync(gameplay.world,0,0);
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  blocksPointer(x,y) {
+    if (this.demoPanel?.expanded && y >= 674) return true;
+    if (this.demoPanel?.logOpen && y >= 300) return true;
+    for (const info of this.buttons.values()) {
+      if (!info.enabled || !info.group.visible || !info.group.parentContainer?.visible) continue;
+      if (Math.abs(x-info.x) <= info.w/2 && Math.abs(y-info.y) <= info.h/2) return true;
+    }
+    return false;
+  }
+
+  upgradeKey(key,shift) {
+    if (this.gameplay.selftest) return false;
+    const {choices} = this.gameplay.world;
+    if (/^[123]$/.test(key)) {
+      this.gameplay.choose(choices[Number(key)-1]);
+    } else if (key === "enter" || key === " ") {
+      this.gameplay.choose(choices[this.selectedChoice ?? 0]);
+    } else if (key === "tab" || key === "arrowup" || key === "arrowdown") {
+      const previous = this.selectedChoice ?? 0;
+      this.buttons.get(`choice-${previous}`)?.background.setStrokeStyle(2,0x694935,0.7);
+      const direction = key === "arrowup" || shift ? -1 : 1;
+      this.selectedChoice = (previous+direction+choices.length)%choices.length;
+      this.buttons.get(`choice-${this.selectedChoice}`)?.background.setStrokeStyle(4,0x8e3f52);
+    } else return false;
+    return true;
+  }
+
+  panel(y,h) {
+    this.overlay.add(this.add.rectangle(W/2,V/2,W,V,ink,0.61));
+    this.overlay.add(this.add.rectangle(W/2,y,654,h,cream,0.98).setStrokeStyle(3,0xb88857));
+  }
+
+  centered(y,words,size,color,bold) {
+    const text = label(this,W/2,y,words,size,color,bold).setOrigin(0.5);
+    text.setAlign("center").setWordWrapWidth(600);
+    this.overlay.add(text);
+    return text;
+  }
+
+  phase(world) {
+    this.overlay.removeAll(true);
+    for (const [id,info] of this.buttons) if (!info.group.scene) this.buttons.delete(id);
+    this.resultText = null;
+    this.rank = null;
+    this.resultAge = 0;
+    this.selectedChoice = 0;
+    const phase = world.phase;
+    this.overlay.setVisible(phase !== "title" && phase !== "playing" && !(this.gameplay.selftest && phase === "upgrade"));
+    if (phase === "title") {
+      this.scene.launch("TitleScene",{gameplay:this.gameplay});
+    } else if (phase === "upgrade" && !this.gameplay.selftest) {
+      this.panel(654,535);
+      this.centered(437,`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
+      this.centered(500,world.line,24);
+      world.choices.forEach((id,i) => {
+        const level = world.enabled.get(id)?.level ?? 0;
+        const evolution = id.startsWith("evolve-") ? DATA.evolutions[id.slice(7)] : null;
+        const text = evolution ? evolution.name : DATA.weapons[id]
+          ? `${DATA.weapons[id].name} ${level ? `Lv ${level+1} に強化` : "を取得"}`
+          : H.growthChoices[id].label();
+        const choice = button(this,this.overlay,`choice-${i}`,360,598+i*104,575,86,text,
+          () => this.gameplay.choose(id),{size:25});
+        if (evolution) {
+          choice.name.setX(-16);
+          const icon = label(this,-246,0,"★",29,evolution.color,true).setOrigin(0.5);
+          const badge = label(this,236,0,"進化",18,"#513326",true).setBackgroundColor("#ffdf88")
+            .setPadding(11,5).setOrigin(0.5);
+          choice.group.add([icon,badge]);
+        }
+      });
+    } else if (phase === "clear" || phase === "defeat") {
+      this.gameplay.sound?.stopMusic();
+      this.panel(663,451);
+      this.centered(482,phase === "clear" ? "工房防衛クリア！" : "ゲームオーバー",43,"#513326",true);
+      this.rank = this.centered(567,world.bossDefeated ? "工房防衛成功！" :
+        phase === "clear" ? "守りきった！" : "次は守る！",38,"#a53e50",true)
+        .setStroke("#e4ba85",4).setPadding(10).setRotation(-0.09);
+      this.resultText = this.centered(645,"",30);
+      this.centered(692,H.bossResult(world),24,"#8e3f52",true);
+      this.centered(742,world.bossDefeated ? "先輩、王さままで追い返せましたっ！" : world.line,24);
+      if (!this.gameplay.selftest) button(this,this.overlay,"retry",360,823,380,72,"もう一回！",() => this.gameplay.begin());
+    }
+  }
+
+  map(world,time) {
+    if (time < this.nextMap && this.mappedWorld === world) return;
+    this.mappedWorld = world;
+    this.nextMap = time+mapInterval;
+    const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded ? 469 : 1000, size = 148;
+    const g = this.minimap.clear();
+    g.fillStyle(0x4d372a,0.92).fillRoundedRect(x-8,y-8,size+16,size+16,12);
+    g.lineStyle(2,0xe2b875).strokeRect(x,y,size,size);
+    const sx = size/world.width, sy = size/world.height;
+    g.lineStyle(1,0xffedc2,0.55).strokeRect(x+world.view.x*sx,y+world.view.y*sy,world.view.width*sx,world.view.height*sy);
+    g.fillStyle(0xb59272);
+    let dots = 0;
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active || enemy.type === "boss") continue;
+      g.fillCircle(x+clamp(enemy.x,0,world.width)*sx,y+clamp(enemy.y,0,world.height)*sy,2);
+      dots++;
+    }
+    if (world.boss?.active) {
+      g.fillStyle(0xfa5464).fillCircle(x+clamp(world.boss.x,0,world.width)*sx,y+clamp(world.boss.y,0,world.height)*sy,4);
+      dots++;
+    }
+    g.fillStyle(gold).fillCircle(x+world.player.x*sx,y+world.player.y*sy,4);
+    this.mapDots = dots+1;
+    this.mapDraws = (this.mapDraws ?? 0)+1;
+  }
+
+  sync(world,time,elapsed) {
+    if (this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
+      this.shownPhase = world.phase;
+      this.choiceVersion = world.choiceVersion;
+      this.shownWorld = world;
+      this.phase(world);
+    }
+    const {visual,player} = world;
+    const remaining = Math.ceil(DATA.difficulty.duration-world.time);
+    const urgent = !this.gameplay.demo && remaining <= P.countdown;
+    if (urgent && remaining !== this.remaining) this.clockPop = P.popLife;
+    this.remaining = remaining;
+    this.clockPop = Math.max(0,(this.clockPop ?? 0)-elapsed);
+    this.clock.setText(this.gameplay.demo ? `${Math.floor(world.time)}秒`
+      : urgent ? `あと${remaining}秒` : `${Math.floor(world.time)} / ${DATA.difficulty.duration}秒`)
+      .setColor(urgent ? "#a53e50" : "#3a2f2a")
+      .setScale(urgent ? 1+P.popScale*Math.sin(Math.PI*this.clockPop/P.popLife) : 1);
+    visual.displayHp = player.hp === 0 ? 0 : visual.displayHp+(player.hp-visual.displayHp)*P.hpFollow;
+    const needed = H.xpNeeded(world.level), fraction = clamp(world.xp/needed,0,1);
+    visual.displayXp += (fraction-visual.displayXp)*P.xpFollow;
+    this.hp.setText(`HP ${player.hp}/${player.maxHp}`);
+    this.level.setText(`Lv ${world.level} ・ 星屑 ${world.xp}/${needed}`);
+    this.kills.setText(`撃破 ${world.kills}`);
+    this.bars.clear();
+    if (this.hpWorld !== world || player.hp === 0) {
+      this.hpWorld = world;
+      this.hpGhost = player.hp;
+    }
+    this.hpGhost = Math.max(player.hp,this.hpGhost+(player.hp-this.hpGhost)*P.hpFollow/3);
+    bar(this.bars,108,69,306,16,clamp(visual.displayHp/player.maxHp,0,1),
+      visual.hpFlash > 0 && !visual.reduced ? 0xffefe3 : 0xc45c72,clamp(this.hpGhost/player.maxHp,0,1));
+    if (fraction >= P.xpGlow) this.bars.fillStyle(0xffd870,0.32).fillRoundedRect(325,100,237,23,9);
+    bar(this.bars,330,105,227,13,visual.displayXp,fraction >= P.xpGlow ? 0xffd870 : 0x90a36d);
+    const face = visual.damage > 0 ? "face-damage" : visual.happy > 0 ? "face-happy" : "face-normal";
+    if (face !== this.face.texture.key && this.textures.exists(face)) this.face.setTexture(face).setDisplaySize(65,65);
+    this.combo.setVisible(visual.showCombo && visual.combo > 0);
+    if (this.combo.visible) this.combo.setText(`${visual.combo}コンボ`)
+      .setScale(1+P.popScale*Math.sin(Math.PI*visual.comboPop/P.popLife));
+    const status = H.encounterStatus(world,this.encounter);
+    this.warning.setVisible(status.warning);
+    this.rush.setVisible(status.rush);
+    this.boss.setVisible(status.boss);
+    this.bossBar.clear().setVisible(status.boss);
+    if (status.boss) {
+      const max = DATA.enemies.boss.hp;
+      bar(this.bossBar,68,181,584,22,world.boss.hp/max,pink,Math.max(world.boss.hp,visual.bossGhost)/max,0xfff1dc);
+    }
+    const warnings = this.crowWarnings.clear();
+    for (const warning of world.crowWarnings.items) if (warning.active) {
+      const dx = Math.cos(warning.angle), dy = Math.sin(warning.angle);
+      const x = dx > 0.5 ? 12 : dx < -0.5 ? W-12 : clamp(warning.x-warning.flightLeft,12,W-12);
+      const y = dy > 0.5 ? 12 : dy < -0.5 ? V-12 : clamp(warning.y-warning.flightTop,12,V-12);
+      warnings.fillStyle(0xa53e50).lineStyle(2,0xf7f0e1).beginPath().moveTo(x+dx*8,y+dy*8)
+        .lineTo(x-dx*6+dy*7,y-dy*6-dx*7).lineTo(x-dx*6-dy*7,y-dy*6+dx*7)
+        .closePath().fillPath().strokePath();
+    }
+    const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
+    this.vignette.setAlpha(low ? (1+Math.cos(world.time*tau/P.vignettePeriod))/2*P.vignetteAlpha : 0);
+    this.edge.clear();
+    if (!visual.reduced && visual.hpFlash > 0) this.edge.lineStyle(22,0xbd3148,
+      0.62*visual.hpFlash/P.hpFlash).strokeRect(0,0,W,V);
+    if (!visual.reduced && visual.levelFlash > 0) {
+      const fade = visual.levelFlash/P.levelLife;
+      this.edge.lineStyle(P.levelRingWidth*fade,0xfff3c2,fade*P.levelRingAlpha).strokeRect(0,0,W,V);
+    }
+    this.comment.setText(H.commentaryLine(world));
+    this.comment.setVisible(Boolean(this.comment.text) && !this.gameplay.demo && world.phase === "playing");
+    this.map(world,time);
+    this.demoPanel?.sync(world,time);
+    if (this.resultText) {
+      this.resultAge += elapsed;
+      const progress = clamp(this.resultAge/P.resultLife,0,1);
+      this.resultText.setText(H.gameRecord(world,progress));
+      this.rank.setScale(1+0.42*Math.max(0,1-progress*4)).setAlpha(Math.min(1,progress*8));
+    }
+    if (this.report && (!this.reportAt || time >= this.reportAt || this.reportPhase !== world.phase)) {
+      this.reportAt = time+250;
+      this.reportPhase = world.phase;
+      this.updateReport(world);
+    }
+  }
+
+  updateReport(world) {
+    const checks = this.gameplay.assertions;
+    if (!checks) return;
+    if (!this.gameplay.demo) {
+      const view = this.gameplay.renderWorld;
+      const moved = Math.hypot(view.target.x-world.width/2,view.target.y-world.height/2);
+      const camera = this.gameplay.camera;
+      const dx = camera.scrollX-(world.width-W)/2, dy = camera.scrollY-(world.height-V)/2;
+      const playerDx = world.player.x-world.width/2, playerDy = world.player.y-world.height/2;
+      this.followed ||= moved > 80 && Math.hypot(dx,dy) > 10 && dx*playerDx+dy*playerDy > 0;
+    }
+    const live = [
+      {name:"ワールドクランプ",passed:this.clamped ??= H.checkWorldClamp()},
+      {name:"ミニマップ描画",passed:this.mapDraws > 0 && this.mapDots > 0}
+    ];
+    if (!this.gameplay.demo) live.unshift({name:"カメラ追従",passed:Boolean(this.followed)});
+    this.reportResults = [...checks,...live];
+    const done = world.phase === "clear" || world.phase === "defeat" || this.gameplay.demo;
+    const failures = this.reportResults.filter(result => !result.passed);
+    const mode = this.gameplay.demo ? "デモ自己検証" : `自動プレイ ${done ? "完走" : "実行中"}`;
+    this.report.setText(`シード ${this.gameplay.seed} ／ ${mode}\n`+
+      `${H.gameRecord(world)} ／ ヒットストップ ${world.pausedTime.toFixed(2)}秒\n`+
+      `${world.bossSpawnedAt === null ? "ボス出現未到達" : `ボス出現 ${world.bossSpawnedAt.toFixed(1)}秒`}\n`+
+      `不変条件 ${this.reportResults.length-failures.length}/${this.reportResults.length} PASS\n`+
+      (failures.length ? failures.map(failure => `FAIL ${failure.name} ${failure.message ?? ""}`).join("\n")+"\n" : "")+
+      `致命的エラーなし ／ 非致命的ログ ${H.errors.nonFatal}件`);
+  }
+}
+
+Object.assign(H,{UIScene,label,button});
+}

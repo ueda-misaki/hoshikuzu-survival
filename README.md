@@ -4,8 +4,10 @@
 移動だけ、攻撃は自動。押し寄せる「焦げスライム」を「ありえない楽器」の武器で薙ぎ、
 星屑（経験値）を拾ってレベルアップ、3択アップグレードで育てる。300秒生き残ればクリア。
 
-- 設計の正本: [PLAN.md](PLAN.md) ／ 数値の正本: [SCHEMA.md](SCHEMA.md) ／ 作業ルール: [AGENTS.md](AGENTS.md)
-- 単一HTML・依存ゼロ・ビルド不要。GitHub Pages で公開。
+- 設計の正本: [PLAN.md](PLAN.md) ／ 数値の正本: [SCHEMA.md](SCHEMA.md) ／ 構造の正本: [ARCHITECTURE.md](ARCHITECTURE.md) ／ 作業ルール: [AGENTS.md](AGENTS.md)
+- v6 (品質ループ第5回) で **Phaser 3.90.0** に移行。Phaser は `lib/` に同梱し、
+  外部リクエストゼロ・ビルド不要のまま GitHub Pages で公開。総重量 約1.74MB。
+  移行前の v4 は git タグ `v4-final` と `legacy/index-v4.html` に保全。
 - 調整ページ: 公開URLに `?demo` を付けると武器テスト用ハーネスが開く。
 - 自己検証: `?selftest` で自動プレイのスモークテスト結果を表示。
 

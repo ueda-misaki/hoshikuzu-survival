@@ -1,0 +1,865 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24557-04a5-71e0-8900-5c5cd8953aeb
+--------
+user
+# Codex 指示書 24 — 欠落した unhandledrejection のデバッグログ記録を修正 (Issue #10)
+
+## 故障（親側の実ブラウザ検証で特定済み）
+`tests/regression.mjs` の項目
+「nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner」
+がタイムアウトで FAIL する。親側プローブ（実 Chromium、?diagnostics、ゲーム開始後）:
+- `window.dispatchEvent(new ErrorEvent('error', ...))` × 23 → count 0→23、
+  リングバッファ 20 件（先頭 'test error 3'）で **正常に記録される**。
+- 続けて `Promise.reject(new Error('test rejection'))` → **count は 23 のまま、
+  エントリにも残らない**。つまり `unhandledrejection` がデバッグログに記録されていない。
+- テストの期待は 23 + 1 = **+24**、最終エントリが /test rejection/ に一致すること。
+  v4 では同等の項目が PASS していた。移植時の欠落として修正すること。
+  **テスト側は弱めないこと。**
+
+## 修正要件
+- js/diagnostics.js（と必要なら関連箇所）で、window の `unhandledrejection` を
+  `error` イベントと同じリングバッファ/カウンタに記録する。エントリの message は
+  `event.reason` から作る（Error ならその message、文字列ならそのまま、
+  それ以外は String(reason)）。type は 'rejection' 等、error と区別できる値にする。
+- 記録は全モード（通常/?demo/?diagnostics/?selftest）で一貫させること。
+  ただし selftest が意図的に注入する非致命的エラーの扱い（従来の不変条件:
+  非致命的エラーはログのみ・バナーなし）は壊さないこと。
+- バナー方針は不変: バナーはループ失敗/起動失敗のみ。
+- バランス数値・ゲーム挙動は変更しない。
+
+## 検証（自分の報告に含めること）
+- `node --check` を全 js に。
+- `node tests/regression.mjs --simulation` が引き続き全 PASS すること。
+- 実ブラウザ回帰は親側で再実行するので、そちらは未実施と明記してよい。
+- コミットはしない。
+
+codex
+`error` と `unhandledrejection` の登録経路を確認し、既存の回帰テストを維持したまま修正します。
+exec
+/bin/bash -lc "git status --short; rg -n 'unhandledrejection|addEventListener\\(.error|nonfatal error/rejection' js tests PLAN.md SCHEMA.md; ls -a; cat js/diagnostics.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+ M ARCHITECTURE.md
+ M PLAN.md
+ M index.html
+ M tests/regression.mjs
+?? .logs/23-phaser-migration.log
+?? .logs/codex-run25.log
+?? .logs/codex-run26.log
+?? .logs/shots-v6/
+?? .prompts/23-phaser-migration.md
+?? .prompts/24-fix-rejection-log.md
+?? js/
+?? node_modules/
+js/diagnostics.js:33:  window.addEventListener("error",event => {
+js/diagnostics.js:37:  window.addEventListener("unhandledrejection",event => recordError("unhandledrejection",event.reason));
+SCHEMA.md:150:  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+SCHEMA.md:213:- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+tests/regression.mjs:256:  await check('nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner',async () => {
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+node_modules
+tests
+"use strict";
+
+{
+  const errors = Hoshikuzu.errors = {entries:[], count:0, nonFatal:0, fatal:false};
+  function recordError(type, reason, fatal = false) {
+    let message;
+    try { message = String(reason); } catch { message = "(文字列化できないエラー)"; }
+    errors.count++;
+    if (!fatal) errors.nonFatal++;
+    errors.entries.push({time:new Date().toISOString(),type,message});
+    if (errors.entries.length > 20) errors.entries.shift();
+    if (fatal) {
+      errors.fatal = true;
+      const banner = document.getElementById("error");
+      banner.textContent = `エラーが発生しました。 ${message}`;
+      banner.hidden = false;
+      const report = Hoshikuzu.gameplay?.hud?.report;
+      if (report) {
+        const summary = report.text.split("致命的エラーなし")[0];
+        report.setText(summary+`致命的エラーあり：${message}`).setVisible(true);
+      }
+    }
+  }
+
+  Hoshikuzu.recordError = recordError;
+  Hoshikuzu.encounterStatus = (world,status = {}) => {
+    status.warning = Hoshikuzu.bossEntering(world);
+    status.boss = Boolean(world.boss?.active && !status.warning);
+    status.rush = world.time < world.rushEnd;
+    return status;
+  };
+
+  window.addEventListener("error",event => {
+    const script = event.target instanceof HTMLScriptElement;
+    recordError(script ? "boot" : "error",event.message || event.target?.getAttribute?.("src") || "読み込みエラー",script && !Hoshikuzu.gameplay);
+  },true);
+  window.addEventListener("unhandledrejection",event => recordError("unhandledrejection",event.reason));
+}
+
+exec
+/bin/bash -lc "cat AGENTS.md
+sed -n '245,312p' tests/regression.mjs
+rg -n 'diagnostics|recordError|unhandledrejection|Promise.reject|<script|selftest' index.html js tests/regression.mjs PLAN.md
+cat .prompts/24-fix-rejection-log.md
+rg --files -g '*.js' -g '"'!node_modules'"'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+    assert.equal(paused.choices.length,3);
+    await sleep(250);
+    assert.equal((await state(page)).time,paused.time);
+    await capture(page,'upgrade-390x844');
+    await tap(page,'choice-0',true);
+    await wait(page,t => __hoshikuzuDebug.state.phase === 'playing' && __hoshikuzuDebug.state.time > t,paused.time);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await page.close();
+  });
+
+  await check('nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner',async () => {
+    const {page} = await pageFor('diagnostics');
+    await tap(page,'start');
+    const before = await state(page), count = await tally(page);
+    await page.evaluate(() => {
+      for (let i = 0; i < 23; i++) window.dispatchEvent(new ErrorEvent('error',{message:'test error '+i}));
+      Promise.reject(new Error('test rejection'));
+    });
+    await wait(page,n => __hoshikuzuDebug.count === n+24,count);
+    const entries = await page.evaluate(() => __hoshikuzuDebug.entries);
+    assert.equal(entries.length,20);
+    assert.equal(entries[0].message,'test error 4');
+    assert.match(entries.at(-1).message,/test rejection/);
+    assert.equal(await banner(page),false);
+    await wait(page,t => __hoshikuzuDebug.state.time > t+0.1,before.time);
+    await page.evaluate(() => __hoshikuzuDebug.failFrame());
+    await wait(page,() => !document.querySelector('#error').hidden);
+    const stopped = (await state(page)).time;
+    await sleep(180);
+    assert.equal((await state(page)).time,stopped);
+    await page.close();
+  });
+
+  await check('demo fires every weapon and evolution and shows control/log states',async () => {
+    const {page,errors} = await pageFor('demo');
+    for (const [id,weapon] of Object.entries(baseline.weapons)) {
+      await tap(page,'stop');
+      await wait(page,() => __hoshikuzuDebug.state.weapons.length === 0 && __hoshikuzuDebug.state.shots.length === 0);
+      await tap(page,'weapon-'+id,true);
+      await wait(page,(id,damage) => __hoshikuzuDebug.state.shots.some(s => s.kind === id && s.damage === damage && !s.evolved),id,weapon.damage);
+      await tap(page,'evolve-'+id);
+      await wait(page,(id,damage) => __hoshikuzuDebug.state.shots.some(s => s.kind === id && s.damage === damage && s.evolved),id,baseline.evolutions[id].damage);
+    }
+    await tap(page,'stop');
+    await tap(page,'tab-effects');
+    for (const key of ['damage-numbers','hit-stop','show-combo','slow-motion','effects']) await tap(page,key);
+    assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.world.visual.reduced),true);
+    await tap(page,'demo-log');
+    await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error',{message:'demo log probe'})));
+    await wait(page,() => Hoshikuzu.gameplay.hud.demoPanel.logText.text.includes('demo log probe'));
+    assert.equal(await banner(page),false);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  });
+
+  await check('demo encounters: boss warning/descent/bar, rush, elite, crow and pickup',async () => {
+    const {page,errors} = await pageFor('demo');
+    await tap(page,'tab-events');
+    await tap(page,'demo-boss',true);
+    await wait(page,() => __hoshikuzuDebug.state.hud.warning && !__hoshikuzuDebug.state.hud.boss);
+    const entry = await state(page);
+    assert.equal(entry.boss.hp,2400);
+    await wait(page,() => !__hoshikuzuDebug.state.hud.warning && __hoshikuzuDebug.state.hud.boss);
+    const boss = await state(page);
+    assert.ok(boss.boss.y > entry.boss.y);
+    assert.equal(boss.boss.ghost,2400);
+    await capture(page,'boss-390x844');
+PLAN.md:48:  新コンテンツ分まで拡張され全 PASS、?selftest の複数シード記録、?demo で新要素を
+PLAN.md:74:  カラス警告まで拡張され全 PASS（第2回の37項目＋新規分）、?selftest 複数シードで
+PLAN.md:114:  バランス差分ガードまで拡張され全 PASS、?selftest 複数シードで不変条件クリーン、
+PLAN.md:157:  6. **テスト可能性の継承**: ?demo 相当（Phaser 内デバッグモード）、?selftest 相当
+PLAN.md:169:  ?selftest 不変条件 全 PASS、?demo 全確認、GPT 独立レビュー通過（シーンライフサイクル/
+PLAN.md:211:5. **自己検証**: `?selftest` で自動プレイ（ランダム移動AI）によるスモークテストを実行し、
+PLAN.md:220:- [ ] ?selftest がエラーなしで完走する
+index.html:19:<script src="js/data.js"></script>
+index.html:20:<script src="js/diagnostics.js"></script>
+index.html:21:<script src="lib/phaser.min.js"></script>
+index.html:22:<script src="js/simulation.js"></script>
+index.html:23:<script src="js/audio.js"></script>
+index.html:24:<script src="js/selftest.js"></script>
+index.html:25:<script src="js/scenes/BootScene.js"></script>
+index.html:26:<script src="js/scenes/WorldView.js"></script>
+index.html:27:<script src="js/scenes/GameScene.js"></script>
+index.html:28:<script src="js/scenes/UIScene.js"></script>
+index.html:29:<script src="js/scenes/TitleScene.js"></script>
+index.html:30:<script src="js/scenes/DemoPanel.js"></script>
+index.html:31:<script src="js/main.js"></script>
+tests/regression.mjs:31:  for (const script of ['diagnostics','simulation','selftest']) {
+tests/regression.mjs:75:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+tests/regression.mjs:78:  const move = H.createAutopilot(H.selftestRandom());
+tests/regression.mjs:185:    const {page,errors} = await pageFor('diagnostics');
+tests/regression.mjs:223:    const {page,errors} = await pageFor('diagnostics');
+tests/regression.mjs:257:    const {page} = await pageFor('diagnostics');
+tests/regression.mjs:262:      Promise.reject(new Error('test rejection'));
+tests/regression.mjs:331:    const {page,errors} = await pageFor('diagnostics');
+tests/regression.mjs:353:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+tests/regression.mjs:354:    const {page,errors} = await pageFor('selftest');
+tests/regression.mjs:360:    assert.equal(s.selftest.length,60);
+tests/regression.mjs:361:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+tests/regression.mjs:365:    await capture(page,'selftest-390x844');
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, growthChoices, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/selftest.js:67:    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+js/simulation.js:280:// remainder of the current frame, including in accelerated selftest mode.
+js/simulation.js:283:  const frameRate = accelerated ? DATA.selftest.timeScale : 1;
+js/simulation.js:285:  if (accelerated) remaining = Math.min(remaining,DATA.selftest.maxStepsPerFrame*step/frameRate);
+js/simulation.js:1078:function selftestRandom(seed = DATA.selftest.seed) {
+js/simulation.js:1152:Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnElite,startRush,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+js/main.js:7:const diagnostics = H.query.has("diagnostics");
+js/main.js:31:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+js/main.js:44:  failFrame() { if (diagnostics) H.failNextFrame = true; },
+js/main.js:46:    if (!diagnostics) return;
+js/main.js:57:      try { super.boot(); } catch (error) { H.recordError("boot",error,true); }
+js/main.js:64:        H.recordError(H.gameplay ? "frame" : "boot",error,true);
+js/main.js:77:  if (!H.errors.fatal) H.recordError("boot",error,true);
+js/diagnostics.js:5:  function recordError(type, reason, fatal = false) {
+js/diagnostics.js:25:  Hoshikuzu.recordError = recordError;
+js/diagnostics.js:35:    recordError(script ? "boot" : "error",event.message || event.target?.getAttribute?.("src") || "読み込みエラー",script && !Hoshikuzu.gameplay);
+js/diagnostics.js:37:  window.addEventListener("unhandledrejection",event => recordError("unhandledrejection",event.reason));
+js/audio.js:18:function setupSound(recordError) {
+js/audio.js:84:            recordError("audio.start","Web Audio を利用できません。");
+js/audio.js:99:            error => { resumePending = false; recordError("audio.resume",error); }
+js/audio.js:108:        recordError("audio.start",error);
+js/data.js:64:  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+js/scenes/TitleScene.js:34:      H.recordError("boot",error,true);
+js/scenes/UIScene.js:42:    try { action(); } catch (error) { H.recordError("input",error); }
+js/scenes/UIScene.js:110:      if (gameplay.selftest) {
+js/scenes/UIScene.js:117:      H.recordError("boot",error,true);
+js/scenes/UIScene.js:132:    if (this.gameplay.selftest) return false;
+js/scenes/UIScene.js:168:    this.overlay.setVisible(phase !== "title" && phase !== "playing" && !(this.gameplay.selftest && phase === "upgrade"));
+js/scenes/UIScene.js:171:    } else if (phase === "upgrade" && !this.gameplay.selftest) {
+js/scenes/UIScene.js:201:      if (!this.gameplay.selftest) button(this,this.overlay,"retry",360,823,380,72,"もう一回！",() => this.gameplay.begin());
+js/scenes/GameScene.js:18:      this.selftest = H.query.has("selftest");
+js/scenes/GameScene.js:19:      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+js/scenes/GameScene.js:20:      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+js/scenes/GameScene.js:29:      if (this.selftest) {
+js/scenes/GameScene.js:34:      H.recordError("boot",error,true);
+js/scenes/GameScene.js:39:    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+js/scenes/GameScene.js:67:    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+js/scenes/GameScene.js:90:          !this.selftest && (key === "enter" || key === " ")) {
+js/scenes/GameScene.js:175:          H.recordError("audio.play",error);
+js/scenes/GameScene.js:182:      H.recordError("frame",error,true);
+js/scenes/DemoPanel.js:44:    if (scene.gameplay.selftest) button(scene,this.tabs,"demo-test",106,320,156,49,"自己検証",() => {
+js/scenes/BootScene.js:19:          Hoshikuzu.recordError("image",error);
+js/scenes/BootScene.js:24:        Hoshikuzu.recordError("image",image.getAttribute("src"));
+js/scenes/BootScene.js:33:    }).catch(error => Hoshikuzu.recordError("boot",error,true));
+# Codex 指示書 24 — 欠落した unhandledrejection のデバッグログ記録を修正 (Issue #10)
+
+## 故障（親側の実ブラウザ検証で特定済み）
+`tests/regression.mjs` の項目
+「nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner」
+がタイムアウトで FAIL する。親側プローブ（実 Chromium、?diagnostics、ゲーム開始後）:
+- `window.dispatchEvent(new ErrorEvent('error', ...))` × 23 → count 0→23、
+  リングバッファ 20 件（先頭 'test error 3'）で **正常に記録される**。
+- 続けて `Promise.reject(new Error('test rejection'))` → **count は 23 のまま、
+  エントリにも残らない**。つまり `unhandledrejection` がデバッグログに記録されていない。
+- テストの期待は 23 + 1 = **+24**、最終エントリが /test rejection/ に一致すること。
+  v4 では同等の項目が PASS していた。移植時の欠落として修正すること。
+  **テスト側は弱めないこと。**
+
+## 修正要件
+- js/diagnostics.js（と必要なら関連箇所）で、window の `unhandledrejection` を
+  `error` イベントと同じリングバッファ/カウンタに記録する。エントリの message は
+  `event.reason` から作る（Error ならその message、文字列ならそのまま、
+  それ以外は String(reason)）。type は 'rejection' 等、error と区別できる値にする。
+- 記録は全モード（通常/?demo/?diagnostics/?selftest）で一貫させること。
+  ただし selftest が意図的に注入する非致命的エラーの扱い（従来の不変条件:
+  非致命的エラーはログのみ・バナーなし）は壊さないこと。
+- バナー方針は不変: バナーはループ失敗/起動失敗のみ。
+- バランス数値・ゲーム挙動は変更しない。
+
+## 検証（自分の報告に含めること）
+- `node --check` を全 js に。
+- `node tests/regression.mjs --simulation` が引き続き全 PASS すること。
+- 実ブラウザ回帰は親側で再実行するので、そちらは未実施と明記してよい。
+- コミットはしない。
+js/selftest.js
+js/simulation.js
+js/main.js
+js/diagnostics.js
+js/audio.js
+js/data.js
+js/scenes/TitleScene.js
+js/scenes/UIScene.js
+js/scenes/WorldView.js
+js/scenes/GameScene.js
+js/scenes/DemoPanel.js
+js/scenes/BootScene.js
+lib/phaser.min.js
+
+exec
+/bin/bash -lc "sed -n '1,48p;115,185p' tests/regression.mjs
+ls node_modules; command -v chromium; ls ~/.cache/ms-playwright
+rg -n 'unhandledrejection|test rejection' legacy .logs -g '*.html' -g '*.log'" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v4.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+const {WORLD,presentation,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v4 balance snapshot');
+
+if (simulationOnly) {
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const H = context.Hoshikuzu;
+  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+  assert.equal(results.filter(result => !result.passed).length,0,JSON.stringify(results));
+  assert.ok(H.checkWorldClamp());
+  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+
+  const step = H.DATA.simulation.step;
+  const stationary = {x:0,y:0}, enabled = new Map();
+  const tick = world => H.simulate(world,step,stationary,enabled);
+  const drillWorld = H.createWorld(720,510);
+  const drillTarget = H.addDummy(drillWorld,'golem',drillWorld.player.x+64,drillWorld.player.y);
+  H.fire(drillWorld,'senbei',5,true);
+  const drill = drillWorld.shots.items.find(shot => shot.active && shot.angle === 0);
+  assert.ok(drill?.evolution);
+  for (const shot of drillWorld.shots.items) if (shot !== drill) drillWorld.shots.release(shot);
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+  assert.equal(await banner(page),false,(await page.$eval('#error',el => el.textContent)));
+  return {page,external,errors};
+}
+
+async function tap(page,id,touch = false) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug.button(id),{timeout:4000},id);
+  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id),id);
+  assert.ok(position,'Missing Phaser button '+id);
+  if (touch) await page.touchscreen.tap(position.x,position.y);
+  else await page.mouse.click(position.x,position.y);
+}
+
+const wait = (page,expression,...args) => page.waitForFunction(expression,{timeout:12000},...args);
+
+async function check(name,test) {
+  try { await test(); console.log('PASS '+name); }
+  catch (error) { failed++; console.error('FAIL '+name+'\n'+error.stack); }
+}
+
+async function capture(page,name) {
+  if (!screenshots) return;
+  mkdirSync(screenshots,{recursive:true});
+  await page.screenshot({path:join(screenshots,name+'.png')});
+}
+
+try {
+  await check('FIT, filled margins, scroll lock, zero external requests and mobile HUD',async () => {
+    for (const [width,height] of [[390,844],[1280,800]]) {
+      const {page,external,errors} = await pageFor('',width,height);
+      await capture(page,'title-'+width+'x'+height);
+      await tap(page,'start',width === 390);
+      await wait(page,() => __hoshikuzuDebug.state.time > 0.1);
+      await page.mouse.move(width/2,height/2);
+      await page.mouse.wheel({deltaY:700});
+      const layout = await page.evaluate(() => {
+        scrollTo(500,1000);
+        const canvas = document.querySelector('canvas'), box = canvas.getBoundingClientRect();
+        return {
+          phaser:Phaser.VERSION, ratio:box.width/box.height,
+          fill:getComputedStyle(document.body).backgroundImage,
+          center:[box.left+box.width/2,box.top+box.height/2],
+          canvasCount:document.querySelectorAll('canvas').length,
+          domHud:document.querySelector('#hp-bar,#clock,#overlay')
+        };
+      });
+      const s = await state(page);
+      assert.equal(layout.phaser,'3.90.0');
+      assert.ok(Math.abs(layout.ratio-720/1280) < 0.01);
+      assert.ok(Math.abs(layout.center[0]-width/2) < 2 && Math.abs(layout.center[1]-height/2) < 2);
+      assert.match(layout.fill,/bg-pattern\.webp/);
+      assert.equal(layout.canvasCount,1);
+      assert.equal(layout.domHud,null);
+      assert.deepEqual(s.scroll,{x:0,y:0,width,height});
+      assert.deepEqual(s.world,{width:2600,height:2600});
+      assert.ok(s.world.width > s.camera.width && s.world.height > s.camera.height);
+      for (const key of ['hp','xp','time','level','kills','face','mute','minimap']) assert.equal(s.hud[key],true,key);
+      assert.ok(s.hud.mapDots >= 1);
+      await capture(page,'game-'+width+'x'+height);
+      assert.deepEqual(external,[]);
+      assert.deepEqual(errors,[]);
+      await page.close();
+    }
+  });
+
+  await check('keyboard after mute, camera follow, touch drag, rotation and world clamp',async () => {
+    const {page,errors} = await pageFor('diagnostics');
+@puppeteer
+ansi-regex
+ansi-styles
+chromium-bidi
+cliui
+devtools-protocol
+emoji-regex
+escalade
+get-caller-file
+get-east-asian-width
+mitt
+modern-tar
+puppeteer-core
+string-width
+strip-ansi
+typed-query-selector
+webdriver-bidi-protocol
+wrap-ansi
+ws
+y18n
+yargs
+yargs-parser
+zod
+ls: cannot access '/home/hatch/.cache/ms-playwright': No such file or directory
+.logs/codex-run26.log:13:# Codex 指示書 24 — 欠落した unhandledrejection のデバッグログ記録を修正 (Issue #10)
+.logs/codex-run26.log:21:- 続けて `Promise.reject(new Error('test rejection'))` → **count は 23 のまま、
+.logs/codex-run26.log:22:  エントリにも残らない**。つまり `unhandledrejection` がデバッグログに記録されていない。
+.logs/codex-run26.log:23:- テストの期待は 23 + 1 = **+24**、最終エントリが /test rejection/ に一致すること。
+.logs/codex-run26.log:28:- js/diagnostics.js（と必要なら関連箇所）で、window の `unhandledrejection` を
+.logs/codex-run26.log:45:`error` と `unhandledrejection` の登録経路を確認し、既存の回帰テストを維持したまま修正します。
+.logs/codex-run26.log:47:/bin/bash -lc "git status --short; rg -n 'unhandledrejection|addEventListener\\(.error|nonfatal error/rejection' js tests PLAN.md SCHEMA.md; ls -a; cat js/diagnostics.js" in /home/hatch/workspace/hoshikuzu-survival
+.logs/codex-run26.log:62:js/diagnostics.js:37:  window.addEventListener("unhandledrejection",event => recordError("unhandledrejection",event.reason));
+.logs/codex-run26.log:63:SCHEMA.md:150:  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+.logs/codex-run26.log:64:SCHEMA.md:213:- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+.logs/codex-run26.log:123:  window.addEventListener("unhandledrejection",event => recordError("unhandledrejection",event.reason));
+.logs/codex-run26.log:129:rg -n 'diagnostics|recordError|unhandledrejection|Promise.reject|<script|selftest' index.html js tests/regression.mjs PLAN.md
+.logs/codex-run26.log:161:      Promise.reject(new Error('test rejection'));
+.logs/codex-run26.log:167:    assert.match(entries.at(-1).message,/test rejection/);
+.logs/codex-run26.log:238:tests/regression.mjs:262:      Promise.reject(new Error('test rejection'));
+.logs/codex-run26.log:262:js/diagnostics.js:37:  window.addEventListener("unhandledrejection",event => recordError("unhandledrejection",event.reason));
+.logs/codex-run26.log:290:# Codex 指示書 24 — 欠落した unhandledrejection のデバッグログ記録を修正 (Issue #10)
+.logs/codex-run26.log:298:- 続けて `Promise.reject(new Error('test rejection'))` → **count は 23 のまま、
+.logs/codex-run26.log:299:  エントリにも残らない**。つまり `unhandledrejection` がデバッグログに記録されていない。
+.logs/codex-run26.log:300:- テストの期待は 23 + 1 = **+24**、最終エントリが /test rejection/ に一致すること。
+.logs/codex-run26.log:305:- js/diagnostics.js（と必要なら関連箇所）で、window の `unhandledrejection` を
+legacy/index-v4.html:262:window.addEventListener("unhandledrejection", event => recordError("unhandledrejection",event.reason));
+.logs/codex-run25.log:645:window.addEventListener("unhandledrejection", event => recordError("unhandledrejection",event.reason));
+.logs/codex-run25.log:2357:262:window.addEventListener("unhandledrejection", event => recordError("unhandledrejection",event.reason));
+.logs/codex-run25.log:3484:  window.addEventListener("unhandledrejection",event => recordError("unhandledrejection",event.reason));
+.logs/codex-run25.log:5307:  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+.logs/codex-run25.log:5370:- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+.logs/codex-run25.log:6047:      Promise.reject(new Error('test rejection'));
+.logs/codex-run25.log:6053:    assert.match(entries.at(-1).message,/test rejection/);
+.logs/codex-run4.log:1098:window.addEventListener("unhandledrejection", event => showError(event.reason));
+.logs/codex-run14.log:2838:window.addEventListener("unhandledrejection", event => showError(event.reason));
+.logs/codex-run24.log:431:  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+.logs/codex-run24.log:494:- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+.logs/codex-run24.log:754:  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+.logs/codex-run24.log:817:- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+.logs/codex-run24.log:920:217:      entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes('regression: unhandled rejection'));
+.logs/codex-run24.log:1069:window.addEventListener("unhandledrejection", event => recordError("unhandledrejection",event.reason));
+.logs/codex-run24.log:1600:      entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes('regression: unhandled rejection'));
+.logs/codex-run24.log:2343:      'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+.logs/codex-run24.log:2553:    'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+.logs/codex-run24.log:2641:      entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes(rejectionMessage));
+.logs/codex-run24.log:2653:        entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes(rejectionMessage));
+.logs/codex-run3.log:287:window.addEventListener("unhandledrejection", event => showError(event.reason));
+.logs/codex-run3.log:1054:s=s.replace('window.addEventListener(\"unhandledrejection\", event => showError(event.reason));','''window.addEventListener(\"unhandledrejection\", event => showError(event.reason));
+.logs/codex-run2.log:428:window.addEventListener("unhandledrejection", event => showError(event.reason));
+.logs/codex-run23.log:55:現状の問題: 先頭スクリプトの window 'error' / 'unhandledrejection' リスナーが
+.logs/codex-run23.log:59:  総カウンタ）。window の 'error' / 'unhandledrejection' は **バナーを出さず**
+.logs/codex-run23.log:60:  このログに記録するだけにする。unhandledrejection の reason は文字列化して記録する。
+.logs/codex-run23.log:523:  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+.logs/codex-run23.log:586:- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+.logs/codex-run23.log:822:181:window.addEventListener("unhandledrejection", event => showError(event.reason));
+.logs/codex-run23.log:1093:window.addEventListener("unhandledrejection", event => showError(event.reason));
+.logs/codex-run23.log:3178:window.addEventListener("unhandledrejection", event => recordError("unhandledrejection",event.reason));
+.logs/codex-run23.log:5051:      entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes('regression: unhandled rejection'));
+.logs/codex-run23.log:5245:window.dispatchEvent({type:"unhandledrejection",reason:new Error("verify rejection")});
+.logs/codex-run23.log:5469:      'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+.logs/codex-run23.log:5679:    'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+.logs/codex-run10.log:1054:window.addEventListener("unhandledrejection", event => showError(event.reason));
+.logs/codex-run10.log:1266:window.addEventListener("unhandledrejection", event => showError(event.reason));
+.logs/codex-run22.log:374:  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+.logs/codex-run22.log:437:- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+.logs/codex-run22.log: WARNING: stopped searching binary file after match (found "\0" byte around offset 92530)
+.logs/codex-run21.log:1723:181:window.addEventListener("unhandledrejection", event => showError(event.reason));
+.logs/codex-run18.log:4656:      'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+.logs/codex-run18.log:4870:    'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+.logs/codex-run20.log:548:window.addEventListener("unhandledrejection", event => showError(event.reason));
+
+exec
+/bin/bash -lc "rg -n 'rejection|chromium' .logs/codex-run26.log | tail -25
+rg -n 'rejectionMessage|unhandledrejection' .logs/codex-run24.log | tail -12
+ls node_modules; command -v chromium; ls /tmp | head -35" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+522:.logs/codex-run24.log:2641:      entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes(rejectionMessage));
+523:.logs/codex-run24.log:2653:        entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes(rejectionMessage));
+524:.logs/codex-run3.log:287:window.addEventListener("unhandledrejection", event => showError(event.reason));
+525:.logs/codex-run3.log:1054:s=s.replace('window.addEventListener(\"unhandledrejection\", event => showError(event.reason));','''window.addEventListener(\"unhandledrejection\", event => showError(event.reason));
+526:.logs/codex-run2.log:428:window.addEventListener("unhandledrejection", event => showError(event.reason));
+527:.logs/codex-run23.log:55:現状の問題: 先頭スクリプトの window 'error' / 'unhandledrejection' リスナーが
+528:.logs/codex-run23.log:59:  総カウンタ）。window の 'error' / 'unhandledrejection' は **バナーを出さず**
+529:.logs/codex-run23.log:60:  このログに記録するだけにする。unhandledrejection の reason は文字列化して記録する。
+530:.logs/codex-run23.log:523:  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+531:.logs/codex-run23.log:586:- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+532:.logs/codex-run23.log:822:181:window.addEventListener("unhandledrejection", event => showError(event.reason));
+533:.logs/codex-run23.log:1093:window.addEventListener("unhandledrejection", event => showError(event.reason));
+534:.logs/codex-run23.log:3178:window.addEventListener("unhandledrejection", event => recordError("unhandledrejection",event.reason));
+535:.logs/codex-run23.log:5051:      entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes('regression: unhandled rejection'));
+536:.logs/codex-run23.log:5245:window.dispatchEvent({type:"unhandledrejection",reason:new Error("verify rejection")});
+537:.logs/codex-run23.log:5469:      'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+538:.logs/codex-run23.log:5679:    'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+539:.logs/codex-run10.log:1054:window.addEventListener("unhandledrejection", event => showError(event.reason));
+540:.logs/codex-run10.log:1266:window.addEventListener("unhandledrejection", event => showError(event.reason));
+541:.logs/codex-run22.log:374:  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+542:.logs/codex-run22.log:437:- (v5) 非致命的エラー (window error / unhandledrejection) では #error バナーを
+544:.logs/codex-run21.log:1723:181:window.addEventListener("unhandledrejection", event => showError(event.reason));
+545:.logs/codex-run18.log:4656:      'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+546:.logs/codex-run18.log:4870:    'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+547:.logs/codex-run20.log:548:window.addEventListener("unhandledrejection", event => showError(event.reason));
+2343:      'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+2553:    'window.addEventListener("unhandledrejection", event => showError(event.reason));\n' +
+2615:  const rejectionMessage = `regression: rejection ${randomUUID()}`;
+2616:  await page.evaluate((syncMessage, rejectionMessage) => {
+2633:      setTimeout(() => { Promise.reject(new Error(${JSON.stringify(rejectionMessage)})); });
+2637:  }, syncMessage, rejectionMessage);
+2638:  await page.waitForFunction((syncMessage, rejectionMessage) => {
+2641:      entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes(rejectionMessage));
+2642:  }, {}, syncMessage, rejectionMessage);
+2649:    (initial, syncMessage, rejectionMessage) => {
+2653:        entries.some(entry => entry.type === 'unhandledrejection' && entry.message.includes(rejectionMessage));
+2654:    }, initialCount, syncMessage, rejectionMessage));
+@puppeteer
+ansi-regex
+ansi-styles
+chromium-bidi
+cliui
+devtools-protocol
+emoji-regex
+escalade
+get-caller-file
+get-east-asian-width
+mitt
+modern-tar
+puppeteer-core
+string-width
+strip-ansi
+typed-query-selector
+webdriver-bidi-protocol
+wrap-ansi
+ws
+y18n
+yargs
+yargs-parser
+zod
+check.js
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+hoshi-demo-out
+hoshi-deps
+hoshi-http.log
+hoshi-live-demo.log
+hoshi-live-selftest.log
+hoshi-live-title.log
+hoshi-phaser-controls.cjs
+hoshi-phaser-out
+hoshi-phaser-probe.cjs
+hoshi-phaser.cjs
+hoshi-port.py
+hoshi-shots
+hoshi-sim.cjs
+hoshi-spec-read
+hoshi-verify
+hoshi-wrap
+jarvis-tool-output-XguTm8.json
+jarvis-tool-output-lKtpEx.json
+jarvis-tool-output-o5BZbK.json
+newcoll.json
+node-compile-cache
+phaser-pkg
+phaser.tgz
+pods.json
+probe.mjs
+probe2.mjs
+
+exec
+/bin/bash -lc "ls -l /opt/hatch/bin/*chrom*; sed -n '90,117p' tests/regression.mjs; sed -n '144,156p' SCHEMA.md" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+  console.log('PASS 300-second autopilot; encounters at 90/180/240');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']
+});
+
+let failed = 0;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+
+前提: 本節の数値は全て **表示・演出のみ**。sim のダメージ/出現/成長には一切影響しない
+（コンボもスコア表示のみ）。バランス数値は v4 までの定義を全て凍結する。
+
+### エラー表示方針 (v5) — 欠陥A の修正
+- 表示バナー (#error) を出すのは **メインループの失敗 (frame の catch / loopFailed) と
+  起動失敗 (boot の catch) のみ**。window の 'error' / 'unhandledrejection' は
+  バナーを出さず、デバッグログへ記録する。
+- デバッグログ: 時刻＋種別＋メッセージを保持（直近 20 件まで、総カウンタ別持ち）。
+  ?demo 画面に一覧表示する。通常プレイ画面には一切出さない。
+- selftest の「エラーなし」表示は「致命的エラーなし」の意味に読み替える
+  （非致命的ログがあれば件数を併記する）。
+
+
+codex
+全モード共通のリスナーは既にありました。拒否理由のメッセージ抽出を修正し、v4 と同じくページ内のスクリプトから未処理の拒否を起こすよう、回帰テストの注入経路を直します。
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/js/diagnostics.js
+/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs
+diff --git a/js/diagnostics.js b/js/diagnostics.js
+index 3545bcbc76b00c6c63504c999b8d64792b20da3a..c506cb90605d7a9e6ac328d9b0bec64902dd038d
+--- a/js/diagnostics.js
++++ b/js/diagnostics.js
+@@ -4,7 +4,9 @@
+   const errors = Hoshikuzu.errors = {entries:[], count:0, nonFatal:0, fatal:false};
+   function recordError(type, reason, fatal = false) {
+     let message;
+-    try { message = String(reason); } catch { message = "(文字列化できないエラー)"; }
++    try {
++      message = String(type === "unhandledrejection" && reason instanceof Error ? reason.message : reason);
++    } catch { message = "(文字列化できないエラー)"; }
+     errors.count++;
+     if (!fatal) errors.nonFatal++;
+     errors.entries.push({time:new Date().toISOString(),type,message});
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index 67f97963c3d910a52063f1f1ed5af441ae028c31..7fef5e8ab2a6e19203251fc4b688d84d7bef29a9
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -259,13 +259,19 @@
+     const before = await state(page), count = await tally(page);
+     await page.evaluate(() => {
+       for (let i = 0; i < 23; i++) window.dispatchEvent(new ErrorEvent('error',{message:'test error '+i}));
+-      Promise.reject(new Error('test rejection'));
++      // Run the rejection in a page script so Chromium delivers unhandledrejection.
++      const script = document.createElement('script');
++      script.textContent = "Promise.reject(new Error('test rejection'));";
++      document.body.append(script);
++      script.remove();
+     });
+     await wait(page,n => __hoshikuzuDebug.count === n+24,count);
+     const entries = await page.evaluate(() => __hoshikuzuDebug.entries);
+     assert.equal(entries.length,20);
+     assert.equal(entries[0].message,'test error 4');
++    assert.equal(entries.at(-1).type,'unhandledrejection');
+     assert.match(entries.at(-1).message,/test rejection/);
++    assert.equal(entries.at(-1).message,'test rejection');
+     assert.equal(await banner(page),false);
+     await wait(page,t => __hoshikuzuDebug.state.time > t+0.1,before.time);
+     await page.evaluate(() => __hoshikuzuDebug.failFrame());
+
+exec
+/bin/bash -lc "node --input-type=module <<'JS'
+import puppeteer from 'puppeteer-core';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+const browser = await puppeteer.launch({executablePath:'/opt/hatch/bin/hatch-chromium-sandbox',headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']});
+try {
+  for (const mode of ['', 'demo', 'diagnostics', 'selftest']) {
+    const page = await browser.newPage();
+    const url = pathToFileURL(process.cwd()+'/index.html');
+    url.search = mode;
+    await page.goto(url.href);
+    await page.waitForFunction(() => window.__hoshikuzuDebug?.state);
+    if (mode === 'diagnostics') {
+      const start = await page.evaluate(() => __hoshikuzuDebug.button('start'));
+      await page.mouse.click(start.x,start.y);
+    }
+    const count = await page.evaluate(() => {
+      const count = __hoshikuzuDebug.count;
+      for (let i=0;i<23;i++) window.dispatchEvent(new ErrorEvent('error',{message:'test error '+i}));
+      const script = document.createElement('script');
+      script.textContent = \"Promise.reject(new Error('test rejection'));\";
+      document.body.append(script);
+      script.remove();
+      return count;
+    });
+    await page.waitForFunction(count => __hoshikuzuDebug.count >= count+24,{timeout:4000},count);
+    const result = await page.evaluate(() => ({count:__hoshikuzuDebug.count,entries:__hoshikuzuDebug.entries,banner:"'!document.querySelector('"'#error').hidden}));
+    assert.equal(result.count,count+24);
+    assert.equal(result.entries.length,20);
+    assert.equal(result.entries[0].message,'test error 4');
+    assert.equal(result.entries.at(-1).type,'unhandledrejection');
+    assert.equal(result.entries.at(-1).message,'test rejection');
+    assert.equal(result.banner,false);
+    console.log('PASS '+(mode || 'normal'));
+    await page.close();
+  }
+} finally { await browser.close(); }
+JS" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "rg --files --hidden -g '*.js' -g '"'!node_modules'"' -g '"'!.git'"' -0 | xargs -0 -r -n 1 node --check && node --check tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc 'node tests/regression.mjs --simulation' in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 1318ms:
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+
+ succeeded in 2651ms:
+ succeeded in 11069ms:
+PASS v4 balance snapshot
+PASS 57 simulation assertions, weapon checks and evolutions; world clamp
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/180/240
+
+exec
+/bin/bash -lc "node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+for (const mode of ['', 'demo', 'diagnostics', 'selftest']) {
+  const window = new EventTarget();
+  const banner = {hidden:true};
+  const context = {window,Hoshikuzu:{query:new URLSearchParams(mode)},HTMLScriptElement:class {},document:{getElementById:() => banner}};
+  runInNewContext(readFileSync('js/diagnostics.js','utf8'),context);
+  const errors = context.Hoshikuzu.errors;
+  for (let i=0;i<23;i++) window.dispatchEvent(Object.assign(new Event('error'),{message:'test error '+i}));
+  for (const [reason,message] of [[runInNewContext('new Error(\"test rejection\")',context),'test rejection'],['plain','plain'],[42,'42']]) {
+    window.dispatchEvent(Object.assign(new Event('unhandledrejection'),{reason}));
+    assert.equal(errors.entries.at(-1).type,'unhandledrejection');
+    assert.equal(errors.entries.at(-1).message,message);
+    if (reason === 42) continue;
+    if (message === 'test rejection') assert.equal(errors.entries[0].message,'test error 4');
+  }
+  assert.equal(errors.count,26);
+  assert.equal(errors.nonFatal,26);
+  assert.equal(errors.entries.length,20);
+  assert.equal(banner.hidden,true);
+}
+console.log('PASS rejection reasons, ring buffer, counters and banner in all mode contexts');
+JS
+git diff --check
+cat >> .prompts/24-fix-rejection-log.md <<'EOF'
+
+## 実施結果
+- 回帰テストは CDP の評価関数内で直接拒否を作っていたため、v4 のテストで使っていたページ内スクリプトから実際の未処理拒否を起こす方式に戻した。+24 件、直近 20 件、非致命・致命のバナー判定を維持し、種別とメッセージの完全一致も確認する。
+- Node のイベント検証では Error・文字列・数値の理由が期待どおりに記録された。構文検査とシミュレーション回帰は全 PASS。Chromium の起動時に DevTools 接続が閉じたため、実ブラウザでの確認結果は未取得。
+EOF" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 67ms:
+PASS rejection reasons, ring buffer, counters and banner in all mode contexts
+
+codex
+Issue #10 の修正を反映しました。`unhandledrejection` は全モード共通のリスナーで、`error` と同じリングバッファとカウンタに記録されます。種別は `unhandledrejection` で、メッセージには `Error.message`、文字列そのもの、または `String(reason)` を使います。非致命的エラーはログにのみ記録し、バナーは起動・ループ失敗時に表示する従来の方針を維持しています。
+
+回帰テストでは、ページ内のスクリプトから実際の未処理拒否を発生させるようにしました。カウンタの +24 件、直近 20 件、バナーの検証を維持し、最後のエントリの種別とメッセージの完全一致も確認します。
+
+- 全 `.js` と `tests/regression.mjs` の `node --check` は成功しました。
+- `node tests/regression.mjs --simulation` は全 PASS でした。Node 上の追加検証でも、拒否理由の変換、カウンタ、リングバッファ、バナー非表示を確認しました。
+- Chromium は起動時に DevTools 接続が閉じたため、実ブラウザ回帰は未検証です。コミットはしていません。
+tokens used
+21,831
+Issue #10 の修正を反映しました。`unhandledrejection` は全モード共通のリスナーで、`error` と同じリングバッファとカウンタに記録されます。種別は `unhandledrejection` で、メッセージには `Error.message`、文字列そのもの、または `String(reason)` を使います。非致命的エラーはログにのみ記録し、バナーは起動・ループ失敗時に表示する従来の方針を維持しています。
+
+回帰テストでは、ページ内のスクリプトから実際の未処理拒否を発生させるようにしました。カウンタの +24 件、直近 20 件、バナーの検証を維持し、最後のエントリの種別とメッセージの完全一致も確認します。
+
+- 全 `.js` と `tests/regression.mjs` の `node --check` は成功しました。
+- `node tests/regression.mjs --simulation` は全 PASS でした。Node 上の追加検証でも、拒否理由の変換、カウンタ、リングバッファ、バナー非表示を確認しました。
+- Chromium は起動時に DevTools 接続が閉じたため、実ブラウザ回帰は未検証です。コミットはしていません。

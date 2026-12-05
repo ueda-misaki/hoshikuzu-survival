@@ -1,0 +1,3 @@
+PLAN v6: シーン再利用でリトライし、Web Audio 合成とコード描画の小物で既存音・素材と配信容量を維持。
+file:// の画像を WebGL へアップロードする際の CORS 制約を避けるため Phaser Canvas を選択。タイトルは専用シーン、HUD・レベル選択・結果は UIScene のコンテナで描画。
+検証: Node の基準データ深さ比較・57件の不変条件/武器/進化・クランプ・300秒自動プレイがPASS。DOM/Canvas代替のNode上で vendored Phaser を起動し、タイトル、デモ、selftest (60/60) を確認。既定のChromiumランチャーは unshare が拒否され、puppeteer-core は未導入かつ取得不可。実ブラウザ・スクリーンショット・iOSの音は未確認。

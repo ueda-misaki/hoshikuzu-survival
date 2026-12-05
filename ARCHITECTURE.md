@@ -14,8 +14,8 @@ _構造の正本。数値（バランス）の正本は SCHEMA.md、設計の正
     Phaser の Sound は使わない（既存の合成音・ミュート挙動・フォーカス修正を
     そのまま活かすため。この判断は第5回の決定として記録する）。
     iOS の音声アンロックは初回ポインタ操作で AudioContext を resume する従来方式を維持。
-  - `js/scenes/` — BootScene / TitleScene / GameScene / UIScene / ResultScene
-    （結果は GameScene 内コンテナでも可。判断は実装時に記録）
+  - `js/scenes/` — BootScene / TitleScene / GameScene / UIScene。
+    レベルアップと結果のコンテナは UIScene が管理し、再挑戦時にシーンを再利用する。
   - `js/main.js` — Phaser.Game の設定と起動、?demo / ?selftest の分岐、
     window デバッグフック（`__hoshikuzuDebug`、回帰テスト用）の公開。
 
