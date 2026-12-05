@@ -187,7 +187,15 @@ function setupSound(recordError) {
         }
         if (withMusic && musicTimer === undefined) {
           scheduleMusic();
-          musicTimer = setInterval(scheduleMusic,50);
+          musicTimer = setInterval(() => {
+            try {
+              scheduleMusic();
+            } catch (error) {
+              clearInterval(musicTimer);
+              musicTimer = undefined;
+              recordError("audio.schedule",error);
+            }
+          },50);
         }
       } catch (error) {
         resumePending = false;

@@ -248,7 +248,7 @@ class WorldView {
     this.world = world;
     const {visual,player} = world;
     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
-    this.animEnabled = Hoshikuzu.presentationFlags.anim;
+    this.animEnabled = Hoshikuzu.presentationFlags?.anim !== false;
     if (world.time > this.playerMotionTime) {
       this.playerWalkTime = world.movingPlayer
         ? this.playerWalkTime+world.time-this.playerMotionTime : 0;

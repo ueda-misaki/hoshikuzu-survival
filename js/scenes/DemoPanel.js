@@ -191,6 +191,18 @@ class DemoPanel {
           control.group.setAlpha(0.5);
         }
       }
+      const musicCaption = () => this.musicPlaying ? "音楽を停止" : "音楽を再生";
+      const music = add("demo-music",180,1036,288,musicCaption(),() => {
+        if (this.musicPlaying) sound.stopMusic();
+        else sound.start(true);
+        this.musicPlaying = !this.musicPlaying;
+        music.name.setText(musicCaption());
+      });
+      if (!sound) {
+        music.enabled = false;
+        music.background.disableInteractive();
+        music.group.setAlpha(0.5);
+      }
     }
   }
 
