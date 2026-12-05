@@ -51,3 +51,16 @@ Ver 1.7.0 ~74 → **Ver 2.0.0 ~79**（信頼性 88 / 骨格 80 / 中身 72 / 見
 - 実機（iPhone）確認は先輩の実プレイ待ち（最終確認はいつも通り実機）。
 - ボイス正式キャスティング: 複数候補×同一ライン×先輩の耳で決定する別ステップ。現行は暫定1候補のみ。
 - Tmax クリア率上限（95%）未達と、エンドレス最大メタの 900 秒決着未証明は、次回「挑戦側の設計」で扱う。
+
+## 公開記録
+- コミット: a918c0f（本体）＋ e2b2dc1（追加）。初回コミット時に新規ファイル2点
+  （js/save.js / js/scenes/WorkshopScene.js）が選択的ステージングから漏れ、
+  ライブのバイト照合（MD5）で 404 を検出して即時追加コミットで回復した。
+  教訓: 新規ファイルは `git add -u` では入らない。公開前の未追跡ファイル確認を必須化。
+- 著者確認: GitHub API で a918c0f の author = ueda-misaki を確認。Pages built。
+- ライブ照合: index.html / js/simulation.js / js/data.js / js/save.js /
+  js/scenes/WorkshopScene.js の MD5 がローカルと一致。
+- ライブ実ブラウザ確認（https の WebGL レンダラと ?selftest）は、この環境の
+  サンドボックスブラウザが外部ネットに到達できず（ERR_INTERNET_DISCONNECTED）
+  未実施。レンダラ選択は Node selftest で検証済み、file:// の Canvas 経路は
+  実ブラウザ回帰で検証済み。最終確認は先輩の iPhone 実プレイに委ねる（従来通り）。
