@@ -49,6 +49,10 @@ function setupSound(recordError) {
   let mix = MIX.calm, automaticMix = MIX.calm, hatBuffer, noiseBuffer;
   let musicRequested = false, fileLoad, fileBuffers, bombLoad, bombBuffer;
   let automaticPhase = "normal", forcedPhase = null;
+  const voiceConfig = Hoshikuzu.DATA?.voice;
+  const voiceIds = Object.keys(voiceConfig?.lines ?? {});
+  const voiceBuffers = new Map(), voiceLoads = new Map(), lastVoice = new Map();
+  let voiceBus, spoken, voiceEnabled = true, voiceRequest = 0, latestVoice = 0, resume;
   const fileTracks = new Map();
   const phaseState = () => forcedPhase ?? automaticPhase;
   const enabled = Object.fromEntries(LAYERS.map(name => [name,true]));
@@ -56,7 +60,7 @@ function setupSound(recordError) {
   const voices = new Set(), notes = new Set(), lastEffect = new Map();
 
   function roomForVoice(melody,count = 1) {
-    return voices.size+notes.size+fileTracks.size+count <= MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
+    return voices.size+notes.size+fileTracks.size+Number(Boolean(spoken))+count <= MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
   }
 
   function playSource(source, bus, active, time, life, volume, attack = 0.008, filter) {
@@ -222,10 +226,56 @@ function setupSound(recordError) {
     musicIndex = 0;
   }
 
+  function stopVoice() {
+    if (!spoken) return;
+    const source = spoken;
+    spoken = null;
+    source.onended = null;
+    source.stop();
+    source.disconnect();
+    music.gain.value = MUSIC.volume;
+  }
+
+  async function playVoice(name) {
+    if (!voiceEnabled || muted || !voiceIds.includes(name)) return false;
+    const cooldown = voiceConfig.lines[name].cooldown;
+    if (audio && audio.currentTime-(lastVoice.get(name) ?? -Infinity) < cooldown) return false;
+    const request = ++voiceRequest;
+    try {
+      const buffer = voiceBuffers.get(name) ?? await voiceLoads.get(name);
+      if (resumePending) await resume;
+      if (!buffer || request <= latestVoice || !voiceEnabled || muted || audio.state !== "running") return false;
+      const now = audio.currentTime;
+      if (now-(lastVoice.get(name) ?? -Infinity) < cooldown) return false;
+      stopVoice();
+      if (!roomForVoice(false)) return false;
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.connect(voiceBus);
+      source.onended = () => {
+        source.disconnect();
+        if (spoken !== source) return;
+        spoken = null;
+        music.gain.value = MUSIC.volume;
+      };
+      source.start();
+      spoken = source;
+      latestVoice = request;
+      lastVoice.set(name,now);
+      music.gain.value = MUSIC.volume*voiceConfig.duck;
+      return true;
+    } catch (error) {
+      recordError("audio.voice",error);
+      return false;
+    }
+  }
+
   function toggle() {
     muted = !muted;
     if (master) master.gain.value = muted ? 0 : 1;
     if (muted) {
+      latestVoice = voiceRequest;
+      stopVoice();
       for (const voice of voices) voice.stop();
       stopPlayback();
     } else {
@@ -291,6 +341,11 @@ function setupSound(recordError) {
           music = audio.createGain();
           music.gain.value = MUSIC.volume;
           music.connect(master);
+          if (voiceConfig) {
+            voiceBus = audio.createGain();
+            voiceBus.gain.value = voiceConfig.gain;
+            voiceBus.connect(master);
+          }
           for (const name of LAYERS) {
             const node = audio.createGain(), target = layerTarget(name);
             node.label = name;
@@ -299,13 +354,21 @@ function setupSound(recordError) {
             layers[name] = {node,from:target,target,start:audio.currentTime};
           }
         }
+        if (!voiceLoads.size && typeof fetch === "function" && audio.decodeAudioData) {
+          for (const id of voiceIds) {
+            voiceLoads.set(id,loadBuffer("voice-"+id).then(buffer => {
+              voiceBuffers.set(id,buffer);
+              return buffer;
+            },error => { recordError("audio.voice."+id,error); }));
+          }
+        }
         if (!bombLoad && typeof fetch === "function" && audio.decodeAudioData) {
           bombLoad = loadBuffer("sfx-bomb").then(buffer => { bombBuffer = buffer; },
             error => recordError("audio.sample",error));
         }
         if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
           resumePending = true;
-          void audio.resume().then(
+          resume = audio.resume().then(
             () => { resumePending = false; },
             error => { resumePending = false; recordError("audio.resume",error); }
           );
@@ -334,6 +397,9 @@ function setupSound(recordError) {
         recordError("audio.start",error);
       }
     },
+    async whenLoadsSettled() {
+      await Promise.all([fileLoad,bombLoad,...voiceLoads.values()]);
+    },
     setIntensity(i, bossActive, timeSeconds = 0) {
       const intensity = Math.max(0,Math.min(1,i));
       automaticMix = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
@@ -358,6 +424,22 @@ function setupSound(recordError) {
     layerState() { return {...enabled}; },
     stopMusic,
     toggle,
+    playVoice,
+    stopVoice() {
+      latestVoice = voiceRequest;
+      stopVoice();
+    },
+    setVoiceEnabled(on) {
+      voiceEnabled = Boolean(on);
+      if (!voiceEnabled) {
+        latestVoice = voiceRequest;
+        stopVoice();
+      }
+    },
+    voiceState() {
+      return {enabled:voiceEnabled,muted,playing:Boolean(spoken),
+        loaded:Object.fromEntries(voiceIds.map(id => [id,voiceBuffers.has(id)]))};
+    },
     play(events) {
       if (!muted && audio?.state === "running") {
         const now = audio.currentTime;

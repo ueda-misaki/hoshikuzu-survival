@@ -1,0 +1,28 @@
+PASS v7 balance snapshot
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+FAIL nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+TimeoutError: Waiting failed: 12000ms exceeded
+    at new WaitTask (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/WaitTask.js:50:34)
+    at IsolatedWorld.waitForFunction (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/api/Realm.js:49:26)
+    at CdpFrame.waitForFunction (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/api/Frame.js:585:43)
+    at CdpFrame.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:101:27)
+    at CdpPage.waitForFunction (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:1519:33)
+    at wait (file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:187:48)
+    at file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:341:11
+    at runNextTicks (node:internal/process/task_queues:65:5)
+    at process.processImmediate (node:internal/timers:541:9)
+    at async check (file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:190:9)
+PASS demo fires every weapon and evolution and shows control/log states
+PASS demo encounters: boss warning/descent/bar, rush, elite, crow and pickup
+PASS v8 demo buttons reach the simulation and bomb pickup detonates
+PASS enemy density LOD uses separate entry and release thresholds
+PASS defeat result and retry retain the Phaser pools
+PASS v9 title version and renderer
+PASS v9 save defaults, earn, purchase limits, corrupt backup and reset
+PASS v9 meta, workshop, draft pause, revive and one result per run
+PASS v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles
+PASS selftest autopilot finishes and all browser/simulation invariants pass
+15/16 regression checks passed

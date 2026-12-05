@@ -1,0 +1,189 @@
+You are an independent senior game engineer reviewing a browser game's Ver 2.0.0 update (Vampire-Survivors-like, Phaser 3 + plain JS sim). Review ONLY the new v9 systems below. Be specific and critical; cite file/line context. Focus: (1) SAVE SCHEMA audit: validation holes, corruption/migration handling, ways a crafted localStorage value could break the game or grant unintended meta power; note the design decision that a NEWER version save becomes read-only and is never overwritten — judge it. (2) ECONOMY audit: star-dust earn rate measured by bot: median 914/run at 0-meta; workshop tree total cost 17,929 dust (~19.6 runs to full). Node magnitudes: speed +3%/lv (5lv), magnet +12px/lv, HP +10/lv, XP +4%/lv, armor x0.94/lv, startLevel +1 (1lv, starts run at Lv2 with a 3-choice draft), revive 1lv (once per run at 50% HP), ultRate +12%/lv. Measured: 0-meta clear rate 90% (target band 83-92%), max-meta clear 100% vs pre-registered ceiling 95% (design team accepted as 'graduation' — judge whether that acceptance is sound or a cop-out), max-meta boss kill median 35.3s vs floor 20s OK, endless 0-meta all bots die before 900s OK, endless max-meta 30% still alive at the 900s measurement cap (compounding growth has no ceiling; survival median 745s). (3) ULTIMATE system audit: gauge 100, charge = dust collected x 0.7 x ultRateMul + kill x 0.25; round-robin over owned evolutions; boss-class damage capped at 700 total per activation via a shared budget; check the ultDamage code for cap leaks (starfalls, notes, beams, DoT ticks). (4) ENDLESS scaling audit: after 300s, spawn interval x0.94^cycles, HP x1.35^cycles, contact x1.10^cycles, speed x1.02^cycles capped 1.30, boss HP x2.2^cycle with adds. Look for runaway/overflow/NaN risks in long runs. Output: numbered findings with severity (blocker/major/minor/nit), each with evidence from the code shown. If a system is sound, say so briefly. Do not invent code you were not shown.
+
+=== js/save.js (full) ===
+"use strict";
+
+((root) => {
+  const {save: {key, version, recordsMax}, meta: {nodes}} = root.Hoshikuzu.DATA;
+  const migrations = new Map();
+  const nodeIds = Object.keys(nodes);
+  const defaults = () => ({
+    version, dust:0, totalDust:0,
+    nodes:Object.fromEntries(nodeIds.map(id => [id,0])),
+    stats:{runs:0, clears:0, deaths:0, bestTime:0},
+    endless:{unlocked:false, records:[]},
+    settings:{voice:true}
+  });
+  const nonnegative = value => Number.isFinite(value) && value >= 0;
+  const count = value => Number.isSafeInteger(value) && value >= 0;
+  const validRecord = rec => rec && count(rec.seconds) && count(rec.kills) &&
+    count(rec.level) && rec.level > 0 && typeof rec.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
+  const valid = data => data?.version === version && nonnegative(data.dust) && nonnegative(data.totalDust) &&
+    data.nodes && nodeIds.every(id => count(data.nodes[id]) && data.nodes[id] <= nodes[id].max) &&
+    data.stats && ["runs","clears","deaths"].every(id => count(data.stats[id])) &&
+    nonnegative(data.stats.bestTime) && typeof data.endless?.unlocked === "boolean" &&
+    Array.isArray(data.endless.records) && data.endless.records.length <= recordsMax &&
+    data.endless.records.every((rec,i,records) => validRecord(rec) && (!i || records[i-1].seconds >= rec.seconds)) &&
+    typeof data.settings?.voice === "boolean";
+
+  function readOnlyView(parsed) {
+    const view = valid({...parsed,version}) ? parsed : defaults();
+    for (const record of view.endless.records) Object.freeze(record);
+    Object.freeze(view.endless.records);
+    Object.freeze(view.endless);
+    Object.freeze(view.settings);
+    Object.freeze(view.nodes);
+    Object.freeze(view.stats);
+    return Object.freeze(view);
+  }
+
+  let data = defaults();
+  let readOnly = false;
+  const storage = () => api._storage ?? root.localStorage;
+
+  function insertRecord(rec) {
+    if (!rec) return false;
+    const record = {seconds:Math.floor(rec.seconds), kills:rec.kills, level:rec.level, date:rec.date};
+    if (!validRecord(record)) return false;
+    const records = data.endless.records;
+    records.push(record);
+    records.sort((a,b) => b.seconds-a.seconds);
+    records.length = Math.min(records.length,recordsMax);
+    return true;
+  }
+
+  const api = {
+    _storage:undefined,
+    get data() { return data; },
+    get settings() { return data.settings; },
+    set settings(value) {
+      if (readOnly || typeof value?.voice !== "boolean") return;
+      data.settings = {voice:value.voice};
+      api.save();
+    },
+    load() {
+      let raw;
+      try { raw = storage()?.getItem(key); }
+      catch { return data; }
+      readOnly = false;
+      if (raw == null) return data = defaults();
+      try {
+        let parsed = JSON.parse(raw);
+        if (count(parsed?.version) && parsed.version > version) {
+          readOnly = true;
+          return data = readOnlyView(parsed);
+        }
+        while (migrations.has(parsed?.version) && parsed.version < version) {
+          const before = parsed.version;
+          parsed = migrations.get(before)(parsed);
+          if (parsed?.version !== before+1) throw new Error("Invalid save migration");
+        }
+        if (!valid(parsed)) throw new Error("Invalid save data");
+        return data = parsed;
+      } catch {
+        data = defaults();
+        try {
+          const target = storage();
+          target.setItem(`${key}-corrupt-${Math.floor(Date.now()/1000)}`,raw);
+          api.save();
+        } catch {
+          // Keep the original if the backup cannot be written.
+          readOnly = true;
+        }
+        return data;
+      }
+    },
+    save() {
+      if (readOnly) return false;
+      try {
+        const target = storage();
+        if (!target) return false;
+        target.setItem(key,JSON.stringify(data));
+        return true;
+      } catch { return false; }
+    },
+    earn(result) {
+      if (readOnly || !nonnegative(result?.dust) || !nonnegative(result.time)) return false;
+      data.dust += result.dust;
+      data.totalDust += result.dust;
+      data.stats.runs++;
+      data.stats.bestTime = Math.max(data.stats.bestTime,result.time);
+      if (result.cleared) {
+        data.stats.clears++;
+        data.endless.unlocked = true;
+      }
+      if (result.died) data.stats.deaths++;
+      insertRecord(result.endlessRecord);
+      api.save();
+      return true;
+    },
+    buy(id) {
+      if (readOnly || !Object.hasOwn(nodes,id)) return false;
+      const level = data.nodes[id];
+      const {max,costs} = nodes[id];
+      if (level >= max || data.dust < costs[level]) return false;
+      data.dust -= costs[level];
+      data.nodes[id]++;
+      api.save();
+      return true;
+    },
+    resetAll() {
+      if (readOnly) return false;
+      data = defaults();
+      api.save();
+      return true;
+    },
+    mods() {
+      const level = data.nodes;
+      const add = id => level[id]*nodes[id].per;
+      return {
+        speedMul:1+add("speed"), magnetAdd:add("magnet"), hpAdd:add("hp"),
+        xpMul:1+add("xp"), armorMul:nodes.armor.per**level.armor,
+        startLevel:add("startLevel"), revive:level.revive > 0, ultRateMul:1+add("ultRate")
+      };
+    },
+    recordEndless(rec) {
+      if (readOnly || !insertRecord(rec)) return false;
+      api.save();
+      return true;
+    }
+  };
+  root.HoshikuzuSave = api;
+})(typeof window === "undefined" ? globalThis : window);
+
+=== js/data.js: save/meta/ultimates/endless sections ===
+  save:{key:"hoshikuzu-survival-save",version:1,recordsMax:5},
+  voice:{gain:0.9,duck:0.6,lines:{
+    levelup:{cooldown:10},ult:{cooldown:0},bosswarn:{cooldown:0},midbosswarn:{cooldown:0},
+    clear:{cooldown:0},death:{cooldown:0},revive:{cooldown:0},endless:{cooldown:0}
+  }},
+  evolutions: {
+    senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},
+    vacuum:{name:"真空ドラム・改", damage:26, range:150, secondDelay:0.25, secondScale:0.6, color:"#698448"},
+    marimba:{name:"マリンバ・ラプソディ", damage:19, extraCount:2, turnRate:3.5, color:"#8656a0"},
+    orb:{name:"星屑コンステレーション", damage:25, count:6, range:84, color:"#445fa4"},
+    laser:{name:"ツイン・カリカリビーム", damage:48, count:2, color:"#b75066"},
+    sugar:{name:"粉糖ブリザード", damage:11, spread:Math.PI/2, range:120,
+      slowScale:0.7, slowLife:1, color:"#428580"}
+  },
+  v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
+  weapons: {
+    senbei: {name:"星煎餅ブーメラン", damage:12, interval:1.1, maxCount:3},
+    vacuum: {name:"真空ドラム", damage:10, interval:2.6, range:110},
+    marimba: {name:"液体金属マリンバ", damage:7, interval:0.45},
+    orb: {name:"星屑オーブ", damage:9, spin:2.4, range:64, maxCount:4},
+    laser: {name:"焼きたてレーザー", damage:22, interval:2.2, visibleFor:0.25},
+    sugar: {name:"粉糖スプレー", damage:4, interval:0.2, range:90, spread:Math.PI/3}
+  },
+  enemies: {
+    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},
+    golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},
+    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10},
+    crow: {name:"焼き海苔カラス", hp:12, speed:190, contact:7, dust:2, unlock:150,
+      radius:13, size:52, chance:0.2, exitMargin:52},
+    split:{name:"二つ割りスライム", hp:26, speed:50, contact:8, dust:2,
+      unlock:100, chance:0.18, radius:15*1.3, miniOffset:14, miniCount:2},
+28:  ultimates: {
+37:  meta:{currency:"dust",nodes:{
+47:  endless:{spawnDecay:0.97,spawnFloor:0.12,hpGrowth:1.06,per:10,
+53:    clear:{cooldown:0},death:{cooldown:0},revive:{cooldown:0},endless:{cooldown:0}

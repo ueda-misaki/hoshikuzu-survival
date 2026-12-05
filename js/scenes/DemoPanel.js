@@ -1,6 +1,7 @@
 "use strict";
 
 {
+const save = window.HoshikuzuSave;
 const H = Hoshikuzu, {DATA, weaponIds, label, button} = H;
 
 class DemoPanel {
@@ -29,10 +30,10 @@ class DemoPanel {
       }
       scene.buttons.get("demo-toggle").name.setText(this.expanded ? "操作を隠す" : "操作を表示");
     },{size:18});
-    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","エフェクト"]]) {
-      button(scene,this.tabs,`tab-${id}`,235+i*130,1166,122,56,title,() => this.open(id),{size:19});
+    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","演出"],[3,"v9","奥義・ほか"]]) {
+      button(scene,this.tabs,`tab-${id}`,228+i*106,1166,100,56,title,() => this.open(id),{size:17});
     }
-    button(scene,this.tabs,"demo-log",622,1166,132,56,"デバッグログ",() => {
+    button(scene,this.tabs,"demo-log",639,1166,114,56,"デバッグログ",() => {
       this.logOpen = !this.logOpen;
       this.log.setVisible(this.logOpen);
       this.open(this.selected);
@@ -135,6 +136,7 @@ class DemoPanel {
       ];
       events.forEach(([id,words,action],i) => add(`demo-${id}`,180+i%2*340,702+Math.floor(i/2)*55,288,words,() => {
         const world = this.world;
+        this.gameplay.sound?.start(false);
         world.commands.push(() => {
           const message = action(world) ? words+"！" : "出現中、または上限です。";
           if (this.selected === "events" && !this.logOpen) this.feedback.setText(message);
@@ -165,6 +167,8 @@ class DemoPanel {
         });
       });
       this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");
+    } else if (tab === "v9") {
+      this.openV9(add);
     } else {
       const toggles = [
         ["damage-numbers","ダメージ数字","showNumbers"],
@@ -241,6 +245,77 @@ class DemoPanel {
         music.group.setAlpha(0.5);
       }
     }
+  }
+
+  openV9(add) {
+    add("demo-ult-fill",180,703,288,"ゲージ満タン",() => {
+      const world = this.world;
+      const evolved = Array.from(world.enabled.values()).some(state => state.evolved);
+      if (evolved) {
+        this.gameplay.sound?.start(false);
+        world.ult.charge = world.ult.max;
+      }
+      this.feedback.setText(evolved ? "奥義ゲージ満タン" : "先に武器を進化させてください");
+    });
+    add("demo-endless",520,703,288,"エンドレス開始",() => this.gameplay.begin("endless",true));
+    weaponIds.forEach((id,i) => {
+      add(`demo-ult-${id}`,126+i%3*234,756+Math.floor(i/3)*53,220,
+        `${DATA.weapons[id].name} 奥義発動`,() => this.castUltimate(id),{size:15});
+    });
+    const editMeta = (change,caption) => () => {
+      if (Object.isFrozen(save.data)) {
+        this.feedback.setText("セーブデータは読み取り専用です");
+        return;
+      }
+      change(save.data);
+      this.feedback.setText(save.save()
+        ? `${caption} ／ 星屑 ${save.data.dust.toLocaleString("ja-JP")}` : "保存できませんでした");
+    };
+    add("demo-dust",126,862,220,"星屑 +10000",editMeta(data => {
+      data.dust += 10000;
+      data.totalDust += 10000;
+    },"星屑を加算しました"));
+    for (const [id,title,full] of [["max","メタ全開",true],["zero","メタ全消し",false]]) {
+      add(`demo-meta-${id}`,full ? 360 : 594,862,220,title,editMeta(data => {
+        for (const [node,config] of Object.entries(DATA.meta.nodes)) {
+          data.nodes[node] = full ? config.max : 0;
+        }
+      },"次のランから反映します"));
+    }
+    const voiceCaption = on => `ボイス ${on ? "ON" : "OFF"}`;
+    const voice = add("demo-voice-toggle",180,915,288,voiceCaption(save.data.settings.voice),
+      () => voice.name.setText(voiceCaption(this.gameplay.toggleVoice())));
+    const cutinCaption = () => `カットイン ${H.presentationFlags.cutin ? "ON" : "OFF"}`;
+    const cutin = add("demo-cutin",520,915,288,cutinCaption(),() => {
+      H.presentationFlags.cutin = !H.presentationFlags.cutin;
+      cutin.name.setText(cutinCaption());
+    });
+    this.feedback.setY(1103);
+    const sound = this.gameplay.sound;
+    Object.keys(DATA.voice.lines).forEach((id,i) => {
+      const control = add(`demo-voice-${id}`,100+i%4*173,970+Math.floor(i/4)*53,164,`${id} 再生`,() => {
+        sound.start(false);
+        sound.playVoice(id);
+      },{size:16});
+      if (!sound) {
+        control.enabled = false;
+        control.background.disableInteractive();
+        control.group.setAlpha(0.5);
+      }
+    });
+  }
+
+  castUltimate(id) {
+    const world = this.world;
+    world.commands.push(() => {
+      for (const state of world.enabled.values()) state.evolved = false;
+      const state = world.weaponStates?.[id] ?? world.enabled.get(id) ?? {next:Infinity};
+      Object.assign(state,{level:DATA.maxLevel,evolved:true});
+      world.enabled.set(id,state);
+      world.ult.charge = world.ult.max;
+    });
+    this.gameplay.sound?.start(false);
+    this.feedback.setText(DATA.ultimates[id].name);
   }
 
   fire(id,level,evolved) {

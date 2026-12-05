@@ -4,6 +4,13 @@
 const H = Hoshikuzu;
 const {DATA, clamp} = H;
 const size = DATA.WORLD;
+const save = window.HoshikuzuSave;
+
+function localDate() {
+  const date = new Date();
+  return [date.getFullYear(),date.getMonth()+1,date.getDate()]
+    .map((part,index) => String(part).padStart(index === 0 ? 4 : 2,"0")).join("-");
+}
 const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
 const INTENSITY_ENEMY_CAP = 18;
 const directions = {
@@ -19,7 +26,9 @@ class GameScene extends Phaser.Scene {
       this.demo = H.query.has("demo");
       this.selftest = H.query.has("selftest");
       this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      save.load();
       this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.sound?.setVoiceEnabled(save.data.settings.voice);
       this.nextIntensityUpdate = -Infinity;
       this.lineCounts = {};
       this.world = this.newWorld();
@@ -38,12 +47,13 @@ class GameScene extends Phaser.Scene {
     }
   }
 
-  newWorld() {
+  newWorld(mode) {
     const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
-    const world = this.demo ? H.createWorld(size.width,size.height,random)
-      : H.createGame(size.width,size.height,random,this.lineCounts);
+    const sandbox = this.demo && !mode;
+    const world = sandbox ? H.createWorld(size.width,size.height,random)
+      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,mods:mode && !this.selftest ? save.mods() : undefined});
     world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
-    if (this.demo) {
+    if (sandbox) {
       world.enabled = new Map();
       world.phase = "playing";
       world.level = 1;
@@ -58,20 +68,53 @@ class GameScene extends Phaser.Scene {
     view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
   }
 
-  begin() {
-    if (this.world.phase === "playing") return;
+  begin(mode = this.world.mode, restartDemo = false) {
+    if (this.world.phase === "playing" && !(this.demo && restartDemo)) return;
     if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
     this.resetDrag();
-    this.world = this.newWorld();
-    H.setPhase(this.world,"playing");
-    H.speak(this.world,"playing");
+    this.world = this.newWorld(mode);
+    this.runRecorded = false;
+    if (this.world.phase === "title") {
+      H.setPhase(this.world,"playing");
+      H.speak(this.world,"playing");
+    }
     this.accumulator = 0;
     this.nextIntensityUpdate = -Infinity;
     this.updateSoundIntensity(this.time.now);
     this.renderWorld.reset(this.world);
     this.syncView();
     this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+    this.sound?.stopVoice();
     this.sound?.start(true);
+    if (this.world.phase === "upgrade") this.sound?.playVoice("levelup");
+    if (mode === "endless") this.sound?.playVoice("endless");
+  }
+
+  showTitle() {
+    this.resetDrag();
+    this.world = this.newWorld();
+    this.renderWorld.reset(this.world);
+    this.syncView();
+  }
+
+  toggleVoice() {
+    save.settings = {voice:!save.data.settings.voice};
+    const {voice} = save.data.settings;
+    this.sound?.setVoiceEnabled(voice);
+    return voice;
+  }
+
+  finishRun(world) {
+    const cleared = world.phase === "clear", died = world.phase === "defeat";
+    if (this.runRecorded || !world.game || (!cleared && !died)) return;
+    this.runRecorded = true;
+    if (!this.selftest) {
+      const endlessRecord = world.mode === "endless" && died
+        ? {seconds:Math.floor(world.time),kills:world.kills,level:world.level,date:localDate()}
+        : undefined;
+      save.earn({dust:world.dustCollected,cleared,died,time:world.time,endlessRecord});
+    }
+    this.sound?.playVoice(cleared ? "clear" : "death");
   }
 
   setupControls() {
@@ -90,12 +133,13 @@ class GameScene extends Phaser.Scene {
     this.events.once("shutdown",() => {
       abort.abort();
       this.sound?.stopMusic();
+      this.sound?.stopVoice();
     });
     canvas.setAttribute("aria-label","星煎餅工房のフィールド");
     listen(window,"keydown",event => {
       const key = event.key.toLowerCase();
       if (event.ctrlKey || event.altKey || event.metaKey) return;
-      if (this.world.phase === "title" && !event.repeat &&
+      if (this.scene.isActive("TitleScene") && this.world.phase === "title" && !event.repeat &&
           (key.length === 1 || key === "enter" || Object.prototype.hasOwnProperty.call(directions,key))) {
         this.begin();
       }
@@ -124,7 +168,7 @@ class GameScene extends Phaser.Scene {
       const y = (event.clientY-rect.top)*size.viewHeight/rect.height;
       if (this.hud?.blocksPointer(x,y)) return;
       pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
-      this.sound?.start(!this.demo);
+      this.sound?.start(this.world.game);
       try { canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic or inactive pointer. */ }
     });
     listen(window,"pointermove",event => {
@@ -135,7 +179,7 @@ class GameScene extends Phaser.Scene {
     });
     listen(window,"pointerup",event => {
       if (pointer?.id !== event.pointerId) return;
-      if (this.demo && !pointer.dragged) {
+      if (this.demo && !this.world.game && !pointer.dragged) {
         const rect = canvas.getBoundingClientRect(), {view} = this.world;
         this.hud.demoPanel.addAt(view.x+(event.clientX-rect.left)*view.width/rect.width,
           view.y+(event.clientY-rect.top)*view.height/rect.height);
@@ -162,7 +206,9 @@ class GameScene extends Phaser.Scene {
 
   choose(id) {
     if (!id) return;
+    const version = this.world.choiceVersion;
     H.chooseUpgrade(this.world,id);
+    if (this.world.choiceVersion !== version) this.sound?.playVoice("levelup");
     this.accumulator = 0;
   }
 
@@ -198,6 +244,7 @@ class GameScene extends Phaser.Scene {
       this.syncView();
       H.updateVisualFrame(world,elapsed);
       if (world.phase === "playing") {
+        const {level,reviveAt} = world;
         const previousWarning = world.midboss?.burstWarnUntil;
         this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
           this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
@@ -206,6 +253,8 @@ class GameScene extends Phaser.Scene {
         world.soundEvents.delete("warn");
         if (warning > world.time && warning !== previousWarning) world.soundEvents.add("warn");
         this.updateSoundIntensity(time);
+        if (world.level !== level) this.sound?.playVoice("levelup");
+        if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
       }
       if (this.sound) {
         try { this.sound.play(world.soundEvents); } catch (error) {
@@ -215,6 +264,7 @@ class GameScene extends Phaser.Scene {
       } else world.soundEvents.clear();
       this.renderWorld.render(world);
       this.hud.sync(world,time,elapsed);
+      this.finishRun(world);
     } catch (error) {
       this.sound?.stopMusic();
       H.recordError("frame",error,true);

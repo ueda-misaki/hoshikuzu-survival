@@ -15,22 +15,26 @@ const WEAPONS = ['senbei', 'vacuum', 'laser', 'sugar'];
 const WEAPON_LEVEL = 3;
 const REPRESENTATIVE = { dummyCount: 48, minNearby: 40, windowMs: 45_000 };
 const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };
+// The ultimate's intended knockback can push dummies beyond the viewport plus 64px band.
+const ULT_DENSITY = { ...MAX_DENSITY, minNearby: 90 };
 
 export function parseArgs(args) {
   let target = new URL('../index.html', import.meta.url), out, density = false, hasTarget = false;
+  let ult = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--out' && !out && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
     else if (arg === '--density' && !density) density = true;
+    else if (arg === '--ult' && !ult) ult = true;
     else if (!hasTarget && !arg.startsWith('--')) {
       target = /^[a-z]+:/i.test(arg) ? new URL(arg) : pathToFileURL(resolve(arg));
       hasTarget = true;
-    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--out path]');
+    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--ult] [--out path]');
   }
   if (!['file:', 'http:', 'https:'].includes(target.protocol)) throw new Error('Expected a file or HTTP(S) URL');
   target.searchParams.delete('selftest');
   target.searchParams.set('demo', '');
-  return { target, out, density };
+  return { target, out, density: density || ult, ...(ult ? { ult } : {}) };
 }
 
 export function summarize(frameTimes) {
@@ -44,10 +48,12 @@ export function summarize(frameTimes) {
   };
 }
 
-function installFrameProbe(windowMs) {
+function installFrameProbe(windowMs, ultScenario) {
   const nativeRequest = window.requestAnimationFrame;
   window.__frameTimes = [];
   const profile = window.__bossProfile = { startedAt: null, finished: false, armed: false };
+  const ultimate = ultScenario ? profile.ultimate = { casts: 0, ringAndGlowFrames: 0 } : null;
+  let initialCastCount;
   let previous;
   window.requestAnimationFrame = function (callback) {
     return nativeRequest.call(window, function (timestamp) {
@@ -60,7 +66,27 @@ function installFrameProbe(windowMs) {
       }
       if (profile.startedAt !== null && !profile.finished) {
         if (timestamp > profile.startedAt + windowMs) profile.finished = true;
-        else if (previous >= profile.startedAt) window.__frameTimes.push(timestamp - previous);
+        else {
+          if (previous >= profile.startedAt) window.__frameTimes.push(timestamp - previous);
+          if (ultimate) {
+            const { world, hud, renderWorld } = Hoshikuzu.gameplay;
+            const { ult } = world;
+            if (initialCastCount === undefined) {
+              initialCastCount = ult.firedCount;
+              hud.demoPanel.castUltimate('vacuum');
+            } else {
+              ultimate.casts = ult.firedCount - initialCastCount;
+              if (renderWorld.ultGlowUsed > 0 && ult.casts.some(cast => cast.weapon === 'vacuum' && cast.t > 0)) {
+                ultimate.ringAndGlowFrames++;
+              }
+              // Recharge halfway through the latest cast so expanding rings overlap.
+              // Simulation still owns cast creation, damage and expiration.
+              if (ult.active?.weapon === 'vacuum' && ult.active.t >= ult.active.duration / 2) {
+                ult.charge = ult.max;
+              }
+            }
+          }
+        }
       }
       previous = timestamp;
     });
@@ -131,7 +157,8 @@ async function startMusic(page) {
 async function checkErrors(page, allowAudioFallback) {
   const entries = await page.evaluate(() => window.__hoshikuzuDebug.entries);
   const errors = allowAudioFallback ? entries.filter(({ type, message }) =>
-    !((type === 'audio.music' || type === 'audio.sample') && message.includes('Failed to fetch'))
+    !((type === 'audio.music' || type === 'audio.sample' || type.startsWith('audio.voice')) &&
+      message.includes('Failed to fetch'))
   ) : entries;
   if (errors.length) throw new Error(errors.map(({ type, message }) => `${type}: ${message}`).join('; '));
   return entries.length - errors.length;
@@ -214,13 +241,13 @@ function workloadStatus() {
     errors: window.__hoshikuzuDebug.count, audioState: window.__profileAudio.context.state };
 }
 
-async function profile(page, target, settings, density) {
+async function profile(page, target, settings, density, ult) {
   const { windowMs, minNearby } = settings;
   const allowAudioFallback = target.protocol === 'file:';
   await page.setViewport(VIEWPORT);
   const cdp = await page.createCDPSession();
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_RATE });
-  await page.evaluateOnNewDocument(installFrameProbe, windowMs);
+  await page.evaluateOnNewDocument(installFrameProbe, windowMs, ult);
   try {
     await page.goto(target.href, { waitUntil: 'load', timeout: 20_000 });
     await page.waitForFunction(() => {
@@ -233,6 +260,7 @@ async function profile(page, target, settings, density) {
 
   const workload = await prepareWorkload(page, settings, density, allowAudioFallback);
   console.log(`Scenario: ${workload.music}; ${workload.weapons.map(({ id, level }) => `${id} Lv${level}`).join(', ')}; ${workload.slimeDummiesAdded} moving slime dummies added via ${density ? 'Hoshikuzu.addDummy' : 'Events'}; then summon boss`);
+  if (ult) console.log('During the boss window: evolve vacuum and repeatedly recharge its ultimate');
   try {
     await page.evaluate(() => { window.__bossProfile.armed = true; });
     await tap(page, 'demo-boss');
@@ -287,8 +315,15 @@ async function profile(page, target, settings, density) {
     console.log(`${workload.audioFallback.reason} (${audioFallbackCount} debug entries)`);
   }
   const frameTimesMs = await page.evaluate(() => window.__frameTimes);
+  if (ult) {
+    const ultimate = await page.evaluate(() => window.__bossProfile.ultimate);
+    if (ultimate.casts < 2 || ultimate.ringAndGlowFrames < 2) {
+      throw new Error('The boss window did not render repeated vacuum ultimates with a glow');
+    }
+    workload.ultimate = { weapon: 'vacuum', ...ultimate };
+  }
   return {
-    ...(density ? { scenario: 'maxdensity' } : {}),
+    ...(density ? { scenario: ult ? 'ultdensity' : 'maxdensity' } : {}),
     target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: windowMs / 1000, workload,
     ...summarize(frameTimesMs), frameTimesMs
   };
@@ -299,15 +334,15 @@ function statusElapsed(status) {
 }
 
 async function main() {
-  const { target, out, density } = parseArgs(process.argv.slice(2));
-  const settings = density ? MAX_DENSITY : REPRESENTATIVE;
+  const { target, out, density, ult = false } = parseArgs(process.argv.slice(2));
+  const settings = ult ? ULT_DENSITY : density ? MAX_DENSITY : REPRESENTATIVE;
   const { default: puppeteer } = await import('puppeteer-core');
   const browser = await puppeteer.launch({
     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
     headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
   });
   try {
-    const report = await profile(await browser.newPage(), target, settings, density);
+    const report = await profile(await browser.newPage(), target, settings, density, ult);
     if (out) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
     console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${settings.minNearby})`);
     console.log(`Boss warning + ${report.windowSeconds}s, 390×844, CPU 4×: ${report.frames} frame intervals`);

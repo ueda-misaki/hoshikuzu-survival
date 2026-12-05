@@ -1,0 +1,1190 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2470e-1507-7502-9ee4-cb3b7be8618e
+--------
+user
+# Codex 指示書 55 — セーブの書き込みガード2点 (Issue #13、品質ループ第8回・GPTレビュー反映)
+
+あなたはこのリポジトリの実装者です。変更してよいファイルは `js/save.js` と
+`js/selftest.js`（テスト追加分のみ）。PLAN.md / SCHEMA.md / 他ファイルは
+変更しない。git commit / push はしない。
+
+## 背景（独立GPTレビューで実在を確認した2点のみ直す）
+1. **新しすぎるセーブの上書き防止**: 現状、load() で version > 現行 の
+   セーブを読むと readOnly になり自タブからは守られる。しかし古いタブが
+   既に v1 を読み込んだ状態で、別タブ（新ビルド）が新しい版のセーブを
+   書いた後、古いタブが save() すると新しいセーブを上書きしてしまう。
+2. **破損バックアップキーの衝突**: バックアップキーが秒単位
+   （`-corrupt-<秒>`）のため、同一秒に2回復旧すると先のバックアップを
+   上書きする。
+
+## 修正
+1. `save()` の冒頭で、現在ストレージに保存されている raw を読み、
+   JSON として解釈でき かつ その version が数値で現行 version より大きい
+   場合は、readOnly を立てて書き込まず false を返す。読み取りや解釈に
+   失敗した場合は従来通り書き込みを試みる（通常系を壊さない）。
+   readOnly 既定の早期リターンと矛盾しない位置に置く。
+2. バックアップキーを `-corrupt-<ミリ秒>-<ランダム4桁>` 形式にして
+   衝突を実質なくす。
+3. selftest に検証を追加: (a) ストレージに version 99 のセーブがある
+   状態で save() が書き換えないこと、(b) 破損復旧のバックアップキーが
+   ミリ秒＋ランダム形式であること。既存のセーブ系テストの流儀
+   （_storage 差し替え）に倣う。
+
+## 完了報告
+- 変更箇所と、Node での selftest 実行結果（件数）を簡潔に。
+
+codex
+セーブ処理と既存テストを確認し、指定の2ファイルを修正して検証します。
+exec
+/bin/bash -lc "git status --short; cat js/save.js; rg -n 'save|selftest|demo' js/selftest.js index.html | tail -75; ls -a; which chromium google-chrome firefox node" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 0ms:
+ M CHANGELOG.md
+ M PLAN.md
+ M SCHEMA.md
+ M index.html
+ M js/audio.js
+ M js/data.js
+ M js/main.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/TitleScene.js
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M js/selftest.js
+ M js/simulation.js
+ M tests/regression.mjs
+ M tools/perf-profile.mjs
+ M tools/play-bot.mjs
+?? .logs/codex-run46-assets.log
+?? .logs/codex-run47-core.log
+?? .logs/codex-run48-fx.log
+?? .logs/codex-run49-ui.log
+?? .logs/codex-run50-integration.log
+?? .logs/codex-run51-fixes.log
+?? .logs/codex-run52-fixes2.log
+?? .logs/codex-run53-perf.log
+?? .logs/codex-run54-perfguard.log
+?? .logs/codex-run55-saveguards.log
+?? .logs/diag-entries.mjs
+?? .logs/gpt-review-v9-code.txt
+?? .logs/gpt-review-v9-full.txt
+?? .logs/gpt-review-v9-prompt.txt
+?? .logs/gpt-review-v9-result.txt
+?? .logs/http-server.log
+?? .logs/instruments-perf-v9-density.json
+?? .logs/instruments-perf-v9-rep.json
+?? .logs/measure-ult-perf.mjs
+?? .logs/perf-v9-density.log
+?? .logs/perf-v9-rep.log
+?? .logs/perf-v9-rep2.log
+?? .logs/perf-v9-ult-measure.log
+?? .logs/perf-v9-ult-measure2.log
+?? .logs/perf-v9-ult.log
+?? .logs/perf-v9-ult2.log
+?? .logs/perf-v9-ult3.log
+?? .logs/playbot-v9-endless-max-tuned.json
+?? .logs/qa-http-save.mjs
+?? .logs/qa-save-corrupt.mjs
+?? .logs/qa-save-migration.mjs
+?? .logs/quality-loop-8.md
+?? .logs/regression-v9-run.log
+?? .logs/regression-v9-run2.log
+?? .logs/regression-v9-run3.log
+?? .logs/regression-v9-run4.log
+?? .logs/regression-v9-run5.log
+?? .logs/regression-v9-run52-evidence.log
+?? .logs/shots-v9/
+?? .logs/ws-core-v9.md
+?? .prompts/46-assets-v9.md
+?? .prompts/47-core-v9.md
+?? .prompts/48-fx-v9.md
+?? .prompts/49-ui-v9.md
+?? .prompts/50-integration-v9.md
+?? .prompts/51-fixes-v9.md
+?? .prompts/52-fixes2-v9.md
+?? .prompts/53-perf-voice-allowlist.md
+?? .prompts/54-perf-ult-guard.md
+?? .prompts/55-save-guards.md
+?? assets/audio/voice-bosswarn.ogg
+?? assets/audio/voice-clear.ogg
+?? assets/audio/voice-death.ogg
+?? assets/audio/voice-endless.ogg
+?? assets/audio/voice-levelup.ogg
+?? assets/audio/voice-midbosswarn.ogg
+?? assets/audio/voice-revive.ogg
+?? assets/audio/voice-ult.ogg
+?? assets/cutin-attack.webp
+?? assets/cutin-triumph.webp
+?? assets/enemy-boss-walk.webp
+?? assets/prop-crates.webp
+?? assets/prop-kiln.webp
+?? assets/prop-sacks.webp
+?? assets/prop-sign.webp
+?? assets/src/audio/voice/
+?? assets/src/cutin-attack.png
+?? assets/src/cutin-triumph.png
+?? assets/src/enemy-boss-walk.png
+?? assets/src/prop-crates.png
+?? assets/src/prop-kiln.png
+?? assets/src/prop-sacks.png
+?? assets/src/prop-sign.png
+?? js/save.js
+?? js/scenes/WorkshopScene.js
+?? node_modules/
+"use strict";
+
+((root) => {
+  const {save: {key, version, recordsMax}, meta: {nodes}} = root.Hoshikuzu.DATA;
+  const migrations = new Map();
+  const nodeIds = Object.keys(nodes);
+  const defaults = () => ({
+    version, dust:0, totalDust:0,
+    nodes:Object.fromEntries(nodeIds.map(id => [id,0])),
+    stats:{runs:0, clears:0, deaths:0, bestTime:0},
+    endless:{unlocked:false, records:[]},
+    settings:{voice:true}
+  });
+  const nonnegative = value => Number.isFinite(value) && value >= 0;
+  const count = value => Number.isSafeInteger(value) && value >= 0;
+  const validRecord = rec => rec && count(rec.seconds) && count(rec.kills) &&
+    count(rec.level) && rec.level > 0 && typeof rec.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
+  const valid = data => data?.version === version && nonnegative(data.dust) && nonnegative(data.totalDust) &&
+    data.nodes && nodeIds.every(id => count(data.nodes[id]) && data.nodes[id] <= nodes[id].max) &&
+    data.stats && ["runs","clears","deaths"].every(id => count(data.stats[id])) &&
+    nonnegative(data.stats.bestTime) && typeof data.endless?.unlocked === "boolean" &&
+    Array.isArray(data.endless.records) && data.endless.records.length <= recordsMax &&
+    data.endless.records.every((rec,i,records) => validRecord(rec) && (!i || records[i-1].seconds >= rec.seconds)) &&
+    typeof data.settings?.voice === "boolean";
+
+  function readOnlyView(parsed) {
+    const view = valid({...parsed,version}) ? parsed : defaults();
+    for (const record of view.endless.records) Object.freeze(record);
+    Object.freeze(view.endless.records);
+    Object.freeze(view.endless);
+    Object.freeze(view.settings);
+    Object.freeze(view.nodes);
+    Object.freeze(view.stats);
+    return Object.freeze(view);
+  }
+
+  let data = defaults();
+  let readOnly = false;
+  const storage = () => api._storage ?? root.localStorage;
+
+  function insertRecord(rec) {
+    if (!rec) return false;
+    const record = {seconds:Math.floor(rec.seconds), kills:rec.kills, level:rec.level, date:rec.date};
+    if (!validRecord(record)) return false;
+    const records = data.endless.records;
+    records.push(record);
+    records.sort((a,b) => b.seconds-a.seconds);
+    records.length = Math.min(records.length,recordsMax);
+    return true;
+  }
+
+  const api = {
+    _storage:undefined,
+    get data() { return data; },
+    get settings() { return data.settings; },
+    set settings(value) {
+      if (readOnly || typeof value?.voice !== "boolean") return;
+      data.settings = {voice:value.voice};
+      api.save();
+    },
+    load() {
+      let raw;
+      try { raw = storage()?.getItem(key); }
+      catch { return data; }
+      readOnly = false;
+      if (raw == null) return data = defaults();
+      try {
+        let parsed = JSON.parse(raw);
+        if (count(parsed?.version) && parsed.version > version) {
+          readOnly = true;
+          return data = readOnlyView(parsed);
+        }
+        while (migrations.has(parsed?.version) && parsed.version < version) {
+          const before = parsed.version;
+          parsed = migrations.get(before)(parsed);
+          if (parsed?.version !== before+1) throw new Error("Invalid save migration");
+        }
+        if (!valid(parsed)) throw new Error("Invalid save data");
+        return data = parsed;
+      } catch {
+        data = defaults();
+        try {
+          const target = storage();
+          target.setItem(`${key}-corrupt-${Math.floor(Date.now()/1000)}`,raw);
+          api.save();
+        } catch {
+          // Keep the original if the backup cannot be written.
+          readOnly = true;
+        }
+        return data;
+      }
+    },
+    save() {
+      if (readOnly) return false;
+      try {
+        const target = storage();
+        if (!target) return false;
+        target.setItem(key,JSON.stringify(data));
+        return true;
+      } catch { return false; }
+    },
+    earn(result) {
+      if (readOnly || !nonnegative(result?.dust) || !nonnegative(result.time)) return false;
+      data.dust += result.dust;
+      data.totalDust += result.dust;
+      data.stats.runs++;
+      data.stats.bestTime = Math.max(data.stats.bestTime,result.time);
+      if (result.cleared) {
+        data.stats.clears++;
+        data.endless.unlocked = true;
+      }
+      if (result.died) data.stats.deaths++;
+      insertRecord(result.endlessRecord);
+      api.save();
+      return true;
+    },
+    buy(id) {
+      if (readOnly || !Object.hasOwn(nodes,id)) return false;
+      const level = data.nodes[id];
+      const {max,costs} = nodes[id];
+      if (level >= max || data.dust < costs[level]) return false;
+      data.dust -= costs[level];
+      data.nodes[id]++;
+      api.save();
+      return true;
+    },
+    resetAll() {
+      if (readOnly) return false;
+      data = defaults();
+      api.save();
+      return true;
+    },
+    mods() {
+      const level = data.nodes;
+      const add = id => level[id]*nodes[id].per;
+      return {
+        speedMul:1+add("speed"), magnetAdd:add("magnet"), hpAdd:add("hp"),
+        xpMul:1+add("xp"), armorMul:nodes.armor.per**level.armor,
+        startLevel:add("startLevel"), revive:level.revive > 0, ultRateMul:1+add("ultRate")
+      };
+    },
+    recordEndless(rec) {
+      if (readOnly || !insertRecord(rec)) return false;
+      api.save();
+      return true;
+    }
+  };
+  root.HoshikuzuSave = api;
+})(typeof window === "undefined" ? globalThis : window);
+index.html:41:<script src="js/save.js"></script>
+index.html:46:<script src="js/selftest.js"></script>
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, growthChoices, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/selftest.js:74:    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+js/selftest.js:577:    const world = fixture(selftestRandom());
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+node_modules
+tests
+tools
+/usr/bin/node
+
+exec
+/bin/bash -lc "rg -n 'HoshikuzuSave|_storage|腐|破損' js/selftest.js; ls tools tests node_modules; ls ~/.cache/ms-playwright; cat .logs/qa-save-corrupt.mjs | head -65; head -35 tests/regression.mjs; tail -18 js/selftest.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+node_modules:
+@puppeteer
+ansi-regex
+ansi-styles
+chromium-bidi
+cliui
+devtools-protocol
+emoji-regex
+escalade
+get-caller-file
+get-east-asian-width
+mitt
+modern-tar
+puppeteer-core
+string-width
+strip-ansi
+typed-query-selector
+webdriver-bidi-protocol
+wrap-ansi
+ws
+y18n
+yargs
+yargs-parser
+zod
+
+tests:
+data-baseline-v4.json
+data-baseline-v7.json
+regression.mjs
+
+tools:
+audio-analyze.mjs
+loop-process.mjs
+perf-profile.mjs
+play-bot.mjs
+sheet-check.mjs
+ls: cannot access '/home/hatch/.cache/ms-playwright': No such file or directory
+// QA: corrupted-save fallback (unparseable JSON) + newer-version preservation.
+import puppeteer from 'puppeteer-core';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const browser = await puppeteer.launch({
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
+});
+const target = pathToFileURL(resolve('index.html')).href;
+// Case 1: unparseable JSON -> corrupt-<ts> backup + defaults rewritten, no fatal
+const p1 = await browser.newPage();
+await p1.goto(target, { waitUntil: 'load', timeout: 20000 });
+await sleep(1200);
+await p1.evaluate(() => localStorage.setItem('hoshikuzu-survival-save', '{broken json!!!'));
+await p1.reload({ waitUntil: 'load' });
+await sleep(2500);
+const c1 = await p1.evaluate(() => {
+  const keys = Object.keys(localStorage);
+  const corruptKey = keys.find(k => k.includes('-corrupt-'));
+  return { current: JSON.parse(localStorage.getItem('hoshikuzu-survival-save')),
+    corruptKey, corruptRaw: corruptKey ? localStorage.getItem(corruptKey) : null,
+    fatal: window.__hoshikuzuDebug?.state?.fatal };
+});
+console.log(`corrupt: version=${c1.current.version} dust=${c1.current.dust} backupKey=${c1.corruptKey} backupRawOk=${c1.corruptRaw === '{broken json!!!'} fatal=${c1.fatal}`);
+await p1.close();
+// Case 2: structurally invalid v1 (negative dust) -> same corrupt path
+const p2 = await browser.newPage();
+await p2.goto(target, { waitUntil: 'load', timeout: 20000 });
+await sleep(1200);
+await p2.evaluate(() => localStorage.setItem('hoshikuzu-survival-save',
+  JSON.stringify({ version: 1, dust: -50, totalDust: 0, nodes: {}, stats: {}, endless: { unlocked: false, records: [] }, settings: { voice: true } })));
+await p2.reload({ waitUntil: 'load' });
+await sleep(2500);
+const c2 = await p2.evaluate(() => {
+  const keys = Object.keys(localStorage);
+  return { dust: JSON.parse(localStorage.getItem('hoshikuzu-survival-save')).dust,
+    corruptKeys: keys.filter(k => k.includes('-corrupt-')).length,
+    fatal: window.__hoshikuzuDebug?.state?.fatal };
+});
+console.log(`invalid-v1: dust=${c2.dust} corruptBackups=${c2.corruptKeys} fatal=${c2.fatal}`);
+await browser.close();
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+const {WORLD,presentation,ultimates,meta,endless,save,voice,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+if (simulationOnly) {
+  for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {
+    let config;
+    const rendererContext = {
+      Hoshikuzu:{DATA:context.Hoshikuzu.DATA,errors:{}},
+      URLSearchParams,location:{protocol,search:''},
+      document:{documentElement:{style:{setProperty(){}}}},
+      Phaser:{
+        AUTO:0,CANVAS:1,Scale:{},
+        Game:class { constructor(options) { config = options; } }
+      }
+    };
+    rendererContext.window = rendererContext;
+    runInNewContext(load('js/main.js'),rendererContext,{filename:'main.js'});
+    assert.equal(config.type,expected,protocol);
+  }
+function checkWorldClamp() {
+  const {width,height} = DATA.WORLD;
+  const fixture = createWorld(width,height,() => 0), r = DATA.simulation.playerRadius;
+  fixture.player.x = width-r;
+  fixture.player.y = height-r;
+  const enabled = new Map();
+  simulate(fixture,DATA.simulation.step,{x:1,y:1},enabled);
+  if (fixture.player.x !== width-r || fixture.player.y !== height-r) return false;
+  fixture.player.x = fixture.player.y = r;
+  simulate(fixture,DATA.simulation.step,{x:-1,y:-1},enabled);
+  return fixture.player.x === r && fixture.player.y === r;
+}
+
+Hoshikuzu.checkWorldClamp = checkWorldClamp;
+Hoshikuzu.checkWeaponLevels = checkWeaponLevels;
+Hoshikuzu.runGameAssertions = runGameAssertions;
+Hoshikuzu.checkEvolutions = checkEvolutions;
+}
+
+exec
+/bin/bash -lc "rg -n '_storage|runGameAssertions|selftest|demo' tests/regression.mjs js/main.js js/selftest.js; ls -l /opt/hatch/bin; head -85 js/selftest.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, growthChoices, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/selftest.js:39:function runGameAssertions({contentOnly = false, injectError = false} = {}) {
+js/selftest.js:74:    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+js/selftest.js:577:    const world = fixture(selftestRandom());
+js/selftest.js:773:Hoshikuzu.runGameAssertions = runGameAssertions;
+tests/regression.mjs:48:  for (const script of ['diagnostics','simulation','selftest']) {
+tests/regression.mjs:52:  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+tests/regression.mjs:130:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+tests/regression.mjs:133:  const move = H.createAutopilot(H.selftestRandom());
+tests/regression.mjs:193:    return hud.demoPanel.selected === tab &&
+tests/regression.mjs:370:  await check('demo fires every weapon and evolution and shows control/log states',async () => {
+tests/regression.mjs:371:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:386:    await tap(page,'demo-log');
+tests/regression.mjs:387:    await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error',{message:'demo log probe'})));
+tests/regression.mjs:388:    await wait(page,() => Hoshikuzu.gameplay.hud.demoPanel.logText.text.includes('demo log probe'));
+tests/regression.mjs:394:  await check('demo encounters: boss warning/descent/bar, rush, elite, crow and pickup',async () => {
+tests/regression.mjs:395:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:397:    await tap(page,'demo-boss',true);
+tests/regression.mjs:419:    await tap(page,'demo-rush');
+tests/regression.mjs:421:    await tap(page,'demo-elite');
+tests/regression.mjs:423:    await tap(page,'demo-crow');
+tests/regression.mjs:426:    await tap(page,'demo-heal');
+tests/regression.mjs:436:  await check('v8 demo buttons reach the simulation and bomb pickup detonates',async () => {
+tests/regression.mjs:437:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:439:    await tap(page,'demo-midboss',true);
+tests/regression.mjs:441:    await tap(page,'demo-lines',true);
+tests/regression.mjs:443:    await tap(page,'demo-ring',true);
+tests/regression.mjs:445:    await tap(page,'demo-bomb',true);
+tests/regression.mjs:461:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:680:  await check('v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles',async () => {
+tests/regression.mjs:681:    const {page,errors} = await pageFor('demo&diagnostics');
+tests/regression.mjs:683:    await waitForDemoTab(page,'v9',['demo-dust','demo-meta-max','demo-meta-zero',
+tests/regression.mjs:684:      'demo-ult-vacuum','demo-cutin','demo-ult-laser','demo-voice-ult','demo-voice-toggle','demo-endless']);
+tests/regression.mjs:685:    await tap(page,'demo-dust');
+tests/regression.mjs:686:    await tap(page,'demo-meta-max');
+tests/regression.mjs:687:    const demoMeta = await page.evaluate(() => HoshikuzuSave.load());
+tests/regression.mjs:688:    assert.ok(demoMeta.dust >= 10000);
+tests/regression.mjs:689:    for (const [id,node] of Object.entries(meta.nodes)) assert.equal(demoMeta.nodes[id],node.max);
+tests/regression.mjs:690:    await tap(page,'demo-meta-zero');
+tests/regression.mjs:700:    await tap(page,'demo-ult-vacuum');
+tests/regression.mjs:705:    await tap(page,'demo-cutin');
+tests/regression.mjs:706:    await tap(page,'demo-ult-laser');
+tests/regression.mjs:710:    await tap(page,'demo-voice-ult');
+tests/regression.mjs:727:    await tap(page,'demo-voice-toggle');
+tests/regression.mjs:734:    await tap(page,'demo-endless');
+tests/regression.mjs:766:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+tests/regression.mjs:767:    const {page,errors} = await pageFor('selftest');
+tests/regression.mjs:773:    assert.equal(s.selftest.length,75);
+tests/regression.mjs:774:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+tests/regression.mjs:778:    await capture(page,'selftest-390x844');
+js/main.js:37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+total 28620688
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 adobe-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22599240 Jan  1  1980 aftership
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 agentman-skills-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 agenttask-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23791856 Jan  1  1980 agoda
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ahrefs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ai-manga-studio-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 airtable
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 app-00widget
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 argos
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 arketa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23349096 Jan  1  1980 asana
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 aura-historia-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 authdc
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 avatar-media-generation
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 basecamp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 beehiiv-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25367048 Jan  1  1980 box-cli
+-rwxr-xr-x   2 nobody nogroup  46987952 Jan  1  1980 browser-broker
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 browser-service
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 builtin-artifacts
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 bulkpublish
+-rwxr-xr-x   2 nobody nogroup  24694160 Jan  1  1980 calendly
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 canva
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 capital-one-shopping-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 careem-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 carrefour
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 cars
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 certarc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 chavruti-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 circle-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 circleback-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 close-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 cloudflare
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 clutch-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 crosswalk-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 crunchbase-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 cult-beauty
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 deal-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 debenhams
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 deepl-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 deglaze-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 descript-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 despegar
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 device-data
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 dns-doctor-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 doordash-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 dreamrender-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23224344 Jan  1  1980 dropbox
+-rwxr-xr-x   2 nobody nogroup  49079616 Jan  1  1980 duffel
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 easyjet
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 edits
+-rwxr-xr-x   2 nobody nogroup  23029352 Jan  1  1980 edits-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 eight-sleep
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 elevenlabs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 engentfy-cadence-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 estimatekit-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22707616 Jan  1  1980 etsy-cli
+-rwxr-xr-x   2 nobody nogroup  23603920 Jan  1  1980 evernote
+-rwxr-xr-x   2 nobody nogroup  26814448 Jan  1  1980 expedia
+-rwxr-xr-x   2 nobody nogroup  32909032 Jan  1  1980 facebook-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 feature-request
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 fever-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 fidexa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23431296 Jan  1  1980 figma
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 filament-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 financial-datasets-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 find-a-pro-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 findtime-io-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25717424 Jan  1  1980 flightaware
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 flights
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 flow-state-endurance-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 flux
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 forthclear-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24586736 Jan  1  1980 function-health
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gamma-connector-cli
+-rwxr-xr-x   2 nobody nogroup  27532944 Jan  1  1980 genui-display-render
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 geocode
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 getmattered
+-rwxr-xr-x   2 nobody nogroup  25596024 Jan  1  1980 ghl
+-rwxr-xr-x   2 nobody nogroup  23328096 Jan  1  1980 github
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 google-travel
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gopuff-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 grab-mcp
+-rwxr-xr-x   2 nobody nogroup  22682328 Jan  1  1980 granola-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 groundquote-connector-cli
+-rwxr-xr-x   2 nobody nogroup  43121032 Jan  1  1980 grubhub
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gumroad-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 gusto-connector-cli
+-rwxr-xr-x   2 nobody nogroup 779783880 Jan  1  1980 hatch
+-rwxr-xr-x   2 nobody nogroup  15689224 Jan  1  1980 hatch-browser-lease-helper
+-rwxr-xr-x   2 nobody nogroup    492648 Jan  1  1980 hatch-chromium-sandbox
+-rwxr-xr-x   2 nobody nogroup   3905960 Jan  1  1980 hatch-connector-output
+-rwxr-xr-x   2 nobody nogroup  12790096 Jan  1  1980 hatch-doctor
+-rwxr-xr-x   2 nobody nogroup  13733464 Jan  1  1980 hatch-execd
+-rwxr-xr-x   2 nobody nogroup  14807240 Jan  1  1980 hatch-healthd
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 hatch-multicall
+-rwxr-xr-x   2 nobody nogroup  16005232 Jan  1  1980 hatch-rescue
+-rwxr-xr-x   2 nobody nogroup   2518192 Jan  1  1980 hatch-rescue-systemctl
+-rwxr-xr-x   2 nobody nogroup  10785512 Jan  1  1980 hatch-rescuectl
+-rwxr-xr-x   2 nobody nogroup  19581336 Jan  1  1980 hatch-slide-style
+-rwxr-xr-x   2 nobody nogroup  13368840 Jan  1  1980 hatch-vault
+-rwxr-xr-x   2 nobody nogroup  20294136 Jan  1  1980 hatch-ws-client
+-rwxr-xr-x   2 nobody nogroup  24633888 Jan  1  1980 hatch-zeitgeist
+-rwxr-xr-x   2 nobody nogroup  19926528 Jan  1  1980 hatch_gws_auth
+-rwxr-xr-x   2 nobody nogroup  29523064 Jan  1  1980 hatch_gws_cli
+-rwxr-xr-x   2 nobody nogroup  22119464 Jan  1  1980 hatch_igd_cli
+-rwxr-xr-x   2 nobody nogroup  25753024 Jan  1  1980 hatch_messenger_cli
+-rwxr-xr-x   2 nobody nogroup  29026984 Jan  1  1980 health-cli
+-rwxr-xr-x   2 nobody nogroup  24458088 Jan  1  1980 healthex
+-rwxr-xr-x   2 nobody nogroup  25483496 Jan  1  1980 healthkit-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 hootsuite-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 hotels
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 hubspot-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ifttt-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ilu-rennik-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 image-search
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 imap-email
+-rwxr-xr-x   2 nobody nogroup  23524632 Jan  1  1980 ingress-rev-proxy
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 inkmotion
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 inkspired-connector-cli
+-rwxr-xr-x   2 nobody nogroup  39551224 Jan  1  1980 instacart
+-rwxr-xr-x   2 nobody nogroup  38734824 Jan  1  1980 instagram-cli
+-rwxr-xr-x   2 nobody nogroup  25492760 Jan  1  1980 instagram-messages-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 instaport-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 intellist-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 jellypod-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 justpark
+-rwxr-xr-x   2 nobody nogroup  22905448 Jan  1  1980 kavak
+-rwxr-xr-x   2 nobody nogroup  28627832 Jan  1  1980 klaviyo
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 klynx-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 krea-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 kukini
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 lemonpost-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23494520 Jan  1  1980 linear
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 local-falcon-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22019848 Jan  1  1980 local-search
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 lookfantastic
+-rwxr-xr-x   2 nobody nogroup  23474432 Jan  1  1980 lovable
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 luau-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 lugg
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 luma-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 manufact-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 media-generation
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 media-library
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 meltflex-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 mercury
+-rwxr-xr-x   2 nobody nogroup  49073328 Jan  1  1980 meta-ads-cli
+-rwxr-xr-x   2 nobody nogroup  22456472 Jan  1  1980 meta-catalog-search
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 moneyforward-me
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 movemate-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 muse-mail
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 myprotein
+-rwxr-xr-x   2 nobody nogroup  19402088 Jan  1  1980 native-comms-cli
+-rwxr-xr-x   2 nobody nogroup  24711976 Jan  1  1980 notion-cli
+-rwxr-xr-x   2 nobody nogroup  19569216 Jan  1  1980 onepassword
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 opendoor-connector-cli
+-rwxr-xr-x   2 nobody nogroup  28670032 Jan  1  1980 opentable
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 opusclip-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 otter-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24958832 Jan  1  1980 outlook-calendar
+-rwxr-xr-x   2 nobody nogroup  22945368 Jan  1  1980 outlook-contacts
+-rwxr-xr-x   2 nobody nogroup  25157872 Jan  1  1980 outlook-mail
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pandadoc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pantry-persona-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pantryfy-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 paperoffice-ai
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 partypal-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23814096 Jan  1  1980 paypal
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pcexpress
+-rwxr-xr-x   2 nobody nogroup  25635784 Jan  1  1980 peloton
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 peristyle-grocery-cart-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pethubble-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22644320 Jan  1  1980 philips-hue
+-rwxr-xr-x   2 nobody nogroup  21693016 Jan  1  1980 pickup-briefing-animation
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 piki-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22275376 Jan  1  1980 places
+-rwxr-xr-x   2 nobody nogroup  24849296 Jan  1  1980 plaid
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 playdrop-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 pool
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 postiz-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 postpone-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24378816 Jan  1  1980 printify
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 privsep-test-fully-isolated
+-rwxr-xr-x   2 nobody nogroup  19704344 Jan  1  1980 product-lists
+-rwxr-xr-x   2 nobody nogroup  28311768 Jan  1  1980 quickbooks
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 rankify-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 rappi-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 readwise-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 rememberthemilk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24874720 Jan  1  1980 remote-storage
+-rwxr-xr-x   2 nobody nogroup  23071416 Jan  1  1980 replit
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 revup-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 runway-mcp
+-rwxr-xr-x   2 nobody nogroup  22975376 Jan  1  1980 ryanair
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 ryze-ai-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22300584 Jan  1  1980 save-to-spotify
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 secondpage-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21875296 Jan  1  1980 security-ctf
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 sentisense-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 share
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 shelvio-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21644968 Jan  1  1980 shop-wallet-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 shopback-mcp
+-rwxr-xr-x   2 nobody nogroup  23992504 Jan  1  1980 shopify
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 shopping
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 shopsbuilder-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 siftivo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23440312 Jan  1  1980 slack
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 solmarrow-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23449424 Jan  1  1980 spawnd
+-rwxr-xr-x   2 nobody nogroup  25218864 Jan  1  1980 spotify-api
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 spreeflo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23189104 Jan  1  1980 stripe
+-rwxr-xr-x   2 nobody nogroup  25531552 Jan  1  1980 stripe-link
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 studocu-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 subscription-status
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 super-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 superhuman
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 swarm-by-foursquare-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 sweetgreen
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 tabico-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21881104 Jan  1  1980 tailscale
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 taim-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 tella-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24064752 Jan  1  1980 tessie-api
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 testbunny-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 the-prompting-company-connector-cli
+-rwxr-xr-x   2 nobody nogroup  26207080 Jan  1  1980 threads-cli
+-rwxr-xr-x   2 nobody nogroup  25234184 Jan  1  1980 threads-messages-cli
+-rwxr-xr-x   2 nobody nogroup  24500992 Jan  1  1980 ticketmaster
+-rwxr-xr-x   2 nobody nogroup  23450728 Jan  1  1980 todoist
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 trainingdojo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 trustandwill-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 tts
+-rwxr-xr-x   2 nobody nogroup  25542592 Jan  1  1980 turo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 typeform-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24019336 Jan  1  1980 uber-courier
+-rwxr-xr-x   2 nobody nogroup  47025680 Jan  1  1980 ucp-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vercel
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vidiq-mcp
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vritto-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 vurbalize-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 walmart
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 warp-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 wavelength-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24881048 Jan  1  1980 wearables-display
+-rwxr-xr-x  49 nobody nogroup  74827952 Jan  1  1980 web-search
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 wendy-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24832544 Jan  1  1980 withings
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 wix-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 workouter-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 xero-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23134480 Jan  1  1980 zapier
+-rwxr-xr-x 898 nobody nogroup 177240312 Jan  1  1980 zendesk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25710656 Jan  1  1980 zocdoc
+-rwxr-xr-x   2 nobody nogroup  23106600 Jan  1  1980 zoom
+"use strict";
+
+{
+const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, growthChoices, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+function checkEvolutions() {
+  const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11};
+  return weaponIds.map(id => {
+    const world = createWorld(720,510,() => 0);
+    const {x,y} = world.player;
+    const target = addDummy(world,"golem",x+(id === "orb" ? 84 : 64),y);
+    const enabled = new Map();
+    const step = DATA.simulation.step;
+    const move = {x:0,y:0};
+    fire(world,id,5,true);
+    const shots = world.shots.items.filter(shot => shot.active);
+    let behavior = true;
+    if (id === "vacuum") {
+      behavior = target.damage === 26 && world.secondWaves.used === 1;
+      for (let i = 0; i < 14; i++) simulate(world,step,move,enabled);
+      behavior &&= target.damage === 26;
+      simulate(world,step,move,enabled);
+      behavior &&= target.damage === 42 && target.lastDamage === 16 && target.vx === 320;
+    } else {
+      if (id === "laser") {
+        behavior = shots.length === 2 && shots.every(shot => shot.damage === 48) && target.damage === 96;
+      }
+      if (id === "sugar") behavior = target.slowUntil === 1;
+      if (id === "marimba") behavior = shots.length === 7;
+      if (id === "orb") behavior = shots.length === 6 &&
+        shots.every(shot => Math.abs(Math.hypot(shot.x-x,shot.y-y)-84) < 1e-9);
+      for (let i = 0; i < 30 && !target.damage; i++) simulate(world,step,move,enabled);
+    }
+    const single = id === "vacuum" ? shots[0]?.damage : target.lastDamage;
+    return {name:DATA.evolutions[id].name,passed:behavior && single === expected[id],
+      message:"進化の単発ダメージまたは特殊効果が不一致"};
+  });
+}
+
+function runGameAssertions({contentOnly = false, injectError = false} = {}) {
+  const fixture = (random = () => 0) => {
+    const world = createGame(720,510,random,{});
+    setPhase(world,"playing");
+    world.nextSpawn = Infinity;
+    return world;
+  };
+  const legacyFixture = () => {
+    const world = fixture();
+    world.midbossSpawnedAt = world.linesStartedAt = world.ringStartedAt = 0;
+    return world;
+  };
+  const tick = (world, x = 0) => simulate(world,1/60,{x,y:0},world.enabled);
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const results = [];
+  const check = (name, test) => {
+    try {
+      test();
+      results.push({name,passed:true});
+    } catch (error) {
+      results.push({name,passed:false,message:error.message});
+    }
+  };
+
+  if (contentOnly) {
+    checkContent(check,legacyFixture,tick,assert);
+    checkV8(check,fixture,tick,assert);
+    checkV9(check,fixture,tick,assert);
+    return results;
+  }
+
+  if (injectError) check("非致命的エラーはログのみ", () => {
+    const before = Hoshikuzu.errors.nonFatal;
+    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+    assert(Hoshikuzu.errors.nonFatal === before+1 && !Hoshikuzu.errors.fatal && document.getElementById("error").hidden,
+      "非致命的エラーの記録またはバナー表示が不一致");
+  });
+  check("スローモーション中も1/60固定・300秒でクリア", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.hitStopEnabled = false;
+    world.ticks = 17998;
+    world.time = world.ticks/60;
+    world.bossSpawnedAt = world.eliteSpawnedAt = 0;
+    const target = addEnemy(world,"golem",0,0,eliteOptions);
+
+exec
+/bin/bash -lc "rg -n 'checkContent\\(' js/selftest.js; ls -d /opt/* /usr/lib/*chrom* /tmp/*chrom* 2>/dev/null; sed -n '1,100p' /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+66:    checkContent(check,legacyFixture,tick,assert);
+219:  checkContent(check,legacyFixture,tick,assert);
+268:function checkContent(check, fixture, tick, assert) {
+/opt/hatch
+/opt/hatch-image
+/opt/hatch-private
+/opt/meta-chromium
+/opt/muse
+/tmp/hz-chrome-BPCgzU
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/js/save.js
+diff --git a/js/save.js b/js/save.js
+index a5360d4e5d4e5e1051c974187d84e155044c0120..81eea8db62a7665258ec55ec6f169fbb5166c645
+--- a/js/save.js
++++ b/js/save.js
+@@ -81,7 +81,8 @@
+         data = defaults();
+         try {
+           const target = storage();
+-          target.setItem(`${key}-corrupt-${Math.floor(Date.now()/1000)}`,raw);
++          const suffix = String(Math.floor(Math.random()*10000)).padStart(4,"0");
++          target.setItem(`${key}-corrupt-${Date.now()}-${suffix}`,raw);
+           api.save();
+         } catch {
+           // Keep the original if the backup cannot be written.
+@@ -95,6 +96,13 @@
+       try {
+         const target = storage();
+         if (!target) return false;
++        let storedVersion;
++        try { storedVersion = JSON.parse(target.getItem(key))?.version; }
++        catch { /* A failed read or parse still permits a write attempt. */ }
++        if (typeof storedVersion === "number" && storedVersion > version) {
++          readOnly = true;
++          return false;
++        }
+         target.setItem(key,JSON.stringify(data));
+         return true;
+       } catch { return false; }
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/js/selftest.js
+diff --git a/js/save.js b/js/save.js
+index a5360d4e5d4e5e1051c974187d84e155044c0120..81eea8db62a7665258ec55ec6f169fbb5166c645
+--- a/js/save.js
++++ b/js/save.js
+@@ -81,7 +81,8 @@
+         data = defaults();
+         try {
+           const target = storage();
+-          target.setItem(`${key}-corrupt-${Math.floor(Date.now()/1000)}`,raw);
++          const suffix = String(Math.floor(Math.random()*10000)).padStart(4,"0");
++          target.setItem(`${key}-corrupt-${Date.now()}-${suffix}`,raw);
+           api.save();
+         } catch {
+           // Keep the original if the backup cannot be written.
+@@ -95,6 +96,13 @@
+       try {
+         const target = storage();
+         if (!target) return false;
++        let storedVersion;
++        try { storedVersion = JSON.parse(target.getItem(key))?.version; }
++        catch { /* A failed read or parse still permits a write attempt. */ }
++        if (typeof storedVersion === "number" && storedVersion > version) {
++          readOnly = true;
++          return false;
++        }
+         target.setItem(key,JSON.stringify(data));
+         return true;
+       } catch { return false; }
+diff --git a/js/selftest.js b/js/selftest.js
+index 42f62747c6f6de8501aa8be7a825104d4eff6673..103230dcefe0eebccbbdab7b31b6d0127ed68f90
+--- a/js/selftest.js
++++ b/js/selftest.js
+@@ -69,6 +69,47 @@
+     return results;
+   }
+ 
++  const save = globalThis.HoshikuzuSave;
++  if (save) {
++    const {key,version} = DATA.save;
++    const withStorage = test => {
++      const previous = save._storage;
++      const entries = new Map();
++      save._storage = {
++        getItem: id => entries.get(id) ?? null,
++        setItem: (id,raw) => entries.set(id,raw)
++      };
++      try {
++        save.load();
++        test(entries);
++      } finally {
++        save._storage = previous;
++        save.load();
++      }
++    };
++    check("別タブが書いた新しいセーブを保護", () => withStorage(entries => {
++      assert(save.save() && JSON.parse(entries.get(key)).version === version,"現行版の保存に失敗");
++      const newer = JSON.stringify({version:99,dust:123});
++      entries.set(key,newer);
++      assert(save.save() === false && entries.get(key) === newer,"新しいセーブが保護されていない");
++      entries.delete(key);
++      assert(save.save() === false && !entries.has(key),"読み取り専用が維持されていない");
++    }));
++    check("破損バックアップキーはミリ秒と4桁の乱数", () => withStorage(entries => {
++      const raw = "{broken";
++      entries.set(key,raw);
++      const before = Date.now();
++      save.load();
++      const after = Date.now();
++      const prefix = `${key}-corrupt-`;
++      const backup = [...entries.keys()].find(id => id.startsWith(prefix));
++      const match = backup?.slice(prefix.length).match(/^(\d+)-\d{4}$/);
++      assert(match && Number(match[1]) >= before && Number(match[1]) <= after &&
++        entries.get(backup) === raw,"バックアップのキー形式または内容が不一致");
++      assert(JSON.parse(entries.get(key)).version === version,"破損セーブが復旧していない");
++    }));
++  }
++
+   if (injectError) check("非致命的エラーはログのみ", () => {
+     const before = Hoshikuzu.errors.nonFatal;
+     window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+
+exec
+/bin/bash -lc "ls /opt/meta-chromium; rg -n 'PUPPETEER_EXECUTABLE_PATH|chrom' .logs/codex-run54-perfguard.log | tail -8" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+MANIFEST.json
+README.md
+chrome
+chrome_100_percent.pak
+chrome_200_percent.pak
+chrome_crashpad_handler
+icudtl.dat
+libEGL.so
+libGLESv2.so
+libGLESv2_test.so
+libvk_swiftshader.so
+libvulkan.so.1
+locales
+resources.pak
+snapshot_blob.bin
+v8_context_snapshot.bin
+vk_swiftshader_icd.json
+225:     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+
+exec
+/bin/bash -lc "node <<'NODE'
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const events = new EventTarget();
+const context = {
+  document:{getElementById:()=>({hidden:true})}, HTMLScriptElement:class {},
+  ErrorEvent:class extends Event { constructor(type,{message}) { super(type); this.message = message; } },
+  addEventListener:events.addEventListener.bind(events),
+  dispatchEvent:events.dispatchEvent.bind(events)
+};
+context.window = context;
+for (const name of ['data','diagnostics','save','simulation','selftest']) {
+  const filename = 'js/'+name+'.js';
+  vm.runInNewContext(fs.readFileSync(filename,'utf8'),context,{filename});
+}
+const h = context.Hoshikuzu;
+const results = [...h.runGameAssertions({injectError:true}),...h.checkEvolutions(),...h.checkWeaponLevels()];
+assert.deepEqual(Array.from(results.filter(result=>"'!result.passed)),[]);
+assert.equal(results.filter(result=>/別タブ|破損バックアップ/.test(result.name)).length,2);
+console.log(results.length+'"'/'+results.length+' PASS (save: 2)');
+NODE
+node tests/regression.mjs --simulation" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "/opt/meta-chromium/chrome --version; rg -n 'const live|reportResults|selftest' js/scenes/UIScene.js | tail -15; sed -n '765,781p' tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 291ms:
+Muse Browser 158.0.8127.123 
+159:      if (gameplay.selftest) {
+253:    if (this.gameplay.selftest) return false;
+289:    this.overlay.setVisible(phase !== "title" && phase !== "playing" && !(this.gameplay.selftest && phase === "upgrade"));
+292:    } else if (phase === "upgrade" && !this.gameplay.selftest) {
+325:      if (!this.gameplay.selftest) {
+542:    const live = [
+547:    this.reportResults = [...checks,...live];
+549:    const failures = this.reportResults.filter(result => !result.passed);
+554:      `不変条件 ${this.reportResults.length-failures.length}/${this.reportResults.length} PASS\n`+
+
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,75);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/75\/75 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+
+ succeeded in 15515ms:
+74/74 PASS (save: 2)
+PASS v7 balance snapshot
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 72 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+exec
+/bin/bash -lc "node --input-type=module <<'NODE'
+import puppeteer from 'puppeteer-core';
+import {pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+const browser = await puppeteer.launch({executablePath:'/opt/meta-chromium/chrome',headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']});
+try {
+  for (const mode of ['demo','selftest']) {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(pathToFileURL(process.cwd()+'/index.html').href+'?'+mode);
+    if (mode === 'demo') {
+      await page.waitForFunction(() => Hoshikuzu.gameplay?.hud?.demoPanel?.selected);
+      console.log('Chromium ?demo PASS');
+    } else {
+      await page.waitForFunction(() => window.__hoshikuzuDebug?.state?.report?.includes('完走'),{timeout:60000});
+      const {selftest,phase} = await page.evaluate(() => __hoshikuzuDebug.state);
+      assert.equal(phase,'clear');
+      assert.deepEqual(selftest.filter(x => "'!x.passed),[]);
+      assert.equal(selftest.length,77);
+      console.log('"'Chromium ?selftest '+selftest.length+'/'+selftest.length+' PASS');
+    }
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+} finally { await browser.close(); }
+NODE" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 1244ms:
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+
+codex
+- `js/save.js` の `save()` は、書き込み直前に保存済みの `version` を確認します。現行版より大きい数値なら `readOnly` に切り替え、上書きせず `false` を返します。読み取りや JSON 解析に失敗した場合は、従来どおり書き込みを試みます。
+- 破損バックアップキーを `-corrupt-<ミリ秒>-<ランダム4桁>` に変更し、`js/selftest.js` に v99 の上書き防止とバックアップ形式のテストを追加しました。
+
+Node の selftest は追加2件を含め **74/74件 PASS**。実ブラウザの `?demo` と `?selftest` は、環境の起動制限により未確認です。既存のブラウザ回帰テストは、変更範囲外のため期待件数が75件のままです。
+tokens used
+27,739
+- `js/save.js` の `save()` は、書き込み直前に保存済みの `version` を確認します。現行版より大きい数値なら `readOnly` に切り替え、上書きせず `false` を返します。読み取りや JSON 解析に失敗した場合は、従来どおり書き込みを試みます。
+- 破損バックアップキーを `-corrupt-<ミリ秒>-<ランダム4桁>` に変更し、`js/selftest.js` に v99 の上書き防止とバックアップ形式のテストを追加しました。
+
+Node の selftest は追加2件を含め **74/74件 PASS**。実ブラウザの `?demo` と `?selftest` は、環境の起動制限により未確認です。既存のブラウザ回帰テストは、変更範囲外のため期待件数が75件のままです。

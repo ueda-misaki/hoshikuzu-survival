@@ -1,0 +1,3 @@
+Scenario: trusted field tap, running AudioContext, two triangle melody starts observed; senbei Lv3, vacuum Lv3, laser Lv3, sugar Lv3; 150 moving slime dummies added via Hoshikuzu.addDummy; then summon boss
+During the boss window: evolve vacuum and repeatedly recharge its ultimate
+Profiling failed: Crowd fell to 96 nearby slime dummies during the boss window (minimum 100)

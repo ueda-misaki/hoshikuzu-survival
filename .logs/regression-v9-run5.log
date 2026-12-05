@@ -1,0 +1,17 @@
+PASS v7 balance snapshot
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+PASS nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+PASS demo fires every weapon and evolution and shows control/log states
+PASS demo encounters: boss warning/descent/bar, rush, elite, crow and pickup
+PASS v8 demo buttons reach the simulation and bomb pickup detonates
+PASS enemy density LOD uses separate entry and release thresholds
+PASS defeat result and retry retain the Phaser pools
+PASS v9 title version and renderer
+PASS v9 save defaults, earn, purchase limits, corrupt backup and reset
+PASS v9 meta, workshop, draft pause, revive and one result per run
+PASS v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles
+PASS selftest autopilot finishes and all browser/simulation invariants pass
+16/16 regression checks passed

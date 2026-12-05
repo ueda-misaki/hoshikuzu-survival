@@ -1,0 +1,20 @@
+指示52 計測結果。Node VM でイベント順を制御したモデル再現。実ブラウザの試行を記録したものではない。
+A 修正前: 同梱 Phaser の pre-update 前に demo-dust を押すと stub の入力配送はハンドラを呼ばず、pre-update 後の demo-meta-max のみ届く。dust=0。登録後に demo-dust を押すと dust=10000。
+A 修正後: テストの待機述語は pre-update 前 false、後 true。demo-dust と demo-meta-max の両ハンドラが呼ばれ、dust=10000、全8ノードが上限値。
+B 修正前の記録順:
+  1–7 audio.voice.levelup, bosswarn, midbosswarn, clear, death, revive, endless
+  8 audio.sample
+  9 audio.music (ベースライン)
+  10–32 error / test error 0–22
+  33 audio.voice.ult / TypeError: Failed to fetch
+  34 unhandledrejection / test rejection
+  期待値は33。33に達した時点の末尾は音声エラーで、注入した rejection 配信後は34。最終リング20件の先頭は test error 5。
+B 修正後の記録順:
+  1–9 同上
+  10 audio.voice.ult / TypeError: Failed to fetch (ベースライン)
+  11–33 error / test error 0–22
+  34 unhandledrejection / test rejection
+  期待値34と一致。最終リング20件の先頭は test error 4、末尾は test rejection、fatal=false。
+node tests/regression.mjs --simulation: PASS (72 assertions + 各シミュレーション回帰と300秒完走)
+node --check (tests/regression.mjs, js/audio.js) / git diff --check: PASS
+ブラウザ: 既定ランチャーは unshare: Operation not permitted。/opt/meta-chromium/chrome は Hatch WebGL domain policy is required for browser startup。回帰 A/B、?demo、?selftest の実ブラウザ検証は未確認。

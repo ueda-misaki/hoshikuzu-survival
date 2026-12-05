@@ -76,9 +76,16 @@ function pool(scene,count,depth,number = false) {
   return children;
 }
 
-function props(scene) {
+// Fixed seeds keep the same workshop layout across runs.
+function sample(seed) {
+  return (Math.imul(seed ^ (seed >>> 16),0x45d9f3b) >>> 0)/0x100000000;
+}
+
+function props(scene,world) {
   const art = scene.make.graphics({add:false});
-  const types = ["crate","table","sack"];
+  const types = ["crate","table","sack","kiln","sign"];
+  const workshop = ["prop-crates","prop-sacks","prop-kiln","prop-sign"];
+  const fallback = ["crate","sack","kiln","sign"];
   for (const type of types) {
     art.clear().fillStyle(0x634934,0.22).fillEllipse(51,76,92,22);
     if (type === "sack") {
@@ -86,6 +93,14 @@ function props(scene) {
       art.fillStyle(0xd7bc91).fillRoundedRect(26,25,47,48,15).fillEllipse(49,26,30,14);
       art.lineStyle(3,0x92724d).lineBetween(34,30,64,30);
       art.fillStyle(0xf2deae).fillEllipse(50,53,22,18);
+    } else if (type === "kiln") {
+      art.fillStyle(0xa56950).fillRoundedRect(18,16,64,66,22);
+      art.fillStyle(INK).fillRoundedRect(32,40,36,38,14);
+      art.fillStyle(0xe58b48).fillTriangle(38,72,53,51,61,72);
+    } else if (type === "sign") {
+      art.fillStyle(0x875b42).fillRect(45,24,10,57);
+      art.fillStyle(0xb8855c).fillRoundedRect(19,20,62,32,5);
+      art.lineStyle(3,INK).lineBetween(29,32,69,32).lineBetween(33,41,65,41);
     } else {
       const table = type === "table";
       const width = table ? 94 : 64, x = (100-width)/2;
@@ -98,8 +113,27 @@ function props(scene) {
     art.generateTexture(type,100,92);
   }
   art.destroy();
+  const clearance = 260, margin = 105;
+  const positions = [];
+  for (let i = 0, count = 0; count < 12; i++) {
+    const x = margin+sample(82471+i*7919)*(world.width-2*margin);
+    const y = margin+sample(39181+i*10937)*(world.height-2*margin);
+    if (Math.hypot(x-world.width/2,y-world.height/2) < clearance ||
+        positions.some(prop => Math.hypot(x-prop.x,y-prop.y) < margin*2)) continue;
+    const type = count % workshop.length;
+    const key = scene.textures.exists(workshop[type]) ? workshop[type] : fallback[type];
+    const prop = scene.add.image(x,y,key).setDepth(-8).setAlpha(0.82);
+    prop.setScale(96/Math.max(prop.width,prop.height));
+    positions.push(prop);
+    count++;
+  }
   for (let i = 0; i < 42; i++) {
-    scene.add.image(105+i*389%2390,105+i*613%2390,types[i%3]).setDepth(-8)
+    // The workshop art takes priority for crates and sacks. Keep the old tables.
+    if (i%3 !== 1) continue;
+    const x = margin+i*389%(world.width-2*margin), y = margin+i*613%(world.height-2*margin);
+    if (Math.hypot(x-world.width/2,y-world.height/2) < clearance ||
+        positions.some(prop => Math.hypot(x-prop.x,y-prop.y) < margin)) continue;
+    scene.add.image(x,y,"table").setDepth(-8)
       .setScale(0.7+i%5*0.12).setRotation((i%7-3)*0.12).setAlpha(0.62);
   }
 }
@@ -112,7 +146,7 @@ class WorldView {
     this.bg = scene.add.tileSprite(0,0,world.width,world.height,
       scene.textures.exists("bg-pattern") ? "bg-pattern" : "__WHITE").setOrigin(0).setAlpha(0.18).setDepth(-10);
     this.bg.setTileScale(320/this.bg.frame.width,320/this.bg.frame.height);
-    props(scene);
+    props(scene,world);
     this.g = scene.add.graphics().setDepth(1);
     this.midbossGlow = scene.add.graphics().setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
     this.over = scene.add.graphics().setDepth(9);
@@ -120,6 +154,7 @@ class WorldView {
     this.target = scene.add.zone(world.player.x,world.player.y,1,1);
     this.camera.startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
     this.player = scene.add.image(0,0,"__WHITE").setDepth(8);
+    this.bossWalk = scene.anims.get("enemy-boss-walk");
     this.playerWalk = scene.anims.get("player-walk");
     this.enemyWalk = {
       slime:scene.anims.get("enemy-slime-walk"),
@@ -134,6 +169,23 @@ class WorldView {
     this.notes = pool(scene,P.noteCapacity,2);
     this.shotNotes = pool(scene,DATA.limits.shots,3);
     this.gems = pool(scene,DATA.limits.dust,6);
+    this.gemGlows = pool(scene,DATA.limits.dust,5);
+    this.ultGlows = pool(scene,DATA.ultimates.orb.count+12,0);
+    for (const glow of this.gemGlows) glow.setBlendMode(Phaser.BlendModes.ADD);
+    for (const glow of this.ultGlows) glow.setBlendMode(Phaser.BlendModes.ADD);
+    this.falls = pool(scene,DATA.ultimates.orb.count*2,5);
+    this.frost = pool(scene,DATA.limits.enemies,4.1);
+    this.frostUsed = 0;
+    this.ultGlowUsed = 0;
+    this.gemGlowUsed = 0;
+    this.revive = scene.add.image(0,0,"fx-levelup").setDepth(10);
+    this.snow = pool(scene,60,12);
+    for (let i = 0; i < this.snow.length; i++) {
+      this.snow[i].setTexture("glow-dot").setScrollFactor(0)
+        .setDisplaySize(4+sample(14191*(i+1))*12,4+sample(14191*(i+1))*12);
+    }
+    this.snowVignette = scene.add.image(0,0,"snow-vignette").setOrigin(0).setScrollFactor(0).setDepth(12)
+      .setDisplaySize(this.camera.width,this.camera.height).setVisible(false);
     this.heals = pool(scene,DATA.limits.enemies,6);
     this.bombs = pool(scene,DATA.items.bomb.capacity,6);
     this.enemyShots = pool(scene,DATA.limits.enemyShots,7);
@@ -166,6 +218,13 @@ class WorldView {
     this.shake = 0;
     this.densityLod = false;
     this.level = world.level;
+    this.lastUltimate = null;
+    this.marimbaUntil = -Infinity;
+    this.reviveAt = null;
+    for (const fall of this.falls) {
+      fall.target = null;
+      fall.setVisible(false);
+    }
   }
 
   sync(pool,objects,paint) {
@@ -196,7 +255,7 @@ class WorldView {
       angle = stride ? enemy.moveX/stride*animation.tilt : 0;
       const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
       const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
-      const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+      const breath = enemy.type === "boss" && !(this.animEnabled && this.bossWalk) ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
       sx = pop*breath*(1+(animation.squashX-1)*hit);
       sy = pop*breath*(1+(animation.squashY-1)*hit);
       if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
@@ -211,12 +270,22 @@ class WorldView {
       const preferred = enemyPose(world,enemy,phase);
       pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
     }
+    let frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+    if (enemy.type === "boss" && this.animEnabled && this.bossWalk) {
+      pose = this.bossWalk.key;
+      const dashing = world.time >= enemy.dashStart && world.time < enemy.dashEnd;
+      frame = dashWarning ? 2 : dashing ? 3 : moving ? animationFrame(this.bossWalk,world.time-enemy.spawnedAt) : 0;
+    }
     const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
-    const frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
     if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
       .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
     display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
       enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+    if (this.whiteout && !flash && this.scene.textures.exists(pose+"-flash")) {
+      const overlay = this.frost[this.frostUsed++];
+      display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
+        0.28,angle,sx,sy,frame);
+    }
   }
 
   dissolve(image,item) {
@@ -241,7 +310,12 @@ class WorldView {
       P.noteSize,item.life/P.noteLife);
   }
 
-  gem(image,item) { display(image,this.texture("gem"),item.x,item.y,item.size); }
+  gem(image,item) {
+    display(image,this.texture("gem"),item.x,item.y,item.size);
+    if (this.glowsEnabled && !this.densityLod) {
+      display(this.gemGlows[this.gemGlowUsed++],"glow-dot",item.x,item.y,P.glow.gemSize,P.glow.alpha);
+    }
+  }
   heal(image,item) { display(image,this.texture("item-onigiri"),item.x,item.y,DATA.events.heal.size); }
 
   bomb(image,item) {
@@ -289,6 +363,9 @@ class WorldView {
           const r = ((j*0.381+world.time*1.8)%1)*range;
           g.fillCircle(player.x+Math.cos(a)*r,player.y+Math.sin(a)*r,2);
         }
+      } else if (shot.kind === "ultdrill") {
+        wedge(g,x,y,DATA.ultimates.senbei.radius,age*P.senbeiSpin,2*Math.PI/3,GOLD,1,true);
+        this.ultimateGlow(x,y);
       } else if (shot.kind === "senbei") {
         const radius = 13*(shot.evolution?.sizeScale ?? 1);
         if (!visual.reduced) {
@@ -304,6 +381,121 @@ class WorldView {
     }
   }
 
+  ultimateGlow(x,y,size = P.glow.ultSize,fade = 1) {
+    if (!this.glowsEnabled || this.ultGlowUsed === this.ultGlows.length) return;
+    display(this.ultGlows[this.ultGlowUsed++],"glow-dot",x,y,size,P.glow.alpha*fade);
+  }
+
+  shockwave(x,y,radius,fade) {
+    ring(this.over,x,y,radius,0xd4a754,fade,12);
+    ring(this.over,x,y,radius,0xfff6d2,fade,4);
+  }
+
+  starfalls(world) {
+    const g = this.over, radius = DATA.ultimates.orb.radius;
+    for (const target of world.ult.starfalls) {
+      let free;
+      let tracked = false;
+      for (const fall of this.falls) {
+        if (fall.target === target) {
+          tracked = true;
+          break;
+        }
+        if (!fall.target) free ??= fall;
+      }
+      if (!tracked && free) free.target = target;
+    }
+    // Sim removes the entries at impact. Retain the previously seen position for the burst.
+    for (const fall of this.falls) {
+      if (!fall.target) continue;
+      const {x,y,at} = fall.target;
+      const age = world.time-at;
+      if (age < 0) {
+        ring(g,x,y,radius,0x9f608f,0.65,3);
+        star(g,x,y,radius*0.45,-Math.PI/2,0x6c416d,0.48);
+      } else if (age < DATA.v4.burstLife) {
+        const progress = age/DATA.v4.burstLife;
+        display(fall,"fx-burst",x,y,radius*(1+progress),1-progress);
+        this.ultimateGlow(x,y,P.glow.ultSize,1-progress);
+      } else {
+        fall.target = null;
+        fall.setVisible(false);
+      }
+    }
+  }
+
+  ultimateCast(cast,player) {
+    const {weapon,t,duration,angle} = cast;
+    const fade = 1-clamp(t/duration,0,1);
+    if (weapon === "vacuum") {
+      const x = cast.x ?? player.x, y = cast.y ?? player.y;
+      this.shockwave(x,y,DATA.ultimates.vacuum.range*(1-fade),fade);
+      this.ultimateGlow(x,y,P.glow.ultSize,fade);
+    } else if (weapon === "laser") {
+      const {length,width} = DATA.ultimates.laser;
+      const x = player.x+Math.cos(angle)*length, y = player.y+Math.sin(angle)*length;
+      this.over.lineStyle(width,0xc45680,0.85).lineBetween(player.x,player.y,x,y);
+      this.over.lineStyle(width/3,0xfff7df,0.95).lineBetween(player.x,player.y,x,y);
+      star(this.over,x,y,width,angle,0xfff7df,0.9);
+      this.ultimateGlow(player.x,player.y);
+      this.ultimateGlow(x,y);
+    } else if (weapon === "sugar") {
+      this.whiteout = true;
+    }
+  }
+
+  ultimates(world) {
+    const {ult,player} = world;
+    this.whiteout = false;
+    if (!ult) return;
+    if (ult.lastFired !== this.lastUltimate) {
+      this.lastUltimate = ult.lastFired;
+      if (ult.lastFired?.weapon === "marimba") {
+        this.marimbaX = player.x;
+        this.marimbaY = player.y;
+        const {count,perSecond} = DATA.ultimates.marimba;
+        this.marimbaUntil = ult.lastFired.at+count/perSecond;
+      }
+    }
+    if (ult.active) this.ultimateCast(ult.active,player);
+    // The newest cast is active; older casts can still be ticking in parallel.
+    if (ult.casts) for (const cast of ult.casts) {
+      if (cast !== ult.active) this.ultimateCast(cast,player);
+    }
+    if (world.time < this.marimbaUntil) this.ultimateGlow(this.marimbaX,this.marimbaY,P.glow.ultSize/2);
+    this.starfalls(world);
+  }
+
+  snowfall(time,enabled) {
+    const {width,height} = this.camera;
+    const visible = this.whiteout && enabled;
+    this.snowVignette.setVisible(visible);
+    if (!visible && !this.snowVisible) return;
+    this.snowVisible = visible;
+    for (let i = 0; i < this.snow.length; i++) {
+      const flake = this.snow[i];
+      flake.setVisible(visible);
+      if (!visible) continue;
+      const x = (sample(22777*(i+1))+time*(0.025+i%4*0.008))%1;
+      const y = (sample(13759*(i+1))+time*(0.12+i%5*0.035))%1;
+      flake.setPosition(x*width,y*height).setAlpha(0.36+i%4*0.12);
+    }
+  }
+
+  revival(world) {
+    if (world.reviveAt !== this.reviveAt) {
+      this.reviveAt = world.reviveAt;
+      this.reviveX = world.player.x;
+      this.reviveY = world.player.y;
+    }
+    const progress = this.reviveAt == null ? 1 : (world.time-this.reviveAt)/DATA.v4.levelupLife;
+    this.revive.setVisible(progress < 1);
+    if (progress >= 1) return;
+    this.shockwave(this.reviveX,this.reviveY,DATA.meta.nodes.revive.radius*progress,1-progress);
+    display(this.revive,"fx-levelup",this.reviveX,this.reviveY-18,118,1-progress,0,1+progress);
+    this.ultimateGlow(this.reviveX,this.reviveY,P.glow.ultSize,1-progress);
+  }
+
   render(world) {
     this.world = world;
     this.densityLod = this.densityLod
@@ -313,6 +505,12 @@ class WorldView {
     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
     this.midbossGlow.clear();
     this.bombFlash.clear();
+    this.glowsEnabled = !visual.reduced;
+    const oldFrost = this.frostUsed, oldUltGlows = this.ultGlowUsed, oldGemGlows = this.gemGlowUsed;
+    this.frostUsed = this.ultGlowUsed = this.gemGlowUsed = 0;
+    this.ultimates(world);
+    this.revival(world);
+    this.snowfall(world.time,!visual.reduced);
     this.animEnabled = Hoshikuzu.presentationFlags?.anim !== false;
     if (world.time > this.playerMotionTime) {
       this.playerWalkTime = world.movingPlayer
@@ -357,6 +555,9 @@ class WorldView {
     this.sync(this.bursts,world.bursts.items,this.burst);
     for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
     this.sync(this.gems,world.dust.items,this.gem);
+    for (let i = this.gemGlowUsed; i < oldGemGlows; i++) this.gemGlows[i].setVisible(false);
+    for (let i = this.ultGlowUsed; i < oldUltGlows; i++) this.ultGlows[i].setVisible(false);
+    for (let i = this.frostUsed; i < oldFrost; i++) this.frost[i].setVisible(false);
     this.sync(this.heals,world.heals.items,this.heal);
     this.sync(this.bombs,world.bombs.items,this.bomb);
     this.sync(this.enemyShots,world.enemyShots.items,this.enemyShot);

@@ -13,11 +13,28 @@ const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
 const context = {};
 context.window = context;
 runInNewContext(load('js/data.js'),context);
-const {WORLD,presentation,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+const {WORLD,presentation,ultimates,meta,endless,save,voice,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
 assert.deepStrictEqual(balance,baseline);
 console.log('PASS v7 balance snapshot');
 
 if (simulationOnly) {
+  for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {
+    let config;
+    const rendererContext = {
+      Hoshikuzu:{DATA:context.Hoshikuzu.DATA,errors:{}},
+      URLSearchParams,location:{protocol,search:''},
+      document:{documentElement:{style:{setProperty(){}}}},
+      Phaser:{
+        AUTO:0,CANVAS:1,Scale:{},
+        Game:class { constructor(options) { config = options; } }
+      }
+    };
+    rendererContext.window = rendererContext;
+    runInNewContext(load('js/main.js'),rendererContext,{filename:'main.js'});
+    assert.equal(config.type,expected,protocol);
+  }
+  console.log('PASS file selects CANVAS and HTTP(S) selects Phaser AUTO');
+
   const events = new EventTarget();
   const error = {hidden:true};
   Object.assign(context,{
@@ -132,10 +149,10 @@ if (simulationOnly) {
 const {default:puppeteer} = await import('puppeteer-core');
 const browser = await puppeteer.launch({
   executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
-  headless:true,pipe:true,args:['--no-sandbox','--disable-gpu']
+  headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
 });
 
-let failed = 0;
+let failed = 0, passed = 1;
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
 const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
 const banner = page => page.$eval('#error',el => !el.hidden);
@@ -169,8 +186,17 @@ async function tap(page,id,touch = false) {
 
 const wait = (page,expression,...args) => page.waitForFunction(expression,{timeout:12000},...args);
 
+async function waitForDemoTab(page,tab,ids) {
+  // The button map is populated before Phaser registers the hit targets.
+  await wait(page,(tab,ids) => {
+    const hud = Hoshikuzu.gameplay.hud;
+    return hud.demoPanel.selected === tab &&
+      ids.every(id => hud.input._list.includes(hud.buttons.get(id)?.background));
+  },tab,ids);
+}
+
 async function check(name,test) {
-  try { await test(); console.log('PASS '+name); }
+  try { await test(); passed++; console.log('PASS '+name); }
   catch (error) { failed++; console.error('FAIL '+name+'\n'+error.stack); }
 }
 
@@ -312,6 +338,9 @@ try {
   await check('nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner',async () => {
     const {page} = await pageFor('diagnostics');
     await tap(page,'start');
+    await wait(page,() => __hoshikuzuDebug.state.phase === 'playing');
+    // Expected file:// fallback entries must settle before the exact count check.
+    await page.evaluate(() => Hoshikuzu.gameplay.sound.whenLoadsSettled());
     const before = await state(page), count = await tally(page);
     await page.evaluate(() => {
       for (let i = 0; i < 23; i++) window.dispatchEvent(new ErrorEvent('error',{message:'test error '+i}));
@@ -350,7 +379,9 @@ try {
     }
     await tap(page,'stop');
     await tap(page,'tab-effects');
-    for (const key of ['damage-numbers','hit-stop','show-combo','slow-motion','effects']) await tap(page,key);
+    const toggles = ['damage-numbers','hit-stop','show-combo','slow-motion','effects'];
+    await waitForDemoTab(page,'effects',toggles);
+    for (const key of toggles) await tap(page,key);
     assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.world.visual.reduced),true);
     await tap(page,'demo-log');
     await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error',{message:'demo log probe'})));
@@ -520,6 +551,218 @@ try {
     await page.close();
   });
 
+  await check('v9 title version and renderer',async () => {
+    const {page} = await pageFor();
+    await wait(page,() => __hoshikuzuDebug.button('start'));
+    const display = await page.evaluate(() => ({
+      renderer:__hoshikuzuDebug.state.renderer,
+      expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
+      version:Hoshikuzu.gameplay.title.children.list.some(group =>
+        group.list?.some(child => child.text === 'Ver 2.0.0'))
+    }));
+    assert.equal(display.renderer,display.expected);
+    assert.equal(display.version,true);
+    await page.close();
+  });
+
+  await check('v9 save defaults, earn, purchase limits, corrupt backup and reset',async () => {
+    const {page} = await pageFor();
+    const result = await page.evaluate(() => {
+      const save = HoshikuzuSave, {meta,save:{key,version}} = Hoshikuzu.DATA;
+      localStorage.removeItem(key);
+      const first = structuredClone(save.load());
+      const mods = save.mods();
+      const insufficient = save.buy('speed');
+      const {costs,max} = meta.nodes.speed;
+      const dust = costs.reduce((sum,cost) => sum+cost,0)+costs[0];
+      save.earn({dust,time:300,cleared:true});
+      save.earn({dust:1,time:50,died:true});
+      const earned = structuredClone(save.load());
+      const purchases = Array.from({length:max},() => save.buy('speed'));
+      const capped = save.buy('speed');
+      const bought = structuredClone(save.load());
+      const broken = '{"dust":';
+      localStorage.setItem(key,broken);
+      const recovered = structuredClone(save.load());
+      const backup = Object.keys(localStorage).some(id =>
+        id.startsWith(key+'-corrupt-') && localStorage.getItem(id) === broken);
+      save.earn({dust,time:1});
+      save.buy('speed');
+      save.resetAll();
+      const reset = save.load();
+      for (const id of Object.keys(localStorage)) {
+        if (id === key || id.startsWith(key+'-corrupt-')) localStorage.removeItem(id);
+      }
+      return {first,mods,version,insufficient,dust,earned,purchases,capped,bought,max,
+        remaining:costs[0]+1,recovered,backup,reset};
+    });
+    assert.deepEqual(result.first,{
+      version:result.version,dust:0,totalDust:0,
+      nodes:Object.fromEntries(Object.keys(meta.nodes).map(id => [id,0])),
+      stats:{runs:0,clears:0,deaths:0,bestTime:0},
+      endless:{unlocked:false,records:[]},settings:{voice:true}
+    });
+    assert.deepEqual(result.mods,{speedMul:1,magnetAdd:0,hpAdd:0,xpMul:1,
+      armorMul:1,startLevel:0,revive:false,ultRateMul:1});
+    assert.deepEqual(result.earned.stats,{runs:2,clears:1,deaths:1,bestTime:300});
+    assert.equal(result.earned.endless.unlocked,true);
+    assert.equal(result.earned.dust,result.dust+1);
+    assert.equal(result.earned.totalDust,result.dust+1);
+    assert.equal(result.insufficient,false);
+    assert.ok(result.purchases.every(Boolean));
+    assert.equal(result.capped,false);
+    assert.equal(result.bought.nodes.speed,result.max);
+    assert.equal(result.bought.dust,result.remaining);
+    assert.equal(result.backup,true);
+    assert.deepEqual(result.recovered,result.first);
+    assert.deepEqual(result.reset,result.first);
+    await page.close();
+  });
+
+  await check('v9 meta, workshop, draft pause, revive and one result per run',async () => {
+    const {page,errors} = await pageFor('diagnostics');
+    const initial = await page.evaluate(() => {
+      const save = HoshikuzuSave, H = Hoshikuzu;
+      save.resetAll();
+      const {hp,maxHp,speed,magnet} = H.createGame(H.DATA.WORLD.width,H.DATA.WORLD.height,
+        Math.random,{}, {mods:save.mods()}).player;
+      for (const id of ['hp','speed','magnet','revive']) save.data.nodes[id] = 1;
+      save.data.nodes.startLevel = H.DATA.meta.nodes.startLevel.max;
+      save.save();
+      return {hp,maxHp,speed,magnet};
+    });
+    const {hp,speed,magnet} = baseline.player;
+    assert.deepEqual(initial,{hp,maxHp:hp,speed,magnet});
+    await tap(page,'workshop',true);
+    await capture(page,'workshop');
+    await tap(page,'workshop-back',true);
+    await tap(page,'start',true);
+    await wait(page,() => __hoshikuzuDebug.button('choice-0'));
+    const upgraded = await page.evaluate(() => {
+      const {hp,maxHp,speed,magnet} = Hoshikuzu.gameplay.world.player;
+      return {hp,maxHp,speed,magnet};
+    });
+    assert.deepEqual(upgraded,{hp:hp+meta.nodes.hp.per,maxHp:hp+meta.nodes.hp.per,
+      speed:speed*(1+meta.nodes.speed.per),magnet:magnet+meta.nodes.magnet.per});
+    for (let left = meta.nodes.startLevel.max; left > 0; left--) {
+      await wait(page,left => Hoshikuzu.gameplay.world.draftPending === left &&
+        __hoshikuzuDebug.button('choice-0'),left);
+      await sleep(140);
+      assert.equal((await state(page)).phase,'upgrade');
+      assert.equal((await state(page)).time,0);
+      await tap(page,'choice-0',true);
+    }
+    await wait(page,() => __hoshikuzuDebug.state.phase === 'playing' && __hoshikuzuDebug.state.time > 0);
+    const {revived,maxHp} = await page.evaluate(() => {
+      const H = Hoshikuzu, {world} = H.gameplay;
+      const defeat = () => H.hurtPlayer(world,world.player.maxHp*2);
+      const maxHp = world.player.maxHp;
+      defeat();
+      const revived = {used:world.reviveUsed,phase:world.phase,hp:world.player.hp};
+      world.player.invulnerableUntil = world.time;
+      world.dustCollected = 8;
+      defeat();
+      H.gameplay.finishRun(world);
+      H.gameplay.finishRun(world);
+      return {revived,maxHp};
+    });
+    assert.deepEqual(revived,{used:true,phase:'playing',hp:maxHp*meta.nodes.revive.per});
+    await wait(page,() => __hoshikuzuDebug.state.phase === 'defeat');
+    assert.deepEqual(await page.evaluate(() => {
+      const {dust,stats} = HoshikuzuSave.load();
+      return [dust,stats.runs,stats.deaths];
+    }),[8,1,1]);
+    assert.deepEqual(errors,[]);
+    await page.evaluate(() => HoshikuzuSave.resetAll());
+    await page.close();
+  });
+
+  await check('v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles',async () => {
+    const {page,errors} = await pageFor('demo&diagnostics');
+    await tap(page,'tab-v9');
+    await waitForDemoTab(page,'v9',['demo-dust','demo-meta-max','demo-meta-zero',
+      'demo-ult-vacuum','demo-cutin','demo-ult-laser','demo-voice-ult','demo-voice-toggle','demo-endless']);
+    await tap(page,'demo-dust');
+    await tap(page,'demo-meta-max');
+    const demoMeta = await page.evaluate(() => HoshikuzuSave.load());
+    assert.ok(demoMeta.dust >= 10000);
+    for (const [id,node] of Object.entries(meta.nodes)) assert.equal(demoMeta.nodes[id],node.max);
+    await tap(page,'demo-meta-zero');
+    assert.ok(await page.evaluate(() => Object.values(HoshikuzuSave.load().nodes).every(n => n === 0)));
+    await page.evaluate(() => {
+      const sound = Hoshikuzu.gameplay.sound, playVoice = sound.playVoice;
+      window.lastVoice = null;
+      sound.playVoice = name => {
+        window.lastVoice = name;
+        return playVoice(name);
+      };
+    });
+    await tap(page,'demo-ult-vacuum');
+    await wait(page,() => Hoshikuzu.gameplay.world.ult.lastFired?.weapon === 'vacuum' &&
+      Hoshikuzu.gameplay.hud.cutin.visible && window.lastVoice === 'ult');
+    await capture(page,'ultimate');
+    assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.world.ult.charge),0);
+    await tap(page,'demo-cutin');
+    await tap(page,'demo-ult-laser');
+    await wait(page,() => Hoshikuzu.gameplay.world.ult.lastFired?.weapon === 'laser');
+    assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.hud.cutin.visible),false);
+    await page.evaluate(() => { window.lastVoice = null; });
+    await tap(page,'demo-voice-ult');
+    await wait(page,() => window.lastVoice === 'ult');
+    if (target.protocol !== 'file:') {
+      await wait(page,() => Hoshikuzu.gameplay.sound.voiceState().loaded.ult);
+      assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.sound.playVoice('ult')),true);
+    }
+    await tap(page,'mute');
+    assert.deepEqual(await page.evaluate(async () => {
+      const sound = Hoshikuzu.gameplay.sound;
+      const played = await sound.playVoice('ult');
+      const {muted,playing} = sound.voiceState();
+      return [muted,playing,played];
+    }),[true,false,false]);
+    await tap(page,'mute');
+    if (target.protocol !== 'file:') {
+      assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.sound.playVoice('ult')),true);
+    }
+    await tap(page,'demo-voice-toggle');
+    assert.deepEqual(await page.evaluate(async () => {
+      const sound = Hoshikuzu.gameplay.sound;
+      const played = await sound.playVoice('ult');
+      const {enabled,muted,playing} = sound.voiceState();
+      return [enabled,muted,playing,played];
+    }),[false,false,false,false]);
+    await tap(page,'demo-endless');
+    await wait(page,() => __hoshikuzuDebug.state.mode === 'endless' &&
+      __hoshikuzuDebug.state.phase === 'playing');
+    const jump = seconds => page.evaluate(seconds => {
+      const H = Hoshikuzu, {world} = H.gameplay;
+      world.nextSpawn = Infinity;
+      world.enabled.clear();
+      world.bossSpawnedAt ??= 0;
+      world.midbossSpawnedAt ??= 0;
+      world.ticks = Math.round(seconds/H.DATA.simulation.step)-1;
+    },seconds);
+    await jump(baseline.difficulty.duration+1);
+    await wait(page,() => __hoshikuzuDebug.state.time > Hoshikuzu.DATA.difficulty.duration);
+    assert.equal((await state(page)).phase,'playing');
+    assert.match(await page.evaluate(() => Hoshikuzu.gameplay.hud.clock.text),/^05:\d{2}$/);
+    await jump(endless.bossFirst);
+    await wait(page,() => __hoshikuzuDebug.state.hud.boss);
+    assert.equal((await state(page)).boss.hp,baseline.enemies.boss.hp);
+    await page.evaluate(() => {
+      const H = Hoshikuzu, {world} = H.gameplay;
+      H.strike(world,world.boss,world.boss.hp);
+    });
+    await jump(endless.bossFirst+endless.bossEvery);
+    await wait(page,() => __hoshikuzuDebug.state.hud.boss &&
+      Hoshikuzu.gameplay.world.endless.bossCycle === 2);
+    assert.equal((await state(page)).boss.hp,baseline.enemies.boss.hp*endless.bossHpScale);
+    await capture(page,'endless-cycle');
+    assert.deepEqual(errors,[]);
+    await page.evaluate(() => HoshikuzuSave.resetAll());
+    await page.close();
+  });
+
   await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
     const {page,errors} = await pageFor('selftest');
     await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
@@ -527,9 +770,9 @@ try {
     assert.equal(s.phase,'clear',s.report);
     assert.equal(s.time,300);
     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
-    assert.equal(s.selftest.length,67);
+    assert.equal(s.selftest.length,77);
     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
-    assert.match(s.report,/67\/67 PASS/);
+    assert.match(s.report,/77\/77 PASS/);
     assert.deepEqual(errors,[]);
     assert.equal(await banner(page),false);
     await capture(page,'selftest-390x844');
@@ -538,4 +781,5 @@ try {
 } finally {
   await browser.close();
 }
+console.log(`${passed}/${passed+failed} regression checks passed`);
 if (failed) process.exitCode = 1;

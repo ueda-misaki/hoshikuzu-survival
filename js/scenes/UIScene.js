@@ -107,6 +107,8 @@ class UIScene extends Phaser.Scene {
       this.dashEdge = this.add.rectangle(0,0,1,1,dashRed).setVisible(false);
       this.hud = this.add.container(0,0);
       this.hud.add(this.add.rectangle(360,81,680,124,cream,0.96).setStrokeStyle(2,0x987452,0.65));
+      this.ultBar = this.add.graphics();
+      this.ultLabel = label(this,108,124,"",16,"#513326",true);
       this.bars = this.add.graphics();
       this.hud.add(this.bars);
       this.hp = label(this,107,33,"",26,"#3a2f2a",true);
@@ -117,10 +119,10 @@ class UIScene extends Phaser.Scene {
       this.face = this.add.image(66,79,"face-normal").setDisplaySize(65,65);
       const mute = button(this,this.hud,"mute",630,62,126,56,"ミュート",() => {
         const muted = gameplay.sound?.toggle();
-        if (!muted && gameplay.world.phase === "playing") gameplay.sound?.start(!gameplay.demo);
+        if (!muted && gameplay.world.phase === "playing") gameplay.sound?.start(gameplay.world.game);
         mute.name.setText(muted ? "ミュート解除" : "ミュート");
       },{size:17});
-      this.hud.add([this.hp,this.level,this.clock,this.kills,this.combo,this.face]);
+      this.hud.add([this.hp,this.level,this.clock,this.kills,this.combo,this.face,this.ultBar,this.ultLabel]);
       this.boss = label(this,360,158,DATA.enemies.boss.name,27,"#fff6e6",true).setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
       this.bossBar = this.add.graphics();
       this.midboss = label(this,360,158,DATA.enemies.midboss.name,27,"#fff6e6",true)
@@ -137,6 +139,13 @@ class UIScene extends Phaser.Scene {
       this.linesWarning = this.eventBanner("ラッシュライン 接近！");
       this.ringWarning = this.eventBanner("包囲リング 接近！");
       this.midbossWarning = this.eventBanner("窯番ゴーレム あらわる！");
+      this.milestone = this.eventBanner(`${DATA.difficulty.duration}秒突破！まだまだいけるよ`).setDepth(12);
+      this.cutin = this.add.container(W,465).setDepth(14).setVisible(false);
+      this.cutinImage = this.add.image(0,0,"face-normal").setOrigin(0,0.5);
+      this.cutinLabel = label(this,W*P.cutin.widthRatio/2,0,"",19,"#fff6e6",true)
+        .setOrigin(0.5).setAlign("center").setWordWrapWidth(W*P.cutin.widthRatio-22)
+        .setBackgroundColor("#6e3944").setPadding(9,5);
+      this.cutin.add([this.cutinImage,this.cutinLabel]);
       this.minimap = this.add.graphics();
       this.mapLabel = label(this,532,0,"マップ",20,"#fff6e6",true);
       this.mapBoss = this.add.circle(0,0,5,0xfa5464).setVisible(false);
@@ -176,6 +185,7 @@ class UIScene extends Phaser.Scene {
     this.ringWarning.setVisible(ring).setY(y);
     if (ring) y += 50;
     this.midbossWarning.setVisible(Boolean(entering)).setY(y);
+    this.milestone.setY(entering ? y+50 : y);
   }
 
   syncPhaseTint(world) {
@@ -191,7 +201,8 @@ class UIScene extends Phaser.Scene {
       alpha = previous.alpha+(alpha-previous.alpha)*blend;
     }
     if (world.boss?.active) {
-      alpha += 0.03*(1+Math.sin(world.time*tau/DATA.animation.breathPeriod))/2;
+      const pulse = world.time >= P.finalPhaseFrom ? 0.05 : 0.03;
+      alpha += pulse*(1+Math.sin(world.time*tau/DATA.animation.breathPeriod))/2;
     }
     this.phaseTint.setFillStyle(color,alpha);
   }
@@ -210,7 +221,7 @@ class UIScene extends Phaser.Scene {
     const tick = Math.round(world.time/DATA.simulation.step);
     if (this.midbossWorld !== world || this.midbossTracked !== midboss ||
         this.midbossSpawnedAt !== world.midbossSpawnedAt || tick < this.midbossTick) {
-      history.fill(stats.hp);
+      history.fill(midboss.maxHp ?? stats.hp);
       this.midbossWorld = world;
       this.midbossTracked = midboss;
       this.midbossSpawnedAt = world.midbossSpawnedAt;
@@ -224,7 +235,7 @@ class UIScene extends Phaser.Scene {
     history[tick%history.length] = midboss.hp;
     this.midbossTick = tick;
     if (visible) {
-      bossBar(this.midbossBar,midboss.hp,stats.hp,history[(tick+1)%history.length],pink);
+      bossBar(this.midbossBar,midboss.hp,midboss.maxHp ?? stats.hp,history[(tick+1)%history.length],pink);
     }
   }
 
@@ -301,14 +312,21 @@ class UIScene extends Phaser.Scene {
     } else if (phase === "clear" || phase === "defeat") {
       this.gameplay.sound?.stopMusic();
       this.panel(663,451);
-      this.centered(482,phase === "clear" ? "工房防衛クリア！" : "ゲームオーバー",43,"#513326",true);
-      this.rank = this.centered(567,world.bossDefeated ? "工房防衛成功！" :
-        phase === "clear" ? "守りきった！" : "次は守る！",38,"#a53e50",true)
+      const endless = world.mode === "endless";
+      this.centered(482,endless ? "エンドレス 結果" : phase === "clear" ? "工房防衛クリア！" :
+        "ゲームオーバー",43,"#513326",true);
+      const rank = endless ? (world.endlessPassed300 ? `${DATA.difficulty.duration}秒突破！` : "次はもっと遠くへ！")
+        : world.bossDefeated ? "工房防衛成功！" : phase === "clear" ? "守りきった！" : "次は守る！";
+      this.rank = this.centered(567,rank,38,"#a53e50",true)
         .setStroke("#e4ba85",4).setPadding(10).setRotation(-0.09);
       this.resultText = this.centered(645,"",30);
       this.centered(692,H.bossResult(world),24,"#8e3f52",true);
-      this.centered(742,world.bossDefeated ? "先輩、王さままで追い返せましたっ！" : world.line,24);
-      if (!this.gameplay.selftest) button(this,this.overlay,"retry",360,823,380,72,"もう一回！",() => this.gameplay.begin());
+      this.centered(742,!endless && world.bossDefeated ? "先輩、王さままで追い返せましたっ！" : world.line,24);
+      if (!this.gameplay.selftest) {
+        button(this,this.overlay,"retry",220,823,270,72,"もう一回！",() => this.gameplay.begin());
+        if (!this.gameplay.demo) button(this,this.overlay,"return-title",500,823,250,72,"タイトルへ",
+          () => this.gameplay.showTitle());
+      }
     }
   }
 
@@ -341,6 +359,62 @@ class UIScene extends Phaser.Scene {
     this.mapDraws = (this.mapDraws ?? 0)+1;
   }
 
+  showCutin(key,words,time) {
+    if (!H.presentationFlags.cutin || !this.textures.exists(key)) return;
+    this.cutinImage.setTexture(key);
+    const width = W*P.cutin.widthRatio;
+    const height = width*this.cutinImage.height/this.cutinImage.width;
+    this.cutinImage.setDisplaySize(width,height);
+    this.cutinLabel.setText(words).setY(height/2-12);
+    this.cutinAt = time;
+  }
+
+  syncRunPresentation(world,time,warning) {
+    if (this.presentationWorld !== world) {
+      this.presentationWorld = world;
+      this.cutinAt = this.milestoneUntil = -Infinity;
+      this.announcedBoss = this.announcedMidboss = this.lastCast = null;
+      this.lastBosses = {};
+      this.defeatedBosses = {};
+      this.passed300 = false;
+    }
+    const {sound} = this.gameplay;
+    if (warning && this.announcedBoss !== world.bossSpawnedAt) {
+      this.announcedBoss = world.bossSpawnedAt;
+      sound?.playVoice("bosswarn");
+    }
+    if (this.midbossWarning.visible && this.announcedMidboss !== world.midbossSpawnedAt) {
+      this.announcedMidboss = world.midbossSpawnedAt;
+      sound?.playVoice("midbosswarn");
+    }
+    for (const id of ["boss","midboss"]) {
+      const defeated = world[`${id}Defeated`];
+      if (!world[id] && defeated && (!this.defeatedBosses[id] || this.lastBosses[id]?.hp <= 0)) {
+        this.showCutin("cutin-triumph",`${DATA.enemies[id].name} 撃破！`,time);
+      }
+      this.lastBosses[id] = world[id];
+      this.defeatedBosses[id] = defeated;
+    }
+    const cast = world.ult.lastFired;
+    if (cast && this.lastCast !== cast) {
+      this.showCutin("cutin-attack",DATA.ultimates[cast.weapon].name,time);
+      sound?.playVoice("ult");
+      this.lastCast = cast;
+    }
+    const age = (time-this.cutinAt)/1000;
+    this.cutin.setVisible(H.presentationFlags.cutin && age < P.cutin.life);
+    if (this.cutin.visible) {
+      const progress = age/P.cutin.life;
+      const slide = Math.min(1,progress*5,(1-progress)*5);
+      this.cutin.setX(W-W*P.cutin.widthRatio*Phaser.Math.Easing.Cubic.Out(slide));
+    }
+    if (world.mode === "endless" && world.endlessPassed300 && !this.passed300) {
+      this.passed300 = true;
+      this.milestoneUntil = time+DATA.v4.bossEntry*1000;
+    }
+    this.milestone.setVisible(time < this.milestoneUntil);
+  }
+
   sync(world,time,elapsed) {
     if (this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
       this.shownPhase = world.phase;
@@ -350,12 +424,17 @@ class UIScene extends Phaser.Scene {
     }
     const {visual,player} = world;
     const remaining = Math.ceil(DATA.difficulty.duration-world.time);
-    const urgent = !this.gameplay.demo && remaining <= P.countdown;
+    const endless = world.mode === "endless";
+    const urgent = !endless && !this.gameplay.demo && remaining <= P.countdown;
+    const seconds = Math.floor(world.time);
+    const clock = endless ? [Math.floor(seconds/60),seconds%60].map(value =>
+      String(value).padStart(2,"0")).join(":") : this.gameplay.demo ? `${seconds}秒`
+      : urgent ? `あと${remaining}秒` : `${seconds} / ${DATA.difficulty.duration}秒`;
+    this.demoPanel?.root.setVisible(!world.game || world.phase === "playing");
     if (urgent && remaining !== this.remaining) this.clockPop = P.popLife;
     this.remaining = remaining;
     this.clockPop = Math.max(0,(this.clockPop ?? 0)-elapsed);
-    this.clock.setText(this.gameplay.demo ? `${Math.floor(world.time)}秒`
-      : urgent ? `あと${remaining}秒` : `${Math.floor(world.time)} / ${DATA.difficulty.duration}秒`)
+    this.clock.setText(clock)
       .setColor(urgent ? "#a53e50" : "#3a2f2a")
       .setScale(urgent ? 1+P.popScale*Math.sin(Math.PI*this.clockPop/P.popLife) : 1);
     visual.displayHp = player.hp === 0 ? 0 : visual.displayHp+(player.hp-visual.displayHp)*P.hpFollow;
@@ -374,6 +453,14 @@ class UIScene extends Phaser.Scene {
       visual.hpFlash > 0 && !visual.reduced ? 0xffefe3 : 0xc45c72,clamp(this.hpGhost/player.maxHp,0,1));
     if (fraction >= P.xpGlow) this.bars.fillStyle(0xffd870,0.32).fillRoundedRect(325,100,237,23,9);
     bar(this.bars,330,105,227,13,visual.displayXp,fraction >= P.xpGlow ? 0xffd870 : 0x90a36d);
+    const evolved = Array.from(world.enabled.values()).some(state => state.evolved);
+    const charge = clamp(world.ult.charge/world.ult.max,0,1);
+    this.ultLabel.setText(evolved ? "奥義" : "奥義 ・ 進化で解放").setAlpha(evolved ? 1 : 0.5);
+    this.ultBar.clear().setAlpha(evolved ? 1 : 0.5);
+    if (evolved) {
+      this.ultBar.fillStyle(0xffcb61,0.65*charge**4).fillRoundedRect(321,123,245,19,9);
+    }
+    bar(this.ultBar,330,127,227,11,charge,0xe9a145);
     const face = visual.damage > 0 ? "face-damage" : visual.happy > 0 ? "face-happy" : "face-normal";
     if (face !== this.face.texture.key && this.textures.exists(face)) this.face.setTexture(face).setDisplaySize(65,65);
     this.combo.setVisible(visual.showCombo && visual.combo > 0);
@@ -403,7 +490,7 @@ class UIScene extends Phaser.Scene {
       this.dashEdge.setAlpha(dashBright ? 0.88 : 0.23);
     }
     if (status.boss) {
-      bossBar(this.bossBar,boss.hp,bossData.hp,visual.bossGhost,dashBright ? dashRed : pink);
+      bossBar(this.bossBar,boss.hp,boss.maxHp ?? bossData.hp,visual.bossGhost,dashBright ? dashRed : pink);
     }
     const warnings = this.crowWarnings.clear();
     for (const warning of world.crowWarnings.items) if (warning.active) {
@@ -413,6 +500,7 @@ class UIScene extends Phaser.Scene {
       arrow(warnings,x,y,dx,dy);
     }
     this.syncEventWarnings(world,warnings,status.rush);
+    this.syncRunPresentation(world,time,status.warning);
     const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
     this.vignette.setAlpha(low ? (1+Math.cos(world.time*tau/P.vignettePeriod))/2*P.vignetteAlpha : 0);
     this.edge.clear();

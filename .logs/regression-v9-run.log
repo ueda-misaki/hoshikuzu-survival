@@ -1,0 +1,37 @@
+PASS v7 balance snapshot
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+PASS nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+FAIL demo fires every weapon and evolution and shows control/log states
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+false !== true
+
+    at file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:371:12
+    at async check (file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:190:9)
+    at async file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:358:3
+PASS demo encounters: boss warning/descent/bar, rush, elite, crow and pickup
+PASS v8 demo buttons reach the simulation and bomb pickup detonates
+PASS enemy density LOD uses separate entry and release thresholds
+PASS defeat result and retry retain the Phaser pools
+PASS v9 title version and renderer
+PASS v9 save defaults, earn, purchase limits, corrupt backup and reset
+FAIL v9 meta, workshop, draft pause, revive and one result per run
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  {
++   hp: 65,
+-   hp: 55,
+    phase: 'playing',
+    used: true
+  }
+
+    at file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:654:12
+    at async check (file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:190:9)
+    at async file:///home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:608:3
+PASS v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles
+PASS selftest autopilot finishes and all browser/simulation invariants pass
+14/16 regression checks passed

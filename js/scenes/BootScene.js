@@ -8,12 +8,14 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
     const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
       "enemy-rice","enemy-crow","enemy-boss","enemy-midboss","item-onigiri","item-bomb","gem","bg-pattern","fx-burst",
       "fx-levelup","fx-note","face-normal","face-damage","face-happy","title"];
+    const optional = ["cutin-attack","cutin-triumph","prop-crates","prop-sacks","prop-kiln","prop-sign"];
     const sheets = {
       "player-walk": {count:4,frameRate:8},
       "enemy-slime-walk": {count:4,frameRate:6},
-      "enemy-golem-walk": {count:2,frameRate:3}
+      "enemy-golem-walk": {count:2,frameRate:3},
+      "enemy-boss-walk": {count:4,columns:2,width:512,walkCount:2,frameRate:Hoshikuzu.DATA.presentation.bossAnim.frameRate}
     };
-    Promise.all([...names,...Object.keys(sheets)].map(name => new Promise(resolve => {
+    Promise.all([...names,...optional,...Object.keys(sheets)].map(name => new Promise(resolve => {
       const image = new Image();
       image.onload = () => {
         try {
@@ -38,13 +40,14 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
         if (!this.textures.exists(name)) this.fallback(name);
       }
       this.registerEnemyShot();
+      this.registerLightTextures();
       this.scene.start("GameScene");
     }).catch(error => Hoshikuzu.recordError("boot",error,true));
   }
 
-  registerAnimation(name,image,{count,frameRate}) {
-    const frameWidth = image.naturalWidth/count, frameHeight = image.naturalHeight;
-    if (!Number.isInteger(frameWidth) || frameWidth !== frameHeight) {
+  registerAnimation(name,image,{count,frameRate,columns = count,width,walkCount = count}) {
+    const frameWidth = image.naturalWidth/columns, frameHeight = image.naturalHeight/(count/columns);
+    if (!Number.isInteger(frameWidth) || frameWidth !== frameHeight || (width && image.naturalWidth !== width)) {
       throw new Error(`Invalid sprite sheet dimensions: ${name}`);
     }
     this.textures.addSpriteSheet(name,image,{frameWidth,frameHeight});
@@ -55,12 +58,12 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
     }
     for (const texture of variants) {
       for (let frame = 0; frame < count; frame++) {
-        texture.add(frame,0,frame*frameWidth,0,frameWidth,frameHeight);
+        texture.add(frame,0,frame%columns*frameWidth,Math.floor(frame/columns)*frameHeight,frameWidth,frameHeight);
       }
     }
     this.anims.create({
       key:name,
-      frames:this.anims.generateFrameNumbers(name,{start:0,end:count-1}),
+      frames:this.anims.generateFrameNumbers(name,{start:0,end:walkCount-1}),
       frameRate,
       repeat:-1
     });
@@ -137,6 +140,25 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
     g.fillStyle(0xffebbb).fillCircle(16,16,3);
     g.generateTexture("enemy-shot",32,32);
     g.destroy();
+  }
+
+  registerLightTextures() {
+    const size = 128, center = size/2;
+    const glow = this.textures.createCanvas("glow-dot",size,size);
+    const gradient = glow.context.createRadialGradient(center,center,0,center,center,center);
+    gradient.addColorStop(0,"#fff");
+    gradient.addColorStop(1,"rgba(255,255,255,0)");
+    glow.context.fillStyle = gradient;
+    glow.context.fillRect(0,0,size,size);
+    glow.refresh();
+
+    const vignette = this.textures.createCanvas("snow-vignette",size,size);
+    const edge = vignette.context.createRadialGradient(center,center,center*0.55,center,center,center);
+    edge.addColorStop(0,"rgba(255,255,255,0)");
+    edge.addColorStop(1,"rgba(255,255,255,0.42)");
+    vignette.context.fillStyle = edge;
+    vignette.context.fillRect(0,0,size,size);
+    vignette.refresh();
   }
 
   variant(name,image,color,suffix) {

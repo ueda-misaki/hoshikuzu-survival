@@ -1,0 +1,242 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24703-a486-7912-99ad-2744e444e740
+--------
+user
+# Codex 指示書 54 — perf-profile --ult の群衆ガード校正 (Issue #13、品質ループ第8回・修正ラン4)
+
+あなたはこのリポジトリの実装者です。変更してよいファイルは `tools/perf-profile.mjs` のみ。
+PLAN.md / SCHEMA.md は変更しない。git commit / push はしない。
+
+## 症状と原因（調整側の実測で切り分け済み）
+`node tools/perf-profile.mjs --ult` が2回とも群衆ガードで失敗する:
+「Crowd fell to 96 / 99 nearby slime dummies (minimum 100)」。
+真空ドラム奥義は設計上、半径 950 の衝撃波で敵を外向きに強ノックバック
+（520）するのが仕事であり、繰り返し発動すればダミーの数体が
+「ビュー＋64px」の帯の外に出るのは仕様通りの挙動。ダミーは全て生存して
+戻ってくる。つまりシナリオの前提（最大密度 150 体のうち 100 体が常に
+帯内にいること）が、奥義シナリオでは奥義自身の効果と矛盾している。
+ゲーム側の欠陥ではない。
+
+## 修正
+- --ult シナリオに限り、群衆ガードの下限を 100 → **90** に校正する
+  （代表シナリオの要求 40 を大きく上回り、計測の密度保証としては十分）。
+  --density（奥義なし）の下限 100 は変更しない。
+- 校正の理由をコード内コメントに明記する（奥義のノックバックが仕様上
+  ダミーを帯外へ押し出すため、と書く）。
+- **p95 の予算（125ms）や計測方法は一切変更しない。**
+- 修正後、node --check で構文を確認する（実測は調整側が行う）。
+
+## 完了報告
+- 変更箇所とコメントの内容を簡潔に。
+
+codex
+`tools/perf-profile.mjs` の群衆ガードを確認し、`--ult` の下限だけを変更して構文を検証します。
+exec
+/bin/bash -lc "rg -n '100|125|Crowd fell|--ult|--density' tools/perf-profile.mjs && git status --short" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 16ms:
+8:const INPUT_MS = 100;
+17:const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };
+25:    else if (arg === '--density' && !density) density = true;
+26:    else if (arg === '--ult' && !ult) ult = true;
+30:    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--ult] [--out path]');
+299:      if (status.nearby < minNearby) throw new Error(`Crowd fell to ${status.nearby} nearby slime dummies during the boss window (minimum ${minNearby})`);
+325:    target: target.href, viewport: VIEWPORT, cpuThrottlingRate: CPU_RATE, windowSeconds: windowMs / 1000, workload,
+348:    console.log(`>${DROP_MS} ms: ${report.dropped} (${(report.droppedRatio * 100).toFixed(2)}%), >${LONG_MS} ms: ${report.over50Ms}`);
+ M CHANGELOG.md
+ M PLAN.md
+ M SCHEMA.md
+ M index.html
+ M js/audio.js
+ M js/data.js
+ M js/main.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/TitleScene.js
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M js/selftest.js
+ M js/simulation.js
+ M tests/regression.mjs
+ M tools/perf-profile.mjs
+ M tools/play-bot.mjs
+?? .logs/codex-run46-assets.log
+?? .logs/codex-run47-core.log
+?? .logs/codex-run48-fx.log
+?? .logs/codex-run49-ui.log
+?? .logs/codex-run50-integration.log
+?? .logs/codex-run51-fixes.log
+?? .logs/codex-run52-fixes2.log
+?? .logs/codex-run53-perf.log
+?? .logs/codex-run54-perfguard.log
+?? .logs/instruments-perf-v9-density.json
+?? .logs/instruments-perf-v9-rep.json
+?? .logs/perf-v9-density.log
+?? .logs/perf-v9-rep.log
+?? .logs/perf-v9-rep2.log
+?? .logs/perf-v9-ult.log
+?? .logs/perf-v9-ult2.log
+?? .logs/playbot-v9-endless-max-tuned.json
+?? .logs/quality-loop-8.md
+?? .logs/regression-v9-run.log
+?? .logs/regression-v9-run2.log
+?? .logs/regression-v9-run3.log
+?? .logs/regression-v9-run4.log
+?? .logs/regression-v9-run5.log
+?? .logs/regression-v9-run52-evidence.log
+?? .logs/shots-v9/
+?? .logs/ws-core-v9.md
+?? .prompts/46-assets-v9.md
+?? .prompts/47-core-v9.md
+?? .prompts/48-fx-v9.md
+?? .prompts/49-ui-v9.md
+?? .prompts/50-integration-v9.md
+?? .prompts/51-fixes-v9.md
+?? .prompts/52-fixes2-v9.md
+?? .prompts/53-perf-voice-allowlist.md
+?? .prompts/54-perf-ult-guard.md
+?? assets/audio/voice-bosswarn.ogg
+?? assets/audio/voice-clear.ogg
+?? assets/audio/voice-death.ogg
+?? assets/audio/voice-endless.ogg
+?? assets/audio/voice-levelup.ogg
+?? assets/audio/voice-midbosswarn.ogg
+?? assets/audio/voice-revive.ogg
+?? assets/audio/voice-ult.ogg
+?? assets/cutin-attack.webp
+?? assets/cutin-triumph.webp
+?? assets/enemy-boss-walk.webp
+?? assets/prop-crates.webp
+?? assets/prop-kiln.webp
+?? assets/prop-sacks.webp
+?? assets/prop-sign.webp
+?? assets/src/audio/voice/
+?? assets/src/cutin-attack.png
+?? assets/src/cutin-triumph.png
+?? assets/src/enemy-boss-walk.png
+?? assets/src/prop-crates.png
+?? assets/src/prop-kiln.png
+?? assets/src/prop-sacks.png
+?? assets/src/prop-sign.png
+?? js/save.js
+?? js/scenes/WorkshopScene.js
+?? node_modules/
+
+exec
+/bin/bash -lc "rg -n 'MAX_DENSITY|minNearby|scenario' tools/perf-profile.mjs && sed -n '1,55p' tools/perf-profile.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+16:const REPRESENTATIVE = { dummyCount: 48, minNearby: 40, windowMs: 45_000 };
+17:const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };
+165:async function prepareWorkload(page, { dummyCount, minNearby }, density, allowAudioFallback) {
+215:    if (nearby < minNearby) throw new Error(`only ${nearby} nearby slime dummies`);
+243:  const { windowMs, minNearby } = settings;
+299:      if (status.nearby < minNearby) throw new Error(`Crowd fell to ${status.nearby} nearby slime dummies during the boss window (minimum ${minNearby})`);
+324:    ...(density ? { scenario: ult ? 'ultdensity' : 'maxdensity' } : {}),
+336:  const settings = density ? MAX_DENSITY : REPRESENTATIVE;
+345:    console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${settings.minNearby})`);
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const VIEWPORT = { width: 390, height: 844, hasTouch: true };
+const CPU_RATE = 4;
+const INPUT_MS = 100;
+const CIRCLE_MS = 10_000;
+// Use the regression test's center-to-left drag and compare player coordinates while held.
+const DRAG_CHECK = { offsetPx: 90, minMovementPx: 10, timeoutMs: 2000 };
+const DROP_MS = 33.4;
+const LONG_MS = 50;
+const WEAPONS = ['senbei', 'vacuum', 'laser', 'sugar'];
+const WEAPON_LEVEL = 3;
+const REPRESENTATIVE = { dummyCount: 48, minNearby: 40, windowMs: 45_000 };
+const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };
+
+export function parseArgs(args) {
+  let target = new URL('../index.html', import.meta.url), out, density = false, hasTarget = false;
+  let ult = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--out' && !out && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
+    else if (arg === '--density' && !density) density = true;
+    else if (arg === '--ult' && !ult) ult = true;
+    else if (!hasTarget && !arg.startsWith('--')) {
+      target = /^[a-z]+:/i.test(arg) ? new URL(arg) : pathToFileURL(resolve(arg));
+      hasTarget = true;
+    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--ult] [--out path]');
+  }
+  if (!['file:', 'http:', 'https:'].includes(target.protocol)) throw new Error('Expected a file or HTTP(S) URL');
+  target.searchParams.delete('selftest');
+  target.searchParams.set('demo', '');
+  return { target, out, density: density || ult, ...(ult ? { ult } : {}) };
+}
+
+export function summarize(frameTimes) {
+  if (!frameTimes.length) throw new Error('No frame intervals in the boss window');
+  const sorted = frameTimes.slice().sort((a, b) => a - b);
+  const percentile = p => sorted[Math.ceil(sorted.length * p) - 1];
+  const dropped = sorted.filter(time => time > DROP_MS).length;
+  return {
+    frames: sorted.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99),
+    dropped, droppedRatio: dropped / sorted.length, over50Ms: sorted.filter(time => time > LONG_MS).length
+  };
+}
+
+function installFrameProbe(windowMs, ultScenario) {
+  const nativeRequest = window.requestAnimationFrame;
+  window.__frameTimes = [];
+  const profile = window.__bossProfile = { startedAt: null, finished: false, armed: false };
+  const ultimate = ultScenario ? profile.ultimate = { casts: 0, ringAndGlowFrames: 0 } : null;
+  let initialCastCount;
+  let previous;
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs
+diff --git a/tools/perf-profile.mjs b/tools/perf-profile.mjs
+index 3fc12caa63a983390b964d79d50345d42b5125e3..addf11c3fab10bee6e97e4a26c72d6be1153f369
+--- a/tools/perf-profile.mjs
++++ b/tools/perf-profile.mjs
+@@ -15,6 +15,8 @@
+ const WEAPON_LEVEL = 3;
+ const REPRESENTATIVE = { dummyCount: 48, minNearby: 40, windowMs: 45_000 };
+ const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };
++// The ultimate's intended knockback can push dummies beyond the viewport plus 64px band.
++const ULT_DENSITY = { ...MAX_DENSITY, minNearby: 90 };
+ 
+ export function parseArgs(args) {
+   let target = new URL('../index.html', import.meta.url), out, density = false, hasTarget = false;
+@@ -333,7 +335,7 @@
+ 
+ async function main() {
+   const { target, out, density, ult = false } = parseArgs(process.argv.slice(2));
+-  const settings = density ? MAX_DENSITY : REPRESENTATIVE;
++  const settings = ult ? ULT_DENSITY : density ? MAX_DENSITY : REPRESENTATIVE;
+   const { default: puppeteer } = await import('puppeteer-core');
+   const browser = await puppeteer.launch({
+     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+
+exec
+/bin/bash -lc "node --check tools/perf-profile.mjs && rg -n 'intended knockback|ULT_DENSITY' tools/perf-profile.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 36ms:
+18:// The ultimate's intended knockback can push dummies beyond the viewport plus 64px band.
+19:const ULT_DENSITY = { ...MAX_DENSITY, minNearby: 90 };
+338:  const settings = ult ? ULT_DENSITY : density ? MAX_DENSITY : REPRESENTATIVE;
+
+codex
+[tools/perf-profile.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs:18) で、群衆ガードの下限を `--ult` のときだけ100体から90体に変更しました。奥義の仕様どおりのノックバックで、ダミーが「ビュー＋64px」の帯外へ押し出されることをコメントに明記しました。
+
+`--density` の下限100体、p95の予算125ms、計測方法は従来どおりです。`node --check tools/perf-profile.mjs` は通過しました。
+tokens used
+22,123
+[tools/perf-profile.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs:18) で、群衆ガードの下限を `--ult` のときだけ100体から90体に変更しました。奥義の仕様どおりのノックバックで、ダミーが「ビュー＋64px」の帯外へ押し出されることをコメントに明記しました。
+
+`--density` の下限100体、p95の予算125ms、計測方法は従来どおりです。`node --check tools/perf-profile.mjs` は通過しました。

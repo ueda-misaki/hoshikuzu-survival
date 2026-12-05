@@ -4,6 +4,8 @@
 const H = Hoshikuzu;
 H.query = new URLSearchParams(location.search);
 H.presentationFlags ??= {anim:true};
+H.presentationFlags.cutin ??= true;
+const renderer = ["https:","http:"].includes(location.protocol) ? Phaser.AUTO : Phaser.CANVAS;
 const {WORLD} = H.DATA;
 document.documentElement.style.setProperty("--game-aspect",WORLD.viewWidth/WORLD.viewHeight);
 document.documentElement.style.setProperty("--tile-fraction",320/WORLD.viewWidth);
@@ -14,6 +16,7 @@ window.__hoshikuzuDebug = Object.freeze({
     const game = H.gameplay, world = game?.world, hud = game?.hud;
     if (!hud || !world) return null;
     return {
+      renderer:game.game.renderer?.type, mode:world.mode,
       phase:world.phase,time:world.time,hp:world.player.hp,maxHp:world.player.maxHp,kills:world.kills,
       level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
       camera:{x:game.camera.scrollX,y:game.camera.scrollY,width:game.camera.width,height:game.camera.height},
@@ -39,8 +42,11 @@ window.__hoshikuzuDebug = Object.freeze({
   get entries() { return H.errors.entries.map(entry => ({...entry})); },
   get data() { return JSON.parse(JSON.stringify(H.DATA)); },
   button(id) {
-    const info = H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
-    if (!info?.enabled || !info.group.visible || !info.group.parentContainer?.visible) return null;
+    const info = H.gameplay?.workshop?.buttons.get(id) ?? H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
+    if (!info?.enabled) return null;
+    for (let group = info.group; group; group = group.parentContainer) {
+      if (!group.visible) return null;
+    }
     const canvas = H.gameplay.game.canvas.getBoundingClientRect();
     return {x:canvas.left+info.x/WORLD.viewWidth*canvas.width,y:canvas.top+info.y/WORLD.viewHeight*canvas.height};
   },
@@ -54,10 +60,20 @@ window.__hoshikuzuDebug = Object.freeze({
 
 try {
   if (H.errors.fatal) throw new Error("ゲームを読み込めませんでした。");
-  // Canvas rendering permits file:// image textures without cross-origin WebGL uploads.
   class Game extends Phaser.Game {
     boot() {
-      try { super.boot(); } catch (error) { H.recordError("boot",error,true); }
+      try {
+        super.boot();
+      } catch (error) {
+        // AUTO probes support before Phaser creates the game's WebGL context.
+        if (renderer === Phaser.AUTO && !this.renderer && (error.message === "WebGL unsupported" ||
+          error.message === "Cannot create WebGL context, aborting.")) {
+          if (this.canvas) Phaser.Display.Canvas.CanvasPool.remove(this.canvas);
+          this.events.off(Phaser.Core.Events.BOOT,this.scale.boot,this.scale);
+          this.config.renderType = Phaser.CANVAS;
+          try { super.boot(); } catch (fallbackError) { H.recordError("boot",fallbackError,true); }
+        } else H.recordError("boot",error,true);
+      }
     }
 
     step(time,delta) {
@@ -70,11 +86,11 @@ try {
   }
 
   H.game = new Game({
-    type:Phaser.CANVAS,parent:"game",width:WORLD.viewWidth,height:WORLD.viewHeight,
+    type:renderer,parent:"game",width:WORLD.viewWidth,height:WORLD.viewHeight,
     transparent:true,audio:{noAudio:true},
     scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
     input:{touch:{capture:true},mouse:{preventDefaultWheel:true}},
-    scene:[H.BootScene,H.GameScene,H.UIScene,H.TitleScene]
+    scene:[H.BootScene,H.GameScene,H.UIScene,H.TitleScene,H.WorkshopScene]
   });
 } catch (error) {
   if (!H.errors.fatal) H.recordError("boot",error,true);

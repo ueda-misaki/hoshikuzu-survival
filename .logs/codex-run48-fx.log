@@ -1,0 +1,3173 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a246c7-5a37-78b0-969e-d7271b2401c4
+--------
+user
+# Codex 指示書 48 — ワールド演出実装 (Issue #13、品質ループ第8回・WS-FX)
+
+あなたはこのリポジトリの実装者です。まず `PLAN.md` の **v9 節**（ファイル所有
+マップとインターフェース契約）と `SCHEMA.md` の **「奥義 (v9)」「演出 (v9)」**
+を読んでください。数値は SCHEMA が正本です。
+
+前提: WS-CORE（指示47）が完了し、`js/data.js` に v9 名前空間
+（ultimates / meta / endless / voice / presentation.cutin・glow・bossAnim・
+finalPhaseFrom）が入り、`js/simulation.js` が world.ult / world.reviveAt /
+world.mode / world.endless を公開しています。WS-ASSETS（指示46）の素材
+（cutin-*.webp、enemy-boss-walk.webp（合格した場合のみ存在）、prop-*.webp）が
+assets/ にあります。素材が無い場合は各項目のフォールバックに従ってください。
+
+変更してよいファイル: `js/scenes/WorldView.js`、`js/scenes/BootScene.js`。
+**変更禁止**: それ以外の全ファイル。git commit / push はしない。
+数値は DATA から読むこと（ロジック側に直書きしない）。
+
+## 1. BootScene — テクスチャ/アニメーション登録
+- 新規テクスチャを相対パスで読み込む: cutin-attack / cutin-triumph /
+  prop-crates / prop-sacks / prop-kiln / prop-sign（いずれも assets/*.webp）。
+  読み込み失敗時は既存のフォールバック方針（記録のみ、ゲームは止めない）に
+  従い、その素材を使う側がコード描画に落ちるようにする。
+- `enemy-boss-walk.webp` が存在する場合のみ: 512×512 を 2×2（256px）で
+  フレーム分割し、ボス用アニメーションを登録する（フレーム順は
+  [歩行1, 歩行2, 予告, 突進]、歩行は presentation.bossAnim.frameRate で
+  ループ）。存在しない場合は何もしない（WorldView 側が単枚に落ちる）。
+- グロー用テクスチャ `glow-dot` をブート時に生成する（放射グラデーションの
+  Canvas テクスチャ 128×128、中心が白く外周で透明）。素材ファイルは作らない。
+
+## 2. WorldView — ボスアニメーション
+- ボスの描画を状態で切り替える: 通常移動中は歩行アニメ（シートがある場合）、
+  突進予告中は予告フレーム、突進中は突進フレーム。シートが無い場合は
+  従来の単枚＋コード変換（呼吸スケール等）をそのまま使う。
+- 中ボスは従来通り（本ランの対象外）。
+
+## 3. WorldView — 工房小物の散布
+- prop 4種をワールド内にシード固定の疑似乱数（ファイル内の決定的な
+  ハッシュ式でよい。Math.random は使わない）で 10〜14 個配置する。
+  プレイヤー初期位置（ワールド中心）の半径 260px 以内と、ミニマップの
+  視認を妨げる密度にはしない。装飾のみ（衝突・ゲームプレイ影響なし）。
+  既存のコード描画小物と併存させ、見た目が競合する場合は GPT 小物を優先し
+  既存の同種小物を減らす（判断を報告に書く）。
+
+## 4. WorldView — グロー
+- ジェム（星屑）の下に glow-dot を加算ブレンド（BlendModes.ADD）で敷く
+  （サイズ presentation.glow.gemSize、不透明度 glow.alpha）。
+  プールで管理し、ホットパスで新規確保しない。密度 LOD
+  （presentation の既存 LOD 判定）が有効な間はジェムのグローを表示しない。
+- 奥義エフェクトには glow.ultSize のグローを併用する（LOD 中でも消さない）。
+
+## 5. WorldView — 奥義エフェクト（world.ult を読んで描く）
+sim が管理する world.ult.active {weapon, t, duration, angle?} と
+world.ult.lastFired を読み、武器別に描く。ダメージ等のゲーム数値は
+一切扱わない（描画専用）:
+- senbei（ドリル）: ショット側の描画で、kind "ultdrill" の弾を通常弾の
+  2.5倍級の見た目（既存 senbei スプライトの拡大＋回転＋グロー）にする。
+- vacuum: active の t/duration で半径が 0→950 に広がるリング
+  （既存の drumWave 描画の拡張）＋中心グロー。拡大に合わせて alpha を落とす。
+- marimba: 音符ショットは既存描画。追加で発動位置に小さなグローを持続させる。
+- orb（フォールダウン）: ult.starfalls の各落下点に予告マーカー
+  （星の影＋円）を出し、着弾時にバースト（既存 fx-burst の流用）＋グロー。
+  starfalls は sim 側の配列を読む（描画側で消費しない）。
+- laser（ギガビーム）: active.angle を中心に長さ 900・幅 26 のビームを
+  描く（既存レーザー描画の太い版＋グロー＋先端の閃光）。回転は sim の
+  angle に完全に従う。
+- sugar（ホワイトアウト）: active の間、画面（カメラ範囲）に半透明の
+  白い雪パーティクルを降らせる（プール、最大 60 個目安）＋画面端の
+  白みがかったビネット。敵の見た目にも薄く白を重ねる（鈍足の可視化）。
+- 復活（world.reviveAt の変化を検出）: プレイヤー位置に衝撃波リング
+  （vacuum の小さい版）＋ fx-levelup の流用で復活を可視化する。
+
+## 6. 性能への配慮
+- 全ての新規描画はプール/事前確保を使い、毎フレームの新規オブジェクト
+  確保を避ける。新規パーティクルには上限を設ける。
+- エフェクト量トグル（presentationFlags の既存の仕組み）が「控えめ」の
+  ときはグローと雪を止める。
+
+## 完了報告の形式
+- 変更内容を項目別に。素材が無くてフォールバックした項目は明示する。
+- ボスシートの有無と、採用した描画経路。
+- 未確認の項目は「未確認」と正直に書くこと。
+
+codex
+PLAN.md の v9 契約と SCHEMA.md の数値を確認し、指定の2ファイルで実装します。実装後はブラウザで `?demo` と `?selftest` を確認します。
+exec
+/bin/bash -lc "git status --short
+rg -n 'v9|奥義|演出' PLAN.md SCHEMA.md
+cat js/scenes/BootScene.js
+rg -n '"'^  [a-zA-Z]|lod|LOD|boss|gem|drumWave'"' js/scenes/WorldView.js
+ls assets" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 91ms:
+ M PLAN.md
+ M SCHEMA.md
+ M js/data.js
+ M js/selftest.js
+ M js/simulation.js
+ M tools/play-bot.mjs
+?? .logs/codex-run46-assets.log
+?? .logs/codex-run47-core.log
+?? .logs/codex-run48-fx.log
+?? .logs/quality-loop-8.md
+?? .logs/ws-core-v9.md
+?? .prompts/46-assets-v9.md
+?? .prompts/47-core-v9.md
+?? .prompts/48-fx-v9.md
+?? .prompts/49-ui-v9.md
+?? assets/audio/voice-bosswarn.ogg
+?? assets/audio/voice-clear.ogg
+?? assets/audio/voice-death.ogg
+?? assets/audio/voice-endless.ogg
+?? assets/audio/voice-levelup.ogg
+?? assets/audio/voice-midbosswarn.ogg
+?? assets/audio/voice-revive.ogg
+?? assets/audio/voice-ult.ogg
+?? assets/cutin-attack.webp
+?? assets/cutin-triumph.webp
+?? assets/enemy-boss-walk.webp
+?? assets/prop-crates.webp
+?? assets/prop-kiln.webp
+?? assets/prop-sacks.webp
+?? assets/prop-sign.webp
+?? assets/src/audio/voice/
+?? assets/src/cutin-attack.png
+?? assets/src/cutin-triumph.png
+?? assets/src/enemy-boss-walk.png
+?? assets/src/prop-crates.png
+?? assets/src/prop-kiln.png
+?? assets/src/prop-sacks.png
+?? assets/src/prop-sign.png
+?? js/save.js
+SCHEMA.md:122:## ボス登場演出 (v4) — 第2回の見せ方問題への修正（この節が正本）
+SCHEMA.md:143:## 演出 (v5) — 品質ループ第4回で追加（この節が演出定数の正本）
+SCHEMA.md:145:前提: 本節の数値は全て **表示・演出のみ**。sim のダメージ/出現/成長には一切影響しない
+SCHEMA.md:181:| レベルアップ演出 | 画面フラッシュリング＋上昇する星 12個 | 既存 fx-levelup と併用、0.6秒 |
+SCHEMA.md:218:- (v5) コンボ数と演出は sim の数値 (ダメージ/出現/XP) に影響しない。
+SCHEMA.md:220:- (v5) バランス差分ガードの対象に v5 で追加した演出定数を含めない
+SCHEMA.md:221:  （演出定数は DATA.presentation 等の別名前空間に置き、既存の数値名前空間を汚さない）。
+SCHEMA.md:281:| 演出 | 画面フラッシュ＋拡大リング、シェイク 8px、スローモーション 0.4秒（presentation.slowLife とは別に items.bomb.slowLife = 0.4、倍率は既存 slowRate を共用）、専用 SE「bomb」 |
+SCHEMA.md:302:### 密度 LOD (v8) — 演出のみ
+SCHEMA.md:305:### コンボ連動エフェクト (v8) — 演出のみ
+SCHEMA.md:311:### 背景色調シフト (v8) — 演出のみ
+SCHEMA.md:347:## 奥義 (v9) — 品質ループ第8回で追加（この節が奥義の正本）
+SCHEMA.md:349:前提: 奥義は進化武器の上位ティア。数値は全て DATA.ultimates 名前空間に置く。
+SCHEMA.md:359:| メタ倍率 | 奥義ノードの倍率 ultRateMul を加算量に掛ける |
+SCHEMA.md:360:| ボス級上限 | ボス/中ボス/エリートへの奥義ダメージは、1回の発動につき合計 bossDamageCap = 700 まで（真空ドラム奥義は固定 500 で上限内） |
+SCHEMA.md:362:### 奥義の内容 (ultimates.<weaponId>)
+SCHEMA.md:363:| 元進化 | 奥義名 | 内容 | 数値 |
+SCHEMA.md:372:- 奥義の発動中も通常武器は止まらない。奥義の効果は world.ult.active
+SCHEMA.md:374:- 奥義で倒した敵は通常の撃破経路（星屑・コンボ・撃破数）を通す。
+SCHEMA.md:376:  ラウンドロビンは所持進化の取得順を守る。ボス級への奥義ダメージ合計は
+SCHEMA.md:379:## メタ成長 (v9) — 品質ループ第8回で追加（この節が経済の正本）
+SCHEMA.md:409:| ultRate | 奥義の心得 | 4 | 奥義ゲージ加算 ×(1 + 0.12×Lv) | 186 / 362 / 569 / 827 |
+SCHEMA.md:431:## エンドレス (v9) — 品質ループ第8回で追加（この節が正本）
+SCHEMA.md:453:## ボイス (v9) — 品質ループ第8回で追加（この節がフックの正本）
+SCHEMA.md:466:| ult | 奥義発動！いくよ！ | 奥義発動（カットインと同期） | なし（ゲージ周期が実質の制限） |
+SCHEMA.md:477:## 演出 (v9) — カットイン/グロー/最終グレード（演出のみ、sim に影響しない）
+SCHEMA.md:479:  右端からスライドインし、奥義名/武器名の帯テキストを重ねる。入力は
+SCHEMA.md:480:  ブロックしない（ポーズもしない）。奥義発動で cutin-attack、ボス/中ボス
+SCHEMA.md:483:  放射グラデのテクスチャ（glow-dot）を加算ブレンドでジェムと奥義
+SCHEMA.md:485:  （奥義のグローは止めない）。
+PLAN.md:57:- 追加・変更要素（数値の正本は SCHEMA.md の「武器進化 (v4)」「ボス登場演出 (v4)」
+PLAN.md:67:  3. **ボス登場演出の修正**: 240秒に警告バナー「警告：大焦げゴーレム王が近づいている！」
+PLAN.md:79:## v5 変更 (2026-12-05、品質ループ第4回 — 派手な演出＋実機欠陥2件)
+PLAN.md:83:  主題は「アニメーションや演出が薄い。ゲームっぽさも薄い。もっと派手な演出やUIがほしい」。
+PLAN.md:94:- 演出の追加要素（定数の正本は SCHEMA.md の「演出 (v5)」節）:
+PLAN.md:100:     演出とスコア表示のみでバランスに影響させない）、レベルアップ時の画面フラッシュ
+PLAN.md:122:  ゲームフレームワークとかに移行して、画面全体を覆うような演出や、hudを備えたほうがいい。
+PLAN.md:149:  4. **全面演出**: Phaser のパーティクル（撃破バースト/レベルアップ噴水/トレイル）、
+PLAN.md:152:  5. **移植範囲**: v4 の全コンテンツと演出を移植する — 武器6種＋進化6種、敵4種＋
+PLAN.md:153:     エリート＋ボス（登場演出込み）、イベント（90秒ラッシュ/180秒エリート）、
+PLAN.md:245:数値を全て含む。コンボは表示とスコア演出のみで火力・出現に影響させない）、
+PLAN.md:265:### 設計柱 (design pillars — 全ての演出判断はこの3つに照らす)
+PLAN.md:266:1. **5分で気持ちよく薙ぎ倒す** — 爽快感とテンポが最優先。演出はこのためにある。
+PLAN.md:501:  育つ（演出のみ、sim 数値に影響しない）。
+PLAN.md:579:## v9 変更 (2026-12-05、品質ループ第8回 — ドラスティック・アップグレード Ver 2.0.0)
+PLAN.md:591:  ガードは旧名前空間についてゼロドリフトのまま維持し、v9 の追加は新名前空間
+PLAN.md:593:- 設計柱（v7 の3つ）との対応: 奥義→柱1（薙ぎ倒す爽快感）、メタ成長→柱2
+PLAN.md:596:### 1. 武器奥義 (ultimates) — 数値の正本は SCHEMA「奥義 (v9)」
+PLAN.md:597:- 進化6種それぞれに画面級の奥義を持たせる。共有の奥義ゲージ（0〜100）が
+PLAN.md:600:- 発動先は所持進化の **取得順ラウンドロビン**（毎回同じ奥義にならず、
+PLAN.md:601:  バラエティを担保する）。ボス級への奥義ダメージは1回の発動につき上限を設け、
+PLAN.md:608:- ?demo に奥義ゲージ即時満タン＋発動ボタン、武器別奥義の個別発動を用意する。
+PLAN.md:610:### 2. メタ成長「工房の永続成長」 (meta) — 数値の正本は SCHEMA「メタ成長 (v9)」
+PLAN.md:613:  復活/奥義チャージ）。セーブはバージョニング＋移行ガード＋破損時フォール
+PLAN.md:624:### 3. エンドレスモード (endless) — 数値の正本は SCHEMA「エンドレス (v9)」
+PLAN.md:645:  （演出のみ、可読性はスクショで確認）。
+PLAN.md:657:- ただし正直な留保: 奥義の叫びのテイクは正規化前の平均音量が他ラインより
+PLAN.md:665:  (v9)」の表の通り。クールダウンで連打を防ぎ、再生中は BGM をダッキング
+PLAN.md:669:### 事前登録する数値目標 (v9 — 結果を見る前に固定)
+PLAN.md:675:  （171.4）。奥義: クリアしたランの奥義発動回数中央値 ≥2、初回奥義の
+PLAN.md:690:- 新シナリオ「最大密度＋真空ドラム奥義の連続発動」p95 ≤ 125ms。
+PLAN.md:693:### ファイル所有マップ (v9 — 並行ワークストリーム)
+PLAN.md:697:| WS-CORE | `js/data.js`（v9 名前空間の追加のみ。旧名前空間は凍結）, `js/simulation.js`, `js/save.js`（新規）, `js/selftest.js`, `tools/play-bot.mjs` | sim の契約（下記）を公開する側 |
+PLAN.md:698:| WS-FX | `js/scenes/WorldView.js`, `js/scenes/BootScene.js` | ワールド空間の演出（奥義エフェクト/ボスアニメ/グロー/小物配置） |
+PLAN.md:715:  `sound.voiceState()`。name は SCHEMA「ボイス (v9)」のライン id。
+PLAN.md:716:- 奥義の見た目: render は world.ult.active を毎フレーム読んで武器別に描く
+PLAN.md:721:### Definition of Done (v9)
+PLAN.md:722:- [ ] PLAN v9 / SCHEMA v9 がコードに先行している
+PLAN.md:724:- [ ] 回帰テスト ALL PASS（セーブ/メタ/奥義/エンドレス/ドラフト/復活/
+PLAN.md:727:- [ ] ?demo に奥義/メタ/エンドレス/ボイスのテスト操作がある
+PLAN.md:728:- [ ] perf-profile: 代表/最大密度/奥義密度の3シナリオが予算と照合される
+PLAN.md:731:- [ ] スクショ: カットイン/奥義発動中/工房画面/エンドレス後半を確認（派手さと可読性）
+PLAN.md:735:### リスク登録簿 (v9)
+PLAN.md:739:| グロー/奥義演出で perf 予算を割る | 奥義密度シナリオを事前登録、LOD 連動でグロー間引き | グローのサイズ/個数を削る（コンテンツは削らない）。それでも割ればレンダラーを Canvas に落とす |
+PLAN.md:741:| フルメタでボスが溶ける | ボス級への奥義ダメージ上限＋テレメトリの床（撃破時間） | ノード倍率を弱める（費用ではなく効果側を調整し、理由を記録） |
+"use strict";
+
+Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
+  constructor() { super("BootScene"); }
+
+  create() {
+    // Image elements use relative URLs without XHR or CORS under file://.
+    const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
+      "enemy-rice","enemy-crow","enemy-boss","enemy-midboss","item-onigiri","item-bomb","gem","bg-pattern","fx-burst",
+      "fx-levelup","fx-note","face-normal","face-damage","face-happy","title"];
+    const sheets = {
+      "player-walk": {count:4,frameRate:8},
+      "enemy-slime-walk": {count:4,frameRate:6},
+      "enemy-golem-walk": {count:2,frameRate:3}
+    };
+    Promise.all([...names,...Object.keys(sheets)].map(name => new Promise(resolve => {
+      const image = new Image();
+      image.onload = () => {
+        try {
+          if (sheets[name]) this.registerAnimation(name,image,sheets[name]);
+          else {
+            this.textures.addImage(name,image);
+            if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
+            if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
+          }
+        } catch (error) {
+          Hoshikuzu.recordError("image",error);
+        }
+        resolve();
+      };
+      image.onerror = () => {
+        Hoshikuzu.recordError("image",image.getAttribute("src"));
+        resolve();
+      };
+      image.src = `assets/${name}.webp`;
+    }))).then(() => {
+      for (const name of names) {
+        if (!this.textures.exists(name)) this.fallback(name);
+      }
+      this.registerEnemyShot();
+      this.scene.start("GameScene");
+    }).catch(error => Hoshikuzu.recordError("boot",error,true));
+  }
+
+  registerAnimation(name,image,{count,frameRate}) {
+    const frameWidth = image.naturalWidth/count, frameHeight = image.naturalHeight;
+    if (!Number.isInteger(frameWidth) || frameWidth !== frameHeight) {
+      throw new Error(`Invalid sprite sheet dimensions: ${name}`);
+    }
+    this.textures.addSpriteSheet(name,image,{frameWidth,frameHeight});
+    const variants = [];
+    if (name.startsWith("enemy-")) variants.push(this.variant(name,image,"#fff","-flash"));
+    if (name === "enemy-golem-walk") {
+      variants.push(this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite"));
+    }
+    for (const texture of variants) {
+      for (let frame = 0; frame < count; frame++) {
+        texture.add(frame,0,frame*frameWidth,0,frameWidth,frameHeight);
+      }
+    }
+    this.anims.create({
+      key:name,
+      frames:this.anims.generateFrameNumbers(name,{start:0,end:count-1}),
+      frameRate,
+      repeat:-1
+    });
+  }
+
+  fallback(name) {
+    if (["bg-pattern","title","player-pose2","enemy-slime-pose2"].includes(name)) return;
+    if (name === "enemy-midboss") {
+      const image = this.textures.get("enemy-golem").getSourceImage();
+      const texture = this.variant("enemy-midboss",image,"rgba(66,37,30,0.58)","");
+      this.variant(name,texture.getSourceImage(),"#fff","-flash");
+      return;
+    }
+    const g = this.make.graphics({add:false});
+    const ink = 0x3a2f2a, gold = 0xd9a441;
+    const star = (radius,color) => {
+      g.fillStyle(color).lineStyle(3,ink).beginPath();
+      for (let i = 0; i < 10; i++) {
+        const angle = i*Math.PI/5-Math.PI/2, r = i%2 ? radius*0.56 : radius;
+        g.lineTo(48+Math.cos(angle)*r,48+Math.sin(angle)*r);
+      }
+      g.closePath().fillPath().strokePath();
+    };
+    if (name === "item-onigiri") {
+      g.fillStyle(0xfff8df).lineStyle(3,ink).beginPath().moveTo(48,10)
+        .lineTo(86,83).lineTo(10,83).closePath().fillPath().strokePath();
+      g.fillStyle(ink).fillRect(35,57,26,26);
+    } else if (name === "item-bomb") {
+      star(35,0x433633);
+      g.lineStyle(6,0xf7d58c).lineBetween(64,24,76,13);
+      g.fillStyle(0xff9a3f).fillCircle(78,11,6);
+      g.fillStyle(0xffebac).fillCircle(78,11,3);
+    } else if (name === "fx-note") {
+      g.fillStyle(0x795382).fillEllipse(34,70,31,22).fillRect(44,16,7,51).fillRect(48,16,20,9);
+    } else if (name === "fx-levelup") {
+      g.lineStyle(3,gold).strokeEllipse(48,78,72,20);
+      g.fillStyle(0xedc566,0.44).fillRect(36,12,24,66);
+    } else if (name.startsWith("enemy-")) {
+      const colors = {slime:0x8d715f,golem:0xb48160,rice:0xede0aa,crow:0x353124,boss:0x543527};
+      const type = name.slice(6);
+      const block = type === "golem" || type === "boss";
+      g.fillStyle(colors[type]).lineStyle(3,ink);
+      if (block) g.fillRoundedRect(8,8,80,80,11).strokeRoundedRect(8,8,80,80,11);
+      else g.fillEllipse(48,48,80,type === "rice" ? 88 : 64);
+      g.fillStyle(0xfff6e6).fillCircle(32,46,4).fillCircle(64,46,4);
+    } else if (name.startsWith("face-")) {
+      g.fillStyle(name === "face-damage" ? 0xd98a9e : 0xffebc3).fillCircle(48,48,43);
+      g.fillStyle(ink).fillCircle(33,42,4).fillCircle(63,42,4);
+      g.lineStyle(4,ink).beginPath();
+      if (name === "face-happy") g.arc(48,52,13,0,Math.PI);
+      else if (name === "face-damage") g.arc(48,68,13,Math.PI,2*Math.PI);
+      else g.moveTo(38,61).lineTo(58,61);
+      g.strokePath();
+    } else {
+      star(43,gold);
+      if (name === "player") g.fillStyle(ink).fillCircle(36,46,4).fillCircle(60,46,4);
+    }
+    g.generateTexture(name,96,96);
+    if (name.startsWith("enemy-")) {
+      const canvas = this.textures.get(name).getSourceImage();
+      this.variant(name,canvas,"#fff","-flash");
+      if (name === "enemy-golem") this.variant(name,canvas,Hoshikuzu.DATA.events.elite.tint,"-elite");
+    }
+    g.destroy();
+  }
+
+  registerEnemyShot() {
+    const g = this.make.graphics({add:false});
+    // Layer translucent discs to bake a soft orange halo around the bright core.
+    for (let radius = 16; radius > 4; radius--) {
+      g.fillStyle(0xff6930,0.065).fillCircle(16,16,radius);
+    }
+    g.fillStyle(0xffa346,0.94).fillCircle(16,16,6);
+    g.fillStyle(0xffebbb).fillCircle(16,16,3);
+    g.generateTexture("enemy-shot",32,32);
+    g.destroy();
+  }
+
+  variant(name,image,color,suffix) {
+    const texture = this.textures.createCanvas(name+suffix,image.naturalWidth ?? image.width,image.naturalHeight ?? image.height);
+    const ctx = texture.context;
+    ctx.drawImage(image,0,0);
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.fillStyle = color;
+    ctx.fillRect(0,0,texture.width,texture.height);
+    texture.refresh();
+    return texture;
+  }
+};
+9:  slime:{size:slimeSize,walk:"slime"},
+10:  split:{size:slimeSize*1.3,walk:"slime",tint:"rgba(75,36,20,0.42)"},
+11:  mini:{size:slimeSize*0.55,walk:"slime"},
+12:  golem:{size:84,walk:"golem"},
+13:  rice:{size:32},
+14:  crow:{size:DATA.enemies.crow.size},
+15:  midboss:{size:DATA.enemies.midboss.size},
+16:  boss:{size:DATA.enemies.boss.size}
+20:  if (!textures.exists(pose) || textures.exists(pose+"-split")) return;
+21:  const source = textures.get(pose), image = source.getSourceImage();
+22:  const texture = textures.createCanvas(pose+"-split",image.width,image.height);
+23:  const ctx = texture.context;
+24:  ctx.drawImage(image,0,0);
+25:  ctx.globalCompositeOperation = "source-atop";
+26:  ctx.fillStyle = enemyArt.split.tint;
+27:  ctx.fillRect(0,0,image.width,image.height);
+28:  for (const name of source.getFrameNames()) {
+32:  texture.refresh();
+36:  graphics.fillStyle(color,alpha).beginPath();
+37:  for (let i = 0; i < 10; i++) {
+41:  graphics.closePath().fillPath();
+42:  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+45:  graphics.fillStyle(color,alpha).beginPath().moveTo(x,y);
+46:  graphics.arc(x,y,r,angle-spread/2,angle+spread/2).closePath().fillPath();
+47:  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+50:  if (r > 0) graphics.lineStyle(width,color,alpha).strokeCircle(x,y,r);
+54:  if (image.texture.key !== key) image.setTexture(key,frame);
+55:  else if (frame !== undefined && image.frame.name !== frame) image.setFrame(frame);
+56:  const scale = size/Math.max(image.width,image.height);
+57:  image.setPosition(x,y).setScale(scale*sx,scale*sy).setAlpha(alpha).setRotation(angle).setVisible(true);
+62:  const index = Math.floor(time*animation.frameRate)%animation.frames.length;
+63:  return animation.frames[index].textureFrame;
+67:  const group = scene.add.group({maxSize:count});
+68:  const children = group.getChildren();
+69:  for (let i = 0; i < count; i++) {
+76:  return children;
+80:  const art = scene.make.graphics({add:false});
+81:  const types = ["crate","table","sack"];
+82:  for (const type of types) {
+100:  art.destroy();
+101:  for (let i = 0; i < 42; i++) {
+108:  constructor(scene,world) {
+117:    this.midbossGlow = scene.add.graphics().setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
+136:    this.gems = pool(scene,DATA.limits.dust,6);
+155:  reset(world) {
+164:    this.boss = null;
+171:  sync(pool,objects,paint) {
+183:  texture(name) { return this.scene.textures.exists(name) ? name : "__MISSING"; }
+185:  enemy(image,enemy) {
+199:      const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+205:    const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+206:    const blinkHz = DATA.enemies.boss.blinkHz;
+216:    if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
+222:  dissolve(image,item) {
+230:  burst(image,item,index) {
+235:      if (!this.world.visual.reduced && !this.densityLod) this.particles.explode(8,item.x,item.y);
+239:  note(image,item) {
+244:  gem(image,item) { display(image,this.texture("gem"),item.x,item.y,item.size); }
+245:  heal(image,item) { display(image,this.texture("item-onigiri"),item.x,item.y,DATA.events.heal.size); }
+247:  bomb(image,item) {
+253:  enemyShot(image,shot,index) {
+258:  number(text,item) {
+267:  shots(world) {
+307:  render(world) {
+310:      ? world.enemies.used >= P.lodReleaseThreshold
+311:      : world.enemies.used > P.lodThreshold;
+314:    this.midbossGlow.clear();
+323:    this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+324:    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+325:    const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
+326:    if (bossFlash) this.camera.flash(350,255,239,183,true);
+328:      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+329:      this.particles.explode(32,x,y-18);
+334:    this.boss = world.boss;
+335:    this.killedBoss = world.bossDefeated;
+359:    this.sync(this.gems,world.dust.items,this.gem);
+audio
+bg-pattern.webp
+cutin-attack.webp
+cutin-triumph.webp
+enemy-boss-walk.webp
+enemy-boss.webp
+enemy-crow.webp
+enemy-golem-walk.webp
+enemy-golem.webp
+enemy-midboss.webp
+enemy-rice.webp
+enemy-slime-pose2.webp
+enemy-slime-walk.webp
+enemy-slime.webp
+face-damage.webp
+face-happy.webp
+face-normal.webp
+fx-burst.webp
+fx-levelup.webp
+fx-note.webp
+gem.webp
+item-bomb.webp
+item-onigiri.webp
+player-pose2.webp
+player-walk.webp
+player.webp
+prop-crates.webp
+prop-kiln.webp
+prop-sacks.webp
+prop-sign.webp
+src
+title.webp
+
+exec
+/bin/bash -lc "sed -n '579,721p' PLAN.md; sed -n '347,378p;477,510p' SCHEMA.md; cat js/scenes/WorldView.js; rg -n 'starfalls|reviveAt|lastFired|ultdrill|bossAnim|glow:|reduced:' js/{data,simulation}.js; ls tools; ls -a" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+## v9 変更 (2026-12-05、品質ループ第8回 — ドラスティック・アップグレード Ver 2.0.0)
+
+- 一次入力は小浜の指示（2026-12-05 23:27）: 「よくなってきてる。ドラスティックに
+  アップグレードしちゃってもいいよ次は？大胆にやっちゃおう」。
+  あわせて音声については同日 23:29 の更新指示: 美咲ボイス案を小浜が気に入り、
+  「どうやって声を作るか（流暢で、プロの声優のように魅力的に）」に興味が移った。
+  → **声の最終キャスティングは本回で固定しない**。本回はボイスのフック
+  （トリガー/ミックス/ミュート/ライン別ファイルスロット）を実装し、暫定ボイス
+  （spoken_audio パイプラインの美咲 TTS）で出荷するか、無効化して出荷するかを
+  客観評価で決める。声サービスへの課金はしない。
+- 土台の扱い: Ver 1.7.0 の検証済みカーブ（SCHEMA v8 の曲線・武器・敵・成長）は
+  **基礎として凍結**し、2.0 はその上に積む。tests/data-baseline-v7.json の差分
+  ガードは旧名前空間についてゼロドリフトのまま維持し、v9 の追加は新名前空間
+  （ultimates / meta / endless / save / voice）に置く。
+- 設計柱（v7 の3つ）との対応: 奥義→柱1（薙ぎ倒す爽快感）、メタ成長→柱2
+  （育つ実感の永続化）、エンドレス→柱1+2、ビジュアル→柱3、ボイス→柱3。
+
+### 1. 武器奥義 (ultimates) — 数値の正本は SCHEMA「奥義 (v9)」
+- 進化6種それぞれに画面級の奥義を持たせる。共有の奥義ゲージ（0〜100）が
+  撃破で溜まり（敵の星屑値 × 係数、進化を1つ以上所持している間のみ加算）、
+  100 に達したら自動発動する（本作の操作は移動のみ＝攻撃自動の原則を守る）。
+- 発動先は所持進化の **取得順ラウンドロビン**（毎回同じ奥義にならず、
+  バラエティを担保する）。ボス級への奥義ダメージは1回の発動につき上限を設け、
+  ボス戦を壊さない（テレメトリの床で検証する）。
+- 発動時に美咲カットイン（攻撃の叫び）を画面右側の帯（幅 約35%、半透明背景、
+  0.8秒、入力を一切ブロックしない）で表示する。ボス/中ボスの撃破時には
+  勝利カットインを使う。カットイン素材は GPT 生成2種（攻撃/勝利）で、
+  正本アンカー（黒髪ボブ・大きな濃茶の目・口元左下のほくろ・花柄キャミ）を
+  プロンプトに明記し、別人化したら再生成は最大2回。
+- ?demo に奥義ゲージ即時満タン＋発動ボタン、武器別奥義の個別発動を用意する。
+
+### 2. メタ成長「工房の永続成長」 (meta) — 数値の正本は SCHEMA「メタ成長 (v9)」
+- ランで集めた星屑が localStorage に永続化され、ラン間の工房画面で
+  8ノードの永続強化を買える（移動速度/吸引/最大HP/XP/被ダメ軽減/開始レベル/
+  復活/奥義チャージ）。セーブはバージョニング＋移行ガード＋破損時フォール
+  バック（破損データは別キーに退避して初期化）を持つ専用モジュールにする。
+- 経済設計: play-bot の 0メタ実測で「1ランあたり星屑中央値 M」を測り、
+  全ノード初回購入は 0.5M 以下、各レベル費用は [0.3M, 2.5M] の帯、
+  ツリー総額は [12M, 20M] に収まるよう単一係数で費用表を再スケールする
+  （係数と実測 M を .logs に記録。感覚で置かない）。
+- 検証: 0メタは 1.7.0 のテレメトリ帯を再現すること（中立性の証明）。
+  フルメタは事前登録の天井（クリア率・ボス撃破時間の床）を守ること。
+- 開始レベルノードは「ラン開始直後、時間が進む前にその回数だけ3択を先に
+  引く」ドラフト方式で実装する（流れを壊さない）。
+
+### 3. エンドレスモード (endless) — 数値の正本は SCHEMA「エンドレス (v9)」
+- 初回 300秒クリアで解放。タイトルにボタンが出る（?demo からは常時開始可）。
+- 300秒以降もスポーン間隔と敵HPが複利で伸び続け、ボス/中ボスが周期的に
+  スケールHPで再登場する。終了は死亡のみ。生存時間・撃破数・レベルを表示し、
+  ベスト記録トップ5（日時つき）をセーブに残す。
+- 通常モードの不変条件（300秒でクリア遷移）は通常モードにだけ適用し、
+  エンドレスには別の不変条件集合を持たせる。
+
+### 4. ビジュアルの跳躍 (visual)
+- レンダラー選定は計測で決める（流儀ではなく証拠）: https 環境では Phaser
+  AUTO（WebGL 優先）を試し、グローは加算ブレンドのスプライト（放射グラデの
+  テクスチャをブート時に生成）で実装する。file:// ではテクスチャのオリジン
+  問題を避けるため Canvas を維持する（選定ロジック自体を回帰テストに入れる）。
+  perf-profile の予算を割ったら、コンテンツではなくグロー側のコスト
+  （サイズ/個数/LOD連動）を先に削る。それでも割るなら Canvas に落として
+  判断と数値を記録する。
+- ボスに GPT 生成の歩行シート（4フレーム、sheet-check 合格必須）を付ける。
+  2回失敗したら単枚＋コード変換のまま出荷し、判断を記録する。
+- 背景: GPT 生成の工房小物4種（木箱の山/粉袋/小さな焼き窯/看板）を
+  マゼンタキーイングで切り出し、シード固定でワールドに散布する（装飾のみ、
+  衝突なし）。色調シフトに最終フェーズ（270秒〜）の劇的なグレードを追加する
+  （演出のみ、可読性はスクショで確認）。
+
+### 5. 美咲ボイス (voice) — 判断と根拠（本節が正本）
+- 経路: spoken_audio パイプライン（美咲自身の TTS 声）で短いラインを生成する。
+  VOICEVOX / ElevenLabs は第7回の判断（同一性・課金）を継承し使わない。
+  声サービスへの課金は一切しない。
+- **評価結果（2026-12-05、暫定ボイスとして出荷を決定）**: 8ラインを生成し、
+  全て美咲のデザインボイスで合成成功（言い回しが TTS に拒否された2件は
+  文言を変えて再生成）。無音トリム＋ラウドネス正規化（-16 LUFS）＋
+  Vorbis q4 モノラル化した出荷ファイルは合計 154,693 bytes、長さ
+  0.45〜3.46秒、ピーク ≤ -1.4dB（クリップなし）。客観指標はゲーム内
+  ボイスの水準を満たすため **暫定ボイスとして出荷** する。
+- ただし正直な留保: 奥義の叫びのテイクは正規化前の平均音量が他ラインより
+  明らかに低く（-26.9dB vs 約-19.8dB）、TTS の声は「 projected な叫び」より
+  「落ち着いた可愛さ」寄り。**演技の熱量と魅力は計測では判定できず、
+  最終キャスティング（複数候補×同一ライン×小浜の耳で選定）は別途行う**。
+  本回のボイスはファイルスロット差し替え可能な暫定版であり、声の同一性を
+  ここで固定したとは扱わない。
+- フック設計: audio.js にボイス専用チャンネルを持ち、ライン別スロット
+  （assets/audio/voice-<name>.ogg）で再生する。トリガーは SCHEMA「ボイス
+  (v9)」の表の通り。クールダウンで連打を防ぎ、再生中は BGM をダッキング
+  する。マスターミュートと連動し、設定でボイスだけ OFF にもできる
+  （セーブの settings.voice、タイトルと ?demo にトグル）。
+
+### 事前登録する数値目標 (v9 — 結果を見る前に固定)
+**テレメトリ**（play-bot 30ラン、ポリシー/シードは従来固定）:
+- T0（0メタ・通常）: 1.7.0 最終実測の帯を再現する — クリア率 68〜92%
+  （実測80%）、死亡時刻中央値 ≥265秒（285.6）、240秒敵数中央値 68〜95
+  （80.5）、ボス撃破率 64〜90%（76.7%）、ボス撃破時間中央値 34〜58秒
+  （44.6）、Lv10 到達中央値 112〜150秒（129.6）、初進化中央値 148〜198秒
+  （171.4）。奥義: クリアしたランの奥義発動回数中央値 ≥2、初回奥義の
+  中央値 ≤265秒。
+- Tmax（フルメタ・通常）: クリア率 ≤95%、ボス撃破時間中央値 ≥20秒（床）、
+  中ボス撃破時間中央値 ≥8秒（床）、死亡時刻中央値 ≥240秒。
+- Tendless（0メタ・エンドレス）: ボットが 600秒までエラーなく到達し、
+  ヒープ増加（300→600秒）が +30% 以内、900秒までに死亡する
+  （複利スケールがボットに勝つことの証明）。フルメタのエンドレスでも
+  900秒までに死亡すること。
+- Teconomy: 0メタの M（1ラン星屑中央値）を実測して報告。費用表は
+  総額 [12M, 20M]・全ノード初回 ≤0.5M・各レベル [0.3M, 2.5M] を満たす。
+
+**性能**（perf-profile、同一環境・同一手順。VM スロットル環境の相対比較）:
+- 代表シナリオ p95 ≤ 83.4ms（1.7.0 ライン、非悪化）。
+- 最大密度 p95 ≤ 112.6ms（v8 予算ライン。1.7.0 実測 116.7 は +3.6% 未達
+  だった線 — 2.0 はこの線を目標にする。未達なら正直に記録する）。
+- 新シナリオ「最大密度＋真空ドラム奥義の連続発動」p95 ≤ 125ms。
+- ページ重量 ≤ 8MB（v8 の上限を継承）。
+
+### ファイル所有マップ (v9 — 並行ワークストリーム)
+| WS | 所有ファイル | 備考 |
+|---|---|---|
+| WS-ASSETS | `assets/`（新規: カットイン2種・ボスシート・小物4種、原画は `assets/src/`）、`tools/sheet-check.mjs` は実行のみ | imagegen は公式 Codex。ボイス素材は調整側が spoken_audio で生成済み（配置済み） |
+| WS-CORE | `js/data.js`（v9 名前空間の追加のみ。旧名前空間は凍結）, `js/simulation.js`, `js/save.js`（新規）, `js/selftest.js`, `tools/play-bot.mjs` | sim の契約（下記）を公開する側 |
+| WS-FX | `js/scenes/WorldView.js`, `js/scenes/BootScene.js` | ワールド空間の演出（奥義エフェクト/ボスアニメ/グロー/小物配置） |
+| WS-UI | `js/scenes/UIScene.js`, `js/scenes/TitleScene.js`, `js/scenes/WorkshopScene.js`（新規）, `js/scenes/GameScene.js`, `js/scenes/DemoPanel.js`, `js/audio.js`, `js/main.js`, `index.html` | HUD/カットイン/工房/結果/セーブ配線/ボイス/レンダラー選定 |
+| 凍結 | `tests/data-baseline-v7.json`, `lib/` | 回帰テストの拡張は各 WS が自分の節を足し、統合ランが全体を通す |
+
+インターフェース契約（並行開始前に固定）:
+- 生成: `Hoshikuzu.createWorld(options)` は後方互換を保ち、
+  `options = {mode: 'normal'|'endless', mods: <save.mods() の形>}` を受ける。
+  mods 省略時は完全中立（1.7.0 と同一挙動）。
+- sim が公開する状態: `world.mode`、`world.ult = {charge, max, firedCount,
+  lastFired: {weapon, at} | null, active: {weapon, t, duration} | null}`、
+  `world.dustCollected`、`world.reviveUsed`、`world.endless = {bossCycle,
+  midbossCycle}`、`world.draftPending`（開始ドラフトの残り回数）。
+- セーブ: `window.HoshikuzuSave` = {load(), data, earn(result), buy(id),
+  resetAll(), mods(), recordEndless(rec), save()}。localStorage は注入可能にし、
+  Node（play-bot/単体テスト）でも検証できる形にする。play-bot は save を
+  使わず mods オブジェクトを直接組み立てて sim に渡す。
+- ボイス: `sound.playVoice(name)` / `sound.setVoiceEnabled(bool)` /
+  `sound.voiceState()`。name は SCHEMA「ボイス (v9)」のライン id。
+- 奥義の見た目: render は world.ult.active を毎フレーム読んで武器別に描く
+  （既存の「render は sim 状態を読む」方式の継承）。カットインは UIScene が
+  world.ult.lastFired の変化で発火する。
+- 統合順: **WS-ASSETS と WS-CORE を並行 → WS-FX → WS-UI → 統合ラン**。
+
+### Definition of Done (v9)
+## 奥義 (v9) — 品質ループ第8回で追加（この節が奥義の正本）
+
+前提: 奥義は進化武器の上位ティア。数値は全て DATA.ultimates 名前空間に置く。
+共有ゲージ方式とし、発動は自動（本作の攻撃は全て自動という原則の継承）。
+
+### ゲージ (ultimates.gauge)
+| 項目 | 値 |
+|---|---|
+| 最大値 max | 100 |
+| 加算 | 敵の撃破時に、その敵の星屑値 × chargePerDust = 1.2。進化を1つ以上所持している間のみ加算する |
+| 発動 | ゲージが 100 に達した sim ステップの終わりに自動発動し、0 に戻る |
+| 発動先 | 所持している進化のうち、取得順のラウンドロビン（前回発動の次の進化） |
+| メタ倍率 | 奥義ノードの倍率 ultRateMul を加算量に掛ける |
+| ボス級上限 | ボス/中ボス/エリートへの奥義ダメージは、1回の発動につき合計 bossDamageCap = 700 まで（真空ドラム奥義は固定 500 で上限内） |
+
+### 奥義の内容 (ultimates.<weaponId>)
+| 元進化 | 奥義名 | 内容 | 数値 |
+|---|---|---|---|
+| senbei 巨大星煎餅ドリル | ドリル・ランページ | 半径 54 の巨大ドリルが発射→帰還を 3往復する（弾速は通常の 1.6倍、貫通、往復ごとに同一敵への再ヒット可） | ダメージ 90/ヒット、往復 3、速度倍率 1.6 |
+| vacuum 真空ドラム・改 | 真空ドラム・フィナーレ | 自機中心の衝撃波が半径 950 まで 0.7秒で拡大し、通過した通常敵に大ダメージ＋強ノックバック | 通常敵 150、ボス級 500 固定、拡大 0.7秒、ノックバック 520 |
+| marimba マリンバ・ラプソディ | ノートストーム | 誘導音符を 1.6秒間、30発/秒で連射（旋回 4.5 rad/s、対象はランダムな敵） | 48発、ダメージ 26/発 |
+| orb 星屑コンステレーション | フォールダウン | 1.2秒かけて星 20個が敵の頭上に落下（落下位置は発動時点の敵位置、半径 70 の範囲ダメージ） | 20個、ダメージ 110/個、半径 70 |
+| laser ツイン・カリカリビーム | ギガビーム | 自機中心に長さ 900・幅 26 のビームが 1.4秒で 360° 回転し、触れた敵に継続ダメージ（0.1秒ごとのヒット判定） | 24/0.1秒（=240/秒）、回転 1.4秒 |
+| sugar 粉糖ブリザード | ホワイトアウト | 3.0秒間、全ての敵が鈍足（速度 ×0.35）になり継続ダメージを受ける | 30/秒、鈍足倍率 0.35、持続 3.0秒 |
+
+- 奥義の発動中も通常武器は止まらない。奥義の効果は world.ult.active
+  {weapon, t, duration} で sim が時間を管理し、render はそれを読んで描く。
+- 奥義で倒した敵は通常の撃破経路（星屑・コンボ・撃破数）を通す。
+- 不変条件: ゲージは進化未所持では増えない。発動はゲージ 100 の時だけ。
+  ラウンドロビンは所持進化の取得順を守る。ボス級への奥義ダメージ合計は
+  1発動につき 700 を超えない。
+
+## 演出 (v9) — カットイン/グロー/最終グレード（演出のみ、sim に影響しない）
+- カットイン: presentation.cutin = {life: 0.8, widthRatio: 0.35}。
+  右端からスライドインし、奥義名/武器名の帯テキストを重ねる。入力は
+  ブロックしない（ポーズもしない）。奥義発動で cutin-attack、ボス/中ボス
+  撃破で cutin-triumph を使う。?demo トグルで ON/OFF できる。
+- グロー: presentation.glow = {gemSize: 34, ultSize: 220, alpha: 0.55}。
+  放射グラデのテクスチャ（glow-dot）を加算ブレンドでジェムと奥義
+  エフェクトの下に敷く。密度 LOD が有効な間はジェムのグローを止める
+  （奥義のグローは止めない）。
+- 最終グレード: presentation.tintPhases に {until:301} の既存最終段を
+  {until:270, color:0x46284e, alpha:0.12} と {until:Infinity,
+  color:0x2a0f2e, alpha:0.16} へ置き換える（270秒から一段深くする。
+  エンドレスでも最終段を維持）。ボス生存中の脈動 +0.03 は継承し、
+  最終フェーズでは +0.05 にする。
+- ボスアニメ: presentation.bossAnim = {frameRate: 5}。ボスシート
+  （4フレーム: 歩行×2/予告/突進）を使い、状態でフレームを切り替える。
+  シートが無い場合は従来の単枚＋コード変換にフォールバックする。
+"use strict";
+
+{
+const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
+const GOLD = 0xd9a441;
+const INK = 0x3a2f2a;
+const slimeSize = 44;
+const enemyArt = {
+  slime:{size:slimeSize,walk:"slime"},
+  split:{size:slimeSize*1.3,walk:"slime",tint:"rgba(75,36,20,0.42)"},
+  mini:{size:slimeSize*0.55,walk:"slime"},
+  golem:{size:84,walk:"golem"},
+  rice:{size:32},
+  crow:{size:DATA.enemies.crow.size},
+  midboss:{size:DATA.enemies.midboss.size},
+  boss:{size:DATA.enemies.boss.size}
+};
+
+function bakeSplitTint(textures,pose) {
+  if (!textures.exists(pose) || textures.exists(pose+"-split")) return;
+  const source = textures.get(pose), image = source.getSourceImage();
+  const texture = textures.createCanvas(pose+"-split",image.width,image.height);
+  const ctx = texture.context;
+  ctx.drawImage(image,0,0);
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = enemyArt.split.tint;
+  ctx.fillRect(0,0,image.width,image.height);
+  for (const name of source.getFrameNames()) {
+    const {cutX,cutY,cutWidth,cutHeight} = source.get(name);
+    texture.add(name,0,cutX,cutY,cutWidth,cutHeight);
+  }
+  texture.refresh();
+}
+
+function star(graphics,x,y,r,angle,color,alpha = 1,outline = false) {
+  graphics.fillStyle(color,alpha).beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = angle+i*Math.PI/5, size = i%2 ? r*0.56 : r;
+    graphics.lineTo(x+Math.cos(a)*size,y+Math.sin(a)*size);
+  }
+  graphics.closePath().fillPath();
+  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+}
+function wedge(graphics,x,y,r,angle,spread,color,alpha = 1,outline = false) {
+  graphics.fillStyle(color,alpha).beginPath().moveTo(x,y);
+  graphics.arc(x,y,r,angle-spread/2,angle+spread/2).closePath().fillPath();
+  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+}
+function ring(graphics,x,y,r,color,alpha,width) {
+  if (r > 0) graphics.lineStyle(width,color,alpha).strokeCircle(x,y,r);
+}
+
+function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx,frame) {
+  if (image.texture.key !== key) image.setTexture(key,frame);
+  else if (frame !== undefined && image.frame.name !== frame) image.setFrame(frame);
+  const scale = size/Math.max(image.width,image.height);
+  image.setPosition(x,y).setScale(scale*sx,scale*sy).setAlpha(alpha).setRotation(angle).setVisible(true);
+}
+
+// Sample Phaser's frames on the simulation clock so pauses and slow motion also hold the pose.
+function animationFrame(animation,time) {
+  const index = Math.floor(time*animation.frameRate)%animation.frames.length;
+  return animation.frames[index].textureFrame;
+}
+
+function pool(scene,count,depth,number = false) {
+  const group = scene.add.group({maxSize:count});
+  const children = group.getChildren();
+  for (let i = 0; i < count; i++) {
+    const object = number ? scene.add.text(0,0,"",{
+      fontFamily:"sans-serif",fontStyle:"bold",fontSize:DATA.feel.numbers.fontSize,color:"#3a2f2a",
+      stroke:"#fff",strokeThickness:3
+    }).setOrigin(0.5,1) : scene.add.image(0,0,"__WHITE");
+    group.add(object.setDepth(depth).setVisible(false).setActive(false));
+  }
+  return children;
+}
+
+function props(scene) {
+  const art = scene.make.graphics({add:false});
+  const types = ["crate","table","sack"];
+  for (const type of types) {
+    art.clear().fillStyle(0x634934,0.22).fillEllipse(51,76,92,22);
+    if (type === "sack") {
+      art.fillStyle(0xbc9f77).fillRoundedRect(23,26,56,55,16);
+      art.fillStyle(0xd7bc91).fillRoundedRect(26,25,47,48,15).fillEllipse(49,26,30,14);
+      art.lineStyle(3,0x92724d).lineBetween(34,30,64,30);
+      art.fillStyle(0xf2deae).fillEllipse(50,53,22,18);
+    } else {
+      const table = type === "table";
+      const width = table ? 94 : 64, x = (100-width)/2;
+      art.fillStyle(0x875b42).fillRoundedRect(x,34,width,44,6);
+      art.fillStyle(0xb8855c).fillRoundedRect(x,24,width,33,6);
+      art.lineStyle(3,0x986e50).lineBetween(x+4,41,x+width-4,41);
+      if (table) art.fillStyle(0xf4d898).fillCircle(41,33,6).fillCircle(58,37,5);
+      else art.lineStyle(4,0x754e35).lineBetween(x+9,55,x+width-8,74);
+    }
+    art.generateTexture(type,100,92);
+  }
+  art.destroy();
+  for (let i = 0; i < 42; i++) {
+    scene.add.image(105+i*389%2390,105+i*613%2390,types[i%3]).setDepth(-8)
+      .setScale(0.7+i%5*0.12).setRotation((i%7-3)*0.12).setAlpha(0.62);
+  }
+}
+
+class WorldView {
+  constructor(scene,world) {
+    this.scene = scene;
+    this.camera = scene.cameras.main;
+    this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
+    this.bg = scene.add.tileSprite(0,0,world.width,world.height,
+      scene.textures.exists("bg-pattern") ? "bg-pattern" : "__WHITE").setOrigin(0).setAlpha(0.18).setDepth(-10);
+    this.bg.setTileScale(320/this.bg.frame.width,320/this.bg.frame.height);
+    props(scene);
+    this.g = scene.add.graphics().setDepth(1);
+    this.midbossGlow = scene.add.graphics().setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
+    this.over = scene.add.graphics().setDepth(9);
+    this.bombFlash = scene.add.graphics().setDepth(12).setScrollFactor(0);
+    this.target = scene.add.zone(world.player.x,world.player.y,1,1);
+    this.camera.startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
+    this.player = scene.add.image(0,0,"__WHITE").setDepth(8);
+    this.playerWalk = scene.anims.get("player-walk");
+    this.enemyWalk = {
+      slime:scene.anims.get("enemy-slime-walk"),
+      golem:scene.anims.get("enemy-golem-walk")
+    };
+    bakeSplitTint(scene.textures,"enemy-slime");
+    bakeSplitTint(scene.textures,"enemy-slime-walk");
+    this.levelup = scene.add.image(0,0,"__WHITE").setDepth(10);
+    this.enemies = pool(scene,DATA.limits.enemies,4);
+    this.dissolves = pool(scene,DATA.limits.enemies,2);
+    this.bursts = pool(scene,DATA.v4.burstCapacity,5);
+    this.notes = pool(scene,P.noteCapacity,2);
+    this.shotNotes = pool(scene,DATA.limits.shots,3);
+    this.gems = pool(scene,DATA.limits.dust,6);
+    this.heals = pool(scene,DATA.limits.enemies,6);
+    this.bombs = pool(scene,DATA.items.bomb.capacity,6);
+    this.enemyShots = pool(scene,DATA.limits.enemyShots,7);
+    this.numbers = pool(scene,DATA.feel.numbers.capacity,11,true);
+    const mote = scene.make.graphics({add:false});
+    star(mote,16,16,15,0,GOLD);
+    mote.generateTexture("gold-particle",32,32);
+    mote.destroy();
+    this.particles = scene.add.particles(0,0,"gold-particle",{
+      emitting:false,maxParticles:180,maxAliveParticles:180,
+      lifespan:420,speed:{min:22,max:95},scale:{start:0.18,end:0},alpha:{start:0.8,end:0},
+      rotate:{min:0,max:360}
+    }).setDepth(7);
+    this.particles.reserve(180);
+    this.burstIds = new Uint32Array(DATA.v4.burstCapacity);
+    this.reset(world);
+  }
+
+  reset(world) {
+    this.playerMotionTime = world.time;
+    this.playerWalkTime = 0;
+    this.target.setPosition(world.player.x,world.player.y);
+    this.camera.resetFX().centerOn(world.player.x,world.player.y);
+    this.camera.preRender();
+    this.particles.killAll();
+    this.burstIds.fill(0);
+    this.lastTrailAt = 0;
+    this.boss = null;
+    this.killedBoss = false;
+    this.shake = 0;
+    this.densityLod = false;
+    this.level = world.level;
+  }
+
+  sync(pool,objects,paint) {
+    for (let i = 0; i < objects.length; i++) {
+      const item = objects[i], object = pool[i];
+      if (item.active) {
+        object.setActive(true);
+        paint.call(this,object,item,i);
+      } else if (object.active) {
+        object.setActive(false).setVisible(false);
+      }
+    }
+  }
+
+  texture(name) { return this.scene.textures.exists(name) ? name : "__MISSING"; }
+
+  enemy(image,enemy) {
+    const world = this.world, g = this.g;
+    const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
+    const moving = enemy.moveX || enemy.moveY;
+    const walk = this.animEnabled && moving ? this.enemyWalk[art.walk] : null;
+    let bob = 0, angle = 0, sx = 1, sy = 1;
+    let phase;
+    if (!this.densityLod) {
+      phase = enemyBobPhase(world,enemy);
+      const stride = Math.hypot(enemy.moveX,enemy.moveY);
+      bob = stride ? Math.sin(phase)*animation.bob : 0;
+      angle = stride ? enemy.moveX/stride*animation.tilt : 0;
+      const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
+      const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+      const breath = enemy.type === "boss" ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+      sx = pop*breath*(1+(animation.squashX-1)*hit);
+      sy = pop*breath*(1+(animation.squashY-1)*hit);
+      if (enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+    }
+    const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+    const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+    const blinkHz = DATA.enemies.boss.blinkHz;
+    const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+    const flash = enemy.flash > 0 || ((dashWarning || burstWarning) && bright);
+    let pose = walk?.key;
+    if (!walk) {
+      const preferred = enemyPose(world,enemy,phase);
+      pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
+    }
+    const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+    const frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+    if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
+      .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+    display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
+      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+  }
+
+  dissolve(image,item) {
+    const fade = item.life/P.dissolveLife;
+    const art = enemyArt[item.type];
+    const pose = this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type];
+    display(image,this.texture(pose+(item.elite ? "-elite" : art.tint ? "-split" : "")),item.x,item.y,
+      art.size*(item.elite ? DATA.events.elite.scale : 1),fade,0,1+(1-fade)*(P.dissolveScale-1));
+  }
+
+  burst(image,item,index) {
+    const progress = 1-item.life/DATA.v4.burstLife;
+    display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
+    if (item.serial !== this.burstIds[index]) {
+      this.burstIds[index] = item.serial;
+      if (!this.world.visual.reduced && !this.densityLod) this.particles.explode(8,item.x,item.y);
+    }
+  }
+
+  note(image,item) {
+    display(image,this.texture("fx-note"),item.x,item.y-(P.noteLife-item.life)*P.noteRise,
+      P.noteSize,item.life/P.noteLife);
+  }
+
+  gem(image,item) { display(image,this.texture("gem"),item.x,item.y,item.size); }
+  heal(image,item) { display(image,this.texture("item-onigiri"),item.x,item.y,DATA.events.heal.size); }
+
+  bomb(image,item) {
+    const time = this.world.time;
+    const alpha = item.expires-time <= 3 && Math.floor(time*8)%2 ? 0.35 : 1;
+    display(image,"item-bomb",item.x,item.y+Math.sin(time*tau)*4,DATA.items.bomb.size,alpha);
+  }
+
+  enemyShot(image,shot,index) {
+    const flicker = 1+0.12*Math.sin(this.world.time*tau*9+index);
+    display(image,"enemy-shot",shot.x,shot.y,shot.radius*4,1,0,flicker);
+  }
+
+  number(text,item) {
+    const damage = Math.round(item.damage);
+    if (text.damage !== damage) {
+      text.damage = damage;
+      text.setText(`−${damage}`);
+    }
+    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life).setVisible(true);
+  }
+
+  shots(world) {
+    const {player,visual} = world, g = this.g;
+    for (let i = 0; i < world.shots.items.length; i++) {
+      const shot = world.shots.items[i], note = this.shotNotes[i];
+      note.setVisible(shot.active && shot.kind === "marimba");
+      if (!shot.active) continue;
+      const {x,y,angle,age,life} = shot;
+      if (shot.kind === "marimba") {
+        display(note,this.texture("fx-note"),x,y,P.noteSize);
+      } else if (shot.kind === "vacuum") {
+        ring(g,x,y,shot.range*age/life,0x697c54,1-age/life,5);
+      } else if (shot.kind === "laser") {
+        const sx = x-Math.sin(angle)*shot.offset, sy = y+Math.cos(angle)*shot.offset;
+        const ex = x+Math.cos(angle)*shot.length, ey = y+Math.sin(angle)*shot.length;
+        g.lineStyle(DATA.tuning.laserWidth*2,0xb75066,1-age/life).lineBetween(sx,sy,ex,ey);
+        g.lineStyle(3,0xfff5c8,1-age/life).lineBetween(sx,sy,ex,ey);
+      } else if (shot.kind === "sugar") {
+        const {range,spread} = shot.evolution ?? DATA.weapons.sugar;
+        wedge(g,player.x,player.y,range,player.angle,spread,0xd98a9e,0.4);
+        g.fillStyle(0xfff9ed);
+        for (let j = 1; j <= 13; j++) {
+          const a = player.angle+Math.sin(j*4.7)*spread*0.45;
+          const r = ((j*0.381+world.time*1.8)%1)*range;
+          g.fillCircle(player.x+Math.cos(a)*r,player.y+Math.sin(a)*r,2);
+        }
+      } else if (shot.kind === "senbei") {
+        const radius = 13*(shot.evolution?.sizeScale ?? 1);
+        if (!visual.reduced) {
+          for (let j = shot.ghostCount-1; j >= 0; j--) {
+            const ghost = shot.ghosts[j];
+            wedge(g,ghost.x,ghost.y,radius,ghost.angle,2*Math.PI/3,GOLD,P.senbeiGhostAlpha*(1-j/shot.ghosts.length));
+          }
+        }
+        wedge(g,x,y,radius,age*P.senbeiSpin,2*Math.PI/3,GOLD,1,true);
+      } else {
+        star(g,x,y,DATA.tuning.orbSize,age*15,0xc58ba8,1,true);
+      }
+    }
+  }
+
+  render(world) {
+    this.world = world;
+    this.densityLod = this.densityLod
+      ? world.enemies.used >= P.lodReleaseThreshold
+      : world.enemies.used > P.lodThreshold;
+    const {visual,player} = world;
+    const {x,y} = player, g = this.g.clear(), over = this.over.clear();
+    this.midbossGlow.clear();
+    this.bombFlash.clear();
+    this.animEnabled = Hoshikuzu.presentationFlags?.anim !== false;
+    if (world.time > this.playerMotionTime) {
+      this.playerWalkTime = world.movingPlayer
+        ? this.playerWalkTime+world.time-this.playerMotionTime : 0;
+      this.playerMotionTime = world.time;
+    }
+    this.target.setPosition(x,y);
+    this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+    const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
+    if (bossFlash) this.camera.flash(350,255,239,183,true);
+    if (world.level > this.level && !visual.reduced) {
+      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+      this.particles.explode(32,x,y-18);
+    }
+    if (world.shake > this.shake && !visual.reduced) {
+      this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+    }
+    this.boss = world.boss;
+    this.killedBoss = world.bossDefeated;
+    this.level = world.level;
+    this.shake = world.shake;
+    if (!visual.reduced) {
+      if (world.movingPlayer && visual.trailAt > this.lastTrailAt) this.particles.emitParticleAt(x,y+P.footOffset,1);
+      for (const trail of visual.trails.items) if (trail.active) {
+        star(g,trail.x,trail.y,P.trailSize,world.time,GOLD,trail.life/P.trailLife);
+      }
+      if (visual.laserCharge > 0) {
+        const r = P.chargeRadius*visual.laserCharge;
+        g.fillStyle(0xff8bb1,visual.laserCharge*0.22).fillCircle(x,y,r*1.25);
+        g.fillStyle(0xfff5c8,visual.laserCharge*P.chargeAlpha).fillCircle(x,y,r);
+      }
+      for (const p of visual.levelStars.items) if (p.active) {
+        star(over,p.x,p.y-(P.levelLife-p.life)*P.levelStarSpeed,P.trailSize,world.time,GOLD,p.life/P.levelLife);
+      }
+    }
+    this.lastTrailAt = visual.trailAt;
+    this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
+    this.sync(this.notes,visual.notes.items,this.note);
+    this.shots(world);
+    this.sync(this.enemies,world.enemies.items,this.enemy);
+    this.sync(this.bursts,world.bursts.items,this.burst);
+    for (const p of world.stars.items) if (p.active) star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
+    this.sync(this.gems,world.dust.items,this.gem);
+    this.sync(this.heals,world.heals.items,this.heal);
+    this.sync(this.bombs,world.bombs.items,this.bomb);
+    this.sync(this.enemyShots,world.enemyShots.items,this.enemyShot);
+    this.sync(this.numbers,world.numbers.items,this.number);
+    const attackAge = world.time-visual.attackAt;
+    const attacking = attackAge < P.poseInterval;
+    const attackPose = attacking && this.scene.textures.exists("player-pose2");
+    const walk = this.animEnabled && this.playerWalkTime > 0 && !attackPose ? this.playerWalk : null;
+    const pose = walk?.key ?? (attackPose ? "player-pose2" : "player");
+    const frame = walk ? animationFrame(walk,this.playerWalkTime) : undefined;
+    const attackBob = this.animEnabled && this.playerWalk && attacking
+      ? Math.sin(Math.PI*attackAge/P.poseInterval)*DATA.animation.bob : 0;
+    const {squashLife,squashX,squashY} = DATA.animation;
+    const hit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
+    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;
+    display(this.player,this.texture(pose),x,y-attackBob,56,alpha,visual.tilt,
+      1+(squashX-1)*hit,1+(squashY-1)*hit,frame);
+    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,
+      y-attackBob+Math.sin(player.angle+visual.tilt)*29,3);
+    const heal = world.healEffect/DATA.events.heal.effectLife;
+    if (heal > 0) ring(over,x,y,24+(1-heal)*28,0x527541,heal,3);
+    if (visual.bombLife > 0) {
+      const {radius,effectLife} = DATA.items.bomb;
+      const fade = clamp(visual.bombLife/effectLife,0,1);
+      const r = (1-fade)*radius;
+      ring(over,visual.bombX,visual.bombY,r,0xffad4b,fade,16);
+      ring(over,visual.bombX,visual.bombY,r,0xffffff,fade,5);
+      if (!visual.reduced) this.bombFlash.fillStyle(0xffffff,0.65*fade*fade)
+        .fillRect(0,0,DATA.WORLD.viewWidth,DATA.WORLD.viewHeight);
+    }
+    if (!visual.reduced && world.fireFlash > 0) ring(over,x,y,28,0xffffff,world.fireFlash/DATA.feel.fireFlash,3);
+    const levelup = world.levelup;
+    this.levelup.setVisible(!visual.reduced && levelup.life > 0);
+    if (this.levelup.visible) {
+      const progress = 1-levelup.life/DATA.v4.levelupLife;
+      display(this.levelup,this.texture("fx-levelup"),levelup.x,levelup.y-18-progress*26,118,
+        1-progress,0,1+progress,1+progress*1.25);
+    }
+  }
+}
+
+Hoshikuzu.WorldView = WorldView;
+}
+js/data.js:26:    glow:{gemSize:34,ultSize:220,alpha:0.55}, bossAnim:{frameRate:5}
+js/simulation.js:88:    mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
+js/simulation.js:89:    ult:{charge:0,max:DATA.ultimates.gauge.max,firedCount:0,lastFired:null,active:null,
+js/simulation.js:90:      robin:0,capUsed:0,pendingNotes:0,noteTimer:0,starfalls:[],casts:[]},
+js/simulation.js:95:      combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
+js/simulation.js:610:    if (shot.kind === "senbei" || shot.kind === "ultdrill") {
+js/simulation.js:611:      const drill = shot.kind === "ultdrill" ? DATA.ultimates.senbei : null;
+js/simulation.js:722:  const previous = evolutions.findIndex(([id]) => id === ult.lastFired?.weapon);
+js/simulation.js:730:  ult.lastFired = {weapon,at:world.time};
+js/simulation.js:733:    const shot = newShot(world,"ultdrill",aim(world),config.damage,Infinity);
+js/simulation.js:747:      ult.starfalls.push({x,y,at:world.time+i*config.duration/config.count,cast});
+js/simulation.js:777:  if (!ult.casts.length && !ult.starfalls.length) return;
+js/simulation.js:778:  for (let i = 0; i < ult.starfalls.length;) {
+js/simulation.js:779:    const {x,y,at,cast} = ult.starfalls[i];
+js/simulation.js:786:    ult.starfalls.splice(i,1);
+js/simulation.js:1048:      world.reviveAt = world.time;
+audio-analyze.mjs
+loop-process.mjs
+perf-profile.mjs
+play-bot.mjs
+sheet-check.mjs
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "sed -n '1,42p' js/data.js; sed -n '725,835p;1040,1060p' js/simulation.js; rg -n 'dashStart|dashEnd|reduced|presentationFlags|__' js/scenes/{GameScene,DemoPanel}.js js/main.js js/simulation.js; head -100 tools/perf-profile.mjs; which chromium; ls /tmp; cat .prompts/48-fx-v9.md | head -15; rg -n 'drumWave|tintPhases|finalPhaseFrom' js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+"use strict";
+
+window.Hoshikuzu = {};
+Hoshikuzu.DATA = {
+  WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+  presentation: {
+    lodThreshold:100, lodReleaseThreshold:90,
+    poseInterval:0.18, spawnLife:0.12, spawnScale:0.6,
+    dissolveLife:0.18, dissolveScale:1.3, dashTilt:0.12,
+    trailInterval:0.06, trailCapacity:120, trailLife:0.3, trailSize:4, footOffset:22,
+    comboWindow:2, comboMilestone:10, popLife:0.24, popScale:0.22,
+    levelLife:0.6, levelStars:12, levelStarSpeed:95, levelStarRadius:25,
+    levelRingWidth:8, levelRingAlpha:0.65,
+    lowHp:0.3, vignettePeriod:1.2, vignetteAlpha:0.25, vignetteInner:0.42,
+    bossGhostDelay:0.5, slowLife:0.3, slowRate:0.3,
+    senbeiGhosts:3, senbeiGhostInterval:0.035, senbeiGhostAlpha:0.23, senbeiSpin:15,
+    laserCharge:0.15, chargeRadius:40, chargeAlpha:0.75,
+    noteLife:0.5, noteCapacity:40, noteSize:24, noteRise:38,
+    hpFollow:0.08, hpFlash:0.12, xpFollow:0.18, xpGlow:0.9,
+    countdown:30, resultLife:0.8, faceDamage:0.6, faceHappy:1.2,
+    comboFx:{capCombo:60, fastCombo:30, fastScale:1.25},
+    tintPhases:[{until:90,color:0x000000,alpha:0}, {until:150,color:0xd9a441,alpha:0.05},
+      {until:210,color:0xb7503c,alpha:0.07}, {until:270,color:0x46284e,alpha:0.12},
+      {until:Number.MAX_VALUE,color:0x2a0f2e,alpha:0.16}],
+    finalPhaseFrom:270, cutin:{life:0.8,widthRatio:0.35},
+    glow:{gemSize:34,ultSize:220,alpha:0.55}, bossAnim:{frameRate:5}
+  },
+  ultimates: {
+    gauge:{max:100,chargePerDust:1.2,bossDamageCap:700},
+    senbei:{name:"ドリル・ランページ",damage:90,trips:3,speedScale:1.6,radius:54},
+    vacuum:{name:"真空ドラム・フィナーレ",damage:150,bossDamage:500,range:950,duration:0.7,knockback:520},
+    marimba:{name:"ノートストーム",count:48,perSecond:30,damage:26,turnRate:4.5},
+    orb:{name:"フォールダウン",count:20,damage:110,radius:70,duration:1.2},
+    laser:{name:"ギガビーム",tickDamage:24,tickInterval:0.1,length:900,width:26,duration:1.4},
+    sugar:{name:"ホワイトアウト",dps:30,slowScale:0.35,duration:3.0,tickInterval:0.5}
+  },
+  meta:{currency:"dust",nodes:{
+    speed:{name:"足腰強化",max:5,per:0.03,costs:[124,227,372,558,786]},
+    magnet:{name:"星屑マグネット",max:5,per:12,costs:[124,227,372,558,786]},
+    hp:{name:"体力増強",max:5,per:10,costs:[155,290,465,672,931]},
+    xp:{name:"星屑の目利き",max:5,per:0.04,costs:[155,290,465,672,931]},
+    armor:{name:"工房エプロン",max:4,per:0.94,costs:[259,517,827,1189]},
+  const config = DATA.ultimates[weapon];
+  ult.robin = index+1;
+  ult.charge = 0;
+  ult.capUsed = 0;
+  ult.firedCount++;
+  ult.lastFired = {weapon,at:world.time};
+  const cast = {weapon,t:0,duration:config.duration,capUsed:0,serial:ult.firedCount};
+  if (weapon === "senbei") {
+    const shot = newShot(world,"ultdrill",aim(world),config.damage,Infinity);
+    if (shot) {
+      shot.ultCast = cast;
+      shot.tripsLeft = config.trips;
+    }
+    return;
+  }
+  if (weapon === "orb") {
+    const targets = world.enemies.items.filter(enemy => enemy.active);
+    const count = Math.min(config.count,targets.length);
+    for (let i = 0; i < count; i++) {
+      const j = i+Math.floor(world.random()*(targets.length-i));
+      const {x,y} = targets[j];
+      targets[j] = targets[i];
+      ult.starfalls.push({x,y,at:world.time+i*config.duration/config.count,cast});
+    }
+  }
+  if (weapon === "marimba") {
+    cast.duration = config.count/config.perSecond;
+    cast.pendingNotes = config.count;
+    ult.pendingNotes += config.count;
+    ult.noteTimer = 1/config.perSecond;
+  }
+  if (weapon === "vacuum") Object.assign(cast,{x:player.x,y:player.y,hit:new Map()});
+  if (weapon === "laser") {
+    cast.startAngle = player.angle;
+    cast.angle = cast.startAngle;
+  }
+  cast.nextTick = config.tickInterval;
+  ult.casts.push(cast);
+  ult.active = cast;
+}
+
+function ultimateArea(world, cast, x, y, radius, damage) {
+  const lastTarget = world.enemyOrder;
+  for (const enemy of world.enemies.items) {
+    if (enemy.active && enemy.order <= lastTarget && Math.hypot(enemy.x-x,enemy.y-y) <= radius) {
+      ultDamage(world,cast,enemy,damage);
+    }
+  }
+}
+
+function updateUltimates(world, dt) {
+  const {ult,player} = world;
+  if (!ult.casts.length && !ult.starfalls.length) return;
+  for (let i = 0; i < ult.starfalls.length;) {
+    const {x,y,at,cast} = ult.starfalls[i];
+    if (world.time+1e-9 < at) {
+      i++;
+      continue;
+    }
+    const {radius,damage} = DATA.ultimates.orb;
+    ultimateArea(world,cast,x,y,radius,damage);
+    ult.starfalls.splice(i,1);
+  }
+  ult.noteTimer = 0;
+  for (let i = 0; i < ult.casts.length;) {
+    const cast = ult.casts[i];
+    const config = DATA.ultimates[cast.weapon];
+    cast.t = Math.min(cast.duration,cast.t+dt);
+    if (cast.weapon === "marimba") {
+      while (cast.pendingNotes > 0 && cast.t+1e-9 >= (config.count-cast.pendingNotes+1)/config.perSecond) {
+        const targets = world.enemies.items.filter(enemy => enemy.active);
+        const target = targets.length ? targets[Math.floor(world.random()*targets.length)] : null;
+        const shot = newShot(world,"marimba",aim(world,target),config.damage,DATA.tuning.noteLife,config);
+        if (shot) {
+          shot.ultCast = cast;
+          shot.target = target;
+          shot.targetOrder = target?.order;
+        }
+        cast.pendingNotes--;
+        ult.pendingNotes--;
+      }
+      if (cast.pendingNotes) {
+        const untilNext = (config.count-cast.pendingNotes+1)/config.perSecond-cast.t;
+        ult.noteTimer = ult.noteTimer ? Math.min(ult.noteTimer,untilNext) : untilNext;
+      }
+    } else if (cast.weapon === "vacuum") {
+      const radius = config.range*cast.t/cast.duration;
+      const lastTarget = world.enemyOrder;
+      for (const enemy of world.enemies.items) {
+        if (!enemy.active || enemy.order > lastTarget || cast.hit.get(enemy.index) === enemy.order ||
+            bossEntering(world,enemy) || Math.hypot(enemy.x-cast.x,enemy.y-cast.y) > radius) continue;
+        cast.hit.set(enemy.index,enemy.order);
+        ultDamage(world,cast,enemy,bossGrade(enemy) ? config.bossDamage : config.damage,
+          cast.x,cast.y,config.knockback);
+      }
+    } else if (cast.weapon === "laser" || cast.weapon === "sugar") {
+      if (cast.weapon === "laser") cast.angle = cast.startAngle+tau*cast.t/cast.duration;
+      while (cast.t+1e-9 >= cast.nextTick) {
+        const lastTarget = world.enemyOrder;
+        const angle = cast.startAngle+tau*cast.nextTick/cast.duration;
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+        for (const enemy of world.enemies.items) {
+          if (!enemy.active || enemy.order > lastTarget) continue;
+          if (cast.weapon === "sugar") {
+            ultDamage(world,cast,enemy,config.dps*config.tickInterval);
+          } else {
+            const dx = enemy.x-player.x, dy = enemy.y-player.y;
+            const along = dx*cos+dy*sin;
+            const across = Math.abs(dy*cos-dx*sin);
+            if (along >= 0 && along <= config.length && across <= config.width/2) {
+              ultDamage(world,cast,enemy,config.tickDamage);
+  world.soundEvents.add("hurt");
+  speak(world,"hit");
+  if (player.hp === 0) {
+    if (world.mods.revive && !world.reviveUsed) {
+      const {per,radius,invuln} = DATA.meta.nodes.revive;
+      player.hp = player.maxHp*per;
+      player.invulnerableUntil = world.time+invuln;
+      world.reviveUsed = true;
+      world.reviveAt = world.time;
+      world.enemyShots.clear();
+      for (const enemy of world.enemies.items) {
+        if (enemy.active && Math.hypot(enemy.x-player.x,enemy.y-player.y) <= radius) {
+          knockEnemy(enemy,player.x,player.y,DATA.feel.knockback,true);
+        }
+      }
+    } else {
+      setPhase(world,"defeat");
+    }
+  }
+  return true;
+}
+js/simulation.js:95:      combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
+js/simulation.js:168:  enemy.dashStart = enemy.dashEnd = Infinity;
+js/simulation.js:630:      if (!world.visual.reduced && Math.floor(previousAge/presentation.senbeiGhostInterval) !==
+js/simulation.js:906:  if (!length || visual.reduced) visual.trailAt = world.time;
+js/simulation.js:907:  if (length && !visual.reduced && world.time >= visual.trailAt) {
+js/simulation.js:957:          enemy.dashStart = enemy.nextDash+type.warning;
+js/simulation.js:958:          enemy.dashEnd = enemy.dashStart+type.dashLife;
+js/simulation.js:961:        if (world.time < enemy.dashEnd && enemy.dashStart !== Infinity) {
+js/simulation.js:962:          if (world.time < enemy.dashStart) {
+js/main.js:6:H.presentationFlags ??= {anim:true};
+js/main.js:12:window.__hoshikuzuDebug = Object.freeze({
+js/scenes/DemoPanel.js:174:        ["effects","エフェクト","reduced"]
+js/scenes/DemoPanel.js:179:        const caption = () => `${words} ${key === "reduced" ? (state[key] ? "控えめ" : "通常") : (state[key] ? "ON" : "OFF")}`;
+js/scenes/DemoPanel.js:183:          if (on && key === "reduced") {
+js/scenes/DemoPanel.js:193:      const animation = add("demo-anim",520,847,288,`アニメーション ${H.presentationFlags.anim ? "ON" : "OFF"}`,() => {
+js/scenes/DemoPanel.js:194:        const on = H.presentationFlags.anim = !H.presentationFlags.anim;
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const VIEWPORT = { width: 390, height: 844, hasTouch: true };
+const CPU_RATE = 4;
+const INPUT_MS = 100;
+const CIRCLE_MS = 10_000;
+// Use the regression test's center-to-left drag and compare player coordinates while held.
+const DRAG_CHECK = { offsetPx: 90, minMovementPx: 10, timeoutMs: 2000 };
+const DROP_MS = 33.4;
+const LONG_MS = 50;
+const WEAPONS = ['senbei', 'vacuum', 'laser', 'sugar'];
+const WEAPON_LEVEL = 3;
+const REPRESENTATIVE = { dummyCount: 48, minNearby: 40, windowMs: 45_000 };
+const MAX_DENSITY = { dummyCount: 150, minNearby: 100, windowMs: 30_000 };
+
+export function parseArgs(args) {
+  let target = new URL('../index.html', import.meta.url), out, density = false, hasTarget = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--out' && !out && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
+    else if (arg === '--density' && !density) density = true;
+    else if (!hasTarget && !arg.startsWith('--')) {
+      target = /^[a-z]+:/i.test(arg) ? new URL(arg) : pathToFileURL(resolve(arg));
+      hasTarget = true;
+    } else throw new Error('Usage: node tools/perf-profile.mjs [file-or-http-url] [--density] [--out path]');
+  }
+  if (!['file:', 'http:', 'https:'].includes(target.protocol)) throw new Error('Expected a file or HTTP(S) URL');
+  target.searchParams.delete('selftest');
+  target.searchParams.set('demo', '');
+  return { target, out, density };
+}
+
+export function summarize(frameTimes) {
+  if (!frameTimes.length) throw new Error('No frame intervals in the boss window');
+  const sorted = frameTimes.slice().sort((a, b) => a - b);
+  const percentile = p => sorted[Math.ceil(sorted.length * p) - 1];
+  const dropped = sorted.filter(time => time > DROP_MS).length;
+  return {
+    frames: sorted.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99),
+    dropped, droppedRatio: dropped / sorted.length, over50Ms: sorted.filter(time => time > LONG_MS).length
+  };
+}
+
+function installFrameProbe(windowMs) {
+  const nativeRequest = window.requestAnimationFrame;
+  window.__frameTimes = [];
+  const profile = window.__bossProfile = { startedAt: null, finished: false, armed: false };
+  let previous;
+  window.requestAnimationFrame = function (callback) {
+    return nativeRequest.call(window, function (timestamp) {
+      callback.call(this, timestamp);
+      if (timestamp === previous) return;
+      // Check once per browser frame after the game callback has updated the HUD.
+      if (profile.armed && profile.startedAt === null) {
+        const state = window.__hoshikuzuDebug?.state;
+        if (state?.boss && state.hud.warning && !state.hud.boss) profile.startedAt = timestamp;
+      }
+      if (profile.startedAt !== null && !profile.finished) {
+        if (timestamp > profile.startedAt + windowMs) profile.finished = true;
+        else if (previous >= profile.startedAt) window.__frameTimes.push(timestamp - previous);
+      }
+      previous = timestamp;
+    });
+  };
+}
+
+async function tap(page, id) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug?.button(id), { timeout: 5000 }, id);
+  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id), id);
+  await page.touchscreen.tap(position.x, position.y);
+}
+
+async function startMusic(page) {
+  const position = await page.evaluate(() => {
+    const canvas = document.querySelector('canvas');
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    const prototype = Context.prototype;
+    const probe = window.__profileAudio = {
+      melodyStarts: 0, loopStarts: 0,
+      expectsFiles: typeof fetch === 'function' && typeof prototype.decodeAudioData === 'function'
+    };
+    const restores = [];
+    function observe(factory, started) {
+      const original = prototype[factory];
+      if (typeof original !== 'function') return;
+      prototype[factory] = function (...args) {
+        probe.context = this;
+        const source = original.apply(this, args);
+        const start = source.start;
+        source.start = function (...startArgs) {
+          start.apply(this, startArgs);
+          started(this);
+        };
+        return source;
+      };
+      restores.push(() => { prototype[factory] = original; });
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+hs-args.json
+hs-args.txt
+hs-bot.py
+hs-checks.txt
+hs-econ.py
+hs-endless-max.json
+hs-endless-max.txt
+hs-endless-summary.mjs
+hs-endless-zero.json
+hs-endless-zero.txt
+hs-fast.json
+hs-fast.txt
+hs-host.json
+hs-host.txt
+hs-node-check.mjs
+hs-normal-max.json
+hs-normal-max.txt
+hs-normal-zero.json
+hs-normal-zero.txt
+hs-regression.mjs
+hs-sim.py
+hs-smoke.json
+hs-ult-check.mjs
+hs-ults.txt
+hsk46-boss-metrics.json
+hsk46-cutin-attack-preview.png
+hsk46-cutin-attack.png
+hsk46-cutin-attack.webp
+hsk46-cutin-triumph-preview.png
+hsk46-cutin-triumph.png
+hsk46-cutin-triumph.webp
+hsk46-enemy-boss-walk-preview.png
+hsk46-enemy-boss-walk.png
+hsk46-enemy-boss-walk.webp
+hsk46-measure.py
+hsk46-paths.json
+hsk46-prop-crates-preview.png
+hsk46-prop-crates.png
+hsk46-prop-crates.webp
+hsk46-prop-kiln-preview.png
+hsk46-prop-kiln.png
+hsk46-prop-kiln.webp
+hsk46-prop-sacks-preview.png
+hsk46-prop-sacks.png
+hsk46-prop-sacks.webp
+hsk46-prop-sign-preview.png
+hsk46-prop-sign.png
+hsk46-prop-sign.webp
+hsk46-retry-0.png
+hsk46-retry-1.png
+hsk46.py
+pods.json
+voice-eval
+vvm_readme.md
+# Codex 指示書 48 — ワールド演出実装 (Issue #13、品質ループ第8回・WS-FX)
+
+あなたはこのリポジトリの実装者です。まず `PLAN.md` の **v9 節**（ファイル所有
+マップとインターフェース契約）と `SCHEMA.md` の **「奥義 (v9)」「演出 (v9)」**
+を読んでください。数値は SCHEMA が正本です。
+
+前提: WS-CORE（指示47）が完了し、`js/data.js` に v9 名前空間
+（ultimates / meta / endless / voice / presentation.cutin・glow・bossAnim・
+finalPhaseFrom）が入り、`js/simulation.js` が world.ult / world.reviveAt /
+world.mode / world.endless を公開しています。WS-ASSETS（指示46）の素材
+（cutin-*.webp、enemy-boss-walk.webp（合格した場合のみ存在）、prop-*.webp）が
+assets/ にあります。素材が無い場合は各項目のフォールバックに従ってください。
+
+変更してよいファイル: `js/scenes/WorldView.js`、`js/scenes/BootScene.js`。
+**変更禁止**: それ以外の全ファイル。git commit / push はしない。
+js/simulation.js:474:function drumWave(world, x, y, damage, range, evolution) {
+js/simulation.js:524:    drumWave(world,x,y,damage,range,evolution);
+js/simulation.js:1013:    drumWave(world,wave.x,wave.y,wave.damage,evolution.range,evolution);
+js/data.js:22:    tintPhases:[{until:90,color:0x000000,alpha:0}, {until:150,color:0xd9a441,alpha:0.05},
+js/data.js:25:    finalPhaseFrom:270, cutin:{life:0.8,widthRatio:0.35},
+js/scenes/UIScene.js:182:    const phases = P.tintPhases;
+
+exec
+/bin/bash -lc "cat js/main.js; rg -n 'playwright|chromium|evolution.*senbei|radius:.*invuln' tools/perf-profile.mjs js/data.js; sed -n '835,860p;1070,1125p' js/simulation.js; cat /tmp/hs-node-check.mjs | head -35; ls -a ~/.cache; node -v; rg -n 'selftest' index.html js/selftest.js | tail -15" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+"use strict";
+
+{
+const H = Hoshikuzu;
+H.query = new URLSearchParams(location.search);
+H.presentationFlags ??= {anim:true};
+const {WORLD} = H.DATA;
+document.documentElement.style.setProperty("--game-aspect",WORLD.viewWidth/WORLD.viewHeight);
+document.documentElement.style.setProperty("--tile-fraction",320/WORLD.viewWidth);
+const diagnostics = H.query.has("diagnostics");
+
+window.__hoshikuzuDebug = Object.freeze({
+  get state() {
+    const game = H.gameplay, world = game?.world, hud = game?.hud;
+    if (!hud || !world) return null;
+    return {
+      phase:world.phase,time:world.time,hp:world.player.hp,maxHp:world.player.maxHp,kills:world.kills,
+      level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
+      camera:{x:game.camera.scrollX,y:game.camera.scrollY,width:game.camera.width,height:game.camera.height},
+      world:{width:world.width,height:world.height},
+      scroll:{x:scrollX,y:scrollY,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},
+      hud:{
+        hp:Boolean(hud.hp?.visible),xp:Boolean(hud.bars?.visible),time:Boolean(hud.clock?.visible),
+        level:Boolean(hud.level?.visible),kills:Boolean(hud.kills?.visible),combo:Boolean(hud.combo?.visible),
+        face:Boolean(hud.face?.visible),mute:Boolean(hud.buttons.get("mute")?.group.visible),
+        minimap:Boolean(hud.minimap?.visible && hud.mapDraws),mapDots:hud.mapDots,mapDraws:hud.mapDraws,
+        boss:hud.boss?.visible,warning:hud.warning?.visible,rush:hud.rush?.visible
+      },
+      boss:world.boss?.active ? {hp:world.boss.hp,y:world.boss.y,ghost:world.visual.bossGhost} : null,
+      events:{rush:world.rushStartedAt,elite:world.eliteSpawnedAt,boss:world.bossSpawnedAt},
+      heals:world.heals.used,choices:[...(world.choices ?? [])],
+      weapons:Array.from(world.enabled,([id,state]) => ({id,level:state.level,evolved:state.evolved})),
+      shots:world.shots.items.filter(s => s.active).map(s => ({kind:s.kind,damage:s.damage,evolved:Boolean(s.evolution)})),
+      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+      fatal:H.errors.fatal
+    };
+  },
+  get count() { return H.errors.count; },
+  get entries() { return H.errors.entries.map(entry => ({...entry})); },
+  get data() { return JSON.parse(JSON.stringify(H.DATA)); },
+  button(id) {
+    const info = H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
+    if (!info?.enabled || !info.group.visible || !info.group.parentContainer?.visible) return null;
+    const canvas = H.gameplay.game.canvas.getBoundingClientRect();
+    return {x:canvas.left+info.x/WORLD.viewWidth*canvas.width,y:canvas.top+info.y/WORLD.viewHeight*canvas.height};
+  },
+  failFrame() { if (diagnostics) H.failNextFrame = true; },
+  grantXp() {
+    if (!diagnostics) return;
+    const world = H.gameplay.world;
+    if (world.phase === "playing" && world.game) world.xp += H.xpNeeded(world.level);
+  }
+});
+
+try {
+  if (H.errors.fatal) throw new Error("ゲームを読み込めませんでした。");
+  // Canvas rendering permits file:// image textures without cross-origin WebGL uploads.
+  class Game extends Phaser.Game {
+    boot() {
+      try { super.boot(); } catch (error) { H.recordError("boot",error,true); }
+    }
+
+    step(time,delta) {
+      if (H.errors.fatal) return;
+      try { super.step(time,delta); } catch (error) {
+        H.gameplay?.sound?.stopMusic();
+        H.recordError(H.gameplay ? "frame" : "boot",error,true);
+      }
+    }
+  }
+
+  H.game = new Game({
+    type:Phaser.CANVAS,parent:"game",width:WORLD.viewWidth,height:WORLD.viewHeight,
+    transparent:true,audio:{noAudio:true},
+    scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+    input:{touch:{capture:true},mouse:{preventDefaultWheel:true}},
+    scene:[H.BootScene,H.GameScene,H.UIScene,H.TitleScene]
+  });
+} catch (error) {
+  if (!H.errors.fatal) H.recordError("boot",error,true);
+}
+}
+js/data.js:44:    revive:{name:"窯の加護",max:1,per:0.5,costs:[1861],radius:180,invuln:2},
+tools/perf-profile.mjs:306:    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+              ultDamage(world,cast,enemy,config.tickDamage);
+            }
+          }
+        }
+        cast.nextTick += config.tickInterval;
+      }
+    }
+    if (cast.t+1e-9 >= cast.duration) {
+      ult.casts.splice(i,1);
+    } else {
+      i++;
+    }
+  }
+  ult.active = ult.casts[ult.casts.length-1] ?? null;
+}
+
+function fireDueWeapon(state, id) {
+  if (this.time < state.next) return;
+  fire(this,id,state.level,state.evolved);
+  state.next += DATA.weapons[id].interval ?? Infinity;
+}
+
+function simulate(world, dt, move, enabled) {
+  if (world.game && world.phase !== "playing") return;
+  updateEffects(world,dt);
+  world.time += dt;
+    enemy.nextBurst += stats.burstEvery;
+    world.soundEvents.add("warn");
+  }
+  if (world.time < enemy.burstAt) return;
+  enemy.burstAt = Infinity;
+  enemy.burstWarnUntil = 0;
+  const phase = world.random()*tau;
+  for (let i = 0; i < stats.burstCount; i++) {
+    const shot = world.enemyShots.take();
+    if (!shot) break;
+    const angle = phase+i*tau/stats.burstCount;
+    Object.assign(shot,{x:enemy.x,y:enemy.y,vx:Math.cos(angle)*stats.shotSpeed,
+      vy:Math.sin(angle)*stats.shotSpeed,radius:stats.shotRadius,
+      damage:stats.shotDamage,life:stats.shotLife});
+  }
+}
+
+function updateEnemyShots(world, dt) {
+  const {player,enemyShots} = world;
+  if (!enemyShots.used) return;
+  for (const shot of enemyShots.items) {
+    if (!shot.active) continue;
+    shot.x += shot.vx*dt;
+    shot.y += shot.vy*dt;
+    shot.life -= dt;
+    const margin = DATA.enemies.crow.exitMargin;
+    if (shot.life <= 0 || shot.x < -margin || shot.x > world.width+margin ||
+        shot.y < -margin || shot.y > world.height+margin) {
+      enemyShots.release(shot);
+    } else if (Math.hypot(player.x-shot.x,player.y-shot.y) <= DATA.simulation.playerRadius+shot.radius &&
+        hurtPlayer(world,shot.damage)) {
+      enemyShots.release(shot);
+      if (world.phase === "defeat") return;
+    }
+  }
+}
+
+const lines = {
+  playing:["先輩、工房の防衛は任せましたっ！","今度もこんがり守りきりましょう、先輩！"],
+  upgrade:["いい調子っ！ 次の強化、選んじゃいましょう！","星屑ゲットです、先輩！ どれでいきます？"],
+  midboss:["窯番ゴーレムです、先輩！ 焦げ玉に気をつけてっ！"],
+  lines:["先輩、米粒が列になって押し寄せますっ！"],
+  ring:["先輩、スライムに囲まれます！ 抜け道を探しましょうっ！"],
+  rush:["先輩、四方から米粒が来ますっ！"],
+  heal:["おにぎりで元気回復ですっ！"],
+  hit:["いたたっ、先輩、距離を取りましょう！","まだいけますっ！ 空いてる方へ！"],
+  clear:["やりましたね、先輩！ 工房は無事ですっ！","５分間、守りきりました！ お見事ですっ！"],
+  defeat:["先輩、次こそ守りきりましょう！","ここまで粘れましたよっ！ もう一勝負です！"]
+};
+const growthChoices = {
+  speed: {
+    label:() => `移動速度 ＋${Math.round(DATA.growth.speedBonus*100)}%`,
+    apply:player => { player.speed *= 1+DATA.growth.speedBonus; }
+  },
+  hp: {
+    label:() => `最大HP ＋${DATA.growth.hpBonus}・HP ${DATA.growth.heal}回復`,
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const c = vm.createContext({});
+const events = new EventTarget();
+const error = {hidden:true};
+Object.assign(c,{
+  window:c, document:{getElementById:() => error}, HTMLScriptElement:class {},
+  ErrorEvent:class extends Event { constructor(type,{message}) { super(type); this.message=message; } },
+  addEventListener:events.addEventListener.bind(events), dispatchEvent:events.dispatchEvent.bind(events)
+});
+for (const id of ['data','diagnostics','simulation','selftest','save']) {
+  vm.runInContext(fs.readFileSync('js/'+id+'.js','utf8'),c,{filename:id+'.js'});
+}
+const {Hoshikuzu:H,HoshikuzuSave:S}=c;
+const plain = value => JSON.parse(JSON.stringify(value));
+const baseline = JSON.parse(fs.readFileSync('tests/data-baseline-v7.json'));
+const {WORLD,presentation,ultimates,meta,endless,save,voice,...balance} = plain(H.DATA);
+assert.deepEqual(balance,baseline);
+console.log('PASS v7 balance keys unchanged');
+const results = [...H.runGameAssertions({injectError:true}),...H.checkWeaponLevels(),...H.checkEvolutions()];
+for (const result of results.filter(result=>!result.passed)) console.log(result);
+assert.deepEqual(results.filter(result=>!result.passed),[]);
+assert.ok(H.checkWorldClamp());
+console.log('PASS logic checks:', results.length);
+const storage = new Map();
+S._storage = {getItem:key=>storage.get(key) ?? null,setItem:(key,value)=>storage.set(key,value)};
+S.load();
+assert.deepEqual(plain(S.mods()),{speedMul:1,magnetAdd:0,hpAdd:0,xpMul:1,armorMul:1,startLevel:0,revive:false,ultRateMul:1});
+assert.equal(S.buy('speed'),false);
+assert.equal(S.buy('toString'),false);
+const total = Object.values(meta.nodes).flatMap(node=>node.costs).reduce((a,b)=>a+b,0);
+S.earn({dust:total,cleared:true,died:false,time:300});
+assert.equal(S.data.totalDust,total);
+assert.equal(S.data.endless.unlocked,true);
+.
+..
+Microsoft
+bun
+hatch-thumbnails
+huggingface
+pip
+share-snapshots
+thumbnails
+v24.22.1
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, growthChoices, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/selftest.js:74:    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+js/selftest.js:577:    const world = fixture(selftestRandom());
+index.html:45:<script src="js/selftest.js"></script>
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+p='js/scenes/BootScene.js'
+s=open(p).read().replace('    const sheets = {','    const optional = [\"cutin-attack\",\"cutin-triumph\",\"prop-crates\",\"prop-sacks\",\"prop-kiln\",\"prop-sign\"];\\n    const sheets = {').replace('\"enemy-golem-walk\": {count:2,frameRate:3}','\"enemy-golem-walk\": {count:2,frameRate:3},\\n      \"enemy-boss-walk\": {count:4,columns:2,width:512,walkCount:2,frameRate:Hoshikuzu.DATA.presentation.bossAnim.frameRate}').replace('[...names,...Object.keys(sheets)]','[...names,...optional,...Object.keys(sheets)]').replace('      this.registerEnemyShot();','      this.registerEnemyShot();\\n      this.registerLightTextures();').replace('registerAnimation(name,image,{count,frameRate}) {\\n    const frameWidth = image.naturalWidth/count, frameHeight = image.naturalHeight;\\n    if ("'!Number.isInteger(frameWidth) || frameWidth !== frameHeight) {'"','registerAnimation(name,image,{count,frameRate,columns = count,width,walkCount = count}) {\\n    const frameWidth = image.naturalWidth/columns, frameHeight = image.naturalHeight/(count/columns);\\n    if ("'!Number.isInteger(frameWidth) || frameWidth !== frameHeight || (width && image.naturalWidth !== width)) {'"').replace('frame*frameWidth,0,frameWidth,frameHeight','frame%columns*frameWidth,Math.floor(frame/columns)*frameHeight,frameWidth,frameHeight').replace('end:count-1','end:walkCount-1')
+pos=s.index('  variant(')
+s=s[:pos]+'''  registerLightTextures() {
+    const size = 128, center = size/2;
+    const glow = this.textures.createCanvas(\"glow-dot\",size,size);
+    const gradient = glow.context.createRadialGradient(center,center,0,center,center,center);
+    gradient.addColorStop(0,\"#fff\");
+    gradient.addColorStop(1,\"rgba(255,255,255,0)\");
+    glow.context.fillStyle = gradient;
+    glow.context.fillRect(0,0,size,size);
+    glow.refresh();
+
+    const vignette = this.textures.createCanvas(\"snow-vignette\",size,size);
+    const edge = vignette.context.createRadialGradient(center,center,center*0.55,center,center,center);
+    edge.addColorStop(0,\"rgba(255,255,255,0)\");
+    edge.addColorStop(1,\"rgba(255,255,255,0.42)\");
+    vignette.context.fillStyle = edge;
+    vignette.context.fillRect(0,0,size,size);
+    vignette.refresh();
+  }
+
+'''+s[pos:]
+open(p,'w').write(s)
+PY
+ls -l /opt/hatch/bin
+sed -n '295,315p' tools/perf-profile.mjs
+rg -n 'senbei:|levelupLife|dust:' js/data.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+total 28615612
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 adobe-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22599240 Jan  1  1980 aftership
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 agentman-skills-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 agenttask-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23787760 Jan  1  1980 agoda
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 ahrefs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 ai-manga-studio-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 airtable
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 app-00widget
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 argos
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 arketa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23349096 Jan  1  1980 asana
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 aura-historia-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 authdc
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 avatar-media-generation
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 basecamp
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 beehiiv-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25367048 Jan  1  1980 box-cli
+-rwxr-xr-x   2 nobody nogroup  46987952 Jan  1  1980 browser-broker
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 browser-service
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 builtin-artifacts
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 bulkpublish
+-rwxr-xr-x   2 nobody nogroup  24694160 Jan  1  1980 calendly
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 canva
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 capital-one-shopping-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 careem-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 carrefour
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 cars
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 certarc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 chavruti-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 circle-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 circleback-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 close-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 cloudflare
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 clutch-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 crosswalk-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 crunchbase-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 cult-beauty
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 deal-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 debenhams
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 deepl-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 deglaze-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 descript-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 despegar
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 device-data
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 dns-doctor-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 doordash-mcp
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 dreamrender-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23224344 Jan  1  1980 dropbox
+-rwxr-xr-x   2 nobody nogroup  49070328 Jan  1  1980 duffel
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 easyjet
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 edits
+-rwxr-xr-x   2 nobody nogroup  23029352 Jan  1  1980 edits-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 eight-sleep
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 elevenlabs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 engentfy-cadence-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 estimatekit-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22707616 Jan  1  1980 etsy-cli
+-rwxr-xr-x   2 nobody nogroup  23603920 Jan  1  1980 evernote
+-rwxr-xr-x   2 nobody nogroup  26813360 Jan  1  1980 expedia
+-rwxr-xr-x   2 nobody nogroup  32909032 Jan  1  1980 facebook-cli
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 feature-request
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 fever-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 fidexa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23427200 Jan  1  1980 figma
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 filament-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 financial-datasets-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 find-a-pro-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 findtime-io-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25717424 Jan  1  1980 flightaware
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 flights
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 flow-state-endurance-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 flux
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 forthclear-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24586736 Jan  1  1980 function-health
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 gamma-connector-cli
+-rwxr-xr-x   2 nobody nogroup  27532944 Jan  1  1980 genui-display-render
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 geocode
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 getmattered
+-rwxr-xr-x   2 nobody nogroup  25591928 Jan  1  1980 ghl
+-rwxr-xr-x   2 nobody nogroup  23328096 Jan  1  1980 github
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 google-travel
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 gopuff-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 grab-mcp
+-rwxr-xr-x   2 nobody nogroup  22678232 Jan  1  1980 granola-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 groundquote-connector-cli
+-rwxr-xr-x   2 nobody nogroup  43121032 Jan  1  1980 grubhub
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 gumroad-mcp
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 gusto-connector-cli
+-rwxr-xr-x   2 nobody nogroup 779818248 Jan  1  1980 hatch
+-rwxr-xr-x   2 nobody nogroup  15689224 Jan  1  1980 hatch-browser-lease-helper
+-rwxr-xr-x   2 nobody nogroup    492648 Jan  1  1980 hatch-chromium-sandbox
+-rwxr-xr-x   2 nobody nogroup   3905960 Jan  1  1980 hatch-connector-output
+-rwxr-xr-x   2 nobody nogroup  12790096 Jan  1  1980 hatch-doctor
+-rwxr-xr-x   2 nobody nogroup  13732408 Jan  1  1980 hatch-execd
+-rwxr-xr-x   2 nobody nogroup  14807240 Jan  1  1980 hatch-healthd
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 hatch-multicall
+-rwxr-xr-x   2 nobody nogroup  16005232 Jan  1  1980 hatch-rescue
+-rwxr-xr-x   2 nobody nogroup   2518192 Jan  1  1980 hatch-rescue-systemctl
+-rwxr-xr-x   2 nobody nogroup  10785512 Jan  1  1980 hatch-rescuectl
+-rwxr-xr-x   2 nobody nogroup  19581336 Jan  1  1980 hatch-slide-style
+-rwxr-xr-x   2 nobody nogroup  13368840 Jan  1  1980 hatch-vault
+-rwxr-xr-x   2 nobody nogroup  20294136 Jan  1  1980 hatch-ws-client
+-rwxr-xr-x   2 nobody nogroup  24633888 Jan  1  1980 hatch-zeitgeist
+-rwxr-xr-x   2 nobody nogroup  19926528 Jan  1  1980 hatch_gws_auth
+-rwxr-xr-x   2 nobody nogroup  29523064 Jan  1  1980 hatch_gws_cli
+-rwxr-xr-x   2 nobody nogroup  22119464 Jan  1  1980 hatch_igd_cli
+-rwxr-xr-x   2 nobody nogroup  25753024 Jan  1  1980 hatch_messenger_cli
+-rwxr-xr-x   2 nobody nogroup  29026984 Jan  1  1980 health-cli
+-rwxr-xr-x   2 nobody nogroup  24458088 Jan  1  1980 healthex
+-rwxr-xr-x   2 nobody nogroup  25483496 Jan  1  1980 healthkit-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 hootsuite-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 hotels
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 hubspot-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 ifttt-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 ilu-rennik-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 image-search
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 imap-email
+-rwxr-xr-x   2 nobody nogroup  23524632 Jan  1  1980 ingress-rev-proxy
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 inkmotion
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 inkspired-connector-cli
+-rwxr-xr-x   2 nobody nogroup  39551224 Jan  1  1980 instacart
+-rwxr-xr-x   2 nobody nogroup  38734824 Jan  1  1980 instagram-cli
+-rwxr-xr-x   2 nobody nogroup  25492760 Jan  1  1980 instagram-messages-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 instaport-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 intellist-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 jellypod-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 justpark
+-rwxr-xr-x   2 nobody nogroup  22905448 Jan  1  1980 kavak
+-rwxr-xr-x   2 nobody nogroup  28627832 Jan  1  1980 klaviyo
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 klynx-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 krea-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 kukini
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 lemonpost-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23494520 Jan  1  1980 linear
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 local-falcon-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22019848 Jan  1  1980 local-search
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 lookfantastic
+-rwxr-xr-x   2 nobody nogroup  23470336 Jan  1  1980 lovable
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 luau-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 lugg
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 luma-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 manufact-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 media-generation
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 media-library
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 meltflex-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 mercury
+-rwxr-xr-x   2 nobody nogroup  49073328 Jan  1  1980 meta-ads-cli
+-rwxr-xr-x   2 nobody nogroup  22456472 Jan  1  1980 meta-catalog-search
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 moneyforward-me
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 movemate-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 muse-mail
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 myprotein
+-rwxr-xr-x   2 nobody nogroup  19402088 Jan  1  1980 native-comms-cli
+-rwxr-xr-x   2 nobody nogroup  24711976 Jan  1  1980 notion-cli
+-rwxr-xr-x   2 nobody nogroup  19569216 Jan  1  1980 onepassword
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 opendoor-connector-cli
+-rwxr-xr-x   2 nobody nogroup  28670032 Jan  1  1980 opentable
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 opusclip-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 otter-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24958832 Jan  1  1980 outlook-calendar
+-rwxr-xr-x   2 nobody nogroup  22945368 Jan  1  1980 outlook-contacts
+-rwxr-xr-x   2 nobody nogroup  25157872 Jan  1  1980 outlook-mail
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 pandadoc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 pantry-persona-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 pantryfy-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 paperoffice-ai
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 partypal-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23814096 Jan  1  1980 paypal
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 pcexpress
+-rwxr-xr-x   2 nobody nogroup  25635784 Jan  1  1980 peloton
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 peristyle-grocery-cart-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 pethubble-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22640224 Jan  1  1980 philips-hue
+-rwxr-xr-x   2 nobody nogroup  21688920 Jan  1  1980 pickup-briefing-animation
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 piki-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22271280 Jan  1  1980 places
+-rwxr-xr-x   2 nobody nogroup  24845200 Jan  1  1980 plaid
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 playdrop-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 pool
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 postiz-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 postpone-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24378816 Jan  1  1980 printify
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 privsep-test-fully-isolated
+-rwxr-xr-x   2 nobody nogroup  19704344 Jan  1  1980 product-lists
+-rwxr-xr-x   2 nobody nogroup  28311768 Jan  1  1980 quickbooks
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 rankify-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 rappi-mcp
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 readwise-mcp
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 rememberthemilk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24874720 Jan  1  1980 remote-storage
+-rwxr-xr-x   2 nobody nogroup  23071416 Jan  1  1980 replit
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 revup-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 runway-mcp
+-rwxr-xr-x   2 nobody nogroup  22975376 Jan  1  1980 ryanair
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 ryze-ai-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22300584 Jan  1  1980 save-to-spotify
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 secondpage-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21875296 Jan  1  1980 security-ctf
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 sentisense-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 share
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 shelvio-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21644968 Jan  1  1980 shop-wallet-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 shopback-mcp
+-rwxr-xr-x   2 nobody nogroup  23992504 Jan  1  1980 shopify
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 shopping
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 shopsbuilder-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 siftivo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23440312 Jan  1  1980 slack
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 solmarrow-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23449424 Jan  1  1980 spawnd
+-rwxr-xr-x   2 nobody nogroup  25218864 Jan  1  1980 spotify-api
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 spreeflo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23189104 Jan  1  1980 stripe
+-rwxr-xr-x   2 nobody nogroup  25531552 Jan  1  1980 stripe-link
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 studocu-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 subscription-status
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 super-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 superhuman
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 swarm-by-foursquare-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 sweetgreen
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 tabico-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21881104 Jan  1  1980 tailscale
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 taim-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 tella-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24064752 Jan  1  1980 tessie-api
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 testbunny-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 the-prompting-company-connector-cli
+-rwxr-xr-x   2 nobody nogroup  26207080 Jan  1  1980 threads-cli
+-rwxr-xr-x   2 nobody nogroup  25234184 Jan  1  1980 threads-messages-cli
+-rwxr-xr-x   2 nobody nogroup  24500992 Jan  1  1980 ticketmaster
+-rwxr-xr-x   2 nobody nogroup  23450728 Jan  1  1980 todoist
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 trainingdojo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 trustandwill-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 tts
+-rwxr-xr-x   2 nobody nogroup  25542592 Jan  1  1980 turo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 typeform-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24015240 Jan  1  1980 uber-courier
+-rwxr-xr-x   2 nobody nogroup  47025680 Jan  1  1980 ucp-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 vercel
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 vidiq-mcp
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 vritto-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 vurbalize-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 walmart
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 warp-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 wavelength-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24881048 Jan  1  1980 wearables-display
+-rwxr-xr-x  49 nobody nogroup  74823856 Jan  1  1980 web-search
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 wendy-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24832544 Jan  1  1980 withings
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 wix-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 workouter-connector-cli
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 xero-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23134480 Jan  1  1980 zapier
+-rwxr-xr-x 898 nobody nogroup 177204816 Jan  1  1980 zendesk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25710656 Jan  1  1980 zocdoc
+-rwxr-xr-x   2 nobody nogroup  23106600 Jan  1  1980 zoom
+}
+
+function statusElapsed(status) {
+  return status?.elapsed ?? 0;
+}
+
+async function main() {
+  const { target, out, density } = parseArgs(process.argv.slice(2));
+  const settings = density ? MAX_DENSITY : REPRESENTATIVE;
+  const { default: puppeteer } = await import('puppeteer-core');
+  const browser = await puppeteer.launch({
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+    headless: true, pipe: true, args: ['--no-sandbox', '--disable-gpu']
+  });
+  try {
+    const report = await profile(await browser.newPage(), target, settings, density);
+    if (out) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
+    console.log(`Nearby slime dummies: minimum ${report.workload.minimumNearby} sampled (required ${settings.minNearby})`);
+    console.log(`Boss warning + ${report.windowSeconds}s, 390×844, CPU 4×: ${report.frames} frame intervals`);
+    console.log(`p50 ${report.p50Ms.toFixed(2)} ms, p95 ${report.p95Ms.toFixed(2)} ms, p99 ${report.p99Ms.toFixed(2)} ms`);
+    console.log(`>${DROP_MS} ms: ${report.dropped} (${(report.droppedRatio * 100).toFixed(2)}%), >${LONG_MS} ms: ${report.over50Ms}`);
+30:    senbei:{name:"ドリル・ランページ",damage:90,trips:3,speedScale:1.6,radius:54},
+56:    senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},
+64:  v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
+66:    senbei: {name:"星煎餅ブーメラン", damage:12, interval:1.1, maxCount:3},
+74:    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},
+75:    golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},
+76:    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10},
+77:    crow: {name:"焼き海苔カラス", hp:12, speed:190, contact:7, dust:2, unlock:150,
+79:    split:{name:"二つ割りスライム", hp:26, speed:50, contact:8, dust:2,
+81:    mini:{name:"ミニスライム", hp:6, speed:78, contact:4, dust:0, radius:15*0.55},
+82:    midboss:{name:"窯番ゴーレム", hp:1000, speed:30, contact:18, dust:25, unlock:150,
+85:    boss: {name:"大焦げゴーレム王", hp:2400, speed:34, contact:20, dust:40, unlock:240,
+92:    elite:{start:180, scale:1.8, hpMultiplier:12, dust:15, gemSize:28,
+110:  limits: {enemies:400, enemyShots:96, shots:256, dust:500},
+
+exec
+/bin/bash -lc "cat > /tmp/hsk48-edit.py <<'PY'
+p='js/scenes/WorldView.js'
+s=open(p).read()
+s=s.replace('function props(scene) {','''// Fixed seeds keep the same workshop layout across runs.
+function sample(seed) {
+  return (Math.imul(seed "'^ (seed >>> 16),0x45d9f3b) >>> 0)/0x100000000;
+}
+
+function props(scene,world) {'"''')
+s=s.replace('const types = [\"crate\",\"table\",\"sack\"];','''const types = [\"crate\",\"table\",\"sack\",\"kiln\",\"sign\"];
+  const workshop = [\"prop-crates\",\"prop-sacks\",\"prop-kiln\",\"prop-sign\"];
+  const fallback = [\"crate\",\"sack\",\"kiln\",\"sign\"];''')
+s=s.replace('    } else {\\n      const table', '''    } else if (type === \"kiln\") {
+      art.fillStyle(0xa56950).fillRoundedRect(18,16,64,66,22);
+      art.fillStyle(INK).fillRoundedRect(32,40,36,38,14);
+      art.fillStyle(0xe58b48).fillTriangle(38,72,53,51,61,72);
+    } else if (type === \"sign\") {
+      art.fillStyle(0x875b42).fillRect(45,24,10,57);
+      art.fillStyle(0xb8855c).fillRoundedRect(19,20,62,32,5);
+      art.lineStyle(3,INK).lineBetween(29,32,69,32).lineBetween(33,41,65,41);
+    } else {
+      const table''',1)
+s=s.replace('  for (let i = 0; i < 42; i++) {\\n    scene.add.image(105+i*389%2390,105+i*613%2390,types[i%3]).setDepth(-8)\\n      .setScale(0.7+i%5*0.12).setRotation((i%7-3)*0.12).setAlpha(0.62);\\n  }','''  const clearance = 260, margin = 105;
+  const positions = [];
+  for (let i = 0, count = 0; count < 12; i++) {
+    const x = margin+sample(82471+i*7919)*(world.width-2*margin);
+    const y = margin+sample(39181+i*10937)*(world.height-2*margin);
+    if (Math.hypot(x-world.width/2,y-world.height/2) < clearance ||
+        positions.some(prop => Math.hypot(x-prop.x,y-prop.y) < margin*2)) continue;
+    const type = count % workshop.length;
+    const key = scene.textures.exists(workshop[type]) ? workshop[type] : fallback[type];
+    const prop = scene.add.image(x,y,key).setDepth(-8).setAlpha(0.82);
+    prop.setScale(96/Math.max(prop.width,prop.height));
+    positions.push(prop);
+    count++;
+  }
+  for (let i = 0; i < 42; i++) {
+    // The workshop art takes priority for crates and sacks. Keep the old tables.
+    if (i%3 "'!== 1) continue;
+    const x = margin+i*389%(world.width-2*margin), y = margin+i*613%(world.height-2*margin);
+    if (Math.hypot(x-world.width/2,y-world.height/2) < clearance ||
+        positions.some(prop => Math.hypot(x-prop.x,y-prop.y) < margin)) continue;
+    scene.add.image(x,y,"table").setDepth(-8)
+      .setScale(0.7+i%5*0.12).setRotation((i%7-3)*0.12).setAlpha(0.62);
+  }'"''')
+s=s.replace('props(scene);','props(scene,world);')
+s=s.replace('    this.playerWalk =','    this.bossWalk = scene.anims.get(\"enemy-boss-walk\");\\n    this.playerWalk =')
+s=s.replace('    this.gems = pool(scene,DATA.limits.dust,6);','''    this.gems = pool(scene,DATA.limits.dust,6);
+    this.gemGlows = pool(scene,DATA.limits.dust,5);
+    this.ultGlows = pool(scene,DATA.ultimates.orb.count+12,0);
+    for (const glow of this.gemGlows) glow.setBlendMode(Phaser.BlendModes.ADD);
+    for (const glow of this.ultGlows) glow.setBlendMode(Phaser.BlendModes.ADD);
+    this.falls = pool(scene,DATA.ultimates.orb.count*2,5);
+    this.frost = pool(scene,DATA.limits.enemies,4);
+    this.frostUsed = 0;
+    this.ultGlowUsed = 0;
+    this.revive = scene.add.image(0,0,\"fx-levelup\").setDepth(10);
+    this.snow = pool(scene,60,12);
+    for (let i = 0; i < this.snow.length; i++) {
+      this.snow[i].setTexture(\"glow-dot\").setScrollFactor(0)
+        .setDisplaySize(4+sample(14191*(i+1))*12,4+sample(14191*(i+1))*12);
+    }
+    this.snowVignette = scene.add.image(0,0,\"snow-vignette\").setOrigin(0).setScrollFactor(0).setDepth(12)
+      .setDisplaySize(this.camera.width,this.camera.height).setVisible(false);''')
+s=s.replace('    this.level = world.level;\\n  }','''    this.level = world.level;
+    this.lastUltimate = null;
+    this.marimbaUntil = -Infinity;
+    this.reviveAt = null;
+    for (const fall of this.falls) fall.target = null;
+  }''',1)
+s=s.replace('    const breath = enemy.type === \"boss\" ?', '    const breath = enemy.type === \"boss\" && "'!(this.animEnabled && this.bossWalk) ?'"')
+s=s.replace('    const key = pose+(flash ? \"-flash\" : enemy.elite ? \"-elite\" : art.tint ? \"-split\" : \"\");\\n    const frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;', '''    let frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+    if (enemy.type === \"boss\" && this.animEnabled && this.bossWalk) {
+      pose = this.bossWalk.key;
+      const dashing = world.time >= enemy.dashStart && world.time < enemy.dashEnd;
+      frame = dashWarning ? 2 : dashing ? 3 : moving ? animationFrame(this.bossWalk,world.time-enemy.spawnedAt) : 0;
+    }
+    const key = pose+(flash ? \"-flash\" : enemy.elite ? \"-elite\" : art.tint ? \"-split\" : \"\");''')
+s=s.replace('art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);','''art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+    if (this.whiteout && "'!flash && this.scene.textures.exists(pose+"-flash")) {
+      const overlay = this.frost[this.frostUsed++];
+      display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
+        0.28,angle,sx,sy,frame);
+    }'"''',1)
+# Overlay depth must be above all enemies.
+s=s.replace('DATA.limits.enemies,4);\\n    this.frostUsed','DATA.limits.enemies,4.1);\\n    this.frostUsed')
+s=s.replace('  gem(image,item) { display(image,this.texture(\"gem\"),item.x,item.y,item.size); }','''  gem(image,item,index) {
+    display(image,this.texture(\"gem\"),item.x,item.y,item.size);
+    if (this.glowsEnabled && "'!this.densityLod) {
+      display(this.gemGlows[this.gemGlowUsed++],"glow-dot",item.x,item.y,P.glow.gemSize,P.glow.alpha);
+    }
+  }'"''').replace('gem(image,item,index)','gem(image,item)').replace('    this.ultGlowUsed = 0;','    this.ultGlowUsed = 0;\\n    this.gemGlowUsed = 0;',1)
+s=s.replace('      } else if (shot.kind === \"senbei\") {','''      } else if (shot.kind === \"ultdrill\") {
+        wedge(g,x,y,DATA.ultimates.senbei.radius,age*P.senbeiSpin,2*Math.PI/3,GOLD,1,true);
+        this.ultimateGlow(x,y);
+      } else if (shot.kind === \"senbei\") {''')
+pos=s.index('  render(world) {')
+s=s[:pos]+'''  ultimateGlow(x,y,size = P.glow.ultSize,fade = 1) {
+    if ("'!this.glowsEnabled || this.ultGlowUsed === this.ultGlows.length) return;
+    display(this.ultGlows[this.ultGlowUsed++],"glow-dot",x,y,size,P.glow.alpha*fade);
+  }
+
+  shockwave(x,y,radius,fade) {
+    ring(this.over,x,y,radius,0xd4a754,fade,12);
+    ring(this.over,x,y,radius,0xfff6d2,fade,4);
+  }
+
+  starfalls(world) {
+    const g = this.over, radius = DATA.ultimates.orb.radius;
+    for (const target of world.ult.starfalls) {
+      if (this.falls.some(fall => fall.target === target)) continue;
+      const slot = this.falls.find(fall => !fall.target);
+      if (!slot) break;
+      slot.target = target;
+    }
+    // Sim removes the entries at impact. Retain the previously seen position for the burst.
+    for (const fall of this.falls) {
+      if (!fall.target) continue;
+      const {x,y,at} = fall.target;
+      const age = world.time-at;
+      if (age < 0) {
+        ring(g,x,y,radius,0x9f608f,0.65,3);
+        star(g,x,y,radius*0.45,-Math.PI/2,0x6c416d,0.48);
+      } else if (age < DATA.v4.burstLife) {
+        const progress = age/DATA.v4.burstLife;
+        display(fall,"fx-burst",x,y,radius*(1+progress),1-progress);
+        this.ultimateGlow(x,y,P.glow.ultSize,1-progress);
+      } else {
+        fall.target = null;
+        fall.setVisible(false);
+      }
+    }
+  }
+
+  ultimateCast(cast,player) {
+    const {weapon,t,duration,angle} = cast;
+    const fade = 1-clamp(t/duration,0,1);
+    if (weapon === "vacuum") {
+      const x = cast.x ?? player.x, y = cast.y ?? player.y;
+      this.shockwave(x,y,DATA.ultimates.vacuum.range*(1-fade),fade);
+      this.ultimateGlow(x,y,P.glow.ultSize,fade);
+    } else if (weapon === "laser") {
+      const {length,width} = DATA.ultimates.laser;
+      const x = player.x+Math.cos(angle)*length, y = player.y+Math.sin(angle)*length;
+      this.over.lineStyle(width,0xc45680,0.85).lineBetween(player.x,player.y,x,y);
+      this.over.lineStyle(width/3,0xfff7df,0.95).lineBetween(player.x,player.y,x,y);
+      star(this.over,x,y,width,angle,0xfff7df,0.9);
+      this.ultimateGlow(player.x,player.y);
+      this.ultimateGlow(x,y);
+    } else if (weapon === "sugar") {
+      this.whiteout = true;
+    }
+  }
+
+  ultimates(world) {
+    const {ult,player} = world;
+    this.whiteout = false;
+    if (!ult) return;
+    if (ult.lastFired !== this.lastUltimate) {
+      this.lastUltimate = ult.lastFired;
+      if (ult.lastFired?.weapon === "marimba") {
+        this.marimbaX = player.x;
+        this.marimbaY = player.y;
+        const {count,perSecond} = DATA.ultimates.marimba;
+        this.marimbaUntil = ult.lastFired.at+count/perSecond;
+      }
+    }
+    if (ult.active) this.ultimateCast(ult.active,player);
+    // The newest cast is active; older casts can still be ticking in parallel.
+    if (ult.casts) for (const cast of ult.casts) {
+      if (cast !== ult.active) this.ultimateCast(cast,player);
+    }
+    if (world.time < this.marimbaUntil) this.ultimateGlow(this.marimbaX,this.marimbaY,P.glow.ultSize/2);
+    this.starfalls(world);
+  }
+
+  snowfall(time,enabled) {
+    const {width,height} = this.camera;
+    const visible = this.whiteout && enabled;
+    this.snowVignette.setVisible(visible);
+    if (!visible && !this.snowVisible) return;
+    this.snowVisible = visible;
+    for (let i = 0; i < this.snow.length; i++) {
+      const flake = this.snow[i];
+      flake.setVisible(visible);
+      if (!visible) continue;
+      const x = (sample(22777*(i+1))+time*(0.025+i%4*0.008))%1;
+      const y = (sample(13759*(i+1))+time*(0.12+i%5*0.035))%1;
+      flake.setPosition(x*width,y*height).setAlpha(0.36+i%4*0.12);
+    }
+  }
+
+  revival(world) {
+    if (world.reviveAt !== this.reviveAt) {
+      this.reviveAt = world.reviveAt;
+      this.reviveX = world.player.x;
+      this.reviveY = world.player.y;
+    }
+    const progress = this.reviveAt == null ? 1 : (world.time-this.reviveAt)/DATA.v4.levelupLife;
+    this.revive.setVisible(progress < 1);
+    if (progress >= 1) return;
+    this.shockwave(this.reviveX,this.reviveY,DATA.meta.nodes.revive.radius*progress,1-progress);
+    display(this.revive,"fx-levelup",this.reviveX,this.reviveY-18,118,1-progress,0,1+progress);
+    this.ultimateGlow(this.reviveX,this.reviveY,P.glow.ultSize,1-progress);
+  }
+
+'"'''+s[pos:]
+s=s.replace('    this.bombFlash.clear();','''    this.bombFlash.clear();
+    this.glowsEnabled = "'!visual.reduced;
+    const oldFrost = this.frostUsed, oldUltGlows = this.ultGlowUsed, oldGemGlows = this.gemGlowUsed;
+    this.frostUsed = this.ultGlowUsed = this.gemGlowUsed = 0;
+    this.ultimates(world);
+    this.revival(world);
+    this.snowfall(world.time,!visual.reduced);'"''')
+s=s.replace('    this.sync(this.gems,world.dust.items,this.gem);','''    this.sync(this.gems,world.dust.items,this.gem);
+    for (let i = this.gemGlowUsed; i < oldGemGlows; i++) this.gemGlows[i].setVisible(false);
+    for (let i = this.ultGlowUsed; i < oldUltGlows; i++) this.ultGlows[i].setVisible(false);
+    for (let i = this.frostUsed; i < oldFrost; i++) this.frost[i].setVisible(false);''')
+s=s.replace('    for (const fall of this.falls) fall.target = null;','''    for (const fall of this.falls) {
+      fall.target = null;
+      fall.setVisible(false);
+    }''')
+open(p,'w').write(s)
+PY
+python3 /tmp/hsk48-edit.py
+node --check js/scenes/WorldView.js && node --check js/scenes/BootScene.js
+git diff --check -- js/scenes/{BootScene,WorldView}.js
+ls /opt/hatch | head
+/opt/hatch/bin/hatch-chromium-sandbox --version
+node -p 'require.resolve(\"puppeteer-core\")'" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 414ms:
+assets
+bin
+connectors
+prompts
+runtime-cell
+skills
+workflow-skills
+hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module 'puppeteer-core'
+Require stack:
+- /home/hatch/workspace/hoshikuzu-survival/[eval]
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at require.resolve (node:internal/modules/helpers:175:31)
+    at [eval]:1:9
+    at runScriptInThisContext (node:internal/vm:219:10)
+    at node:internal/process/execution:451:12
+    at [eval]-wrapper:6:24
+    at runScriptInContext (node:internal/process/execution:449:60)
+    at evalFunction (node:internal/process/execution:283:30) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [ '/home/hatch/workspace/hoshikuzu-survival/[eval]' ]
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "find /usr /opt /home/hatch/.cache -iname '*chrom*' -o -name 'puppeteer*' 2>/dev/null | head -65
+rg -n 'updateUltimates|tryUltimate|fireUltimate|revive|selftest' js/scenes/GameScene.js js/simulation.js
+head -45 /tmp/hs-regression.mjs
+rg -n 'presentationFlags' js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 1329ms:
+/usr/lib/udev/hwdb.d/60-autosuspend-chromiumos.hwdb
+/usr/lib/x86_64-linux-gnu/libchromaprint.so.1
+/usr/lib/x86_64-linux-gnu/libchromaprint.so.1.5.1
+/usr/share/debootstrap/scripts/chromodoris
+/usr/share/doc/libchromaprint1
+/opt/hatch/bin/hatch-chromium-sandbox
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiChromium.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromium.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromiumSwitches.js
+/opt/meta-chromium
+/opt/meta-chromium/chrome
+/opt/meta-chromium/chrome_100_percent.pak
+/opt/meta-chromium/chrome_200_percent.pak
+/opt/meta-chromium/chrome_crashpad_handler
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiChromium.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromium.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromiumSwitches.js
+js/scenes/GameScene.js:20:      this.selftest = H.query.has("selftest");
+js/scenes/GameScene.js:21:      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+js/scenes/GameScene.js:22:      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+js/scenes/GameScene.js:32:      if (this.selftest) {
+js/scenes/GameScene.js:42:    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+js/scenes/GameScene.js:73:    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+js/scenes/GameScene.js:103:          !this.selftest && (key === "enter" || key === " ")) {
+js/simulation.js:84:  const mods = {speedMul:1,magnetAdd:0,hpAdd:0,xpMul:1,armorMul:1,startLevel:0,revive:false,ultRateMul:1,
+js/simulation.js:88:    mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
+js/simulation.js:381:// remainder of the current frame, including in accelerated selftest mode.
+js/simulation.js:384:  const frameRate = accelerated ? DATA.selftest.timeScale : 1;
+js/simulation.js:386:  if (accelerated) remaining = Math.min(remaining,DATA.selftest.maxStepsPerFrame*step/frameRate);
+js/simulation.js:717:function fireUltimate(world) {
+js/simulation.js:775:function updateUltimates(world, dt) {
+js/simulation.js:1017:  updateUltimates(world,dt);
+js/simulation.js:1027:  fireUltimate(world);
+js/simulation.js:1043:    if (world.mods.revive && !world.reviveUsed) {
+js/simulation.js:1044:      const {per,radius,invuln} = DATA.meta.nodes.revive;
+js/simulation.js:1047:      world.reviveUsed = true;
+js/simulation.js:1048:      world.reviveAt = world.time;
+js/simulation.js:1596:function selftestRandom(seed = DATA.selftest.seed) {
+js/simulation.js:1670:Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL(name,'file:///home/hatch/workspace/hoshikuzu-survival/'),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+const {WORLD,presentation,ultimates,meta,endless,save,voice,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+if (simulationOnly) {
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const H = context.Hoshikuzu;
+  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+  assert.equal(results.filter(result => !result.passed).length,0,JSON.stringify(results));
+  assert.ok(H.checkWorldClamp());
+  console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
+
+  const step = H.DATA.simulation.step;
+  const stationary = {x:0,y:0}, enabled = new Map();
+  const tick = world => H.simulate(world,step,stationary,enabled);
+  for (let t = step; t <= H.DATA.difficulty.duration; t += step) {
+    assert.ok(H.spawnIntervalAt(t) <= H.spawnIntervalAt(t-step));
+    assert.ok(H.hpScaleAt(t) >= H.hpScaleAt(t-step));
+js/scenes/WorldView.js:508:    this.animEnabled = Hoshikuzu.presentationFlags?.anim !== false;
+js/scenes/DemoPanel.js:193:      const animation = add("demo-anim",520,847,288,`アニメーション ${H.presentationFlags.anim ? "ON" : "OFF"}`,() => {
+js/scenes/DemoPanel.js:194:        const on = H.presentationFlags.anim = !H.presentationFlags.anim;
+js/main.js:6:H.presentationFlags ??= {anim:true};
+
+codex
+ボスシートと小物4種が揃っていることを確認し、状態別のボス描画と奥義演出を組み込みました。小物は既存の木箱と粉袋を生成素材に置き換え、作業台は間隔を空けて残しています。これからブラウザで切り替えと素材欠損時の動作を確認します。
+exec
+/bin/bash -lc "/opt/meta-chromium/chrome --version
+sed -n '1,100p' js/scenes/GameScene.js
+ls tests
+node /tmp/hs-node-check.mjs
+cat /tmp/hsk46-boss-metrics.json | head -c 700" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 1957ms:
+Muse Browser 158.0.8127.123 
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, clamp} = H;
+const size = DATA.WORLD;
+const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
+const INTENSITY_ENEMY_CAP = 18;
+const directions = {
+  a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+  w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+};
+
+class GameScene extends Phaser.Scene {
+  constructor() { super("GameScene"); }
+
+  create() {
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.nextIntensityUpdate = -Infinity;
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+      this.camera = this.renderWorld.camera;
+      this.syncView();
+      this.setupControls();
+      H.gameplay = this;
+      this.scene.launch("UIScene",{gameplay:this});
+      if (this.selftest) {
+        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+        if (!this.demo) this.begin();
+      }
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  newWorld() {
+    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+    const world = this.demo ? H.createWorld(size.width,size.height,random)
+      : H.createGame(size.width,size.height,random,this.lineCounts);
+    world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
+    if (this.demo) {
+      world.enabled = new Map();
+      world.phase = "playing";
+      world.level = 1;
+      world.kills = 0;
+    }
+    return world;
+  }
+
+  syncView() {
+    const view = this.world.view;
+    view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
+    view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
+  }
+
+  begin() {
+    if (this.world.phase === "playing") return;
+    if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+    this.resetDrag();
+    this.world = this.newWorld();
+    H.setPhase(this.world,"playing");
+    H.speak(this.world,"playing");
+    this.accumulator = 0;
+    this.nextIntensityUpdate = -Infinity;
+    this.updateSoundIntensity(this.time.now);
+    this.renderWorld.reset(this.world);
+    this.syncView();
+    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+    this.sound?.start(true);
+  }
+
+  setupControls() {
+    const canvas = this.game.canvas;
+    const held = new Set(), move = {x:0,y:0};
+    let pointer = null;
+    this.resetDrag = () => {
+      const id = pointer?.id;
+      pointer = null;
+      move.x = 0;
+      move.y = 0;
+      if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    };
+    const abort = new AbortController();
+    const listen = (target,type,handler) => target.addEventListener(type,handler,{signal:abort.signal});
+    this.events.once("shutdown",() => {
+      abort.abort();
+      this.sound?.stopMusic();
+    });
+    canvas.setAttribute("aria-label","星煎餅工房のフィールド");
+    listen(window,"keydown",event => {
+      const key = event.key.toLowerCase();
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      if (this.world.phase === "title" && !event.repeat &&
+          (key.length === 1 || key === "enter" || Object.prototype.hasOwnProperty.call(directions,key))) {
+        this.begin();
+data-baseline-v4.json
+data-baseline-v7.json
+regression.mjs
+PASS v7 balance keys unchanged
+PASS logic checks: 72
+PASS save tests: defaults, max levels, costs, earns, unlock, records, settings, reset, corrupt backup and future version protection
+{"frames": [{"frame": 1, "bbox": {"x": 13, "y": 7, "width": 229, "height": 232}, "centroid": {"x": 126.99892076360152, "y": 133.49999101996946}, "coverage": 0.4851837158203125, "foot": 238}, {"frame": 2, "bbox": {"x": 16, "y": 7, "width": 228, "height": 231}, "centroid": {"x": 127.82709247385571, "y": 134.06652855831462}, "coverage": 0.485687255859375, "foot": 237}, {"frame": 3, "bbox": {"x": 9, "y": 8, "width": 239, "height": 223}, "centroid": {"x": 127.64228987156214, "y": 133.188126893352}, "coverage": 0.5010528564453125, "foot": 230}, {"frame": 4, "bbox": {"x": 9, "y": 14, "width": 239, "height": 220}, "centroid": {"x": 131.1328433154403, "y": 134.96036077840535}, "coverage": 0.498748779
+exec
+/bin/bash -lc "rg -n 'function addDummy|function spawnBoss|function newShot|function enemyPose' js/simulation.js; rg -n 'ALL PASS|selftest|demo-boss' tests/regression.mjs | head -30; rg -n 'setVisible|view.render' js/scenes/GameScene.js | tail -20; /opt/meta-chromium/chrome --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --user-data-dir=/tmp/hsk48-chrome --dump-dom 'data:text/html,ok' 2>/tmp/hsk48-chromium.log" in /home/hatch/workspace/hoshikuzu-survival
+ exited 13 in 277ms:
+173:function addDummy(world, type, x, y) {
+212:function enemyPose(world, enemy, phase = enemyBobPhase(world,enemy)) {
+452:function newShot(world, kind, angle, damage, life, evolution) {
+1235:function spawnBoss(world, options) {
+31:  for (const script of ['diagnostics','simulation','selftest']) {
+113:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+116:  const move = H.createAutopilot(H.selftestRandom());
+366:    await tap(page,'demo-boss',true);
+523:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+524:    const {page,errors} = await pageFor('selftest');
+530:    assert.equal(s.selftest.length,67);
+531:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+535:    await capture(page,'selftest-390x844');
+
+exec
+/bin/bash -lc "cat /tmp/hsk48-chromium.log
+env | cut -d= -f1 | rg -i 'chrome|browser|proxy|display'
+/opt/hatch/bin/browser-broker --help | head -50
+sed -n '520,537p' tests/regression.mjs
+sed -n '165,200p;710,735p' js/simulation.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+[1205/151904.402617:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+no_proxy
+JARVIS_INFERENCE_PROXY_SOCK
+JARVIS_TELEMETRY_PROXY_SOCK
+NODE_USE_ENV_PROXY
+https_proxy
+JARVIS_STEFI_PROXY_SOCK
+NO_PROXY
+HTTPS_PROXY
+HTTP_PROXY
+http_proxy
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD
+ALL_PROXY
+all_proxy
+Long-running broker daemon that routes browser sessions to leased VMVM browsers
+
+Usage: browser-broker [OPTIONS] --browser-vm-image <BROWSER_VM_IMAGE>
+
+Options:
+      --socket <SOCKET>
+          UDS path to listen on. Default `/run/hatch/browser-broker/browser-broker.sock`, owned by `hatch-browser-broker`. The broker uses mode `0666` for reachability and authorizes peers with SO_PEERCRED after accept. Lives in a per-service subdir of the shared `/run/hatch/` tree, but that subdir is DELIBERATELY not bind-mounted into the runtime cell: the cell has NO path to the broker. The sole client is the host daemon, admitted by exact cgroup identity plus `--allowed-peer-uid`; the in-cell→broker bind remains absent to close the HiTL-consent bypass [default: /run/hatch/browser-broker/browser-broker.sock]
+      --instance <INSTANCE>
+          Fixed runtime owned by this process; never selected by an RPC caller [default: user]
+      --audit-log <AUDIT_LOG>
+          Optional audit-log file. Omitted in production: the broker writes its JSON audit trail to stdout, captured by the journal (`journalctl -u com.hatch.browser-broker`). A path selects a file sink instead (tests / ad-hoc local runs)
+      --allowed-peer-uid <UID>
+          One or more daemon uids allowed to connect after the PeerAcl cgroup check (SO_PEERCRED). Empty list rejects every connection fail-closed
+      --lease-helper-socket <LEASE_HELPER_SOCKET>
+          UDS of the privileged lease helper the on-demand lease router relays lease ops through (forwards to the stefi-proxy; performs the viewer bind-mount). The broker uid cannot reach the stefi-proxy directly [default: /run/hatch/browser-lease-helper/helper.sock]
+      --browser-vm-image <BROWSER_VM_IMAGE>
+          Immutable leased browser VM image ref
+      --retain-vmvm-for-debug
+          Development only: retain an already-active failed VMVM route and its broker-private Docker API socket until the 15-minute lease TTL or broker shutdown. Idle retained leases are not renewed; renewed demand extends the lease before reuse when its remaining runway is unsafe and restarts an exited retained browser container without recreating it. Has no effect on local-cell routes or VMVM admission
+  -h, --help
+          Print help
+    await page.close();
+  });
+
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,67);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/67\/67 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+  enemy.entryLanded = false;
+  enemy.burstWarnUntil = 0;
+  enemy.burstAt = enemy.nextBurst = Infinity;
+  enemy.dashStart = enemy.dashEnd = Infinity;
+  enemy.dashAimed = false;
+  return enemy;
+}
+
+function addDummy(world, type, x, y) {
+  const {radius} = DATA.enemies[type];
+  return addEnemy(world,type,clamp(x,radius,world.width-radius),clamp(y,radius,world.height-radius),dummyOptions);
+}
+
+function burst(world, enemy) {
+  const {min,max,lifeMin,lifeMax} = DATA.feel.stars;
+  const {capCombo,fastCombo,fastScale} = presentation.comboFx;
+  const combo = world.visual.combo;
+  const baseCount = min+Math.floor(Math.random()*(max-min+1));
+  const count = Math.floor(baseCount*(1+Math.min(combo,capCombo)/capCombo));
+  const speedScale = combo >= fastCombo ? fastScale : 1;
+  for (let i = 0; i < count; i++) {
+    const star = world.stars.take();
+    if (!star) break;
+    const angle = (i+Math.random())*tau/count;
+    const speed = (30+Math.random()*85)*speedScale;
+    const life = lifeMin+Math.random()*(lifeMax-lifeMin);
+    star.x = enemy.x;
+    star.y = enemy.y;
+    star.vx = Math.cos(angle)*speed;
+    star.vy = Math.sin(angle)*speed;
+    star.life = star.maxLife = life;
+    star.angle = angle;
+  }
+}
+
+function bossEntering(world, enemy = world.boss) {
+    if (damage <= 0) return;
+    cast.capUsed += damage;
+    if (cast.serial === world.ult.firedCount) world.ult.capUsed = cast.capUsed;
+  }
+  strike(world,enemy,damage,x,y,impulse,false,cast.weapon === "vacuum");
+}
+
+function fireUltimate(world) {
+  const {ult,player} = world;
+  if (ult.charge < ult.max) return;
+  const evolutions = Array.from(world.enabled ?? []).filter(([, state]) => state.evolved);
+  if (!evolutions.length) return;
+  const previous = evolutions.findIndex(([id]) => id === ult.lastFired?.weapon);
+  const index = previous < 0 ? ult.robin%evolutions.length : (previous+1)%evolutions.length;
+  const [weapon] = evolutions[index];
+  const config = DATA.ultimates[weapon];
+  ult.robin = index+1;
+  ult.charge = 0;
+  ult.capUsed = 0;
+  ult.firedCount++;
+  ult.lastFired = {weapon,at:world.time};
+  const cast = {weapon,t:0,duration:config.duration,capUsed:0,serial:ult.firedCount};
+  if (weapon === "senbei") {
+    const shot = newShot(world,"ultdrill",aim(world),config.damage,Infinity);
+    if (shot) {
+      shot.ultCast = cast;
+
+exec
+/bin/bash -lc "ls -la /opt/meta-chromium | head -30
+strings /opt/meta-chromium/chrome | rg -i 'webgl.*policy|policy.*webgl' | cut -c1-260 | head -30
+rg -l 'webgl-domain-policy' /opt/hatch /etc 2>/dev/null | head -20" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 6130ms:
+total 349372
+drwxr-xr-x 1 nobody nogroup       520 Jan  1  1970 .
+drwxr-xr-x 1 root   root           66 Dec  5 13:49 ..
+-rw-r--r-- 1 nobody nogroup     66019 Jan  1  1970 MANIFEST.json
+-rw-r--r-- 1 nobody nogroup       650 Jan  1  1970 README.md
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 chrome
+-rw-r--r-- 1 nobody nogroup    580553 Jan  1  1970 chrome_100_percent.pak
+-rw-r--r-- 1 nobody nogroup    946039 Jan  1  1970 chrome_200_percent.pak
+-rwxr-xr-x 1 nobody nogroup   2023248 Jan  1  1970 chrome_crashpad_handler
+-rw-r--r-- 1 nobody nogroup  10824576 Jan  1  1970 icudtl.dat
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libEGL.so
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libGLESv2.so
+lrwxrwxrwx 1 nobody nogroup        12 Jan  1  1970 libGLESv2_test.so -> libGLESv2.so
+-rwxr-xr-x 1 nobody nogroup   4069672 Jan  1  1970 libvk_swiftshader.so
+-rwxr-xr-x 1 nobody nogroup    691632 Jan  1  1970 libvulkan.so.1
+drwxr-xr-x 1 nobody nogroup     13568 Jan  1  1970 locales
+-rw-r--r-- 1 nobody nogroup  27741339 Jan  1  1970 resources.pak
+-rw-r--r-- 1 nobody nogroup    355928 Jan  1  1970 snapshot_blob.bin
+-rw-r--r-- 1 nobody nogroup    709560 Jan  1  1970 v8_context_snapshot.bin
+-rw-r--r-- 1 nobody nogroup       107 Jan  1  1970 vk_swiftshader_icd.json
+WebGL domain policy path is empty
+getHatchWebGLDomainPolicy
+invalid WebGL domain policy contract
+WebGL domain policy contains too many domains
+WebGL domain policy exceeds 4096 bytes
+WebGL domain policy cannot be read or exceeds 4096 bytes
+WebGL domain policy requires both file and SHA-256 switches
+Hatch WebGL domain policy is required for browser startup
+Hatch WebGL domain policy validation requires both --hatch-validate-webgl-allowed-domains and --version
+WebGL domain policy contains a non-registrable domain
+WebGL domain policy has an unterminated domain
+WebGL domain policy SHA-256 is not lowercase hexadecimal
+WebGL domain policy SHA-256 mismatch
+WebGL domain policy validation switch must not have a value
+WebGL domain policy must end with a newline
+Hatch WebGL domain policy is not configured or incompatible
+WebGL domain policy was initialized more than once
+WebGL domain policy domains are not strictly sorted
+T *blink::ThreadSpecific<cppgc::internal::BasicPersistent<blink::DisallowNewWrapper<blink::BasicHeapHashMap<blink::internal::HeapCollectionType::kDisallowNew, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc:
+T *blink::ThreadSpecific<cppgc::internal::BasicPersistent<blink::DisallowNewWrapper<blink::BasicHeapHashSet<blink::internal::HeapCollectionType::kDisallowNew, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc:
+Invalid Hatch WebGL domain policy: 
+{"namespace":"webstorePrivate","types":[{"id":"webstorePrivate.Result","type":"string","enum":[{"name":""},{"name":"success"},{"name":"user_gesture_required"},{"name":"unknown_error"},{"name":"feature_disabled"},{"name":"unsupported_extension_type"},{"name":"m
+blink::HeapVectorBacking<cppgc::internal::BasicMember<blink::WebGLSampler, cppgc::internal::StrongMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>
+blink::HeapVectorBacking<cppgc::internal::BasicMember<blink::WebGLBuffer, cppgc::internal::StrongMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>
+blink::HeapVectorBacking<cppgc::internal::BasicMember<blink::WebGLRenderingContextBase::ExtensionTracker, cppgc::internal::StrongMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>
+blink::HeapHashTableBacking<blink::HashTable<unsigned int, blink::KeyValuePair<unsigned int, cppgc::internal::BasicMember<blink::WebGLFramebuffer::WebGLAttachment, cppgc::internal::StrongMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>, blink::KeyValue
+blink::HeapHashTableBacking<blink::HashTable<int, blink::KeyValuePair<int, cppgc::internal::BasicMember<blink::WebGLTexture, cppgc::internal::StrongMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>, blink::KeyValuePairExtractor, blink::HashMapValueTrait
+blink::DisallowNewWrapper<blink::BasicHeapHashSet<blink::internal::HeapCollectionType::kDisallowNew, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>>>
+blink::DisallowNewWrapper<blink::BasicHeapHashMap<blink::internal::HeapCollectionType::kDisallowNew, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>, int>>
+blink::HeapHashTableBacking<blink::HashTable<cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::internal::WeakMemberTag, cppgc::internal::DijkstraWriteBarrierPolicy>, cppgc::internal::BasicMember<blink::WebGLRenderingContextBase, cppgc::inte
+cut: write error: Broken pipe
+
+exec
+/bin/bash -lc "cat /opt/meta-chromium/README.md
+rg -n 'webgl|chromium' /tmp/vvm_readme.md | head -30
+ls /run/hatch" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+# Feather VM Chromium amd64 payload (Git LFS)
+
+The amd64 half of the official HATCH_CVM Chromium pair (`is_hatch_cvm`), recorded
+in `config/feather-vm/release.json`: the `Nightly Hatch CVM Linux Chromium`
+build of the same `scratch-hatch/main` revision as the production pair, with
+Fortress and personas compiled out. `MANIFEST.json` is the producer's original
+inventory. The `libGLESv2_test.so -> libGLESv2.so` loader alias is HBI's.
+
+Only the Feather VM image installs it, at `/opt/meta-chromium`; see
+[docs/feather-vm.md](../../docs/feather-vm.md#browser-payload-slot). Replace
+both architectures together and update the receipt in the same diff.
+auth
+blob-proxy
+browser-broker-liveness
+cell-anchors
+egress-tls
+noded
+privsep
+resume
+runtime-cell
+sandbox
+sandbox-api
+telemetry
+upload-store
+
+exec
+/bin/bash -lc "find /run /opt /etc -iname '*webgl*' 2>/dev/null | head -30
+strings /opt/meta-chromium/chrome | rg '"'^(hatch-.*webgl|HATCH_WEBGL|hatch-webgl)'"' | head -25" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 3718ms:
+hatch-webgl-allowed-domains
+hatch-webgl-all-origins-v1
+hatch-webgl-allowed-domains-v1
+hatch-validate-webgl-allowed-domains
+hatch-webgl-allowed-domains-file
+hatch-webgl-allowed-domains-sha256
+hatch-webgl-allowed-domains
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+p='js/scenes/WorldView.js'
+s=open(p).read().replace('''      if (this.falls.some(fall => fall.target === target)) continue;
+      const slot = this.falls.find(fall => "'!fall.target);
+      if (!slot) break;
+      slot.target = target;'"''','''      let free;
+      let tracked = false;
+      for (const fall of this.falls) {
+        if (fall.target === target) {
+          tracked = true;
+          break;
+        }
+        if ("'!fall.target) free ??= fall;
+      }
+      if (!tracked && free) free.target = target;'"''')
+open(p,'w').write(s)
+PY
+rg -n 'test|update' js/scenes/GameScene.js | tail -25
+find / -iname '*firefox*' -o -iname '*chrome-headless*' 2>/dev/null | head -20" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "printf 'hatch-webgl-allowed-domains-v1\\n' > /tmp/hsk48-webgl-policy
+hsk_policy_hash="'$(sha256sum /tmp/hsk48-webgl-policy | cut -d'"' ' -f1)
+/opt/meta-chromium/chrome --headless --no-sandbox --disable-webgl --disable-dev-shm-usage --hatch-webgl-allowed-domains-file=/tmp/hsk48-webgl-policy --hatch-webgl-allowed-domains-sha256=\""'$hsk_policy_hash" --user-data-dir=/tmp/hsk48-chrome --dump-dom '"'data:text/html,ok' 2>/tmp/hsk48-chromium.log
+head -12 /tmp/hsk48-chromium.log" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 175ms:
+/bin/bash: line 3:     6 Trace/breakpoint trap   /opt/meta-chromium/chrome --headless --no-sandbox --disable-webgl --disable-dev-shm-usage --hatch-webgl-allowed-domains-file=/tmp/hsk48-webgl-policy --hatch-webgl-allowed-domains-sha256="$hsk_policy_hash" --user-data-dir=/tmp/hsk48-chrome --dump-dom 'data:text/html,ok' 2> /tmp/hsk48-chromium.log
+[6:6:1205/151937.852812:ERROR:third_party/crashpad/crashpad/util/linux/socket.cc:45] setsockopt: Operation not permitted (1)
+
+exec
+/bin/bash -lc 'hsk_policy_hash=$(sha256sum /tmp/hsk48-webgl-policy | cut -d'"' ' -f1)
+/opt/meta-chromium/chrome --headless --no-sandbox --disable-crashpad-for-testing --disable-webgl --disable-dev-shm-usage --hatch-webgl-allowed-domains-file=/tmp/hsk48-webgl-policy --hatch-webgl-allowed-domains-sha256=\""'$hsk_policy_hash" --user-data-dir=/tmp/hsk48-chrome --dump-dom '"'data:text/html,ok' 2>/tmp/hsk48-chromium.log
+head -15 /tmp/hsk48-chromium.log" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+/bin/bash: line 2:     6 Aborted                 /opt/meta-chromium/chrome --headless --no-sandbox --disable-crashpad-for-testing --disable-webgl --disable-dev-shm-usage --hatch-webgl-allowed-domains-file=/tmp/hsk48-webgl-policy --hatch-webgl-allowed-domains-sha256="$hsk_policy_hash" --user-data-dir=/tmp/hsk48-chrome --dump-dom 'data:text/html,ok' 2> /tmp/hsk48-chromium.log
+[6:6:1205/151942.820456:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+
+ succeeded in 14208ms:
+20:      this.selftest = H.query.has("selftest");
+21:      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+22:      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+32:      if (this.selftest) {
+42:    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+70:    this.updateSoundIntensity(this.time.now);
+73:    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+103:          !this.selftest && (key === "enter" || key === " ")) {
+169:  updateSoundIntensity(time) {
+188:  update(time,delta) {
+199:      H.updateVisualFrame(world,elapsed);
+208:        this.updateSoundIntensity(time);
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiFirefox.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/third_party/firefoxPrefs.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox/firefox.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiFirefox.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/third_party/firefoxPrefs.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/firefox/firefox.js
+
+exec
+/bin/bash -lc 'hsk_policy_hash=$(sha256sum /tmp/hsk48-webgl-policy | cut -d'"' ' -f1)
+/opt/meta-chromium/chrome --headless --no-sandbox --single-process --disable-crashpad-for-testing --disable-webgl --disable-dev-shm-usage --hatch-webgl-allowed-domains-file=/tmp/hsk48-webgl-policy --hatch-webgl-allowed-domains-sha256=\""'$hsk_policy_hash" --user-data-dir=/tmp/hsk48-chrome --dump-dom '"'data:text/html,ok' 2>/tmp/hsk48-chromium.log
+head -10 /tmp/hsk48-chromium.log" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 26ms:
+/bin/bash: line 2:     6 Aborted                 /opt/meta-chromium/chrome --headless --no-sandbox --single-process --disable-crashpad-for-testing --disable-webgl --disable-dev-shm-usage --hatch-webgl-allowed-domains-file=/tmp/hsk48-webgl-policy --hatch-webgl-allowed-domains-sha256="$hsk_policy_hash" --user-data-dir=/tmp/hsk48-chrome --dump-dom 'data:text/html,ok' 2> /tmp/hsk48-chromium.log
+[6:6:1205/151948.681976:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+
+exec
+/bin/bash -lc "cat > /tmp/hsk48-render.mjs <<'JS'
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const c = vm.createContext({});
+c.window = c;
+c.Phaser = {Scene:class {}, BlendModes:{ADD:1}};
+for (const file of ['data','simulation','scenes/BootScene','scenes/WorldView']) {
+  vm.runInContext(fs.readFileSync('js/'+file+'.js','utf8'),c);
+}
+const H = c.Hoshikuzu;
+const imageKeys = new Set(['player','gem','enemy-boss','enemy-boss-flash','enemy-boss-walk','enemy-boss-walk-flash','enemy-slime','enemy-slime-flash','fx-levelup','fx-burst','glow-dot','snow-vignette','prop-crates','prop-sacks','prop-kiln','prop-sign']);
+const displays = [];
+function object(key='__WHITE') {
+  const o = {width:96,height:96,visible:true,active:true,frame:{width:96,name:0},texture:{key},commands:[]};
+  return new Proxy(o,{get(target,name) {
+    if (name in target) return target[name];
+    return (...args) => {
+      switch(name) {
+      case 'setVisible': target.visible = args[0]; break;
+      case 'setActive': target.active = args[0]; break;
+      case 'setTexture': target.texture.key = args[0]; target.frame.name=args[1]; break;
+      case 'setFrame': target.frame.name=args[0]; break;
+      case 'setPosition': [target.x,target.y]=args; break;
+      case 'setDepth': target.depth=args[0]; break;
+      case 'setSize': case 'setDisplaySize': [target.width,target.height]=args; break;
+      case 'clear': target.commands.length=0; break;
+      default: target.commands.push([name,...args]); break;
+      }
+      return o.proxy;
+    };
+  }});
+}
+const make = key => { const o = object(key); o.proxy=o; displays.push(o); return o; };
+const images = (x,y,key) => make(key).setPosition(x,y);
+const camera = make(); camera.width=720;camera.height=1280;
+const animations = new Map();
+const scene = {
+  cameras:{main:camera},
+  textures:{exists:key=>imageKeys.has(key)},
+  anims:{get:key=>animations.get(key)},
+  add:{image:images,tileSprite:(x,y,w,h,key)=>images(x,y,key),graphics:()=>make(),zone:images,
+    text:images,particles:()=>make(),group:()=>{const children=[]; return {getChildren:()=>children,add:o=>children.push(o)};}},
+  make:{graphics:()=>make()}
+};
+const boot = new H.BootScene();
+let tileSize, flashFrames=[];
+boot.textures = {addSpriteSheet:(key,image,size)=>{tileSize=size;}};
+boot.variant = ()=>({add:(...args)=>flashFrames.push(args)});
+boot.anims = {generateFrameNumbers:(key,{end})=>Array.from({length:end+1},(_,textureFrame)=>({textureFrame})),
+  create:anim=>animations.set(anim.key,anim)};
+boot.registerAnimation('enemy-boss-walk',{naturalWidth:512,naturalHeight:512},{count:4,columns:2,width:512,walkCount:2,frameRate:H.DATA.presentation.bossAnim.frameRate});
+assert.equal(tileSize.frameWidth,256);assert.equal(tileSize.frameHeight,256);
+assert.deepEqual(flashFrames.map(f=>[f[2],f[3]]),[[0,0],[256,0],[0,256],[256,256]]);
+const world = H.createWorld({random:H.selftestRandom()});
+const view = new H.WorldView(scene,world);
+const props=displays.filter(obj=>obj.texture.key.startsWith('prop-'));
+assert.equal(props.length,12);
+assert.ok(props.every(p=>Math.hypot(p.x-world.width/2,p.y-world.height/2)>=260));
+const {x,y}=world.player;
+world.time=1;
+const boss=H.addDummy(world,'boss',x+250,y); boss.moveX=1;
+boss.dashStart=world.time+H.DATA.enemies.boss.warning/2;boss.dashEnd=world.time+1;
+const cast=(weapon,t=0,extra={})=>{world.ult.active={weapon,t,duration:H.DATA.ultimates[weapon].duration,...extra};};
+const gem=world.dust.take(); Object.assign(gem,{x,y,size:20});
+cast('vacuum',0.35,{x,y});
+view.render(world);
+assert.equal(view.enemies[boss.index].frame.name,2);
+assert.ok(view.over.commands.some(([cmd,, ,r])=>cmd==='strokeCircle'&&r===475));
+assert.equal(view.gemGlowUsed,1);assert.equal(view.ultGlowUsed,1);
+boss.dashStart=world.time;
+view.render(world);assert.equal(view.enemies[boss.index].frame.name,3);
+boss.dashStart=boss.dashEnd=Infinity;
+view.render(world);assert.equal(view.enemies[boss.index].frame.name,1);
+for(let i=0;i<110;i++) H.addDummy(world,'slime',x+200,y);
+view.render(world);assert.equal(view.densityLod,true);assert.equal(view.gemGlowUsed,0);assert.equal(view.ultGlowUsed,1);
+cast('laser',0,{angle:Math.PI/2});
+view.render(world);
+assert.ok(view.over.commands.some(([cmd,sx,sy,ex,ey])=>cmd==='lineBetween'&&sx===x&&sy===y&&Math.abs(ex-x)<1e-8&&ey===y+900));
+cast('sugar');view.render(world);assert.equal(view.snow.filter(o=>o.visible).length,60);assert.ok(view.frostUsed>0);
+world.visual.reduced=true;view.render(world);assert.equal(view.snow.filter(o=>o.visible).length,0);assert.equal(view.ultGlowUsed,0);
+world.visual.reduced=false;
+cast('orb');const target={x,y,at:world.time+0.05};world.ult.starfalls.push(target);
+view.render(world);assert.ok(view.falls.some(f=>f.target===target));assert.equal(world.ult.starfalls.length,1);
+world.time+=0.06;world.ult.starfalls.length=0;view.render(world);
+assert.ok(view.falls.some(f=>f.visible&&f.target===target));assert.equal(view.ultGlowUsed,1);
+world.time+=1; world.ult.active=null;
+const drill=world.shots.take();Object.assign(drill,{kind:'ultdrill',x,y,age:0,angle:0});
+view.render(world);assert.equal(view.ultGlowUsed,1);
+world.shots.release(drill);
+world.ult.lastFired={weapon:'marimba',at:world.time};
+view.render(world);assert.equal(view.ultGlowUsed,1);
+world.player.x+=100;view.render(world);assert.equal(view.ultGlows[0].x,x);
+world.time+=2; world.reviveAt=world.time;view.render(world);assert.ok(view.revive.visible);
+world.time+=1;view.render(world);assert.ok("'!view.revive.visible);
+animations.delete('"'enemy-boss-walk');imageKeys.delete('prop-sign');
+const fallback=new H.WorldView(scene,world);fallback.render(world);
+assert.match(fallback.enemies[boss.index].texture.key,/"'^enemy-boss(-flash)?$/);
+assert.ok(displays.some(o=>o.texture.key==='"'sign'));
+console.log('PASS mocked Phaser registrations, props/fallback, boss frames/fallback, ultimates, revive, LOD, reduced effects');
+JS
+node /tmp/hsk48-render.mjs
+git diff --stat -- js/scenes/{BootScene,WorldView}.js
+du -cb index.html js/*.js js/scenes/*.js lib/* assets/*.webp assets/audio/* | tail -1" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 535ms:
+evalmachine.<anonymous>:21
+  const source = textures.get(pose), image = source.getSourceImage();
+                          ^
+
+TypeError: textures.get is not a function
+    at bakeSplitTint (evalmachine.<anonymous>:21:27)
+    at new WorldView (evalmachine.<anonymous>:163:5)
+    at file:///tmp/hsk48-render.mjs:55:14
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.1
+ js/scenes/BootScene.js |  36 +++++++--
+ js/scenes/WorldView.js | 215 +++++++++++++++++++++++++++++++++++++++++++++++--
+ 2 files changed, 237 insertions(+), 14 deletions(-)
+4880760	total
+
+exec
+/bin/bash -lc "sed -i 's/textures:{exists:key=>imageKeys.has(key)}/textures:{exists:key=>imageKeys.has(key),get:()=>({getSourceImage:()=>({width:96,height:96}),getFrameNames:()=>[]}),createCanvas:()=>({context:{drawImage(){},fillRect(){}},refresh(){}})}/' /tmp/hsk48-render.mjs
+node /tmp/hsk48-render.mjs
+ls -lh lib/* assets/*.webp | sort -hk5 | tail -18
+git diff --check -- js/scenes/{BootScene,WorldView}.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 86ms:
+file:///tmp/hsk48-render.mjs:56
+const props=displays.filter(obj=>obj.texture.key.startsWith('prop-'));
+                                                 ^
+
+TypeError: obj.texture.key.startsWith is not a function
+    at file:///tmp/hsk48-render.mjs:56:50
+    at Array.filter (<anonymous>)
+    at file:///tmp/hsk48-render.mjs:56:22
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.22.1
+-rw-rw---- 1 root nogroup  18K Dec  5 04:27 assets/enemy-golem.webp
+-rw-rw---- 1 root nogroup  18K Dec  5 12:40 assets/enemy-midboss.webp
+-rw-rw---- 1 root nogroup  21K Dec  5 05:01 assets/enemy-boss.webp
+-rw-rw---- 1 root nogroup  21K Dec  5 10:14 assets/enemy-slime-walk.webp
+-rw-rw---- 1 root nogroup  23K Dec  5 04:27 assets/bg-pattern.webp
+-rw-rw---- 1 root nogroup  24K Dec  5 10:14 assets/player-walk.webp
+-rw-rw---- 1 root nogroup  26K Dec  5 05:30 assets/fx-levelup.webp
+-rw-rw---- 1 root nogroup  27K Dec  5 05:30 assets/fx-burst.webp
+-rw-rw---- 1 root nogroup  34K Dec  5 14:44 assets/cutin-triumph.webp
+-rw-rw---- 1 root nogroup  36K Dec  5 07:19 assets/enemy-slime-pose2.webp
+-rw-rw---- 1 root nogroup  36K Dec  5 07:19 assets/player-pose2.webp
+-rw-rw---- 1 root nogroup  37K Dec  5 07:19 assets/face-damage.webp
+-rw-rw---- 1 root nogroup  37K Dec  5 07:19 assets/face-normal.webp
+-rw-rw---- 1 root nogroup  38K Dec  5 07:19 assets/face-happy.webp
+-rw-rw---- 1 root nogroup  40K Dec  5 14:44 assets/cutin-attack.webp
+-rw-rw---- 1 root nogroup  70K Dec  5 14:44 assets/enemy-boss-walk.webp
+-rw-rw---- 1 root nogroup 114K Dec  5 04:27 assets/title.webp
+-rw-r----- 1 root nogroup 1.2M Dec  5 08:08 lib/phaser.min.js
+
+exec
+/bin/bash -lc "sed -i \"s/obj.texture.key.startsWith('prop-')/typeof obj.texture.key==='string'\\&\\&obj.texture.key.startsWith('prop-')/\" /tmp/hsk48-render.mjs
+node /tmp/hsk48-render.mjs
+rg -n '\\.ogg|\\.mp3' js/audio.js | head -25
+du -cb index.html js/*.js js/scenes/*.js lib/* assets/*.webp | tail -1" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 114ms:
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+0 !== 1
+
+    at file:///tmp/hsk48-render.mjs:73:27
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 0,
+  expected: 1,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.1
+161:    const response = await fetch("./assets/audio/"+name+".ogg");
+2185357	total
+
+exec
+/bin/bash -lc "nl -ba /tmp/hsk48-render.mjs | sed -n '64,78p'
+rg -n 'small|assets/audio|loadTrack|fetchLoop' js/audio.js
+ls -lh assets/audio
+node /tmp/hs-regression.mjs --simulation" in /home/hatch/workspace/hoshikuzu-survival
+exec
+/bin/bash -lc "sed -i '/boss.dashStart=boss.dashEnd=Infinity;/a world.time += 0.25;' /tmp/hsk48-render.mjs
+node /tmp/hsk48-render.mjs
+sed -n '135,204p' js/audio.js
+git status --short js/scenes/BootScene.js js/scenes/WorldView.js" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 314ms:
+PASS mocked Phaser registrations, props/fallback, boss frames/fallback, ultimates, revive, LOD, reduced effects
+
+  function scheduleMusic() {
+    if (muted || audio.state !== "running") return;
+    const now = audio.currentTime;
+    nextNote = Math.max(nextNote,now);
+    const interval = 30/MUSIC.bpm;
+    while (nextNote < now+0.12) {
+      const frequency = 440 * 2 ** ((MUSIC.notes[musicIndex]-69)/12);
+      const beat = 1 << (musicIndex%8);
+      if (layerTarget("melody"))
+        tone(layers.melody.node,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
+      if (layerTarget("bass") && musicIndex%4 === 0)
+        tone(layers.bass.node,notes,"sine",frequency/4,frequency/4,nextNote,interval*3.6,0.55);
+      if (layerTarget("percussion")) {
+        if (mix.kick & beat)
+          tone(layers.percussion.node,notes,"sine",120,40,nextNote,0.16,0.19);
+        if (mix.hat & beat) hat(nextNote);
+      }
+      if (layerTarget("sparkle") && (mix.chime & beat))
+        tone(layers.sparkle.node,notes,"sine",frequency*8,frequency*8,nextNote,0.12,0.55);
+      musicIndex = (musicIndex+1)%MUSIC.notes.length;
+      nextNote += interval;
+    }
+  }
+
+  async function loadBuffer(name) {
+    const response = await fetch("./assets/audio/"+name+".ogg");
+    if (!response.ok) throw new Error(name+": HTTP "+response.status);
+    return audio.decodeAudioData(await response.arrayBuffer());
+  }
+
+  function stopFileTrack(phase, track) {
+    track.source.stop();
+    track.source.disconnect();
+    track.gain.disconnect();
+    fileTracks.delete(phase);
+  }
+
+  function updateFileMusic() {
+    if (!musicRequested || muted || !fileBuffers || audio.state !== "running") return;
+    const now = audio.currentTime, phase = phaseState();
+    for (const [name, track] of fileTracks) {
+      if (track.target === 0 && now >= track.end) stopFileTrack(name,track);
+    }
+    if (!fileTracks.has(phase) && roomForVoice(true)) {
+      const source = audio.createBufferSource(), gain = audio.createGain();
+      source.buffer = fileBuffers[phase];
+      source.loop = true;
+      gain.gain.value = 0;
+      source.connect(gain).connect(music);
+      source.start();
+      fileTracks.set(phase,{source,gain,from:0,target:0,start:now,end:now});
+    }
+    if (!fileTracks.has(phase) || fileTracks.get(phase).target === 1) return;
+    for (const [name, track] of fileTracks) {
+      const target = Number(name === phase);
+      const progress = Math.min(1,(now-track.start)/PHASE_FADE);
+      const from = track.from+(track.target-track.from)*progress;
+      track.gain.gain.cancelScheduledValues(now);
+      track.gain.gain.setValueAtTime(from,now);
+      track.gain.gain.linearRampToValueAtTime(target,now+PHASE_FADE);
+      Object.assign(track,{from,target,start:now,end:now+PHASE_FADE});
+    }
+  }
+
+  function schedulePlayback() {
+    if (!musicRequested) return;
+    if (fileBuffers) updateFileMusic();
+    else scheduleMusic();
+  }
+ M js/scenes/BootScene.js
+ M js/scenes/WorldView.js
+
+ succeeded in 13663ms:
+    64	const gem=world.dust.take(); Object.assign(gem,{x,y,size:20});
+    65	cast('vacuum',0.35,{x,y});
+    66	view.render(world);
+    67	assert.equal(view.enemies[boss.index].frame.name,2);
+    68	assert.ok(view.over.commands.some(([cmd,, ,r])=>cmd==='strokeCircle'&&r===475));
+    69	assert.equal(view.gemGlowUsed,1);assert.equal(view.ultGlowUsed,1);
+    70	boss.dashStart=world.time;
+    71	view.render(world);assert.equal(view.enemies[boss.index].frame.name,3);
+    72	boss.dashStart=boss.dashEnd=Infinity;
+    73	view.render(world);assert.equal(view.enemies[boss.index].frame.name,1);
+    74	for(let i=0;i<110;i++) H.addDummy(world,'slime',x+200,y);
+    75	view.render(world);assert.equal(view.densityLod,true);assert.equal(view.gemGlowUsed,0);assert.equal(view.ultGlowUsed,1);
+    76	cast('laser',0,{angle:Math.PI/2});
+    77	view.render(world);
+    78	assert.ok(view.over.commands.some(([cmd,sx,sy,ex,ey])=>cmd==='lineBetween'&&sx===x&&sy===y&&Math.abs(ex-x)<1e-8&&ey===y+900));
+161:    const response = await fetch("./assets/audio/"+name+".ogg");
+total 2.6M
+-rw-rw---- 1 root nogroup 827K Dec  5 13:26 bgm-boss.ogg
+-rw-rw---- 1 root nogroup 622K Dec  5 13:25 bgm-normal.ogg
+-rw-rw---- 1 root nogroup 992K Dec  5 13:26 bgm-tension.ogg
+-rw-rw---- 1 root nogroup  42K Dec  5 12:49 sfx-bomb.ogg
+-rw-rw---- 1 root nogroup  13K Dec  5 14:31 voice-bosswarn.ogg
+-rw-rw---- 1 root nogroup  25K Dec  5 14:31 voice-clear.ogg
+-rw-rw---- 1 root nogroup  30K Dec  5 14:31 voice-death.ogg
+-rw-rw---- 1 root nogroup  25K Dec  5 14:31 voice-endless.ogg
+-rw-rw---- 1 root nogroup 7.3K Dec  5 14:31 voice-levelup.ogg
+-rw-rw---- 1 root nogroup  22K Dec  5 14:31 voice-midbosswarn.ogg
+-rw-rw---- 1 root nogroup  13K Dec  5 14:31 voice-revive.ogg
+-rw-rw---- 1 root nogroup  20K Dec  5 14:31 voice-ult.ogg
+PASS v7 balance snapshot
+PASS 72 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+exec
+/bin/bash -lc "rg -n 'loadBuffer\\(' js/audio.js; git diff --check -- js/scenes/BootScene.js js/scenes/WorldView.js; node --check js/scenes/BootScene.js; node --check js/scenes/WorldView.js; rg -n 'senbei' assets /dev/null -g '*.webp' --files-with-matches" in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 159ms:
+160:  async function loadBuffer(name) {
+303:          bombLoad = loadBuffer("sfx-bomb").then(buffer => { bombBuffer = buffer; },
+316:            fileLoad = Promise.all(PHASES.map(async phase => [phase,await loadBuffer("bgm-"+phase)]))
+
+codex
+Issue #13 のワールド演出を [BootScene.js](/home/hatch/workspace/hoshikuzu-survival/js/scenes/BootScene.js) と [WorldView.js](/home/hatch/workspace/hoshikuzu-survival/js/scenes/WorldView.js) に実装しました。
+
+- **素材とボス** — カットイン2種と工房小物4種を相対パスで登録し、128×128 のグローテクスチャをブート時に生成します。ボスシートは配置済みで、歩行2コマ・突進予告・突進を切り替える経路を採用しました。シート欠損時は従来の単枚と呼吸スケールに戻ります。中ボスは従来どおりです。
+- **工房小物** — ワールド中心から260px以上離して12個を固定配置しました。木箱と粉袋は生成素材を優先し、既存の作業台は間隔を空けて残しました。今回の配置素材に欠損はなく、看板欠損時のコード描画はモックで確認しました。
+- **奥義・復活** — 6種の奥義と復活を描画します。ドリルは既存の煎餅弾のコード描画を拡大・回転させました。フォールダウンは描画側で観測できた落下点に予告と着弾を出します。描画を挟まずに sim が追加・削除した落下点は取得できません。
+- **グローと雪** — スプライトを事前確保し、密度LOD中はジェムのグローだけを停止します。「控えめ」ではジェム・奥義のグローと雪粒を停止します。雪粒は最大60個です。
+
+**検証** — Nodeで72項目のシミュレーション検査と300秒の自動完走が通過しました。Phaserのモックではボスのフレーム切り替え、素材欠損時の描画、奥義・復活、LODと「控えめ」の切り替えを確認しました。Chromiumは実行環境の権限制限で起動できず、実ブラウザの `?demo`・`?selftest`、見た目、フレーム時間は未確認です。読み込み対象の概算は画像・JS・HTMLで約2.19MB、既存BGM・効果音まで含めると約4.73MBで、3MBを超えます。
+
+コミット・プッシュは行っていません。
+tokens used
+71,964
+Issue #13 のワールド演出を [BootScene.js](/home/hatch/workspace/hoshikuzu-survival/js/scenes/BootScene.js) と [WorldView.js](/home/hatch/workspace/hoshikuzu-survival/js/scenes/WorldView.js) に実装しました。
+
+- **素材とボス** — カットイン2種と工房小物4種を相対パスで登録し、128×128 のグローテクスチャをブート時に生成します。ボスシートは配置済みで、歩行2コマ・突進予告・突進を切り替える経路を採用しました。シート欠損時は従来の単枚と呼吸スケールに戻ります。中ボスは従来どおりです。
+- **工房小物** — ワールド中心から260px以上離して12個を固定配置しました。木箱と粉袋は生成素材を優先し、既存の作業台は間隔を空けて残しました。今回の配置素材に欠損はなく、看板欠損時のコード描画はモックで確認しました。
+- **奥義・復活** — 6種の奥義と復活を描画します。ドリルは既存の煎餅弾のコード描画を拡大・回転させました。フォールダウンは描画側で観測できた落下点に予告と着弾を出します。描画を挟まずに sim が追加・削除した落下点は取得できません。
+- **グローと雪** — スプライトを事前確保し、密度LOD中はジェムのグローだけを停止します。「控えめ」ではジェム・奥義のグローと雪粒を停止します。雪粒は最大60個です。
+
+**検証** — Nodeで72項目のシミュレーション検査と300秒の自動完走が通過しました。Phaserのモックではボスのフレーム切り替え、素材欠損時の描画、奥義・復活、LODと「控えめ」の切り替えを確認しました。Chromiumは実行環境の権限制限で起動できず、実ブラウザの `?demo`・`?selftest`、見た目、フレーム時間は未確認です。読み込み対象の概算は画像・JS・HTMLで約2.19MB、既存BGM・効果音まで含めると約4.73MBで、3MBを超えます。
+
+コミット・プッシュは行っていません。

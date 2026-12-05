@@ -53,16 +53,25 @@ function steer(world, move) {
   move.y += edgePush(player.y, height);
 }
 
-function run(H, seed) {
+const heapCheckpoints = [300, 450, 600, 750, 900];
+
+function run(H, seed, options, maxSeconds) {
   const { WORLD, simulation } = H.DATA;
   // createGame wraps createWorld and supplies progression, weapons and encounters.
-  const world = H.createGame(WORLD.width, WORLD.height, H.selftestRandom(seed), {});
-  H.setPhase(world, 'playing');
+  const world = H.createGame(WORLD.width, WORLD.height, H.selftestRandom(seed), {}, options);
+  if (world.phase === 'title') H.setPhase(world, 'playing');
   const move = { x: 0, y: 0 };
   const samples = [];
   const evolvedWeapons = new Set();
   let firstEvolutionAt = null, lv10Seconds = null;
-  let bossKillSeconds = null;
+  let bossKillSeconds = null, midbossKillSeconds = null, firstUltAt = null;
+  const heapSamples = [];
+  const sampleEndless = () => {
+    const seconds = heapCheckpoints[heapSamples.length];
+    if (options.mode === 'endless' && world.time >= seconds) {
+      heapSamples.push({ seconds, heapUsed: process.memoryUsage().heapUsed, level: world.level, kills: world.kills });
+    }
+  };
   let previousDamage = world.damage;
   let nextSample = 0;
   const sample = () => {
@@ -76,14 +85,7 @@ function run(H, seed) {
     previousDamage = world.damage;
     nextSample += POLICY.sampleSeconds;
   };
-  sample();
-  while (world.phase === 'playing') {
-    if (world.ticks % POLICY.decisionTicks === 0) steer(world, move);
-    H.simulate(world, simulation.step, move, world.enabled);
-    if (world.bossDefeated && bossKillSeconds === null) {
-      // simulate sets world.time from the fixed-step ticks before applying damage.
-      bossKillSeconds = world.time - world.bossSpawnedAt;
-    }
+  const resolveUpgrades = () => {
     while (world.phase === 'upgrade') {
       const choices = world.choices;
       const choice = choices.find(id => id.startsWith('evolve-')) ??
@@ -99,18 +101,35 @@ function run(H, seed) {
         }
       }
     }
+  };
+  resolveUpgrades();
+  sample();
+  while (world.phase === 'playing' && (options.mode === 'normal' || world.time < maxSeconds)) {
+    if (world.ticks % POLICY.decisionTicks === 0) steer(world, move);
+    H.simulate(world, simulation.step, move, world.enabled);
+    firstUltAt ??= world.ult.lastFired?.at ?? null;
+    if (world.bossDefeated && bossKillSeconds === null) {
+      bossKillSeconds = world.time - world.bossSpawnedAt;
+    }
+    if (world.midbossDefeated && midbossKillSeconds === null) {
+      midbossKillSeconds = world.time - world.midbossSpawnedAt;
+    }
+    resolveUpgrades();
+    sampleEndless();
     if (world.level >= 10) lv10Seconds ??= world.time;
     world.soundEvents.clear();
     sample();
   }
   const died = world.phase === 'defeat';
   return {
-    seed, survivalSeconds: world.time, died, deathSeconds: died ? world.time : null,
+    seed, cleared: world.phase === 'clear', level: world.level, heapSamples,
+    dustCollected: world.dustCollected, ults: world.ult.firedCount, firstUltAt,
+    survivalSeconds: world.time, died, deathSeconds: died ? world.time : null,
     // simulate applies contact damage but does not retain the attacker.
     deathCause: died ? '不明' : null, samples, kills: world.kills,
     firstEvolutionAt, lv10Seconds, evolutionCount: evolvedWeapons.size,
     bossReached: world.bossSpawnedAt !== null, bossKilled: world.bossDefeated, bossKillSeconds,
-    midbossReached: world.midbossSpawnedAt !== null, midbossKilled: world.midbossDefeated,
+    midbossReached: world.midbossSpawnedAt !== null, midbossKilled: world.midbossDefeated, midbossKillSeconds,
     weapons: Object.fromEntries(Array.from(world.enabled, ([id, { level, evolved }]) => [id, { level, evolved }]))
   };
 }
@@ -126,9 +145,9 @@ function median(values) {
   return quantile(values.filter(value => value !== null).sort((a, b) => a - b), 0.5);
 }
 
-function summarize(runs, H) {
-  const duration = H.DATA.difficulty.duration;
-  const deathsByTime = Array.from({ length: Math.ceil(duration / POLICY.deathBinSeconds) }, (_, index) => ({
+function summarize(runs, H, mode) {
+  const duration = mode === 'endless' ? Math.max(...runs.map(run => run.survivalSeconds)) : H.DATA.difficulty.duration;
+  const deathsByTime = Array.from({ length: Math.max(1, Math.ceil(duration / POLICY.deathBinSeconds)) }, (_, index) => ({
     start: index * POLICY.deathBinSeconds, end: (index + 1) * POLICY.deathBinSeconds, count: 0
   }));
   const deathsByCause = {};
@@ -171,37 +190,64 @@ function summarize(runs, H) {
   const midboss = {
     reachedRate: eligible.length ? midbossReached.length / eligible.length : null,
     reachedDenominator: eligible.length,
-    killRateAmongReached: midbossReached.length ? midbossReached.filter(run => run.midbossKilled).length / midbossReached.length : null
+    killRateAmongReached: midbossReached.length ? midbossReached.filter(run => run.midbossKilled).length / midbossReached.length : null,
+    killSecondsMedian: median(midbossReached.map(run => run.midbossKillSeconds))
   };
   const lv10MedianSeconds = median(runs.map(run => run.lv10Seconds));
-  return { deathsByTime, deathsByCause, progression, lv10MedianSeconds, weaponAcquisition, evolution, boss, midboss };
+  const cleared = runs.filter(run => run.cleared);
+  const summary = {
+    deathsByTime, deathsByCause, progression, lv10MedianSeconds, weaponAcquisition, evolution, boss, midboss,
+    clearRate: cleared.length / runs.length, deathSecondsMedian: median(runs.map(run => run.deathSeconds)),
+    dustMedian: median(runs.map(run => run.dustCollected)), ultsPerRunMedian: median(runs.map(run => run.ults)),
+    clearedUltsMedian: median(cleared.map(run => run.ults)), firstUltMedian: median(runs.map(run => run.firstUltAt))
+  };
+  if (mode === 'endless') {
+    summary.survivalMedian = median(runs.map(run => run.survivalSeconds));
+    summary.heapSamples = heapCheckpoints.map(seconds => {
+      const samples = runs.flatMap(run => run.heapSamples.filter(sample => sample.seconds === seconds));
+      return { seconds, count: samples.length, heapUsedMedian: median(samples.map(sample => sample.heapUsed)),
+        levelMedian: median(samples.map(sample => sample.level)), killsMedian: median(samples.map(sample => sample.kills)) };
+    });
+  }
+  return summary;
 }
 
 function main() {
-  let count = 30, out;
+  let count = 30, out, profile = 'zero', mode = 'normal', maxSeconds = 900;
   const args = process.argv.slice(2);
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--out' && args[i + 1] && !args[i + 1].startsWith('--')) out = args[++i];
     else if (args[i] === '--runs' && /^[1-9]\d*$/.test(args[i + 1] ?? '')) count = Number(args[++i]);
-    else throw new Error('Usage: node tools/play-bot.mjs [--runs 30] [--out path]');
+    else if (args[i] === '--profile' && ['zero', 'max'].includes(args[i + 1])) profile = args[++i];
+    else if (args[i] === '--mode' && ['normal', 'endless'].includes(args[i + 1])) mode = args[++i];
+    else if (args[i] === '--max-seconds' && /^\d+(?:\.\d+)?$/.test(args[i + 1] ?? '')) maxSeconds = Number(args[++i]);
+    else throw new Error('Usage: node tools/play-bot.mjs [--profile zero|max] [--mode normal|endless] [--runs 30] [--max-seconds 900] [--out path]');
   }
   if (!Number.isSafeInteger(count)) throw new Error('--runs must be a positive safe integer');
+  if (!Number.isFinite(maxSeconds) || maxSeconds <= 0) throw new Error('--max-seconds must be positive and finite');
+  const readScript = name => readFileSync(new URL('../js/' + name + '.js', import.meta.url), 'utf8');
   const context = vm.createContext({});
   context.window = context;
-  const load = name => vm.runInContext(readFileSync(new URL('../js/' + name + '.js', import.meta.url), 'utf8'), context, { filename: name + '.js' });
-  load('data');
-  // The simulation does not need the browser error handlers in diagnostics.js.
-  context.Hoshikuzu.recordError = (source, error) => { throw new Error(source + ': ' + error); };
-  load('simulation');
-  const H = context.Hoshikuzu;
+  vm.runInContext(readScript('data'), context, { filename: 'data.js' });
+  // Use a local browser namespace and keep the simulation in the bot's V8 context.
+  const H = structuredClone(context.Hoshikuzu);
+  const window = { Hoshikuzu: H };
+  H.recordError = (source, error) => { throw new Error(source + ': ' + error); };
+  vm.compileFunction(readScript('simulation'), ['Hoshikuzu'], { filename: 'simulation.js' })(H);
+  vm.compileFunction(readScript('save'), ['window'], { filename: 'save.js' })(window);
+  const save = window.HoshikuzuSave;
+  if (profile === 'max') {
+    for (const [id, node] of Object.entries(H.DATA.meta.nodes)) save.data.nodes[id] = node.max;
+  }
+  const options = { mode, mods: save.mods() };
   const start = performance.now();
-  const runs = Array.from({ length: count }, (_, index) => run(H, (H.DATA.selftest.seed + index) >>> 0));
-  const summary = summarize(runs, H);
+  const runs = Array.from({ length: count }, (_, index) => run(H, (H.DATA.selftest.seed + index) >>> 0, options, maxSeconds));
+  const summary = summarize(runs, H, mode);
   const runtimeSeconds = (performance.now() - start) / 1000;
   const deathCauseNote = '不明: sim は致死打を与えた敵を保持しない';
-  const result = { runtimeSeconds, deathCauseNote, policy: POLICY, summary, runs };
+  const result = { profile, mode, maxSeconds: mode === 'endless' ? maxSeconds : null, runtimeSeconds, deathCauseNote, policy: POLICY, summary, runs };
   if (out) writeFileSync(out, JSON.stringify(result, null, 2) + '\n');
-  console.log(`${count} runs in ${runtimeSeconds.toFixed(2)}s; ${runs.filter(run => !run.died).length} cleared`);
+  console.log(`${count} runs in ${runtimeSeconds.toFixed(2)}s; ${runs.filter(run => run.cleared).length} cleared`);
   console.log(deathCauseNote);
   console.table(summary.deathsByTime);
   console.log('Deaths by cause:', summary.deathsByCause);
@@ -212,6 +258,13 @@ function main() {
   console.log('Evolution:', summary.evolution);
   console.log('Boss:', summary.boss);
   console.log('Midboss:', summary.midboss);
+  const { clearRate, deathSecondsMedian, dustMedian, ultsPerRunMedian, clearedUltsMedian, firstUltMedian,
+    survivalMedian, heapSamples } = summary;
+  console.log({ clearRate, deathSecondsMedian, dustMedian, ultsPerRunMedian, clearedUltsMedian, firstUltMedian });
+  if (mode === 'endless') {
+    console.log('Survival median seconds:', survivalMedian);
+    console.table(heapSamples);
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

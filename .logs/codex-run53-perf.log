@@ -1,0 +1,199 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a246fc-0d8b-7320-a920-11649f98a259
+--------
+user
+# Codex 指示書 53 — perf-profile の音声フォールバック許可リストに voice を追加 (Issue #13、品質ループ第8回・修正ラン3)
+
+あなたはこのリポジトリの実装者です。変更してよいファイルは `tools/perf-profile.mjs` のみ。
+PLAN.md / SCHEMA.md は変更しない。git commit / push はしない。
+
+## 症状
+調整側が `node tools/perf-profile.mjs`（file://）を実行すると、ワークロード
+準備の "start music with a field tap" で失敗する。原因は checkErrors の
+allowAudioFallback フィルタが `audio.music` / `audio.sample` の
+"Failed to fetch" だけを許容し、v9 で追加された `audio.voice.*` の
+読み込み失敗（file:// では設計上想定済みのフォールバックで、記録のみが
+仕様）が素通りして致命扱いになること。
+
+## 修正
+- checkErrors のフィルタに、type が `audio.voice` で始まり message が
+  "Failed to fetch" を含むエントリも許容対象に加える（既存2種と同じ扱い）。
+  それ以外のエラーは従来通り致命として扱う（緩めすぎない）。
+- 修正後、代表シナリオを1回実行して、ワークロード準備を通過することだけ
+  確認する（Chromium が起動できない環境なら、その旨を報告に明記する。
+  その場合は node --check と差分の提示で代替する）。
+
+## 完了報告
+- 変更箇所と、確認結果（または未確認の理由）を簡潔に。
+
+codex
+`checkErrors` の許可条件を確認し、変更後に file:// で代表シナリオを1回実行します。
+exec
+/bin/bash -lc "git status --short && rg -n 'checkErrors|allowAudioFallback|scenario|chromium|usage' tools/perf-profile.mjs && ls -a" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 201ms:
+ M CHANGELOG.md
+ M PLAN.md
+ M SCHEMA.md
+ M index.html
+ M js/audio.js
+ M js/data.js
+ M js/main.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/TitleScene.js
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M js/selftest.js
+ M js/simulation.js
+ M tests/regression.mjs
+ M tools/perf-profile.mjs
+ M tools/play-bot.mjs
+?? .logs/codex-run46-assets.log
+?? .logs/codex-run47-core.log
+?? .logs/codex-run48-fx.log
+?? .logs/codex-run49-ui.log
+?? .logs/codex-run50-integration.log
+?? .logs/codex-run51-fixes.log
+?? .logs/codex-run52-fixes2.log
+?? .logs/codex-run53-perf.log
+?? .logs/perf-v9-density.log
+?? .logs/perf-v9-rep.log
+?? .logs/perf-v9-ult.log
+?? .logs/playbot-v9-endless-max-tuned.json
+?? .logs/quality-loop-8.md
+?? .logs/regression-v9-run.log
+?? .logs/regression-v9-run2.log
+?? .logs/regression-v9-run3.log
+?? .logs/regression-v9-run4.log
+?? .logs/regression-v9-run5.log
+?? .logs/regression-v9-run52-evidence.log
+?? .logs/shots-v9/
+?? .logs/ws-core-v9.md
+?? .prompts/46-assets-v9.md
+?? .prompts/47-core-v9.md
+?? .prompts/48-fx-v9.md
+?? .prompts/49-ui-v9.md
+?? .prompts/50-integration-v9.md
+?? .prompts/51-fixes-v9.md
+?? .prompts/52-fixes2-v9.md
+?? .prompts/53-perf-voice-allowlist.md
+?? assets/audio/voice-bosswarn.ogg
+?? assets/audio/voice-clear.ogg
+?? assets/audio/voice-death.ogg
+?? assets/audio/voice-endless.ogg
+?? assets/audio/voice-levelup.ogg
+?? assets/audio/voice-midbosswarn.ogg
+?? assets/audio/voice-revive.ogg
+?? assets/audio/voice-ult.ogg
+?? assets/cutin-attack.webp
+?? assets/cutin-triumph.webp
+?? assets/enemy-boss-walk.webp
+?? assets/prop-crates.webp
+?? assets/prop-kiln.webp
+?? assets/prop-sacks.webp
+?? assets/prop-sign.webp
+?? assets/src/audio/voice/
+?? assets/src/cutin-attack.png
+?? assets/src/cutin-triumph.png
+?? assets/src/enemy-boss-walk.png
+?? assets/src/prop-crates.png
+?? assets/src/prop-kiln.png
+?? assets/src/prop-sacks.png
+?? assets/src/prop-sign.png
+?? js/save.js
+?? js/scenes/WorkshopScene.js
+?? node_modules/
+155:async function checkErrors(page, allowAudioFallback) {
+157:  const errors = allowAudioFallback ? entries.filter(({ type, message }) =>
+164:async function prepareWorkload(page, { dummyCount, minNearby }, density, allowAudioFallback) {
+168:    await checkErrors(page, allowAudioFallback);
+215:    await checkErrors(page, allowAudioFallback);
+243:  const allowAudioFallback = target.protocol === 'file:';
+258:  const workload = await prepareWorkload(page, settings, density, allowAudioFallback);
+296:      if (status.errors) await checkErrors(page, allowAudioFallback);
+306:  const audioFallbackCount = await checkErrors(page, allowAudioFallback);
+323:    ...(density ? { scenario: ult ? 'ultdensity' : 'maxdensity' } : {}),
+338:    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+node_modules
+tests
+tools
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs
+diff --git a/tools/perf-profile.mjs b/tools/perf-profile.mjs
+index c5d3249d2e9dda27accba28578bb165c92d076c6..3fc12caa63a983390b964d79d50345d42b5125e3
+--- a/tools/perf-profile.mjs
++++ b/tools/perf-profile.mjs
+@@ -155,7 +155,8 @@
+ async function checkErrors(page, allowAudioFallback) {
+   const entries = await page.evaluate(() => window.__hoshikuzuDebug.entries);
+   const errors = allowAudioFallback ? entries.filter(({ type, message }) =>
+-    !((type === 'audio.music' || type === 'audio.sample') && message.includes('Failed to fetch'))
++    !((type === 'audio.music' || type === 'audio.sample' || type.startsWith('audio.voice')) &&
++      message.includes('Failed to fetch'))
+   ) : entries;
+   if (errors.length) throw new Error(errors.map(({ type, message }) => `${type}: ${message}`).join('; '));
+   return entries.length - errors.length;
+
+exec
+/bin/bash -lc 'node --check tools/perf-profile.mjs && node tools/perf-profile.mjs' in /home/hatch/workspace/hoshikuzu-survival
+ exited 2 in 1045ms:
+Profiling failed: Protocol error (Target.setDiscoverTargets): Target closed
+
+exec
+/bin/bash -lc "command -v chromium chromium-browser google-chrome; ls -l /opt/hatch/bin/hatch-chromium-sandbox; git diff --check -- tools/perf-profile.mjs; rg -n 'type.startsWith' tools/perf-profile.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+158:    !((type === 'audio.music' || type === 'audio.sample' || type.startsWith('audio.voice')) &&
+
+codex
+[tools/perf-profile.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs:155) の `checkErrors` を修正しました。`file://` で `type` が `audio.voice` から始まり、`message` に `Failed to fetch` を含む場合を、既存の `audio.music`・`audio.sample` と同じ許可条件に追加しました。
+
+```diff
+-    !((type === 'audio.music' || type === 'audio.sample') && message.includes('Failed to fetch'))
++    !((type === 'audio.music' || type === 'audio.sample' || type.startsWith('audio.voice')) &&
++      message.includes('Failed to fetch'))
+```
+
+`node --check tools/perf-profile.mjs` と差分チェックは通過しました。代表シナリオは1回実行しましたが、Chromium が初期接続時に `Target.setDiscoverTargets: Target closed` で終了したため、ワークロード準備の通過は未確認です。
+tokens used
+16,872
+[tools/perf-profile.mjs](/home/hatch/workspace/hoshikuzu-survival/tools/perf-profile.mjs:155) の `checkErrors` を修正しました。`file://` で `type` が `audio.voice` から始まり、`message` に `Failed to fetch` を含む場合を、既存の `audio.music`・`audio.sample` と同じ許可条件に追加しました。
+
+```diff
+-    !((type === 'audio.music' || type === 'audio.sample') && message.includes('Failed to fetch'))
++    !((type === 'audio.music' || type === 'audio.sample' || type.startsWith('audio.voice')) &&
++      message.includes('Failed to fetch'))
+```
+
+`node --check tools/perf-profile.mjs` と差分チェックは通過しました。代表シナリオは1回実行しましたが、Chromium が初期接続時に `Target.setDiscoverTargets: Target closed` で終了したため、ワークロード準備の通過は未確認です。

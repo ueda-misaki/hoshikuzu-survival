@@ -20,8 +20,38 @@ Hoshikuzu.DATA = {
     countdown:30, resultLife:0.8, faceDamage:0.6, faceHappy:1.2,
     comboFx:{capCombo:60, fastCombo:30, fastScale:1.25},
     tintPhases:[{until:90,color:0x000000,alpha:0}, {until:150,color:0xd9a441,alpha:0.05},
-      {until:210,color:0xb7503c,alpha:0.07}, {until:301,color:0x46284e,alpha:0.12}]
+      {until:210,color:0xb7503c,alpha:0.07}, {until:270,color:0x46284e,alpha:0.12},
+      {until:Number.MAX_VALUE,color:0x2a0f2e,alpha:0.16}],
+    finalPhaseFrom:270, cutin:{life:0.8,widthRatio:0.35},
+    glow:{gemSize:34,ultSize:220,alpha:0.55}, bossAnim:{frameRate:5}
   },
+  ultimates: {
+    gauge:{max:100,chargePerDust:0.7,bossDamageCap:700},
+    senbei:{name:"ドリル・ランページ",damage:90,trips:3,speedScale:1.6,radius:54},
+    vacuum:{name:"真空ドラム・フィナーレ",damage:150,bossDamage:500,range:950,duration:0.7,knockback:520},
+    marimba:{name:"ノートストーム",count:48,perSecond:30,damage:26,turnRate:4.5},
+    orb:{name:"フォールダウン",count:20,damage:110,radius:70,duration:1.2},
+    laser:{name:"ギガビーム",tickDamage:24,tickInterval:0.1,length:900,width:26,duration:1.4},
+    sugar:{name:"ホワイトアウト",dps:30,slowScale:0.35,duration:3.0,tickInterval:0.5}
+  },
+  meta:{currency:"dust",nodes:{
+    speed:{name:"足腰強化",max:5,per:0.03,costs:[124,227,372,558,786]},
+    magnet:{name:"星屑マグネット",max:5,per:12,costs:[124,227,372,558,786]},
+    hp:{name:"体力増強",max:5,per:10,costs:[155,290,465,672,931]},
+    xp:{name:"星屑の目利き",max:5,per:0.04,costs:[155,290,465,672,931]},
+    armor:{name:"工房エプロン",max:4,per:0.94,costs:[259,517,827,1189]},
+    startLevel:{name:"見習い卒業",max:2,per:1,costs:[724,1448]},
+    revive:{name:"窯の加護",max:1,per:0.5,costs:[1861],radius:180,invuln:2},
+    ultRate:{name:"奥義の心得",max:4,per:0.12,costs:[186,362,569,827]}
+  }},
+  endless:{spawnDecay:0.97,spawnFloor:0.12,hpGrowth:1.06,per:10,
+    midbossEvery:240,midbossFirst:360,midbossHpScale:1.8,
+    bossEvery:240,bossFirst:480,bossHpScale:2},
+  save:{key:"hoshikuzu-survival-save",version:1,recordsMax:5},
+  voice:{gain:0.9,duck:0.6,lines:{
+    levelup:{cooldown:10},ult:{cooldown:0},bosswarn:{cooldown:0},midbosswarn:{cooldown:0},
+    clear:{cooldown:0},death:{cooldown:0},revive:{cooldown:0},endless:{cooldown:0}
+  }},
   evolutions: {
     senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},
     vacuum:{name:"真空ドラム・改", damage:26, range:150, secondDelay:0.25, secondScale:0.6, color:"#698448"},

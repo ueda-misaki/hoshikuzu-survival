@@ -1,0 +1,247 @@
+=== data.js: ultimates ===
+
+  ultimates: {
+    gauge:{max:100,chargePerDust:0.7,bossDamageCap:700},
+    senbei:{name:"ドリル・ランページ",damage:90,trips:3,speedScale:1.6,radius:54},
+    vacuum:{name:"真空ドラム・フィナーレ",damage:150,bossDamage:500,range:950,duration:0.7,knockback:520},
+    marimba:{name:"ノートストーム",count:48,perSecond:30,damage:26,turnRate:4.5},
+    orb:{name:"フォールダウン",count:20,damage:110,radius:70,duration:1.2},
+    laser:{name:"ギガビーム",tickDamage:24,tickInterval:0.1,length:900,width:26,duration:1.4},
+    sugar:{name:"ホワイトアウト",dps:30,slowScale:0.35,duration:3.0,tickInterval:0.5}
+  },
+  meta:{currency:"dust",nodes:{
+    speed:{name:"足腰強化",max:5,per:0.03,costs:[124,227,372,558,786]},
+    magnet:{name:"星屑マグネット",max:5,per:12,costs:[124,227,372,558,786]},
+    hp:{name:"体力増強",max:5,per:10,costs:[155,290,465,672,931]},
+    xp:{name:"星屑の目利き",max:5,per:0.04,costs:[155,290,465,672,931]},
+    armor:{name:"工房エプロン",max:4,per:0.94,costs:[259,517,827,1189]},
+    startLevel:{name:"見習い卒業",max:2,per:1,costs:[724,1448]},
+    revive:{name:"窯の加護",max:1,per:0.5,costs:[1861],radius:180,invuln:2},
+    ultRate:{name:"奥義の心得",max:4,per:0.12,costs:[186,362,569,827]}
+  }},
+  endless:{spawnDecay:0.97,spawnFloor:0.12,hpGrowth:1.06,per:10,
+    midbossEvery:240,midbossFirst:360,midbossHpScale:1.8,
+    bossEvery:240,bossFirst:480,bossHpScale:2},
+  save:{key:"hoshikuzu-survival-save",version:1,recordsMax:5},
+  voice:{gain:0.9,duck:0.6,lines:{
+    levelup:{cooldown:10},ult:{cooldown:0},bosswarn:{cooldown:0},midbosswarn:{cooldown:0},
+    clear:{cooldown:0},death:{cooldown:0},revive:{cooldown:0},endless:{cooldown:0}
+  }},
+  evolutions: {
+    senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},
+    vacuum:{name:"真空ドラム・改", damage:26, range:150, secondDelay:0.25, secondScale:0.6, color:"#698448"},
+    marimba:{name:"マリンバ・ラプソディ", damage:19, extraCount:2, turnRate:3.5, color:"#8656a0"},
+    orb:{name:"星屑コンステレーション", damage:25, count:6, range:84, color:"#445fa4"},
+    laser:{name:"ツイン・カリカリビーム", damage:48, count:2, color:"#b75066"},
+    sugar:{name:"粉糖ブリザード", damage:11, spread:Math.PI/2, range:120,
+      slowScale:0.7, slowLife:1, color:"#428580"}
+  },
+  v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
+  weapons: {
+    senbei: {name:"星煎餅ブーメラン", damage:12, interval:1.1, maxCount:3},
+    vacuum: {name:"真空ドラム", damage:10, interval:2.6, range:110},
+    marimba: {name:"液体金属マリンバ", damage:7, interval:0.45},
+    orb: {name:"星屑オーブ", damage:9, spin:2.4, range:64, maxCount:4},
+    laser: {name:"焼きたてレーザー", damage:22, interval:2.2, visibleFor:0.25},
+    sugar: {name:"粉糖スプレー", damage:4, interval:0.2, range:90, spread:Math.PI/3}
+  },
+  enemies: {
+    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},
+    golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},
+    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10},
+    crow: {name:"焼き海苔カラス", hp:12, speed:190, contact:7, dust:2, unlock:150,
+      radius:13, size:52, chance:0.2, exitMargin:52},
+    split:{name:"二つ割りスライム", hp:26, speed:50, contact:8, dust:2,
+      unlock:100, chance:0.18, radius:15*1.3, miniOffset:14, miniCount:2},
+    mini:{name:"ミニスライム", hp:6, speed:78, contact:4, dust:0, radius:15*0.55},
+    midboss:{name:"窯番ゴーレム", hp:1000, speed:30, contact:18, dust:25, unlock:150,
+      size:120, radius:46, entry:1, burstEvery:7, burstWarning:0.8, burstCount:10,
+      shotSpeed:130, shotRadius:8, shotDamage:10, shotLife:2.8},
+    boss: {name:"大焦げゴーレム王", hp:2400, speed:34, contact:20, dust:40, unlock:240,
+      radius:55, size:150, dashEvery:6, warning:0.7, dashSpeed:260, dashLife:0.8,
+
+=== simulation.js: function ultDamage ===
+function ultDamage(world, cast, enemy, damage, x, y, impulse) {
+  if (!enemy.active || bossEntering(world,enemy)) return;
+  if (bossGrade(enemy)) {
+    damage = Math.min(damage,DATA.ultimates.gauge.bossDamageCap-cast.capUsed);
+    if (damage <= 0) return;
+    cast.capUsed += damage;
+    if (cast.serial === world.ult.firedCount) world.ult.capUsed = cast.capUsed;
+  }
+  strike(world,enemy,damage,x,y,impulse,false,cast.weapon === "vacuum");
+}
+
+function fireUltimate(world) {
+  const {ult,player} = world;
+  if (ult.charge < ult.max) return;
+  const evolutions = Array.from(world.enabled ?? []).filter(([, state]) => state.evolved);
+  if (!evolutions.length) return;
+  const previous = evolutions.findIndex(([id]) => id === ult.lastFired?.weapon);
+  const index = previous < 0 ? ult.robin%evolutions.length : (previous+1)%evolutions.length;
+  const [weapon] = evolutions[index];
+  const config = DATA.ultimates[weapon];
+  ult.robin = index+1;
+  ult.charge = 0;
+  ult.capUsed = 0;
+  ult.firedCount++;
+  ult.lastFired = {weapon,at:world.time};
+  const cast = {weapon,t:0,duration:config.duration,capUsed:0,serial:ult.firedCount};
+  if (weapon === "senbei") {
+    const shot = newShot(world,"ultdrill",aim(world),config.damage,Infinity);
+    if (shot) {
+      shot.ultCast = cast;
+      shot.tripsLeft = config.trips;
+    }
+    return;
+  }
+  if (weapon === "orb") {
+    const targets = world.enemies.items.filter(enemy => enemy.active);
+    const count = Math.min(config.count,targets.length);
+    for (let i = 0; i < count; i++) {
+      const j = i+Math.floor(world.random()*(targets.length-i));
+      const {x,y} = targets[j];
+      targets[j] = targets[i];
+      ult.starfalls.push({x,y,at:world.time+i*config.duration/config.count,cast});
+    }
+  }
+  if (weapon === "marimba") {
+    cast.duration = config.count/config.perSecond;
+    cast.pendingNotes = config.count;
+    ult.pendingNotes += config.count;
+    ult.noteTimer = 1/config.perSecond;
+  }
+  if (weapon === "vacuum") Object.assign(cast,{x:player.x,y:player.y,hit:new Map()});
+  if (weapon === "laser") {
+    cast.startAngle = player.angle;
+    cast.angle = cast.startAngle;
+  }
+  cast.nextTick = config.tickInterval;
+  ult.casts.push(cast);
+  ult.active = cast;
+}
+
+
+=== simulation.js: function fireUltimate ===
+function fireUltimate(world) {
+  const {ult,player} = world;
+  if (ult.charge < ult.max) return;
+  const evolutions = Array.from(world.enabled ?? []).filter(([, state]) => state.evolved);
+  if (!evolutions.length) return;
+  const previous = evolutions.findIndex(([id]) => id === ult.lastFired?.weapon);
+  const index = previous < 0 ? ult.robin%evolutions.length : (previous+1)%evolutions.length;
+  const [weapon] = evolutions[index];
+  const config = DATA.ultimates[weapon];
+  ult.robin = index+1;
+  ult.charge = 0;
+  ult.capUsed = 0;
+  ult.firedCount++;
+  ult.lastFired = {weapon,at:world.time};
+  const cast = {weapon,t:0,duration:config.duration,capUsed:0,serial:ult.firedCount};
+  if (weapon === "senbei") {
+    const shot = newShot(world,"ultdrill",aim(world),config.damage,Infinity);
+    if (shot) {
+      shot.ultCast = cast;
+      shot.tripsLeft = config.trips;
+    }
+    return;
+  }
+  if (weapon === "orb") {
+    const targets = world.enemies.items.filter(enemy => enemy.active);
+    const count = Math.min(config.count,targets.length);
+    for (let i = 0; i < count; i++) {
+      const j = i+Math.floor(world.random()*(targets.length-i));
+      const {x,y} = targets[j];
+      targets[j] = targets[i];
+      ult.starfalls.push({x,y,at:world.time+i*config.duration/config.count,cast});
+    }
+  }
+  if (weapon === "marimba") {
+    cast.duration = config.count/config.perSecond;
+    cast.pendingNotes = config.count;
+    ult.pendingNotes += config.count;
+    ult.noteTimer = 1/config.perSecond;
+  }
+  if (weapon === "vacuum") Object.assign(cast,{x:player.x,y:player.y,hit:new Map()});
+  if (weapon === "laser") {
+    cast.startAngle = player.angle;
+    cast.angle = cast.startAngle;
+  }
+  cast.nextTick = config.tickInterval;
+  ult.casts.push(cast);
+  ult.active = cast;
+}
+
+function ultimateArea(world, cast, x, y, radius, damage) {
+  const lastTarget = world.enemyOrder;
+  for (const enemy of world.enemies.items) {
+    if (enemy.active && enemy.order <= lastTarget && Math.hypot(enemy.x-x,enemy.y-y) <= radius) {
+      ultDamage(world,cast,enemy,damage);
+    }
+  }
+}
+
+function updateUltimates(world, dt) {
+  const {ult,player} = world;
+
+=== simulation.js: function updateUltimates ===
+function updateUltimates(world, dt) {
+  const {ult,player} = world;
+  if (!ult.casts.length && !ult.starfalls.length) return;
+  for (let i = 0; i < ult.starfalls.length;) {
+    const {x,y,at,cast} = ult.starfalls[i];
+    if (world.time+1e-9 < at) {
+      i++;
+      continue;
+    }
+    const {radius,damage} = DATA.ultimates.orb;
+    ultimateArea(world,cast,x,y,radius,damage);
+    ult.starfalls.splice(i,1);
+  }
+  ult.noteTimer = 0;
+  for (let i = 0; i < ult.casts.length;) {
+    const cast = ult.casts[i];
+    const config = DATA.ultimates[cast.weapon];
+    cast.t = Math.min(cast.duration,cast.t+dt);
+    if (cast.weapon === "marimba") {
+      while (cast.pendingNotes > 0 && cast.t+1e-9 >= (config.count-cast.pendingNotes+1)/config.perSecond) {
+        const targets = world.enemies.items.filter(enemy => enemy.active);
+        const target = targets.length ? targets[Math.floor(world.random()*targets.length)] : null;
+        const shot = newShot(world,"marimba",aim(world,target),config.damage,DATA.tuning.noteLife,config);
+        if (shot) {
+          shot.ultCast = cast;
+          shot.target = target;
+          shot.targetOrder = target?.order;
+        }
+        cast.pendingNotes--;
+        ult.pendingNotes--;
+      }
+      if (cast.pendingNotes) {
+        const untilNext = (config.count-cast.pendingNotes+1)/config.perSecond-cast.t;
+        ult.noteTimer = ult.noteTimer ? Math.min(ult.noteTimer,untilNext) : untilNext;
+      }
+    } else if (cast.weapon === "vacuum") {
+      const radius = config.range*cast.t/cast.duration;
+      const lastTarget = world.enemyOrder;
+      for (const enemy of world.enemies.items) {
+        if (!enemy.active || enemy.order > lastTarget || cast.hit.get(enemy.index) === enemy.order ||
+            bossEntering(world,enemy) || Math.hypot(enemy.x-cast.x,enemy.y-cast.y) > radius) continue;
+        cast.hit.set(enemy.index,enemy.order);
+        ultDamage(world,cast,enemy,bossGrade(enemy) ? config.bossDamage : config.damage,
+          cast.x,cast.y,config.knockback);
+      }
+    } else if (cast.weapon === "laser" || cast.weapon === "sugar") {
+      if (cast.weapon === "laser") cast.angle = cast.startAngle+tau*cast.t/cast.duration;
+      while (cast.t+1e-9 >= cast.nextTick) {
+        const lastTarget = world.enemyOrder;
+        const angle = cast.startAngle+tau*cast.nextTick/cast.duration;
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+        for (const enemy of world.enemies.items) {
+          if (!enemy.active || enemy.order > lastTarget) continue;
+          if (cast.weapon === "sugar") {
+            ultDamage(world,cast,enemy,config.dps*config.tickInterval);
+          } else {
+            const dx = enemy.x-player.x, dy = enemy.y-player.y;
+            const along = dx*cos+dy*sin;
+            const across = Math.abs(dy*cos-dx*sin);
+            if (along >= 0 && along <= config.length && across <= config.width/2) {

@@ -1,0 +1,744 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hoshikuzu-survival
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24712-2423-7992-88d2-f9eab5984168
+--------
+user
+# Codex 指示書 56 — 回帰テストの selftest 期待件数を実数に合わせる (Issue #13)
+
+変更してよいファイルは `tests/regression.mjs` のみ。他は変更しない。
+git commit / push はしない。
+
+## 内容
+ラン55で js/selftest.js の検証が2件増え、ブラウザ selftest の合格件数が
+75 → 77 になった。tests/regression.mjs 内で selftest の期待件数を
+ハードコードしている箇所（77 !== 75 で落ちている assert）を 77 に更新する。
+アサーションの意味は変えない（件数の追随のみ）。
+
+## 完了報告
+- 変更箇所を1行で。
+
+codex
+`tests/regression.mjs` の該当するアサーションを確認し、期待件数だけを更新します。
+exec
+/bin/bash -lc "git status --short && rg -n '75|selftest' tests/regression.mjs && ls -a" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+ M CHANGELOG.md
+ M PLAN.md
+ M SCHEMA.md
+ M index.html
+ M js/audio.js
+ M js/data.js
+ M js/main.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/TitleScene.js
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M js/selftest.js
+ M js/simulation.js
+ M tests/regression.mjs
+ M tools/perf-profile.mjs
+ M tools/play-bot.mjs
+?? .logs/codex-run46-assets.log
+?? .logs/codex-run47-core.log
+?? .logs/codex-run48-fx.log
+?? .logs/codex-run49-ui.log
+?? .logs/codex-run50-integration.log
+?? .logs/codex-run51-fixes.log
+?? .logs/codex-run52-fixes2.log
+?? .logs/codex-run53-perf.log
+?? .logs/codex-run54-perfguard.log
+?? .logs/codex-run55-saveguards.log
+?? .logs/codex-run56-count.log
+?? .logs/diag-entries.mjs
+?? .logs/gpt-review-v9-code.txt
+?? .logs/gpt-review-v9-full.txt
+?? .logs/gpt-review-v9-prompt.txt
+?? .logs/gpt-review-v9-result.txt
+?? .logs/http-server.log
+?? .logs/instruments-perf-v9-density.json
+?? .logs/instruments-perf-v9-rep.json
+?? .logs/measure-ult-perf.mjs
+?? .logs/perf-v9-density.log
+?? .logs/perf-v9-rep.log
+?? .logs/perf-v9-rep2.log
+?? .logs/perf-v9-ult-measure.log
+?? .logs/perf-v9-ult-measure2.log
+?? .logs/perf-v9-ult.log
+?? .logs/perf-v9-ult2.log
+?? .logs/perf-v9-ult3.log
+?? .logs/playbot-v9-endless-max-tuned.json
+?? .logs/qa-http-save.mjs
+?? .logs/qa-save-corrupt.mjs
+?? .logs/qa-save-migration.mjs
+?? .logs/quality-loop-8.md
+?? .logs/regression-v9-final.log
+?? .logs/regression-v9-run.log
+?? .logs/regression-v9-run2.log
+?? .logs/regression-v9-run3.log
+?? .logs/regression-v9-run4.log
+?? .logs/regression-v9-run5.log
+?? .logs/regression-v9-run52-evidence.log
+?? .logs/shots-v9/
+?? .logs/ws-core-v9.md
+?? .prompts/46-assets-v9.md
+?? .prompts/47-core-v9.md
+?? .prompts/48-fx-v9.md
+?? .prompts/49-ui-v9.md
+?? .prompts/50-integration-v9.md
+?? .prompts/51-fixes-v9.md
+?? .prompts/52-fixes2-v9.md
+?? .prompts/53-perf-voice-allowlist.md
+?? .prompts/54-perf-ult-guard.md
+?? .prompts/55-save-guards.md
+?? .prompts/56-selftest-count.md
+?? assets/audio/voice-bosswarn.ogg
+?? assets/audio/voice-clear.ogg
+?? assets/audio/voice-death.ogg
+?? assets/audio/voice-endless.ogg
+?? assets/audio/voice-levelup.ogg
+?? assets/audio/voice-midbosswarn.ogg
+?? assets/audio/voice-revive.ogg
+?? assets/audio/voice-ult.ogg
+?? assets/cutin-attack.webp
+?? assets/cutin-triumph.webp
+?? assets/enemy-boss-walk.webp
+?? assets/prop-crates.webp
+?? assets/prop-kiln.webp
+?? assets/prop-sacks.webp
+?? assets/prop-sign.webp
+?? assets/src/audio/voice/
+?? assets/src/cutin-attack.png
+?? assets/src/cutin-triumph.png
+?? assets/src/enemy-boss-walk.png
+?? assets/src/prop-crates.png
+?? assets/src/prop-kiln.png
+?? assets/src/prop-sacks.png
+?? assets/src/prop-sign.png
+?? js/save.js
+?? js/scenes/WorkshopScene.js
+?? node_modules/
+48:  for (const script of ['diagnostics','simulation','selftest']) {
+130:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+133:  const move = H.createAutopilot(H.selftestRandom());
+766:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+767:    const {page,errors} = await pageFor('selftest');
+773:    assert.equal(s.selftest.length,75);
+774:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+775:    assert.match(s.report,/75\/75 PASS/);
+778:    await capture(page,'selftest-390x844');
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+node_modules
+tests
+tools
+
+exec
+/bin/bash -lc "sed -n '1,48p;760,795p' tests/regression.mjs
+rg -n 'capture|writeFile|mkdir|listen|BASE_URL' tests/regression.mjs
+cat AGENTS.md" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+const {WORLD,presentation,ultimates,meta,endless,save,voice,...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+if (simulationOnly) {
+  for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {
+    let config;
+    const rendererContext = {
+      Hoshikuzu:{DATA:context.Hoshikuzu.DATA,errors:{}},
+      URLSearchParams,location:{protocol,search:''},
+      document:{documentElement:{style:{setProperty(){}}}},
+      Phaser:{
+        AUTO:0,CANVAS:1,Scale:{},
+        Game:class { constructor(options) { config = options; } }
+      }
+    };
+    rendererContext.window = rendererContext;
+    runInNewContext(load('js/main.js'),rendererContext,{filename:'main.js'});
+    assert.equal(config.type,expected,protocol);
+  }
+  console.log('PASS file selects CANVAS and HTTP(S) selects Phaser AUTO');
+
+  const events = new EventTarget();
+  const error = {hidden:true};
+  Object.assign(context,{
+    document:{getElementById:() => error},HTMLScriptElement:class {},
+    ErrorEvent:class ErrorEvent extends Event {
+      constructor(type,{message}) { super(type); this.message = message; }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events)
+  });
+  for (const script of ['diagnostics','simulation','selftest']) {
+    await capture(page,'endless-cycle');
+    assert.deepEqual(errors,[]);
+    await page.evaluate(() => HoshikuzuSave.resetAll());
+    await page.close();
+  });
+
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,75);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/75\/75 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+console.log(`${passed}/${passed+failed} regression checks passed`);
+if (failed) process.exitCode = 1;
+4:import { mkdirSync, readFileSync } from 'node:fs';
+203:async function capture(page,name) {
+205:  mkdirSync(screenshots,{recursive:true});
+231:      await capture(page,'title-'+width+'x'+height);
+259:      await capture(page,'game-'+width+'x'+height);
+304:  await check('pointer capture failures, selected text removal, pause and real touch choice',async () => {
+330:    await capture(page,'upgrade-390x844');
+418:    await capture(page,'boss-390x844');
+637:    await capture(page,'workshop');
+703:    await capture(page,'ultimate');
+760:    await capture(page,'endless-cycle');
+778:    await capture(page,'selftest-390x844');
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+
+apply patch
+patch: completed
+/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index 6c519c8ba96e839ff12f877476e10b79ccabaf20..446cd11751ba612b940696032573db349b64178c
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -770,9 +770,9 @@
+     assert.equal(s.phase,'clear',s.report);
+     assert.equal(s.time,300);
+     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+-    assert.equal(s.selftest.length,75);
++    assert.equal(s.selftest.length,77);
+     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+-    assert.match(s.report,/75\/75 PASS/);
++    assert.match(s.report,/77\/77 PASS/);
+     assert.deepEqual(errors,[]);
+     assert.equal(await banner(page),false);
+     await capture(page,'selftest-390x844');
+
+exec
+/bin/bash -lc "sed -n '145,210p' tests/regression.mjs
+command -v chromium
+node --check tests/regression.mjs
+git diff --check -- tests/regression.mjs" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 43ms:
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+});
+
+let failed = 0, passed = 1;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+  assert.equal(await banner(page),false,(await page.$eval('#error',el => el.textContent)));
+  return {page,external,errors};
+}
+
+async function tap(page,id,touch = false) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug.button(id),{timeout:4000},id);
+  const position = await page.evaluate(id => window.__hoshikuzuDebug.button(id),id);
+  assert.ok(position,'Missing Phaser button '+id);
+  if (touch) await page.touchscreen.tap(position.x,position.y);
+  else await page.mouse.click(position.x,position.y);
+}
+
+const wait = (page,expression,...args) => page.waitForFunction(expression,{timeout:12000},...args);
+
+async function waitForDemoTab(page,tab,ids) {
+  // The button map is populated before Phaser registers the hit targets.
+  await wait(page,(tab,ids) => {
+    const hud = Hoshikuzu.gameplay.hud;
+    return hud.demoPanel.selected === tab &&
+      ids.every(id => hud.input._list.includes(hud.buttons.get(id)?.background));
+  },tab,ids);
+}
+
+async function check(name,test) {
+  try { await test(); passed++; console.log('PASS '+name); }
+  catch (error) { failed++; console.error('FAIL '+name+'\n'+error.stack); }
+}
+
+async function capture(page,name) {
+  if (!screenshots) return;
+  mkdirSync(screenshots,{recursive:true});
+  await page.screenshot({path:join(screenshots,name+'.png')});
+}
+
+try {
+  await check('startup banner appears when data.js returns 404',async () => {
+
+exec
+/bin/bash -lc 'env -u HOSHIKUZU_SCREENSHOTS node tests/regression.mjs' in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 653ms:
+PASS v7 balance snapshot
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "ls /opt/hatch/bin; ls /opt; ls /tmp | head -25; rg -n 'PUPPETEER_EXECUTABLE_PATH|chromium' .logs/regression-v9-final.log .logs/codex-run56-count.log" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+gamma-connector-cli
+genui-display-render
+geocode
+getmattered
+ghl
+github
+google-travel
+gopuff-connector-cli
+grab-mcp
+granola-cli
+groundquote-connector-cli
+grubhub
+gumroad-mcp
+gusto-connector-cli
+hatch
+hatch-browser-lease-helper
+hatch-chromium-sandbox
+hatch-connector-output
+hatch-doctor
+hatch-execd
+hatch-healthd
+hatch-multicall
+hatch-rescue
+hatch-rescue-systemctl
+hatch-rescuectl
+hatch-slide-style
+hatch-vault
+hatch-ws-client
+hatch-zeitgeist
+hatch_gws_auth
+hatch_gws_cli
+hatch_igd_cli
+hatch_messenger_cli
+health-cli
+healthex
+healthkit-cli
+hootsuite-connector-cli
+hotels
+hubspot-connector-cli
+ifttt-connector-cli
+ilu-rennik-connector-cli
+image-search
+imap-email
+ingress-rev-proxy
+inkmotion
+inkspired-connector-cli
+instacart
+instagram-cli
+instagram-messages-cli
+instaport-connector-cli
+intellist-connector-cli
+jellypod-connector-cli
+justpark
+kavak
+klaviyo
+klynx-connector-cli
+krea-connector-cli
+kukini
+lemonpost-connector-cli
+linear
+local-falcon-connector-cli
+local-search
+lookfantastic
+lovable
+luau-connector-cli
+lugg
+luma-connector-cli
+manufact-connector-cli
+media-generation
+media-library
+meltflex-connector-cli
+mercury
+meta-ads-cli
+meta-catalog-search
+moneyforward-me
+movemate-connector-cli
+muse-mail
+myprotein
+native-comms-cli
+notion-cli
+onepassword
+opendoor-connector-cli
+opentable
+opusclip-connector-cli
+otter-connector-cli
+outlook-calendar
+outlook-contacts
+outlook-mail
+pandadoc-connector-cli
+pantry-persona-connector-cli
+pantryfy-connector-cli
+paperoffice-ai
+partypal-connector-cli
+paypal
+pcexpress
+peloton
+peristyle-grocery-cart-connector-cli
+pethubble-connector-cli
+philips-hue
+pickup-briefing-animation
+piki-connector-cli
+places
+plaid
+playdrop-connector-cli
+pool
+postiz-connector-cli
+postpone-connector-cli
+printify
+privsep-test-fully-isolated
+product-lists
+quickbooks
+rankify-connector-cli
+rappi-mcp
+readwise-mcp
+rememberthemilk-connector-cli
+remote-storage
+replit
+revup-connector-cli
+runway-mcp
+ryanair
+ryze-ai-connector-cli
+save-to-spotify
+secondpage-connector-cli
+security-ctf
+sentisense-connector-cli
+share
+shelvio-connector-cli
+shop-wallet-cli
+shopback-mcp
+shopify
+shopping
+shopsbuilder-connector-cli
+siftivo-connector-cli
+slack
+solmarrow-connector-cli
+spawnd
+spotify-api
+spreeflo-connector-cli
+stripe
+stripe-link
+studocu-connector-cli
+subscription-status
+super-ai-connector-cli
+superhuman
+swarm-by-foursquare-connector-cli
+sweetgreen
+tabico-connector-cli
+tailscale
+taim-connector-cli
+tella-connector-cli
+tessie-api
+testbunny-connector-cli
+the-prompting-company-connector-cli
+threads-cli
+threads-messages-cli
+ticketmaster
+todoist
+trainingdojo-connector-cli
+trustandwill-connector-cli
+tts
+turo-connector-cli
+typeform-connector-cli
+uber-courier
+ucp-cli
+vercel
+vidiq-mcp
+vritto-connector-cli
+vurbalize-connector-cli
+walmart
+warp-connector-cli
+wavelength-connector-cli
+wearables-display
+web-search
+wendy-connector-cli
+withings
+wix-connector-cli
+workouter-connector-cli
+xero-connector-cli
+zapier
+zendesk-connector-cli
+zocdoc
+zoom
+hatch
+hatch-image
+hatch-private
+meta-chromium
+muse
+__pycache__
+acct.json
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+fetch_img.py
+hoshikuzu-run51-browser.log
+hoshikuzu-run51-probe.mjs
+hz-chrome-BPCgzU
+hz-probe.Z9K7PL
+hz52-a.mjs
+hz52-b.mjs
+hz52-original.log
+hz52-post-default.log
+node-compile-cache
+openapi.json
+pb-err.log
+pods.json
+pods_pre.json
+rpexec.py
+runpod-openapi.json
+st.json
+wf_gv_test.json
+wf_prompt.json
+.logs/codex-run56-count.log:168:// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+.logs/codex-run56-count.log:287:command -v chromium
+.logs/codex-run56-count.log:297:  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+
+exec
+/bin/bash -lc "ls /opt/meta-chromium; rg -n 'executablePath|--disable' /tmp/hz52-a.mjs /tmp/hoshikuzu-run51-probe.mjs | cut -c1-350" in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 0ms:
+MANIFEST.json
+README.md
+chrome
+chrome_100_percent.pak
+chrome_200_percent.pak
+chrome_crashpad_handler
+icudtl.dat
+libEGL.so
+libGLESv2.so
+libGLESv2_test.so
+libvk_swiftshader.so
+libvulkan.so.1
+locales
+resources.pak
+snapshot_blob.bin
+v8_context_snapshot.bin
+vk_swiftshader_icd.json
+
+exec
+/bin/bash -lc 'env -u HOSHIKUZU_SCREENSHOTS PUPPETEER_EXECUTABLE_PATH=/opt/meta-chromium/chrome node tests/regression.mjs' in /home/hatch/workspace/hoshikuzu-survival
+ exited 1 in 296ms:
+PASS v7 balance snapshot
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc 'node tests/regression.mjs --simulation' in /home/hatch/workspace/hoshikuzu-survival
+ succeeded in 13484ms:
+PASS v7 balance snapshot
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 72 simulation assertions, weapon checks and evolutions; world clamp
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+codex
+[tests/regression.mjs](/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:773) の selftest 期待件数を `75` → `77`、レポートの照合を `75/75 PASS` → `77/77 PASS` に更新しました。シミュレーションは合格し、ブラウザ検証は Chromium の起動エラーで未確認です。
+tokens used
+18,478
+[tests/regression.mjs](/home/hatch/workspace/hoshikuzu-survival/tests/regression.mjs:773) の selftest 期待件数を `75` → `77`、レポートの照合を `75/75 PASS` → `77/77 PASS` に更新しました。シミュレーションは合格し、ブラウザ検証は Chromium の起動エラーで未確認です。

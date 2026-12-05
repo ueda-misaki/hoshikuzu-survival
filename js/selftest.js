@@ -65,7 +65,49 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
   if (contentOnly) {
     checkContent(check,legacyFixture,tick,assert);
     checkV8(check,fixture,tick,assert);
+    checkV9(check,fixture,tick,assert);
     return results;
+  }
+
+  const save = globalThis.HoshikuzuSave;
+  if (save) {
+    const {key,version} = DATA.save;
+    const withStorage = test => {
+      const previous = save._storage;
+      const entries = new Map();
+      save._storage = {
+        getItem: id => entries.get(id) ?? null,
+        setItem: (id,raw) => entries.set(id,raw)
+      };
+      try {
+        save.load();
+        test(entries);
+      } finally {
+        save._storage = previous;
+        save.load();
+      }
+    };
+    check("別タブが書いた新しいセーブを保護", () => withStorage(entries => {
+      assert(save.save() && JSON.parse(entries.get(key)).version === version,"現行版の保存に失敗");
+      const newer = JSON.stringify({version:99,dust:123});
+      entries.set(key,newer);
+      assert(save.save() === false && entries.get(key) === newer,"新しいセーブが保護されていない");
+      entries.delete(key);
+      assert(save.save() === false && !entries.has(key),"読み取り専用が維持されていない");
+    }));
+    check("破損バックアップキーはミリ秒と4桁の乱数", () => withStorage(entries => {
+      const raw = "{broken";
+      entries.set(key,raw);
+      const before = Date.now();
+      save.load();
+      const after = Date.now();
+      const prefix = `${key}-corrupt-`;
+      const backup = [...entries.keys()].find(id => id.startsWith(prefix));
+      const match = backup?.slice(prefix.length).match(/^(\d+)-\d{4}$/);
+      assert(match && Number(match[1]) >= before && Number(match[1]) <= after &&
+        entries.get(backup) === raw,"バックアップのキー形式または内容が不一致");
+      assert(JSON.parse(entries.get(key)).version === version,"破損セーブが復旧していない");
+    }));
   }
 
   if (injectError) check("非致命的エラーはログのみ", () => {
@@ -217,6 +259,7 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
   });
   checkContent(check,legacyFixture,tick,assert);
   checkV8(check,fixture,tick,assert);
+  checkV9(check,fixture,tick,assert);
   check("進化レーザーは近い2体を狙う", () => {
     const world = fixture();
     const {x,y} = world.player;
@@ -595,6 +638,139 @@ function checkV8(check, fixture, tick, assert) {
     assert(!world.dust.used && world.xp === 2,"遠方ジェムの回収に失敗");
     dropDust(world,{type:"slime",x:0,y:0});
     assert(!active(world.dust)[0].attracted,"再利用したジェムが吸引状態");
+  });
+}
+
+function checkV9(check, fixture, tick, assert) {
+  const {endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer} = Hoshikuzu;
+  const near = (a,b) => Math.abs(a-b) < 1e-9;
+  const gameWith = (mods, mode) => createGame(2600,2600,() => 0,{}, {mods,mode});
+
+  check("奥義ゲージと取得順ラウンドロビン", () => {
+    const world = fixture();
+    const {x,y} = world.player;
+    const kill = () => {
+      const enemy = addEnemy(world,"golem",x+200,y);
+      strike(world,enemy,enemy.hp);
+    };
+    kill();
+    assert(world.ult.charge === 0,"進化前の撃破で加算されました");
+    world.enabled.set("laser",{evolved:true,next:Infinity});
+    world.enabled.set("orb",{evolved:true,next:Infinity});
+    world.enabled.get("senbei").next = Infinity;
+    kill();
+    assert(near(world.ult.charge,DATA.enemies.golem.dust*DATA.ultimates.gauge.chargePerDust),"撃破の加算量が違います");
+    tick(world);
+    assert(world.ult.firedCount === 0,"満タン前に発動しました");
+    for (const [index,weapon] of ["laser","orb","laser"].entries()) {
+      while (world.ult.charge < world.ult.max) kill();
+      tick(world);
+      assert(world.ult.charge === 0 && world.ult.firedCount === index+1 &&
+        world.ult.lastFired.weapon === weapon && world.ult.lastFired.at === world.time,"発動後のゲージまたは順序が違います");
+    }
+  });
+
+  check("奥義のボス級ダメージ上限は発動単位", () => {
+    const world = fixture();
+    world.enabled.clear();
+    world.enabled.set("vacuum",{evolved:true,next:Infinity});
+    const {x,y} = world.player;
+    const enemies = [addDummy(world,"boss",x+100,y),addDummy(world,"midboss",x-100,y),
+      addEnemy(world,"golem",x,y+100,{elite:true,dummy:true})];
+    const fire = () => {
+      world.ult.charge = world.ult.max;
+      tick(world);
+    };
+    fire();
+    fire();
+    for (let i = 0; i < Math.ceil(DATA.ultimates.vacuum.duration/DATA.simulation.step); i++) tick(world);
+    const cap = DATA.ultimates.gauge.bossDamageCap;
+    assert(world.ult.capUsed === cap && enemies.reduce((sum,enemy) => sum+enemy.damage,0) === 2*cap,
+      "重複発動のダメージ上限が独立していません");
+  });
+
+  check("メタ未購入の初期値は中立", () => {
+    const world = gameWith({speedMul:1,magnetAdd:0,hpAdd:0,xpMul:1,armorMul:1,startLevel:0,revive:false,ultRateMul:1});
+    const {hp,maxHp,speed,magnet} = world.player;
+    assert(hp === DATA.player.hp && maxHp === hp && speed === DATA.player.speed &&
+      magnet === DATA.player.magnet && world.phase === "title","初期値に差があります");
+  });
+
+  check("XP倍率は端数を保持し、実星屑量を変えない", () => {
+    const world = gameWith({xpMul:2});
+    gainXp(world,0.75);
+    assert(world.xp === 1 && world.xpCarry === 0.5 && world.dustCollected === 0.75,"最初の端数が不正です");
+    gainXp(world,0.25);
+    assert(world.xp === 2 && world.xpCarry === 0 && world.dustCollected === 1,"端数を次の回収に加算できません");
+  });
+
+  check("復活は1回だけ、HP半分・無敵・ノックバック・敵弾解除", () => {
+    const world = gameWith({revive:true,armorMul:0.5,hpAdd:20});
+    const {player} = world;
+    const enemy = addEnemy(world,"golem",player.x+50,player.y);
+    setPhase(world,"playing");
+    hurtPlayer(world,20);
+    assert(player.hp === player.maxHp-10,"防具倍率が適用されません");
+    world.time = player.invulnerableUntil;
+    world.enemyShots.take();
+    hurtPlayer(world,player.maxHp*2);
+    assert(world.phase === "playing" && world.reviveUsed && world.reviveAt === world.time &&
+      player.hp === player.maxHp/2 && enemy.vx > 0 && world.enemyShots.used === 0 &&
+      player.invulnerableUntil === world.time+DATA.meta.nodes.revive.invuln,"復活処理が不正です");
+    assert(!hurtPlayer(world,player.maxHp*2),"復活無敵中に被弾しました");
+    world.time = player.invulnerableUntil;
+    hurtPlayer(world,player.maxHp*2);
+    assert(world.phase === "defeat","2回目の致死ダメージで敗北しません");
+  });
+
+  check("開始ドラフトは時刻0で2回選ぶ", () => {
+    const world = gameWith({startLevel:2});
+    assert(world.phase === "upgrade" && world.time === 0 && world.draftPending === 2 &&
+      world.choices.length === DATA.growth.choices,"初回のドラフトが不正です");
+    tick(world);
+    assert(world.time === 0 && world.enemies.used === 0,"ドラフト中にsimが進みました");
+    world.enabled.get("senbei").level = DATA.maxLevel;
+    chooseUpgrade(world,world.choices.find(id => id !== "senbei"));
+    assert(world.phase === "upgrade" && world.draftPending === 1 &&
+      world.choices[0] === evolutionChoice("senbei"),"2回目のドラフトに進化候補がありません");
+    chooseUpgrade(world,world.choices[0]);
+    assert(world.phase === "playing" && world.time === 0 && world.level === 3 && world.draftPending === 0,
+      "時刻0でドラフトが終了しません");
+  });
+
+  check("エンドレスの複利・下限と300秒継続", () => {
+    assert(near(endlessSpawnIntervalAt(400),spawnIntervalAt(300)*0.97**10) &&
+      near(endlessHpScaleAt(600),4.05*1.06**30) && endlessSpawnIntervalAt(900) === 0.12,
+      "エンドレスの計算式が違います");
+    const world = gameWith({}, "endless");
+    setPhase(world,"playing");
+    world.nextSpawn = Infinity;
+    world.ticks = 300/DATA.simulation.step;
+    tick(world);
+    assert(world.phase === "playing" && world.time > 300 && world.endlessPassed300,"300秒を超えて継続しません");
+  });
+
+  check("エンドレス周期ボスの出現・重複抑止・HP倍率", () => {
+    const world = gameWith({}, "endless");
+    setPhase(world,"playing");
+    world.nextSpawn = Infinity;
+    world.bossSpawnedAt = world.midbossSpawnedAt = 0;
+    const at = seconds => {
+      world.ticks = Math.round(seconds/DATA.simulation.step)-1;
+      tick(world);
+    };
+    at(360);
+    assert(world.midbossSpawnedAt === 360 && world.midboss.maxHp === 1000,"360秒の中ボスが不正です");
+    at(480);
+    assert(world.bossSpawnedAt === 480 && world.boss.maxHp === 2400,"480秒のボスが不正です");
+    at(600);
+    assert(world.midbossSpawnedAt === 360 && world.endless.midbossCycle === 2,"中ボスが重複しました");
+    strike(world,world.midboss,world.midboss.hp);
+    strike(world,world.boss,world.boss.hp);
+    at(720);
+    at(840);
+    assert(world.bossSpawnedAt === 720 && world.boss.maxHp === 2400*2 &&
+      world.midbossSpawnedAt === 840 && near(world.midboss.maxHp,1000*1.8**2),"次周期のHP倍率が違います");
   });
 }
 

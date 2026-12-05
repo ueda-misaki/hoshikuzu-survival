@@ -57,16 +57,44 @@ function hpScaleAt(time) {
   return interpolate(DATA.difficulty.hpPoints,time);
 }
 
+const endlessExponent = time => (time-DATA.difficulty.duration)/DATA.endless.per;
+
+function endlessSpawnIntervalAt(time) {
+  if (time <= DATA.difficulty.duration) return spawnIntervalAt(time);
+  return Math.max(DATA.endless.spawnFloor,
+    spawnIntervalAt(DATA.difficulty.duration)*DATA.endless.spawnDecay**endlessExponent(time));
+}
+
+function endlessHpScaleAt(time) {
+  if (time <= DATA.difficulty.duration) return hpScaleAt(time);
+  return hpScaleAt(DATA.difficulty.duration)*DATA.endless.hpGrowth**endlessExponent(time);
+}
+
 const isBoss = type => type === "boss" || type === "midboss";
 
-function createWorld(width, height, random = Math.random) {
+const bossGrade = enemy => isBoss(enemy.type) || enemy.elite;
+const dustValue = enemy => enemy.elite ? DATA.events.elite.dust : DATA.enemies[enemy.type].dust;
+
+function createWorld(width, height, random = Math.random, options = {}) {
+  if (width && typeof width === "object") {
+    options = width;
+    ({width,height} = DATA.WORLD);
+  }
+  const mode = options.mode ?? "normal";
+  const mods = {speedMul:1,magnetAdd:0,hpAdd:0,xpMul:1,armorMul:1,startLevel:0,revive:false,ultRateMul:1,
+    ...options.mods};
+  const hp = DATA.player.hp+mods.hpAdd;
   return {
+    mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
+    ult:{charge:0,max:DATA.ultimates.gauge.max,firedCount:0,lastFired:null,active:null,
+      robin:0,capUsed:0,pendingNotes:0,noteTimer:0,starfalls:[],casts:[]},
+    endless:{bossCycle:0,midbossCycle:0}, endlessPassed300:false, draftPending:0,
     width, height, random, time:0, hits:0, damage:0, moving:false, commands:[], enemyOrder:0,
-    player:{x:width/2, y:height/2, angle:0, hp:DATA.player.hp, maxHp:DATA.player.hp, magnet:DATA.player.magnet, hurtAt:-Infinity},
+    player:{x:width/2, y:height/2, angle:0, hp, maxHp:hp, speed:DATA.player.speed*mods.speedMul, magnet:DATA.player.magnet+mods.magnetAdd, hurtAt:-Infinity, invulnerableUntil:0},
     visual:{
       combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
       bombLife:0, bombX:0, bombY:0, slowRemaining:0, attackAt:-Infinity, tilt:0, trailAt:0, laserCharge:0,
-      levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:DATA.player.hp, displayXp:0,
+      levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:hp, displayXp:0,
       bossHistory:new Float64Array(Math.round(presentation.bossGhostDelay/DATA.simulation.step)+1),
       bossHistoryIndex:0, bossGhost:DATA.enemies.boss.hp,
       dissolves:new Pool(DATA.limits.enemies), trails:new Pool(presentation.trailCapacity),
@@ -107,8 +135,9 @@ function addEnemy(world, type, x, y, options) {
   for (const shot of world.shots.items) shot.hit[index] = 0;
   const boss = DATA.enemies.boss;
   const stats = DATA.events.elite;
-  const maxHp = isBoss(type) ? hp :
-    hp*hpScaleAt(world.time)*(elite ? stats.hpMultiplier : 1);
+  const scaleAt = world.mode === "endless" ? endlessHpScaleAt : hpScaleAt;
+  const maxHp = isBoss(type) ? hp*(options?.hpScale ?? 1) :
+    hp*scaleAt(world.time)*(elite ? stats.hpMultiplier : 1);
   const angle = Math.atan2(world.player.y-y,world.player.x-x);
   enemy.type = type;
   enemy.index = index;
@@ -185,16 +214,20 @@ function enemyPose(world, enemy, phase = enemyBobPhase(world,enemy)) {
     ? "enemy-slime-pose2" : enemy.spriteName;
 }
 
-function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
-    impulse = DATA.feel.knockback, nonlethal = false) {
-  if (bossEntering(world,enemy)) return;
-  if (nonlethal) damage = Math.min(damage,Math.max(0,enemy.hp-1));
+function knockEnemy(enemy, x, y, impulse, force = false) {
   const dx = enemy.x-x, dy = enemy.y-y;
   const distance = Math.hypot(dx,dy);
   if (enemy.type === "boss") impulse *= DATA.enemies.boss.knockbackScale;
-  if (enemy.type === "crow") impulse = 0;
+  if (enemy.type === "crow" && !force) impulse = 0;
   enemy.vx = distance ? dx/distance*impulse : impulse;
   enemy.vy = distance ? dy/distance*impulse : 0;
+}
+
+function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
+    impulse = DATA.feel.knockback, nonlethal = false, forceKnockback = false) {
+  if (bossEntering(world,enemy)) return;
+  if (nonlethal) damage = Math.min(damage,Math.max(0,enemy.hp-1));
+  knockEnemy(enemy,x,y,impulse,forceKnockback);
   enemy.damage += damage;
   enemy.lastDamage = damage;
   enemy.flash = DATA.feel.hitFlash;
@@ -233,7 +266,16 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
     dissolve.life = presentation.dissolveLife;
   }
   if (!enemy.dummy) {
-    if (world.game) world.kills++;
+    if (world.game) {
+      world.kills++;
+      for (const state of world.enabled.values()) {
+        if (!state.evolved) continue;
+        const {chargePerDust} = DATA.ultimates.gauge;
+        const {ult} = world;
+        ult.charge = Math.min(ult.max,ult.charge+dustValue(enemy)*chargePerDust*world.mods.ultRateMul);
+        break;
+      }
+    }
     if (enemy.type === "boss") {
       world.boss = null;
       world.bossDefeated = true;
@@ -420,6 +462,9 @@ function newShot(world, kind, angle, damage, life, evolution) {
   shot.y = world.player.y;
   shot.evolution = evolution;
   shot.offset = 0;
+  shot.ultCast = null;
+  shot.target = null;
+  shot.tripsLeft = 0;
   shot.ghostCount = 0;
   return shot;
 }
@@ -562,16 +607,22 @@ function updateShots(world, dt) {
       continue;
     }
     let radius;
-    if (shot.kind === "senbei") {
+    if (shot.kind === "senbei" || shot.kind === "ultdrill") {
+      const drill = shot.kind === "ultdrill" ? DATA.ultimates.senbei : null;
       const returnScale = shot.evolution?.returnScale ?? 1;
       const turnAfter = DATA.tuning.turnAfter/returnScale;
       const returning = shot.age >= turnAfter;
-      const speed = DATA.tuning.senbeiSpeed*(returning ? returnScale : 1);
+      const speed = DATA.tuning.senbeiSpeed*(drill?.speedScale ?? (returning ? returnScale : 1));
       if (returning) {
-        if (previousAge < turnAfter) shot.hit.fill(0);
+        if (!drill && previousAge < turnAfter) shot.hit.fill(0);
         const dx = player.x-shot.x, dy = player.y-shot.y;
         if (Math.hypot(dx,dy) <= speed*dt) {
-          world.shots.release(shot);
+          if (!drill || --shot.tripsLeft === 0) {
+            world.shots.release(shot);
+          } else {
+            Object.assign(shot,{x:player.x,y:player.y,age:0,angle:aim(world)});
+            shot.hit.fill(0);
+          }
           continue;
         }
         shot.angle = Math.atan2(dy,dx);
@@ -592,7 +643,7 @@ function updateShots(world, dt) {
       }
       shot.x += Math.cos(shot.angle)*speed*dt;
       shot.y += Math.sin(shot.angle)*speed*dt;
-      radius = 12*(shot.evolution?.sizeScale ?? 1);
+      radius = drill?.radius ?? 12*(shot.evolution?.sizeScale ?? 1);
       if (shot.evolution && Math.floor(previousAge*24) !== Math.floor(shot.age*24)) {
         const trail = world.stars.take();
         if (trail) {
@@ -606,7 +657,8 @@ function updateShots(world, dt) {
       }
     } else if (shot.kind === "marimba") {
       if (shot.evolution) {
-        const target = nearestEnemy(world,shot.x,shot.y);
+        const target = shot.target?.active && shot.target.order === shot.targetOrder
+          ? shot.target : nearestEnemy(world,shot.x,shot.y);
         if (target) {
           const diff = Math.atan2(target.y-shot.y,target.x-shot.x)-shot.angle;
           const turn = Math.atan2(Math.sin(diff),Math.cos(diff));
@@ -635,7 +687,8 @@ function updateShots(world, dt) {
       } else {
         shot.hit[enemy.index] = 1;
       }
-      strike(world,enemy,shot.damage);
+      if (shot.ultCast) ultDamage(world,shot.ultCast,enemy,shot.damage);
+      else strike(world,enemy,shot.damage);
       if (shot.kind === "marimba") {
         const note = world.visual.notes.take();
         if (note) {
@@ -650,6 +703,151 @@ function updateShots(world, dt) {
   }
 }
 
+function ultDamage(world, cast, enemy, damage, x, y, impulse) {
+  if (!enemy.active || bossEntering(world,enemy)) return;
+  if (bossGrade(enemy)) {
+    damage = Math.min(damage,DATA.ultimates.gauge.bossDamageCap-cast.capUsed);
+    if (damage <= 0) return;
+    cast.capUsed += damage;
+    if (cast.serial === world.ult.firedCount) world.ult.capUsed = cast.capUsed;
+  }
+  strike(world,enemy,damage,x,y,impulse,false,cast.weapon === "vacuum");
+}
+
+function fireUltimate(world) {
+  const {ult,player} = world;
+  if (ult.charge < ult.max) return;
+  const evolutions = Array.from(world.enabled ?? []).filter(([, state]) => state.evolved);
+  if (!evolutions.length) return;
+  const previous = evolutions.findIndex(([id]) => id === ult.lastFired?.weapon);
+  const index = previous < 0 ? ult.robin%evolutions.length : (previous+1)%evolutions.length;
+  const [weapon] = evolutions[index];
+  const config = DATA.ultimates[weapon];
+  ult.robin = index+1;
+  ult.charge = 0;
+  ult.capUsed = 0;
+  ult.firedCount++;
+  ult.lastFired = {weapon,at:world.time};
+  const cast = {weapon,t:0,duration:config.duration,capUsed:0,serial:ult.firedCount};
+  if (weapon === "senbei") {
+    const shot = newShot(world,"ultdrill",aim(world),config.damage,Infinity);
+    if (shot) {
+      shot.ultCast = cast;
+      shot.tripsLeft = config.trips;
+    }
+    return;
+  }
+  if (weapon === "orb") {
+    const targets = world.enemies.items.filter(enemy => enemy.active);
+    const count = Math.min(config.count,targets.length);
+    for (let i = 0; i < count; i++) {
+      const j = i+Math.floor(world.random()*(targets.length-i));
+      const {x,y} = targets[j];
+      targets[j] = targets[i];
+      ult.starfalls.push({x,y,at:world.time+i*config.duration/config.count,cast});
+    }
+  }
+  if (weapon === "marimba") {
+    cast.duration = config.count/config.perSecond;
+    cast.pendingNotes = config.count;
+    ult.pendingNotes += config.count;
+    ult.noteTimer = 1/config.perSecond;
+  }
+  if (weapon === "vacuum") Object.assign(cast,{x:player.x,y:player.y,hit:new Map()});
+  if (weapon === "laser") {
+    cast.startAngle = player.angle;
+    cast.angle = cast.startAngle;
+  }
+  cast.nextTick = config.tickInterval;
+  ult.casts.push(cast);
+  ult.active = cast;
+}
+
+function ultimateArea(world, cast, x, y, radius, damage) {
+  const lastTarget = world.enemyOrder;
+  for (const enemy of world.enemies.items) {
+    if (enemy.active && enemy.order <= lastTarget && Math.hypot(enemy.x-x,enemy.y-y) <= radius) {
+      ultDamage(world,cast,enemy,damage);
+    }
+  }
+}
+
+function updateUltimates(world, dt) {
+  const {ult,player} = world;
+  if (!ult.casts.length && !ult.starfalls.length) return;
+  for (let i = 0; i < ult.starfalls.length;) {
+    const {x,y,at,cast} = ult.starfalls[i];
+    if (world.time+1e-9 < at) {
+      i++;
+      continue;
+    }
+    const {radius,damage} = DATA.ultimates.orb;
+    ultimateArea(world,cast,x,y,radius,damage);
+    ult.starfalls.splice(i,1);
+  }
+  ult.noteTimer = 0;
+  for (let i = 0; i < ult.casts.length;) {
+    const cast = ult.casts[i];
+    const config = DATA.ultimates[cast.weapon];
+    cast.t = Math.min(cast.duration,cast.t+dt);
+    if (cast.weapon === "marimba") {
+      while (cast.pendingNotes > 0 && cast.t+1e-9 >= (config.count-cast.pendingNotes+1)/config.perSecond) {
+        const targets = world.enemies.items.filter(enemy => enemy.active);
+        const target = targets.length ? targets[Math.floor(world.random()*targets.length)] : null;
+        const shot = newShot(world,"marimba",aim(world,target),config.damage,DATA.tuning.noteLife,config);
+        if (shot) {
+          shot.ultCast = cast;
+          shot.target = target;
+          shot.targetOrder = target?.order;
+        }
+        cast.pendingNotes--;
+        ult.pendingNotes--;
+      }
+      if (cast.pendingNotes) {
+        const untilNext = (config.count-cast.pendingNotes+1)/config.perSecond-cast.t;
+        ult.noteTimer = ult.noteTimer ? Math.min(ult.noteTimer,untilNext) : untilNext;
+      }
+    } else if (cast.weapon === "vacuum") {
+      const radius = config.range*cast.t/cast.duration;
+      const lastTarget = world.enemyOrder;
+      for (const enemy of world.enemies.items) {
+        if (!enemy.active || enemy.order > lastTarget || cast.hit.get(enemy.index) === enemy.order ||
+            bossEntering(world,enemy) || Math.hypot(enemy.x-cast.x,enemy.y-cast.y) > radius) continue;
+        cast.hit.set(enemy.index,enemy.order);
+        ultDamage(world,cast,enemy,bossGrade(enemy) ? config.bossDamage : config.damage,
+          cast.x,cast.y,config.knockback);
+      }
+    } else if (cast.weapon === "laser" || cast.weapon === "sugar") {
+      if (cast.weapon === "laser") cast.angle = cast.startAngle+tau*cast.t/cast.duration;
+      while (cast.t+1e-9 >= cast.nextTick) {
+        const lastTarget = world.enemyOrder;
+        const angle = cast.startAngle+tau*cast.nextTick/cast.duration;
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+        for (const enemy of world.enemies.items) {
+          if (!enemy.active || enemy.order > lastTarget) continue;
+          if (cast.weapon === "sugar") {
+            ultDamage(world,cast,enemy,config.dps*config.tickInterval);
+          } else {
+            const dx = enemy.x-player.x, dy = enemy.y-player.y;
+            const along = dx*cos+dy*sin;
+            const across = Math.abs(dy*cos-dx*sin);
+            if (along >= 0 && along <= config.length && across <= config.width/2) {
+              ultDamage(world,cast,enemy,config.tickDamage);
+            }
+          }
+        }
+        cast.nextTick += config.tickInterval;
+      }
+    }
+    if (cast.t+1e-9 >= cast.duration) {
+      ult.casts.splice(i,1);
+    } else {
+      i++;
+    }
+  }
+  ult.active = ult.casts[ult.casts.length-1] ?? null;
+}
+
 function fireDueWeapon(state, id) {
   if (this.time < state.next) return;
   fire(this,id,state.level,state.evolved);
@@ -661,10 +859,15 @@ function simulate(world, dt, move, enabled) {
   updateEffects(world,dt);
   world.time += dt;
   if (world.game) {
-    world.time = Math.min(++world.ticks * DATA.simulation.step,DATA.difficulty.duration);
+    world.time = ++world.ticks * DATA.simulation.step;
     if (world.time >= DATA.difficulty.duration) {
-      setPhase(world,"clear");
-      return;
+      if (world.mode === "normal") {
+        world.time = DATA.difficulty.duration;
+        setPhase(world,"clear");
+        return;
+      }
+      world.endlessPassed300 = true;
+      updateEndlessCycles(world);
     }
     if (world.time >= DATA.events.rush.start && world.time <= DATA.events.rush.latest &&
         world.rushStartedAt === null) startRush(world);
@@ -673,7 +876,8 @@ function simulate(world, dt, move, enabled) {
     if (world.time >= DATA.enemies.midboss.unlock && world.midbossSpawnedAt === null) spawnMidboss(world);
     scheduleWaves(world);
     if (world.time >= world.nextSpawn && spawnEnemy(world)) {
-      world.nextSpawn = world.time+spawnIntervalAt(world.time);
+      const intervalAt = world.mode === "endless" ? endlessSpawnIntervalAt : spawnIntervalAt;
+      world.nextSpawn = world.time+intervalAt(world.time);
     }
   }
   for (const warning of world.crowWarnings.items) {
@@ -712,6 +916,7 @@ function simulate(world, dt, move, enabled) {
   if (world.time-visual.lastKill > presentation.comboWindow) visual.combo = 0;
   updateRush(world);
   if (world.linesWavesLeft && world.time >= world.linesNextWave) spawnLineWave(world);
+  const whiteout = world.ult.casts.some(cast => cast.weapon === "sugar");
   const friction = Math.exp(-dt/DATA.feel.knockbackTau);
   for (const enemy of world.enemies.items) {
     if (!enemy.active) continue;
@@ -773,6 +978,7 @@ function simulate(world, dt, move, enabled) {
       directionX = enemy.headingX;
       directionY = enemy.headingY;
     }
+    if (whiteout) speed *= DATA.ultimates.sugar.slowScale;
     enemy.moveX = directionX*speed + (knockback ? enemy.vx : 0);
     enemy.moveY = directionY*speed + (knockback ? enemy.vy : 0);
     enemy.x += enemy.moveX*dt;
@@ -808,6 +1014,7 @@ function simulate(world, dt, move, enabled) {
     world.secondWaves.release(wave);
   }
   updateShots(world,dt);
+  updateUltimates(world,dt);
   if (world.boss) {
     const history = visual.bossHistory;
     history[visual.bossHistoryIndex] = world.boss.hp;
@@ -817,15 +1024,14 @@ function simulate(world, dt, move, enabled) {
   collectHeals(world);
   collectBombs(world);
   collectDust(world,dt);
-  if (world.game) {
-    checkLevel(world);
-  }
+  fireUltimate(world);
+  if (world.game) checkLevel(world);
 }
 
 function hurtPlayer(world, damage) {
   const {player,visual} = world;
   if (!world.game || world.time < player.invulnerableUntil) return false;
-  player.hp = Math.max(0,player.hp-damage);
+  player.hp = Math.max(0,player.hp-damage*world.mods.armorMul);
   player.hurtAt = world.time;
   visual.damage = presentation.faceDamage;
   visual.hpFlash = presentation.hpFlash;
@@ -833,7 +1039,23 @@ function hurtPlayer(world, damage) {
   shakeWorld(world,DATA.feel.shake.amplitude);
   world.soundEvents.add("hurt");
   speak(world,"hit");
-  if (player.hp === 0) setPhase(world,"defeat");
+  if (player.hp === 0) {
+    if (world.mods.revive && !world.reviveUsed) {
+      const {per,radius,invuln} = DATA.meta.nodes.revive;
+      player.hp = player.maxHp*per;
+      player.invulnerableUntil = world.time+invuln;
+      world.reviveUsed = true;
+      world.reviveAt = world.time;
+      world.enemyShots.clear();
+      for (const enemy of world.enemies.items) {
+        if (enemy.active && Math.hypot(enemy.x-player.x,enemy.y-player.y) <= radius) {
+          knockEnemy(enemy,player.x,player.y,DATA.feel.knockback,true);
+        }
+      }
+    } else {
+      setPhase(world,"defeat");
+    }
+  }
   return true;
 }
 
@@ -933,8 +1155,8 @@ function setPhase(world, phase) {
   }
 }
 
-function createGame(width, height, random, lineCounts) {
-  const world = createWorld(width,height,random);
+function createGame(width, height, random, lineCounts, options) {
+  const world = createWorld(width,height,random,options);
   Object.assign(world, {
     game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
     enabled:new Map(), choices:[], choiceVersion:0, upgradeCandidates:[], lineCounts:lineCounts ?? {}
@@ -942,15 +1164,19 @@ function createGame(width, height, random, lineCounts) {
   world.weaponStates = Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}]));
   world.weaponStates.senbei.level = 1;
   world.enabled.set("senbei",world.weaponStates.senbei);
-  const {hp,speed,magnet} = DATA.player;
-  Object.assign(world.player,{hp,maxHp:hp,speed,magnet,invulnerableUntil:0});
+  world.draftPending = world.mods.startLevel;
+  if (world.draftPending > 0) offerUpgrade(world);
   return world;
 }
 
 function hasSpawnRoom(world) {
-  const reserved = world.game
-    ? Number(world.bossSpawnedAt === null)+Number(world.eliteSpawnedAt === null)+
-      Number(world.midbossSpawnedAt === null) : 0;
+  let reserved = 0;
+  if (world.game) {
+    const endless = world.mode === "endless";
+    reserved = Number(world.eliteSpawnedAt === null)+
+      Number(endless ? !world.boss : world.bossSpawnedAt === null)+
+      Number(endless ? !world.midboss : world.midbossSpawnedAt === null);
+  }
   return world.enemies.used+world.crowWarnings.used < DATA.limits.enemies-reserved;
 }
 
@@ -1006,13 +1232,13 @@ function enterFromEdge(world, type, x, y, angle) {
   return warning;
 }
 
-function spawnBoss(world) {
-  if (world.bossSpawnedAt !== null || world.player.hp <= 0) return false;
+function spawnBoss(world, options) {
+  if (world.boss || (!options?.cycle && world.bossSpawnedAt !== null) || world.player.hp <= 0) return false;
   const stats = DATA.enemies.boss;
   const view = world.view;
   const top = view?.y ?? 0;
   const x = view ? view.x+view.width/2 : world.width/2;
-  const boss = addEnemy(world,"boss",x,top-stats.size);
+  const boss = addEnemy(world,"boss",x,top-stats.size,options);
   if (boss) {
     boss.entryFrom = boss.y;
     boss.entryTo = top+stats.size/2+(view ? DATA.WORLD.bossHudClearance : DATA.v4.entryClearance);
@@ -1031,12 +1257,12 @@ function spawnBoss(world) {
   return boss;
 }
 
-function spawnMidboss(world) {
-  if (world.midbossSpawnedAt !== null || world.player.hp <= 0) return false;
+function spawnMidboss(world, options) {
+  if (world.midboss || (!options?.cycle && world.midbossSpawnedAt !== null) || world.player.hp <= 0) return false;
   const stats = DATA.enemies.midboss, view = world.view;
   const top = view?.y ?? 0;
   const x = view ? view.x+view.width/2 : world.width/2;
-  const enemy = addEnemy(world,"midboss",x,top-stats.size);
+  const enemy = addEnemy(world,"midboss",x,top-stats.size,options);
   if (!enemy) return false;
   enemy.entryFrom = enemy.y;
   enemy.entryTo = top+stats.size/2+(view ? DATA.WORLD.bossHudClearance : DATA.v4.entryClearance);
@@ -1046,6 +1272,18 @@ function spawnMidboss(world) {
   world.midbossSpawnedAt = world.time;
   speak(world,"midboss");
   return enemy;
+}
+
+function updateEndlessCycles(world) {
+  const data = DATA.endless;
+  if (world.time >= data.midbossFirst+data.midbossEvery*world.endless.midbossCycle) {
+    const hpScale = data.midbossHpScale**world.endless.midbossCycle++;
+    if (!world.midboss) spawnMidboss(world,{cycle:true,hpScale});
+  }
+  if (world.time >= data.bossFirst+data.bossEvery*world.endless.bossCycle) {
+    const hpScale = data.bossHpScale**world.endless.bossCycle++;
+    if (!world.boss) spawnBoss(world,{cycle:true,hpScale});
+  }
 }
 
 function spawnElite(world) {
@@ -1219,13 +1457,21 @@ function collectHeals(world) {
   }
 }
 
-function dropDust(world, enemy, value = enemy.elite ? DATA.events.elite.dust : DATA.enemies[enemy.type].dust,
+function gainXp(world, value) {
+  const adjusted = value*world.mods.xpMul+world.xpCarry;
+  const whole = Math.floor(adjusted);
+  world.xp += whole;
+  world.xpCarry = adjusted-whole;
+  world.dustCollected += value;
+}
+
+function dropDust(world, enemy, value = dustValue(enemy),
     x = enemy.x, y = enemy.y) {
   let dust = world.dust.take();
   if (!dust) {
     dust = world.dust.items[0];
     for (const item of world.dust.items) if (item.order < dust.order) dust = item;
-    world.xp += dust.value;
+    gainXp(world,dust.value);
     world.soundEvents.add("pickup");
   }
   dust.x = x;
@@ -1245,7 +1491,7 @@ function collectDust(world, dt) {
     if (!dust.attracted && distance > player.magnet) continue;
     const travel = (dust.attracted ? DATA.simulation.attractedSpeed : DATA.simulation.dustSpeed)*dt;
     if (distance <= DATA.simulation.pickupRadius+travel) {
-      world.xp += dust.value;
+      gainXp(world,dust.value);
       world.dust.release(dust);
       world.soundEvents.add("pickup");
     } else {
@@ -1268,6 +1514,10 @@ function checkLevel(world) {
   const needed = xpNeeded(world.level);
   if (world.xp < needed) return;
   world.xp -= needed;
+  offerUpgrade(world);
+}
+
+function offerUpgrade(world) {
   world.level++;
   const candidates = world.upgradeCandidates;
   candidates.length = 0;
@@ -1335,6 +1585,10 @@ function chooseUpgrade(world, id) {
     growthChoices[id].apply(world.player);
   }
   world.choices.length = 0;
+  if (world.draftPending > 0 && --world.draftPending > 0) {
+    offerUpgrade(world);
+    return;
+  }
   setPhase(world,"playing");
   checkLevel(world);
 }
@@ -1413,5 +1667,5 @@ function gameRecord(world, progress = 1) {
   return `生存 ${(time*progress).toFixed(1)}秒 ／ 撃破 ${Math.floor(world.kills*progress)}体 ／ Lv ${Math.floor(world.level*progress)}`;
 }
 
-Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+Object.assign(Hoshikuzu,{Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
 }
