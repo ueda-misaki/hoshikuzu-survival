@@ -27,10 +27,12 @@ class Pool {
 }
 
 const presentation = DATA.presentation;
+const juice = DATA.juice;
 const effectPools = ["dissolves","trails","notes"];
 const weaponIds = Object.keys(DATA.weapons);
 const enemySpriteNames = {slime:"enemy-slime",golem:"enemy-golem",rice:"enemy-rice",crow:"enemy-crow",boss:"enemy-boss",
-  midboss:"enemy-midboss",split:"enemy-slime",mini:"enemy-slime"};
+  midboss:"enemy-midboss",split:"enemy-slime",mini:"enemy-slime",charger:"enemy-charger",
+  spitter:"enemy-spitter",splitgolem:"enemy-splitgolem",minigolem:"enemy-golem"};
 const dummyOptions = {dummy:true}, eliteOptions = {elite:true};
 const enemyIds = ["slime","golem","rice"];
 const tau = 2 * Math.PI;
@@ -123,7 +125,8 @@ function createWorld(width, height, random = Math.random, options = {}) {
     player:{x:width/2, y:height/2, angle:0, hp, maxHp:hp, speed:DATA.player.speed*mods.speedMul, magnet:DATA.player.magnet+mods.magnetAdd, hurtAt:-Infinity, invulnerableUntil:0},
     visual:{
       combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
-      bombLife:0, bombX:0, bombY:0, slowRemaining:0, attackAt:-Infinity, tilt:0, trailAt:0, laserCharge:0,
+      bombLife:0, bombX:0, bombY:0, slowRemaining:0, slowRate:presentation.slowRate,
+      attackAt:-Infinity, tilt:0, trailAt:0, laserCharge:0,
       levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:hp, displayXp:0,
       bossHistory:new Float64Array(Math.round(presentation.bossGhostDelay/DATA.simulation.step)+1),
       bossHistoryIndex:0, bossGhost:DATA.enemies.boss.hp,
@@ -151,7 +154,7 @@ function createWorld(width, height, random = Math.random, options = {}) {
     stars:new Pool(DATA.feel.stars.capacity),
     numbers:new Pool(DATA.feel.numbers.capacity),
     showNumbers:true, hitStopEnabled:true, hitStop:0, pausedTime:0,
-    shake:0, shakeAmplitude:DATA.feel.shake.amplitude, fireFlash:0, soundEvents:new Set()
+    shake:0, shakeAmplitude:DATA.feel.shake.amplitude, fireFlash:0, soundEvents:new Set(), haptics:new Set()
   };
 }
 
@@ -172,6 +175,9 @@ function addEnemy(world, type, x, y, options) {
   enemy.type = type;
   enemy.index = index;
   enemy.order = ++world.enemyOrder;
+  enemy.charge = type === "charger" ? {phase:"approach",timer:0,dx:0,dy:0} : null;
+  enemy.fireTimer = type === "spitter" ? DATA.enemies.spitter.fireInitial : 0;
+  enemy.strafeSign = enemy.order % 2 ? 1 : -1;
   enemy.radius = radius*(elite ? stats.scale : 1);
   enemy.x = x;
   enemy.y = y;
@@ -212,8 +218,10 @@ function burst(world, enemy) {
   const {capCombo,fastCombo,fastScale} = presentation.comboFx;
   const combo = world.visual.combo;
   const baseCount = min+Math.floor(Math.random()*(max-min+1));
-  const count = Math.floor(baseCount*(1+Math.min(combo,capCombo)/capCombo));
-  const speedScale = combo >= fastCombo ? fastScale : 1;
+  const {mediumRadius,largeRadius,small,medium,large} = juice.burstScale;
+  const scale = enemy.radius >= largeRadius ? large : enemy.radius >= mediumRadius ? medium : small;
+  const count = Math.floor(baseCount*(1+Math.min(combo,capCombo)/capCombo)*scale);
+  const speedScale = (combo >= fastCombo ? fastScale : 1)*scale;
   for (let i = 0; i < count; i++) {
     const star = world.stars.take();
     if (!star) break;
@@ -294,8 +302,8 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
   visual.combo = world.time-visual.lastKill <= presentation.comboWindow ? visual.combo+1 : 1;
   visual.lastKill = world.time;
   if (visual.combo%presentation.comboMilestone === 0) visual.comboPop = presentation.popLife;
-  if (!enemy.dummy && (enemy.elite || enemy.type === "boss") && visual.slowEnabled) {
-    visual.slowRemaining = presentation.slowLife;
+  if (!enemy.dummy && (enemy.elite || enemy.type === "boss")) {
+    slowWorld(world,presentation.slowLife,presentation.slowRate);
   }
   const dissolve = visual.dissolves.take();
   if (dissolve) {
@@ -325,6 +333,8 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
     if (enemy.type === "boss") {
       world.boss = null;
       world.bossDefeated = true;
+      world.haptics.add("boss");
+      shakeWorld(world,juice.shake.bossKill);
       const x = clamp(enemy.x,0,world.width), y = clamp(enemy.y,0,world.height);
       if (!addBomb(world,x,y)) addHeal(world,x,y);
     } else if (enemy.type === "midboss") {
@@ -344,14 +354,24 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
     effect.size = Math.max(46,enemy.radius*3);
     effect.life = DATA.v4.burstLife;
   }
-  if (world.hitStopEnabled) {
-    const {golemStop,killStop,maxStop} = DATA.feel;
-    world.hitStop = Math.min(maxStop,world.hitStop+((enemy.type === "golem" || enemy.type === "boss") ? golemStop : killStop));
-  }
   if (enemy.dummy) return;
+  if (enemy.elite) {
+    addHitStop(world,juice.hitStop.elite);
+    shakeWorld(world,juice.shake.eliteKill);
+  }
   if (enemy.type === "split") splitEnemy(world,enemy);
+  if (enemy.type === "splitgolem") splitGolem(world,enemy);
   world.enemies.release(enemy);
   return true;
+}
+
+function splitGolem(world, enemy) {
+  const {childCount,childOffset} = DATA.enemies.splitgolem;
+  for (let i = 0; i < childCount && hasSpawnRoom(world); i++) {
+    const angle = i*tau/childCount;
+    addEnemy(world,"minigolem",enemy.x+Math.cos(angle)*childOffset,enemy.y+Math.sin(angle)*childOffset);
+  }
+  world.soundEvents.add("split");
 }
 
 function splitEnemy(world, enemy) {
@@ -399,6 +419,10 @@ function updateEffects(world, dt) {
   }
 }
 
+function addHitStop(world, duration) {
+  if (world.hitStopEnabled) world.hitStop = Math.min(DATA.feel.maxStop,world.hitStop+duration);
+}
+
 // Consume pause time before taking another fixed step, including within a frame
 // with several steps queued. Rendering continues with the last simulation state.
 function consumeHitStop(world, budget) {
@@ -406,6 +430,14 @@ function consumeHitStop(world, budget) {
   world.hitStop -= paused;
   world.pausedTime += paused;
   return budget-paused;
+}
+
+function slowWorld(world, duration, rate) {
+  const {visual} = world;
+  if (visual.slowEnabled && duration >= visual.slowRemaining) {
+    visual.slowRemaining = duration;
+    visual.slowRate = rate;
+  }
 }
 
 // Consume real-time input up to the next fixed step so a kill can slow the
@@ -420,7 +452,7 @@ function advanceWorld(world, elapsed, accumulator, move, enabled, accelerated = 
   visual.slowRemaining = Math.max(0,visual.slowRemaining-(elapsed-remaining));
   while (remaining > 1e-9 && (!world.game || world.phase === "playing")) {
     const slow = visual.slowEnabled && visual.slowRemaining > 1e-9;
-    const rate = frameRate*(slow ? presentation.slowRate : 1);
+    const rate = frameRate*(slow ? visual.slowRate : 1);
     const slice = slow ? Math.min(remaining,visual.slowRemaining) : remaining;
     if (world.hitStop > 0) {
       const paused = Math.min(slice,world.hitStop/frameRate);
@@ -436,6 +468,7 @@ function advanceWorld(world, elapsed, accumulator, move, enabled, accelerated = 
     if (accumulator+1e-9 < step) continue;
     accumulator = 0;
     simulate(world,step,move(world),enabled);
+    if (accelerated) Hoshikuzu.observeSelftestStep?.(world);
     while (accelerated && world.phase === "upgrade") {
       chooseUpgrade(world,autopilotUpgrade(world));
     }
@@ -922,7 +955,9 @@ function eruptKiln(world,kiln,config) {
     if (!enemy.active || enemy.order > lastTarget || Math.hypot(enemy.x-x,enemy.y-y) > radius) continue;
     strike(world,enemy,enemyBaseDamage*scale,x,y,knockback,false,true,undefined,true);
   }
-  if (Math.hypot(world.player.x-x,world.player.y-y) <= radius) hurtPlayer(world,playerDamage,true,true);
+  const playerDistance = Math.hypot(world.player.x-x,world.player.y-y);
+  if (playerDistance <= radius) hurtPlayer(world,playerDamage,true,true);
+  if (playerDistance <= juice.shake.kilnRange) shakeWorld(world,juice.shake.kiln);
   for (const {item} of nearbyCrates(world,x,y,radius)) {
     if (Math.hypot(item.x-x,item.y-y) <= radius) damageCrate(world,item,crateDamage);
   }
@@ -1254,6 +1289,9 @@ function fireUltimate(world) {
   ult.capUsed = 0;
   ult.firedCount++;
   ult.lastFired = {weapon,at:world.time};
+  addHitStop(world,juice.hitStop.ult);
+  shakeWorld(world,juice.shake.ult);
+  slowWorld(world,juice.ultPunch.slowLife,juice.ultPunch.slowRate);
   const cast = {weapon,t:0,duration:config.duration,capUsed:0,serial:ult.firedCount};
   if (weapon === "senbei") {
     const shot = newShot(world,"ultdrill",aim(world),config.damage,Infinity);
@@ -1508,6 +1546,7 @@ function simulate(world, dt, move, enabled) {
     let directionX = distance ? dx/distance : 0;
     let directionY = distance ? dy/distance : 0;
     let knockback = true;
+    let charging = false;
     if (isBoss(enemy.type)) {
       if (enemy.entryEnd && !enemy.entryLanded && world.view) {
         const {y,height} = world.view;
@@ -1559,8 +1598,67 @@ function simulate(world, dt, move, enabled) {
     } else if (enemy.type === "crow") {
       directionX = enemy.headingX;
       directionY = enemy.headingY;
+    } else if (!enemy.dummy && enemy.charge) {
+      const {charge} = enemy;
+      switch (charge.phase) {
+        case "approach":
+          if (distance > type.range) break;
+          charge.phase = "windup";
+          charge.timer = type.windup;
+          speed = 0;
+          knockback = false;
+          break;
+        case "windup":
+          speed = 0;
+          knockback = false;
+          charge.timer -= dt;
+          if (charge.timer <= 1e-9) {
+            charge.phase = "dash";
+            charge.timer = type.dashLife;
+            charge.dx = directionX;
+            charge.dy = directionY;
+          }
+          break;
+        case "dash":
+          charging = true;
+          speed = type.dashSpeed;
+          directionX = charge.dx;
+          directionY = charge.dy;
+          knockback = false;
+          break;
+        case "stun":
+          speed = 0;
+          knockback = false;
+          charge.timer -= dt;
+          if (charge.timer <= 1e-9) {
+            charge.phase = "rest";
+            charge.timer = type.rest;
+          }
+          break;
+        case "rest":
+          speed *= type.restSpeed;
+          charge.timer -= dt;
+          if (charge.timer <= 1e-9) {
+            charge.phase = "approach";
+            charge.timer = 0;
+          }
+          break;
+      }
+    } else if (!enemy.dummy && enemy.type === "spitter") {
+      enemy.fireTimer -= dt;
+      if (enemy.fireTimer <= 1e-9) {
+        enemy.fireTimer += type.fireInterval;
+        if (distance <= type.fireRange) spawnEnemyShot(world,enemy,type,Math.atan2(dy,dx));
+      }
+      if (distance < type.near) {
+        directionX = -directionX;
+        directionY = -directionY;
+      } else if (distance <= type.far) {
+        [directionX,directionY] = [-directionY*enemy.strafeSign,directionX*enemy.strafeSign];
+      }
     }
-    if (whiteout) speed *= DATA.ultimates.sugar.slowScale;
+    if (whiteout && !charging) speed *= DATA.ultimates.sugar.slowScale;
+    const beforeX = enemy.x, beforeY = enemy.y;
     enemy.moveX = directionX*speed + (knockback ? enemy.vx : 0);
     enemy.moveY = directionY*speed + (knockback ? enemy.vy : 0);
     enemy.x += enemy.moveX*dt;
@@ -1570,7 +1668,7 @@ function simulate(world, dt, move, enabled) {
       world.enemies.release(enemy);
       continue;
     }
-    if (enemy.dummy) {
+    if (enemy.dummy || charging) {
       enemy.x = clamp(enemy.x,enemy.radius,world.width-enemy.radius);
       enemy.y = clamp(enemy.y,enemy.radius,world.height-enemy.radius);
     }
@@ -1580,7 +1678,7 @@ function simulate(world, dt, move, enabled) {
       const pushX = enemy.x-attemptedX, pushY = enemy.y-attemptedY;
       const push = Math.hypot(pushX,pushY);
       // Start on near-normal hits and keep the same side until the pushout clears.
-      enemy.detouring = push > 1e-8 && speed > 0 &&
+      enemy.detouring = !charging && push > 1e-8 && speed > 0 &&
         (enemy.detouring || Math.abs(pushX*directionY-pushY*directionX) <= push*0.05);
       if (enemy.detouring) {
         const side = enemy.order % 2 ? 1 : -1;
@@ -1588,6 +1686,17 @@ function simulate(world, dt, move, enabled) {
         enemy.x -= pushY*tangentStep;
         enemy.y += pushX*tangentStep;
         resolveField(world,enemy,enemy.radius);
+      }
+    }
+    if (charging) {
+      const {charge} = enemy;
+      charge.timer -= dt;
+      if (Math.hypot(enemy.x-beforeX,enemy.y-beforeY) < speed*dt*0.1) {
+        charge.phase = "stun";
+        charge.timer = type.stun;
+      } else if (charge.timer <= 1e-9) {
+        charge.phase = "rest";
+        charge.timer = type.rest;
       }
     }
     if (!enemy.dummy && world.game && world.time >= player.invulnerableUntil) {
@@ -1647,7 +1756,9 @@ function hurtPlayer(world, damage, contact = true, fieldDamage = false) {
     world.guardReadyAt = world.time+DATA.synergies.ironWall.guardInterval;
     return false;
   }
+  const previousHp = player.hp;
   player.hp = Math.max(0,player.hp-applyArmor(world,damage,contact));
+  if (player.hp < previousHp) world.haptics.add("hurt");
   player.hurtAt = world.time;
   visual.damage = presentation.faceDamage;
   visual.hpFlash = presentation.hpFlash;
@@ -1680,6 +1791,15 @@ function shakeWorld(world, amplitude) {
   world.shake = DATA.feel.shake.life;
 }
 
+function spawnEnemyShot(world, enemy, stats, angle) {
+  const shot = world.enemyShots.take();
+  if (!shot) return false;
+  Object.assign(shot,{x:enemy.x,y:enemy.y,vx:Math.cos(angle)*stats.shotSpeed,
+    vy:Math.sin(angle)*stats.shotSpeed,radius:stats.shotRadius,
+    damage:stats.shotDamage,life:stats.shotLife});
+  return true;
+}
+
 function updateMidbossBurst(world, enemy, stats) {
   if (world.time >= enemy.nextBurst) {
     enemy.burstWarnUntil = enemy.burstAt = enemy.nextBurst+stats.burstWarning;
@@ -1691,12 +1811,7 @@ function updateMidbossBurst(world, enemy, stats) {
   enemy.burstWarnUntil = 0;
   const phase = world.random()*tau;
   for (let i = 0; i < stats.burstCount; i++) {
-    const shot = world.enemyShots.take();
-    if (!shot) break;
-    const angle = phase+i*tau/stats.burstCount;
-    Object.assign(shot,{x:enemy.x,y:enemy.y,vx:Math.cos(angle)*stats.shotSpeed,
-      vy:Math.sin(angle)*stats.shotSpeed,radius:stats.shotRadius,
-      damage:stats.shotDamage,life:stats.shotLife});
+    if (!spawnEnemyShot(world,enemy,stats,phase+i*tau/stats.burstCount)) break;
   }
 }
 
@@ -1811,8 +1926,15 @@ function spawnEnemy(world, type) {
       let count = 0;
       for (const id of enemyIds) if (world.time >= DATA.enemies[id].unlock) count++;
       type = enemyIds[Math.floor(world.random()*count)];
-      const split = DATA.enemies.split;
-      if (type === "slime" && world.time >= split.unlock && world.random() < split.chance) type = "split";
+      const {charger,split,splitgolem,spitter} = DATA.enemies;
+      const rolls = stats => world.time >= stats.unlock && world.random() < stats.chance;
+      if (type === "slime") {
+        if (rolls(charger)) type = "charger";
+        else if (rolls(split)) type = "split";
+      } else if (type === "golem") {
+        if (rolls(splitgolem)) type = "splitgolem";
+        else if (rolls(spitter)) type = "spitter";
+      }
     }
   }
   const radius = DATA.enemies[type].radius;
@@ -2031,7 +2153,7 @@ function detonateBomb(world, x, y) {
   }
   attractDust(world);
   const {visual} = world;
-  if (visual.slowEnabled) visual.slowRemaining = slowLife;
+  slowWorld(world,slowLife,presentation.slowRate);
   shakeWorld(world,shake);
   Object.assign(visual,{bombLife:effectLife,bombX:x,bombY:y});
   world.soundEvents.add("bomb");
@@ -2127,17 +2249,21 @@ function dropFountain(world, enemy, {total,gems}) {
 
 function collectDust(world, dt) {
   const {player} = world;
+  const {dustSpeed,attractedSpeed,pickupRadius} = DATA.simulation;
   for (const dust of world.dust.items) {
     if (!dust.active) continue;
     const dx = player.x-dust.x, dy = player.y-dust.y;
     const distance = Math.hypot(dx,dy);
     if (!dust.attracted && distance > player.magnet) continue;
-    const travel = (dust.attracted ? DATA.simulation.attractedSpeed : DATA.simulation.dustSpeed)*dt;
-    if (distance <= DATA.simulation.pickupRadius+travel) {
+    const baseSpeed = dust.attracted ? attractedSpeed : dustSpeed;
+    if (distance <= pickupRadius+baseSpeed*dt) {
       gainXp(world,dust.value,dust.xpValue);
       world.dust.release(dust);
       world.soundEvents.add("pickup");
     } else {
+      const speed = dust.attracted ? attractedSpeed :
+        dustSpeed+(attractedSpeed-dustSpeed)*(1-distance/player.magnet);
+      const travel = speed*dt;
       dust.x += dx/distance*travel;
       dust.y += dy/distance*travel;
     }

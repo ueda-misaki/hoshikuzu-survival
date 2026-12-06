@@ -2,6 +2,39 @@
 
 {
 const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+const v12SpawnTypes = ["charger","spitter","splitgolem"];
+const v12EnemyTypes = [...v12SpawnTypes,"minigolem"];
+
+function observeV12Autoplay(results) {
+  const hitStop = {name:"v12: 自動プレイ中のヒットストップ上限",passed:true};
+  const unlock = {name:"v12: 自動プレイ中の新敵の出現時刻",passed:true};
+  const collision = {name:"v12: 自動プレイ中の新敵の障害物非侵入",passed:true};
+  results.push(hitStop,unlock,collision);
+  Hoshikuzu.observeSelftestStep = world => {
+    if (!world.game) return;
+    if (!(world.hitStop <= DATA.feel.maxStop)) {
+      Object.assign(hitStop,{passed:false,message:`t=${world.time}: ${world.hitStop}`});
+    }
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active || enemy.dummy || !v12EnemyTypes.includes(enemy.type)) continue;
+      if (v12SpawnTypes.includes(enemy.type) && enemy.spawnedAt < DATA.enemies[enemy.type].unlock) {
+        Object.assign(unlock,{passed:false,message:`${enemy.type}: t=${enemy.spawnedAt}`});
+      }
+      for (const item of world.field.obstacles) {
+        if (item.decorative || item.alive === false || item.x < 0 || item.x > world.width ||
+            item.y < 0 || item.y > world.height || clearsObstacle(enemy,enemy.radius,item)) continue;
+        Object.assign(collision,{passed:false,message:`${enemy.type} が ${item.id} に侵入 (t=${world.time})`});
+      }
+    }
+  };
+}
+
+function clearsObstacle(body, radius, item) {
+  return Math.hypot(
+    Math.max(0,Math.abs(body.x-item.x)-item.w/2),
+    Math.max(0,Math.abs(body.y-item.y)-item.h/2)) >= radius-1e-7;
+}
+
 function checkEvolutions() {
   const expected = {senbei:34,vacuum:26,marimba:19,orb:25,laser:48,sugar:11,arare:34,okaki:24};
   return weaponIds.map(id => {
@@ -310,6 +343,7 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
     assert(turn > 0 && Math.abs(turn-3.5*DATA.simulation.step) < 1e-9,
       "進行方向外の敵へ旋回しないか、旋回角が上限と一致しません");
   });
+  observeV12Autoplay(results);
   return results;
 }
 
@@ -593,7 +627,9 @@ function checkV8(check, fixture, tick, assert) {
       "ボムと同じティックのレベルアップでスローが消えました");
   });
   check("v8: 分裂は最大2体、ミニの再分裂・星屑なし", () => {
-    const world = fixture(), {x,y} = world.player;
+    // Draw slime, miss the charger roll, then hit the split roll.
+    const rolls = [0,0.5,0];
+    const world = fixture(() => rolls.shift() ?? 0), {x,y} = world.player;
     world.time = split.unlock;
     const enemy = spawnEnemy(world);
     assert(enemy.type === "split","解禁時の通常抽選で置換されません");
@@ -1092,9 +1128,7 @@ function checkV11(check,assert) {
     for (let i = 0; i < count; i++) simulate(world,DATA.simulation.step,move,world.enabled);
   };
   const obstacle = (world,id) => world.field.obstacles.find(item => item.id === id);
-  const clear = (body,radius,item) => Math.hypot(
-    Math.max(0,Math.abs(body.x-item.x)-item.w/2),
-    Math.max(0,Math.abs(body.y-item.y)-item.h/2)) >= radius-1e-7;
+  const clear = clearsObstacle;
   const near = (a,b) => Math.abs(a-b) < 1e-8;
 
   check("v11: 固体と木箱はプレイヤー・地上敵をブロックする", () => {
@@ -1103,7 +1137,7 @@ function checkV11(check,assert) {
       const item = obstacle(world,id);
       const radius = DATA.simulation.playerRadius;
       Object.assign(world.player,{x:item.x-item.w/2-radius-4,y:item.y});
-      for (const type of ["slime","boss","midboss","golem"]) {
+      for (const type of ["slime","boss","midboss","golem",...v12EnemyTypes]) {
         const enemy = addEnemy(world,type,item.x,item.y,type === "golem" ? eliteOptions : undefined);
         assert(clear(enemy,enemy.radius,item),`${type} のスポーンが ${id} に重なった`);
       }
