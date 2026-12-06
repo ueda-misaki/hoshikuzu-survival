@@ -579,7 +579,7 @@ class UIScene extends Phaser.Scene {
 
   syncBuildHud(world) {
     const visible = world.phase === "playing" && !this.gameplay.buildDetails && !this.gameplay.renderWorld.overview;
-    const y = this.demoPanel ? 577 : 1169;
+    const y = this.demoPanel ? 545 : 1169;
     this.buildButton.y = y+30;
     this.buildButton.group.setY(y+30).setVisible(visible);
     const interactive = visible && Boolean(H.effectiveStats) && !this.demoPanel?.logOpen;

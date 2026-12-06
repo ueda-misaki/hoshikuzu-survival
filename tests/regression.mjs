@@ -975,6 +975,29 @@ try {
     }
   });
 
+  await check('v11 demo touch drag from canvas center moves the player',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      await wait(page,() => __hoshikuzuDebug.state.time > 0.1);
+      const before = (await state(page)).player;
+      const {x,y} = await page.$eval('canvas',canvas => {
+        const rect = canvas.getBoundingClientRect();
+        return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+      });
+      await page.touchscreen.touchStart(x,y);
+      try {
+        await page.touchscreen.touchMove(x-90,y);
+        await page.waitForFunction(startX => __hoshikuzuDebug.state.player.x <= startX-10,
+          {timeout:2000},before.x);
+      } finally {
+        await page.touchscreen.touchEnd();
+      }
+      assert.deepEqual(errors,[]);
+    } finally {
+      await page.close();
+    }
+  });
+
   await check('v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent',async () => {
     const {page,errors} = await pageFor('demo&diagnostics');
     try {
