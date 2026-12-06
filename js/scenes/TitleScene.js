@@ -25,18 +25,17 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
         gameplay.title = null;
       });
       let leaving = false;
-      const transition = action => {
-        if (leaving) return;
+      const lockTitle = () => {
+        if (leaving) return false;
         leaving = true;
         for (const info of this.buttons.values()) info.background.disableInteractive();
-        const camera = this.cameras.main;
-        camera.once("camerafadeoutcomplete",action);
-        camera.fadeOut(sceneFadeSeconds*1000,58,47,42);
+        return true;
       };
       const begin = mode => {
-        if (leaving) return;
+        if (!lockTitle()) return;
         gameplay.sound?.start(false);
-        transition(() => gameplay.begin(mode));
+        gameplay.begin(mode);
+        gameplay.cameras.main.fadeIn(sceneFadeSeconds*1000,58,47,42);
       };
       window.addEventListener("keydown",event => {
         if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || gameplay.world.phase !== "title") return;
@@ -83,7 +82,10 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
       }
       text(903,unlocked ? (records.length ? `ベスト ${records[0].seconds}秒` : "ベスト 未記録") : "クリアで解放",21);
       H.button(this,root,"workshop",172,969,164,58,"工房",() => {
-        transition(() => this.scene.start("WorkshopScene",{gameplay}));
+        if (!lockTitle()) return;
+        const camera = this.cameras.main;
+        camera.once("camerafadeoutcomplete",() => this.scene.start("WorkshopScene",{gameplay}));
+        camera.fadeOut(sceneFadeSeconds*1000,58,47,42);
       });
       const caption = on => `ボイス ${on ? "ON" : "OFF"}`;
       const voice = H.button(this,root,"voice",360,969,176,58,caption(save.data.settings.voice),

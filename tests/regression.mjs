@@ -1209,14 +1209,23 @@ try {
         const rect = canvas.getBoundingClientRect();
         return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};
       });
+      await page.evaluate(() => {
+        window.__introSamples = [];
+        const sample = () => {
+          const {hud} = Hoshikuzu.gameplay;
+          if (hud.bossIntro === null && !hud.introBanner.visible) return;
+          window.__introSamples.push({
+            dismissed:hud.bossIntro?.dismissed === true,
+            bannerAlpha:hud.introBanner.alpha,
+            bandsAlpha:hud.introBands.alpha
+          });
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      });
       await page.touchscreen.touchStart(x,y);
       try {
         await page.touchscreen.touchMove(x-90,y);
-        await wait(page,() => {
-          const {hud} = Hoshikuzu.gameplay;
-          return hud.bossIntro?.dismissed && hud.introBanner.alpha > 0 &&
-            hud.introBanner.alpha < 1 && hud.introBanner.alpha === hud.introBands.alpha;
-        });
         await wait(page,startX => __hoshikuzuDebug.state.player.x <= startX-10,before.x);
       } finally {
         await page.touchscreen.touchEnd();
@@ -1225,6 +1234,9 @@ try {
         const {hud} = Hoshikuzu.gameplay;
         return hud.bossIntro === null && !hud.introBanner.visible && !hud.introBands.visible;
       });
+      const samples = await page.evaluate(() => window.__introSamples);
+      assert.ok(samples.some(({dismissed,bannerAlpha,bandsAlpha}) =>
+        dismissed && bannerAlpha > 0 && bannerAlpha < 1 && bannerAlpha === bandsAlpha));
       assert.deepEqual(errors,[]);
     } finally {
       await page.close();

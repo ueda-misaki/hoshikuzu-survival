@@ -722,7 +722,8 @@ class UIScene extends Phaser.Scene {
       this.announcedMidboss = world.midbossSpawnedAt;
       sound?.playVoice("midbosswarn");
     }
-    for (const id of ["boss","midboss"]) {
+    // 同一パスで両方が発火した場合はボスの登場を優先する。
+    for (const id of ["midboss","boss"]) {
       const enemy = world[id];
       const spawnedAt = world[`${id}SpawnedAt`];
       if (spawnedAt != null && (this.spawnTimes[id] !== spawnedAt || (enemy && this.lastBosses[id] !== enemy))) {
