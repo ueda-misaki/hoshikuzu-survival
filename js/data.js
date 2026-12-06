@@ -38,14 +38,14 @@ Hoshikuzu.DATA = {
     okaki:{name:"衛星防衛ライン",duration:2.5,range:300,damage:40,hitInterval:0.35}
   },
   meta:{currency:"dust",nodes:{
-    speed:{name:"足腰強化",max:5,per:0.03,costs:[126,232,379,569,802]},
-    magnet:{name:"星屑マグネット",max:5,per:12,costs:[126,232,379,569,802]},
-    hp:{name:"体力増強",max:5,per:10,costs:[158,296,474,685,950]},
-    xp:{name:"星屑の目利き",max:5,per:0.04,costs:[158,296,474,685,950]},
-    armor:{name:"工房エプロン",max:4,per:0.94,costs:[264,527,844,1213]},
-    startLevel:{name:"見習い卒業",max:2,per:1,costs:[738,1477]},
-    revive:{name:"窯の加護",max:1,per:0.5,costs:[1898],radius:180,invuln:2},
-    ultRate:{name:"奥義の心得",max:4,per:0.12,costs:[190,369,580,844]}
+    speed:{name:"足腰強化",max:5,per:0.03,costs:[135,248,406,609,858]},
+    magnet:{name:"星屑マグネット",max:5,per:12,costs:[135,248,406,609,858]},
+    hp:{name:"体力増強",max:5,per:10,costs:[169,317,507,733,1017]},
+    xp:{name:"星屑の目利き",max:5,per:0.04,costs:[169,317,507,733,1017]},
+    armor:{name:"工房エプロン",max:4,per:0.94,costs:[282,564,903,1298]},
+    startLevel:{name:"見習い卒業",max:2,per:1,costs:[790,1580]},
+    revive:{name:"窯の加護",max:1,per:0.5,costs:[2031],radius:180,invuln:2},
+    ultRate:{name:"奥義の心得",max:4,per:0.12,costs:[203,395,621,903]}
   }},
   endless:{spawnDecay:0.97,spawnFloor:0.12,hpGrowth:1.06,per:10,
     midbossEvery:240,midbossFirst:360,midbossHpScale:1.8,
