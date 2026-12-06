@@ -38,12 +38,15 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
         endless.group.setAlpha(0.65);
       }
       text(903,unlocked ? (records.length ? `ベスト ${records[0].seconds}秒` : "ベスト 未記録") : "クリアで解放",21);
-      H.button(this,root,"workshop",235,969,224,58,"工房",() => {
+      H.button(this,root,"workshop",172,969,164,58,"工房",() => {
         this.scene.start("WorkshopScene",{gameplay});
       });
       const caption = on => `ボイス ${on ? "ON" : "OFF"}`;
-      const voice = H.button(this,root,"voice",485,969,224,58,caption(save.data.settings.voice),
+      const voice = H.button(this,root,"voice",360,969,176,58,caption(save.data.settings.voice),
         () => voice.name.setText(caption(gameplay.toggleVoice())),{size:22});
+      const vibrationCaption = on => `バイブ ${on ? "ON" : "OFF"}`;
+      const vibration = H.button(this,root,"vibration",548,969,164,58,vibrationCaption(save.settings.vibrate === true),
+        () => vibration.name.setText(vibrationCaption(gameplay.toggleVibration())),{size:22});
       H.button(this,root,"demo-link",360,1052,244,60,"武器調整デモ",() => { location.search = "?demo"; },{size:22});
       root.add(H.label(this,viewWidth-30,viewHeight-56,"ボイス: AivisSpeech: まお",16,"#d8c7b5").setOrigin(1));
       root.add(H.label(this,viewWidth-30,viewHeight-28,version,22,"#fff6e6").setOrigin(1));
