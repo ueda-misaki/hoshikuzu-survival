@@ -3,6 +3,7 @@
 ((root) => {
   const {save: {key, version, recordsMax}, meta: {nodes}} = root.Hoshikuzu.DATA;
   const migrations = new Map();
+  const hasOwn = (object,key) => Object.prototype.hasOwnProperty.call(object,key);
   const nodeIds = Object.keys(nodes);
   const defaults = () => ({
     version, dust:0, totalDust:0,
@@ -22,7 +23,7 @@
     Array.isArray(data.endless.records) && data.endless.records.length <= recordsMax &&
     data.endless.records.every((rec,i,records) => validRecord(rec) && (!i || records[i-1].seconds >= rec.seconds)) &&
     typeof data.settings?.voice === "boolean" &&
-    (!Object.hasOwn(data.settings,"vibrate") || typeof data.settings.vibrate === "boolean");
+    (!hasOwn(data.settings,"vibrate") || typeof data.settings.vibrate === "boolean");
 
   function normalizeSettings(data) {
     if (typeof data.settings.vibrate !== "boolean") data.settings.vibrate = true;
@@ -134,7 +135,7 @@
       return true;
     },
     buy(id) {
-      if (readOnly || !Object.hasOwn(nodes,id)) return false;
+      if (readOnly || !hasOwn(nodes,id)) return false;
       const level = data.nodes[id];
       const {max,costs} = nodes[id];
       if (level >= max || data.dust < costs[level]) return false;

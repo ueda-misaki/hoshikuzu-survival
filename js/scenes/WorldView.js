@@ -326,6 +326,7 @@ class WorldView {
     this.boss = null;
     this.killedBoss = false;
     this.shake = 0;
+    this.shakeAmplitude = 0;
     this.densityLod = false;
     this.level = world.level;
     this.lastUltimate = null;
@@ -376,7 +377,7 @@ class WorldView {
     const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
     const charge = enemy.type === "charger" ? enemy.charge : null;
     const chargeBright = charge?.phase === "windup" &&
-      Math.floor(world.time*(data.blinkHz ?? 8)*2)%2 === 0;
+      Math.floor(world.time*(data.windupHz ?? 8)*2)%2 === 0;
     if (charge?.phase === "dash") angle = clamp(charge.dx,-1,1)*animation.tilt;
     const flash = enemy.flash > 0 || chargeBright || ((dashWarning || burstWarning) && bright);
     let pose = walk?.key ?? art.pose;
@@ -396,19 +397,11 @@ class WorldView {
     let x = enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0);
     let y = enemy.y+bob;
     if (enemy.type === "spitter") {
-      // The enemy-shot pool exposes velocity and life, so reconstruct the launch point.
-      const shotLife = data.shotLife ?? 3;
-      const shotSpeed = data.shotSpeed ?? 175;
-      for (const shot of world.enemyShots.items) {
-        if (!shot.active || shot.radius !== (data.shotRadius ?? 7)) continue;
-        const age = shotLife-shot.life;
-        if (age < 0 || age >= 0.08 || Math.abs(Math.hypot(shot.vx,shot.vy)-shotSpeed) > 0.01) continue;
-        const originX = shot.x-shot.vx*age, originY = shot.y-shot.vy*age;
-        if (Math.hypot(enemy.x-originX,enemy.y-originY) > enemy.radius) continue;
-        const recoil = 2*(1-age/0.08)/shotSpeed;
-        x -= shot.vx*recoil;
-        y -= shot.vy*recoil;
-        break;
+      const age = world.time-enemy.lastShotAt;
+      if (age >= 0 && age < 0.08) {
+        const recoil = 2*(1-age/0.08)/data.shotSpeed;
+        x -= enemy.lastShotVx*recoil;
+        y -= enemy.lastShotVy*recoil;
       }
     }
     display(image,this.texture(key),x,y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
@@ -796,9 +789,12 @@ class WorldView {
       if (!bossFlash) this.camera.flash(280,255,243,194,true);
       this.emitParticles(this.particles,32,x,y-18);
     }
-    if (world.shakeEnabled !== false && world.shake > this.shake && !visual.reduced) {
+    if (world.shakeEnabled !== false && !visual.reduced &&
+        (world.shake > this.shake || (world.shake > 0 && world.shakeAmplitude > this.shakeAmplitude))) {
       this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+      this.shakeAmplitude = world.shakeAmplitude;
     }
+    if (world.shake <= 0) this.shakeAmplitude = 0;
     this.boss = world.boss;
     this.killedBoss = world.bossDefeated;
     this.level = world.level;

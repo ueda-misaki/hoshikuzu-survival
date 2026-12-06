@@ -51,7 +51,9 @@ function setupSound(recordError) {
   let automaticPhase = "normal", forcedPhase = null;
   const pickupConfig = Hoshikuzu.DATA?.juice?.pickup ?? {ladderWindow:1,ladderMaxStep:8};
   const vignettePeriod = Hoshikuzu.DATA?.presentation?.vignettePeriod ?? 1.2;
-  let pickupStep = 0, heartbeatCycle;
+  const heartbeat = Hoshikuzu.DATA?.juice?.heartbeat ??
+    {freq:55,firstLife:0.11,firstVolume:0.045,secondDelay:0.17,secondLife:0.09,secondVolume:0.032};
+  let pickupStep = 0, lastPickupAt = -Infinity, heartbeatCycle;
   const heartbeatVoices = [];
   const voiceConfig = Hoshikuzu.DATA?.voice;
   const voiceIds = Object.keys(voiceConfig?.lines ?? {});
@@ -311,12 +313,7 @@ function setupSound(recordError) {
   function playEffect(effect,time) {
     let pitch = jitter(SE_PITCH_JITTER);
     const volume = effect.volume*jitter(SE_VOLUME_JITTER);
-    if (effect === SOUND_EFFECTS.pickup) {
-      const previous = lastEffect.get("pickup") ?? -Infinity;
-      pickupStep = time-previous <= pickupConfig.ladderWindow
-        ? Math.min(pickupStep+1,pickupConfig.ladderMaxStep) : 0;
-      pitch *= 2**(pickupStep/12);
-    }
+    if (effect === SOUND_EFFECTS.pickup) pitch *= 2**(pickupStep/12);
     if (effect.wave) {
       tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
     }
@@ -435,6 +432,14 @@ function setupSound(recordError) {
       updateMix();
     },
     layerState() { return {...enabled}; },
+    notePickups(count,worldTime) {
+      if (count <= 0) return;
+      const elapsed = worldTime-lastPickupAt;
+      const {ladderWindow,ladderMaxStep} = pickupConfig;
+      const step = elapsed >= 0 && elapsed <= ladderWindow ? pickupStep+count : count-1;
+      pickupStep = Math.min(step,ladderMaxStep);
+      lastPickupAt = worldTime;
+    },
     setLowHp(active,worldTime) {
       if (!active || muted || audio?.state !== "running") {
         for (const source of heartbeatVoices) {
@@ -449,9 +454,10 @@ function setupSound(recordError) {
       heartbeatCycle = cycle;
       if (previous === undefined || cycle <= previous || !effectRoom(2)) return;
       const now = audio.currentTime;
+      const {freq,firstLife,firstVolume,secondDelay,secondLife,secondVolume} = heartbeat;
       heartbeatVoices.splice(0,heartbeatVoices.length,
-        tone(master,voices,"sine",55,55,now,0.11,0.045),
-        tone(master,voices,"sine",55,55,now+0.17,0.09,0.032)
+        tone(master,voices,"sine",freq,freq,now,firstLife,firstVolume),
+        tone(master,voices,"sine",freq,freq,now+secondDelay,secondLife,secondVolume)
       );
     },
     stopMusic,

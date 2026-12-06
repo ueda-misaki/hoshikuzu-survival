@@ -141,6 +141,10 @@ function checkV12() {
   assert.deepEqual(juice.hitStop,{elite:0.05,ult:0.04});
   assert.equal(juice.shake.eliteKill,3);
   assert.equal(juice.shake.bossKill,10);
+  assert.equal(juice.numbers.bigColor,'#d9a441');
+  assert.deepEqual(juice.heartbeat,{
+    freq:55,firstLife:0.11,firstVolume:0.045,secondDelay:0.17,secondLife:0.09,secondVolume:0.032
+  });
   console.log('PASS v12 enemy schema and feedback constants');
 
   const H = context.Hoshikuzu;
@@ -243,6 +247,12 @@ function checkV12() {
   H.strike(split,parent,parent.hp);
   const children = split.enemies.items.filter(enemy => enemy.active);
   assert.equal(children.length,3);
+  const angles = children.map(child => Math.atan2(child.y-parent.y,child.x-parent.x)).sort((a,b) => a-b);
+  const turn = 2*Math.PI;
+  for (let i = 0; i < angles.length; i++) {
+    near((angles[(i+1)%angles.length]-angles[i]+turn)%turn,turn/3);
+  }
+  console.log('PASS v12 splitgolem children are spaced 120 degrees apart');
   for (const child of children) {
     assert.equal(child.type,'minigolem');
     near(Math.hypot(child.x-parent.x,child.y-parent.y),enemiesV12.splitgolem.childOffset);
@@ -261,11 +271,15 @@ function checkV12() {
   }
   const shooting = sandbox();
   Object.assign(shooting.player,{x:table.x+155,y:table.y});
-  H.addEnemy(shooting,'spitter',edge-110,table.y);
-  const {fireInitial,shotLife} = enemiesV12.spitter;
+  const spitter = H.addEnemy(shooting,'spitter',edge-110,table.y);
+  const {fireInitial,fireInterval,shotLife} = enemiesV12.spitter;
   for (let i = 0; i < Math.round(fireInitial/step); i++) tick(shooting);
   const shot = shooting.enemyShots.items.find(item => item.active);
   assert.ok(shot && shot.vx > 0,'spitter fires toward the table');
+  const firstShotAt = spitter.lastShotAt;
+  near(firstShotAt,fireInitial,step);
+  near(spitter.lastShotVx,shot.vx);
+  near(spitter.lastShotVy,shot.vy);
   for (let i = 0; i < Math.round(shotLife/step) && shot.active; i++) {
     assert.ok(shot.x+shot.radius <= edge+1e-8);
     tick(shooting);
@@ -274,6 +288,10 @@ function checkV12() {
   assert.ok(shot.life > 0,'table stops the shot before its lifetime expires');
   near(shot.x+shot.radius,edge,enemiesV12.spitter.shotSpeed*step);
   console.log('PASS v12 spitter spacing and enemy projectile cover');
+
+  for (let i = 0; i <= Math.ceil(fireInterval/step) && spitter.lastShotAt === firstShotAt; i++) tick(shooting);
+  near(spitter.lastShotAt-firstShotAt,fireInterval,step+1e-8);
+  console.log('PASS v12 spitter second shot follows fireInterval within one step');
 
   const gems = sandbox();
   const {player} = gems;
@@ -289,6 +307,46 @@ function checkV12() {
     near(speed,dustSpeed+(attractedSpeed-dustSpeed)*(1-distances[i]/player.magnet)));
   assert.ok(speeds[0] > speeds[1]);
   console.log('PASS v12 gem speed grows toward the center of the pickup radius');
+
+  const batch = sandbox();
+  const {pickupRadius} = H.DATA.simulation;
+  const pickupDistance = pickupRadius+(dustSpeed+1)*step;
+  for (let i = 0; i < 3; i++) {
+    H.dropDust(batch,{type:'slime',x:batch.player.x+pickupDistance,y:batch.player.y},1);
+  }
+  tick(batch);
+  assert.equal(batch.pickupCount,3);
+  assert.equal(batch.dust.used,0);
+  assert.equal(batch.soundEvents.has('pickup'),true);
+
+  let audioTime = 0;
+  const frequencies = [];
+  const param = {setValueAtTime() {},exponentialRampToValueAtTime() {}};
+  runInNewContext(load('js/audio.js'),{
+    Hoshikuzu:H, Math:Object.assign(Object.create(Math),{random:() => 0.5}),
+    window:{AudioContext:class {
+      state = 'running';
+      get currentTime() { return audioTime; }
+      createGain() { return {gain:{...param},connect() {}}; }
+      createOscillator() {
+        return {frequency:{...param,setValueAtTime:hz => frequencies.push(hz)},
+          connect() {},start() {},stop() {}};
+      }
+    }}
+  },{filename:'audio.js'});
+  const sound = H.setupSound(error => assert.fail(error));
+  sound.start(false);
+  sound.notePickups(1,0);
+  sound.play(new Set(['pickup']));
+  audioTime += 0.1;
+  sound.notePickups(batch.pickupCount,batch.time);
+  sound.play(batch.soundEvents);
+  near(frequencies[1]/frequencies[0],2**(3/12));
+  audioTime += 0.1;
+  sound.notePickups(3,batch.time+juice.pickup.ladderWindow+step);
+  sound.play(new Set(['pickup']));
+  near(frequencies[2]/frequencies[0],2**(2/12));
+  console.log('PASS v12 three gems collected in one step advance the pickup pitch ladder');
 
   const storage = new Map(), vibrations = [];
   Object.assign(context,{
@@ -340,6 +398,14 @@ function checkV12() {
     assert.deepEqual(vibrations.splice(0),expected);
   }
   console.log('PASS v12 vibration on damage follows settings and page visibility');
+
+  context.document.visibilityState = 'visible';
+  for (const events of [new Set(['boss','hurt']),new Set(['hurt','boss'])]) {
+    gameplay.consumeHaptics(events);
+    assert.equal(events.size,0);
+    assert.deepEqual(vibrations.splice(0),[juice.vibrate.boss]);
+  }
+  console.log('PASS v12 simultaneous boss and hurt vibrate once with the boss pattern');
 
   const labels = [], actions = new Map();
   const label = {setOrigin() { return this; },setAlign() { return this; },

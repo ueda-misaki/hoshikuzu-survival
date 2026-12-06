@@ -165,8 +165,9 @@ Hoshikuzu.DATA = {
     hitStop:{elite:0.05, ult:0.04},
     shake:{eliteKill:3, bossKill:10, kiln:6, kilnRange:340, ult:3},
     burstScale:{mediumRadius:20, largeRadius:40, small:1, medium:1.5, large:2},
-    numbers:{bigDamage:40, bigFontSize:17, bigColor:0xd9a441, popFrom:0.6, popTime:0.08},
+    numbers:{bigDamage:40, bigFontSize:17, bigColor:"#d9a441", popFrom:0.6, popTime:0.08},
     pickup:{ladderWindow:1.0, ladderMaxStep:8},
+    heartbeat:{freq:55, firstLife:0.11, firstVolume:0.045, secondDelay:0.17, secondLife:0.09, secondVolume:0.032},
     ultPunch:{slowLife:0.25, slowRate:0.3},
     invulnBlink:{hz:12, minAlpha:0.35},
     vibrate:{hurt:[30], boss:[50,30,50]}

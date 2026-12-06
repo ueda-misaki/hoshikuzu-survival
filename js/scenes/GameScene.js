@@ -125,12 +125,11 @@ class GameScene extends Phaser.Scene {
     try {
       if (save.settings.vibrate !== true || typeof navigator.vibrate !== "function" ||
           document.visibilityState !== "visible") return;
-      for (const event of events) {
-        const pattern = vibrationPatterns[event];
-        if (!pattern) continue;
-        try { navigator.vibrate(pattern); }
-        catch (error) { H.recordError("vibrate",error); }
-      }
+      const pattern = events.has("boss") ? vibrationPatterns.boss :
+        events.has("hurt") ? vibrationPatterns.hurt : null;
+      if (pattern) navigator.vibrate(pattern);
+    } catch (error) {
+      H.recordError("vibrate",error);
     } finally {
       events.clear();
     }
@@ -310,11 +309,14 @@ class GameScene extends Phaser.Scene {
         if (world.bossDefeated && !previousBossDefeated) haptics.add("boss");
       }
       this.consumeHaptics(haptics);
+      const {pickupCount} = world;
+      world.pickupCount = 0;
       if (this.sound) {
         try {
           this.sound.setLowHp((world.phase === "playing" || world.phase === "upgrade") &&
             world.heartbeatEnabled !== false && world.player.hp/world.player.maxHp < DATA.presentation.lowHp,world.time);
           if (world.soundEvents.delete("synergy")) world.soundEvents.add("level");
+          if (pickupCount > 0) this.sound.notePickups?.(pickupCount,world.time);
           this.sound.play(world.soundEvents);
         } catch (error) {
           world.soundEvents.clear();

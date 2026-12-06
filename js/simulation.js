@@ -138,7 +138,7 @@ function createWorld(width, height, random = Math.random, options = {}) {
     linesWarnAt:null, linesStartedAt:null, linesSide:null, linesNextWave:Infinity, linesWavesLeft:0,
     ringWarnAt:null, ringStartedAt:null,
     enemyShots:new Pool(DATA.limits.enemyShots), bombs:new Pool(DATA.items.bomb.capacity),
-    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
+    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0, pickupCount:0,
     lineCounts:{}, line:"", rushLine:"", healEffect:0,
     crowWarnings:new Pool(DATA.limits.enemies),
     bursts:new Pool(DATA.v4.burstCapacity),
@@ -177,6 +177,8 @@ function addEnemy(world, type, x, y, options) {
   enemy.order = ++world.enemyOrder;
   enemy.charge = type === "charger" ? {phase:"approach",timer:0,dx:0,dy:0} : null;
   enemy.fireTimer = type === "spitter" ? DATA.enemies.spitter.fireInitial : 0;
+  enemy.lastShotAt = -Infinity;
+  enemy.lastShotVx = enemy.lastShotVy = 0;
   enemy.strafeSign = enemy.order % 2 ? 1 : -1;
   enemy.radius = radius*(elite ? stats.scale : 1);
   enemy.x = x;
@@ -1797,6 +1799,11 @@ function spawnEnemyShot(world, enemy, stats, angle) {
   Object.assign(shot,{x:enemy.x,y:enemy.y,vx:Math.cos(angle)*stats.shotSpeed,
     vy:Math.sin(angle)*stats.shotSpeed,radius:stats.shotRadius,
     damage:stats.shotDamage,life:stats.shotLife});
+  if (enemy.type === "spitter") {
+    enemy.lastShotAt = world.time;
+    enemy.lastShotVx = shot.vx;
+    enemy.lastShotVy = shot.vy;
+  }
   return true;
 }
 
@@ -2255,15 +2262,15 @@ function collectDust(world, dt) {
     const dx = player.x-dust.x, dy = player.y-dust.y;
     const distance = Math.hypot(dx,dy);
     if (!dust.attracted && distance > player.magnet) continue;
-    const baseSpeed = dust.attracted ? attractedSpeed : dustSpeed;
-    if (distance <= pickupRadius+baseSpeed*dt) {
+    const speed = dust.attracted ? attractedSpeed :
+      dustSpeed+(attractedSpeed-dustSpeed)*(1-distance/player.magnet);
+    const travel = speed*dt;
+    if (distance <= pickupRadius+travel) {
       gainXp(world,dust.value,dust.xpValue);
       world.dust.release(dust);
+      world.pickupCount++;
       world.soundEvents.add("pickup");
     } else {
-      const speed = dust.attracted ? attractedSpeed :
-        dustSpeed+(attractedSpeed-dustSpeed)*(1-distance/player.magnet);
-      const travel = speed*dt;
       dust.x += dx/distance*travel;
       dust.y += dy/distance*travel;
     }

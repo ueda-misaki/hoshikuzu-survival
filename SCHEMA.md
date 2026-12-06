@@ -805,7 +805,7 @@ DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
 ### ダメージ数字 (juice.numbers)
 - 出現時スケールイン: 0.6→1.0 を 0.08秒。寿命/上昇速度/プールは
   既存 feel.numbers のまま。
-- 大ヒット表示: ダメージ ≥ 40 の数字は金色 (#d9a441) ＋フォント
+- 大ヒット表示: ダメージ ≥ 40 の数字は金色 (CSS 文字列 `"#d9a441"`) ＋フォント
   17px（通常 12px）で表示する。クリティカルの仕組みは無い（表示のみ）。
 
 ### 拾い心地 (juice.pickup)
@@ -815,10 +815,14 @@ DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
   従来通り attractedSpeed 固定。
 - 回収 SE ラダー: 回収 SE (pickup) は、直前の回収から 1.0秒以内の
   連続回収でピッチが半音ずつ上がる（倍率 2^(段/12)、最大8段）。
-  1.0秒を超えたら段は 0 に戻る。ラダーは audio.js の状態であり、
-  sim・回収判定には影響しない。
+  1描画フレーム内で回収したジェムはまとめて数え、窓内なら個数分、
+  初回または窓外なら2個目以降の個数分だけ段を進める。
+  ラダーは audio.js の状態であり、sim・回収判定には影響しない。
 
 ### 低HP心拍 (juice.heartbeat)
+| freq (Hz) | firstLife (秒) | firstVolume | secondDelay (秒) | secondLife (秒) | secondVolume |
+|---|---|---|---|---|---|
+| 55 | 0.11 | 0.045 | 0.17 | 0.09 | 0.032 |
 - HP 比率が presentation.lowHp (0.3) 未満の間、ビネットのパルス
   周期 (presentation.vignettePeriod) に同期して心拍 SE を鳴らす
   （低音サイン 55Hz の2連サンプ、音量は SE として控えめ）。
@@ -841,7 +845,8 @@ DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
 - 発火条件は全て満たすときだけ: settings.vibrate === true、
   navigator.vibrate が関数として存在する、document が可視状態。
   sim は world.haptics (Set) に "hurt" / "boss" を積み、GameScene が
-  消費する。例外が出てもゲームは止めない（捕捉して記録のみ）。
+  消費する。同じフレームに両方ある場合はボス撃破のパターンを1回実行する。
+  例外が出てもゲームは止めない（捕捉して記録のみ）。
 - settings.vibrate の既定は true。旧セーブ（キー無し）は load 時に
   true で正規化する。セーブ形式の version は 1 のまま。
 
