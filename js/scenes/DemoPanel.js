@@ -80,7 +80,9 @@ class DemoPanel {
     for (const [id,info] of scene.buttons) if (!info.group.scene) scene.buttons.delete(id);
     this.content.setVisible(this.expanded && !this.logOpen);
     if (this.logOpen) return;
-    group.add(scene.add.rectangle(360,910,685,490,0xfff6e6,0.98).setStrokeStyle(2,0x987452));
+    const eventPanel = tab === "events";
+    group.add(scene.add.rectangle(360,eventPanel ? 850 : 910,685,eventPanel ? 610 : 490,0xfff6e6,0.98)
+      .setStrokeStyle(2,0x987452));
     this.feedback = label(scene,32,1064,"",20).setWordWrapWidth(655);
     group.add(this.feedback);
     const add = (id,x,y,w,words,action,options = {}) =>
@@ -178,6 +180,27 @@ class DemoPanel {
           world.rushEnd = 0;
         });
       });
+      const newEnemies = [
+        ["charger","堅焼きダッシュ"],["spitter","醤油だれ壺"],
+        ["splitgolem","三つ割りゴーレム"],["minigolem","小ゴーレム"]
+      ];
+      newEnemies.forEach(([id,caption],i) => add(`demo-${id}`,111+i*166,1090,158,caption,() => {
+        if (!DATA.enemies[id]) {
+          this.feedback.setText(`${caption}は統合待ちです。`);
+          return;
+        }
+        const world = this.world;
+        this.gameplay.sound?.start(false);
+        world.commands.push(() => {
+          const {player} = world;
+          const offset = id === "spitter" ? 260 : 180;
+          const x = player.x+(player.x < world.width/2 ? offset : -offset);
+          const spawned = H.addEnemy(world,id,x,player.y);
+          this.eventFeedback(spawned ? `${caption}が出現しました。` : "敵の出現上限です。");
+        });
+      },{size:16}));
+      this.addFeelControls(add);
+      this.feedback.setY(1120).setFontSize(17);
       this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");
     } else if (tab === "v9") {
       this.openV9(add);
@@ -365,6 +388,71 @@ class DemoPanel {
       world.choices = choices;
       world.draftPending = draftPending;
     }
+  }
+
+  eventFeedback(message) {
+    if (this.selected === "events" && !this.logOpen) this.feedback.setText(message);
+  }
+
+  addFeelControls(add) {
+    const {gameplay} = this;
+    add("demo-hurt",180,558,288,"被弾シミュレーション",() => {
+      const world = this.world;
+      gameplay.sound?.start(false);
+      world.commands.push(() => {
+        const {player,visual} = world;
+        const damage = DATA.enemies.slime.contact;
+        if (world.game) {
+          if (!H.hurtPlayer(world,damage)) this.eventFeedback("被弾が無効になりました。");
+          else this.eventFeedback("接触ダメージが発生しました。");
+          return;
+        }
+        // Sandbox worlds do not accept gameplay damage or enter defeat.
+        if (world.time < player.invulnerableUntil) {
+          this.eventFeedback("無敵時間中です。");
+          return;
+        }
+        player.hp = Math.max(1,player.hp-damage);
+        player.hurtAt = world.time;
+        player.invulnerableUntil = world.time+DATA.player.invulnerability;
+        visual.damage = DATA.presentation.faceDamage;
+        visual.hpFlash = DATA.presentation.hpFlash;
+        world.shakeAmplitude = world.shake > 0 ? Math.max(world.shakeAmplitude,DATA.feel.shake.amplitude)
+          : DATA.feel.shake.amplitude;
+        world.shake = DATA.feel.shake.life;
+        world.soundEvents.add("hurt");
+        world.haptics?.add("hurt");
+        this.eventFeedback("接触ダメージが発生しました。");
+      });
+    });
+    add("demo-low-hp",520,558,288,"低HP化",() => {
+      const world = this.world;
+      gameplay.sound?.start(false);
+      world.commands.push(() => {
+        world.player.hp = world.player.maxHp*0.2;
+        this.eventFeedback("HP を最大の 20% にしました。");
+      });
+    });
+    const toggles = [
+      ["shake","シェイク",() => this.world.shakeEnabled !== false,() => {
+        this.world.shakeEnabled = this.world.shakeEnabled === false;
+        if (!this.world.shakeEnabled) gameplay.camera.shakeEffect.reset();
+      }],
+      ["heartbeat","心拍 SE",() => this.world.heartbeatEnabled !== false,() => {
+        this.world.heartbeatEnabled = this.world.heartbeatEnabled === false;
+      }],
+      ["vibration","バイブ",() => save.settings.vibrate === true,() => gameplay.toggleVibration()]
+    ];
+    toggles.forEach(([id,title,enabled,toggle],i) => {
+      const caption = () => `${title} ${enabled() ? "ON" : "OFF"}`;
+      const control = add(`demo-${id}`,137+i*223,614,208,caption(),() => {
+        toggle();
+        control.name.setText(caption());
+        if (id === "vibration" && typeof save.settings.vibrate !== "boolean") {
+          this.eventFeedback("バイブ設定は統合待ちです。");
+        }
+      });
+    });
   }
 
   openV9(add) {

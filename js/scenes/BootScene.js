@@ -8,7 +8,7 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
     const icons = ["senbei","vacuum","marimba","orb","laser","sugar","arare","okaki",
       "might","speed","armor","magnet","hp","xp","kiwami","resonance"];
     const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
-      "enemy-rice","enemy-crow","enemy-boss","enemy-midboss","item-onigiri","item-bomb","gem","bg-pattern","fx-burst",
+      "enemy-charger","enemy-spitter","enemy-splitgolem","enemy-rice","enemy-crow","enemy-boss","enemy-midboss","item-onigiri","item-bomb","gem","bg-pattern","fx-burst",
       "fx-levelup","fx-note","face-normal","face-damage","face-happy","title",...icons.map(id => `icon-${id}`)];
     const optional = ["cutin-attack","cutin-triumph","prop-crates","prop-sacks","prop-kiln","prop-sign"];
     const sheets = {
@@ -121,9 +121,9 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
       g.lineStyle(3,gold).strokeEllipse(48,78,72,20);
       g.fillStyle(0xedc566,0.44).fillRect(36,12,24,66);
     } else if (name.startsWith("enemy-")) {
-      const colors = {slime:0x8d715f,golem:0xb48160,rice:0xede0aa,crow:0x353124,boss:0x543527};
+      const colors = {charger:0xb76b40,spitter:0x794b39,splitgolem:0xa86d4e,slime:0x8d715f,golem:0xb48160,rice:0xede0aa,crow:0x353124,boss:0x543527};
       const type = name.slice(6);
-      const block = type === "golem" || type === "boss";
+      const block = type === "golem" || type === "boss" || type === "splitgolem";
       g.fillStyle(colors[type]).lineStyle(3,ink);
       if (block) g.fillRoundedRect(8,8,80,80,11).strokeRoundedRect(8,8,80,80,11);
       else g.fillEllipse(48,48,80,type === "rice" ? 88 : 64);
