@@ -25,6 +25,11 @@
   }
 
   Hoshikuzu.recordError = recordError;
+  const prebootErrors = window.__prebootErrors;
+  if (prebootErrors) {
+    for (const {message} of prebootErrors) recordError("preboot",message);
+    prebootErrors.length = 0;
+  }
   Hoshikuzu.encounterStatus = (world,status = {}) => {
     status.warning = Hoshikuzu.bossEntering(world);
     status.boss = Boolean(world.boss?.active && !status.warning);

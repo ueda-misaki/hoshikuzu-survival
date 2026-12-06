@@ -21,16 +21,36 @@ canvas{display:block;outline:none}
 #error{position:fixed;z-index:2;inset:1rem 1rem auto;padding:1rem;background:#852c3e;border-radius:8px}
 </style>
 <script>
-window.addEventListener("error", event => {
-  if (window.Hoshikuzu?.recordError) return;
-  const script = event.target instanceof HTMLScriptElement;
-  if (!script && event.target !== window) return;
-  const banner = document.getElementById("error");
-  if (!banner?.hidden) return;
-  banner.textContent = "エラーが発生しました。 " +
-    (event.message || event.target.getAttribute?.("src") || "読み込みエラー");
-  banner.hidden = false;
-}, true);
+{
+  const prebootErrors = window.__prebootErrors = [];
+  // Diagnostics drains the queue before the watchdog runs.
+  let firstMessage;
+
+  function showBootError(message) {
+    const banner = document.getElementById("error");
+    if (!banner?.hidden) return;
+    banner.textContent = "エラーが発生しました。 " + message;
+    banner.hidden = false;
+  }
+
+  window.addEventListener("error", event => {
+    if (window.Hoshikuzu?.recordError) return;
+    const script = event.target instanceof HTMLScriptElement;
+    if (!script && event.target !== window) return;
+    const message = (script ? event.target.getAttribute("src") : event.message) || "読み込みエラー";
+    const filename = event.filename || "";
+    const opaque = message === "Script error." && filename === "";
+    prebootErrors.push({message, filename, opaque});
+    if (!opaque) firstMessage ??= message;
+    if (script) showBootError(message);
+  }, true);
+
+  window.addEventListener("load", () => {
+    setTimeout(() => {
+      if (!window.Hoshikuzu?.game) showBootError(firstMessage ?? "読み込みエラー");
+    }, 6000);
+  }, {once: true});
+}
 </script>
 </head>
 <body>
