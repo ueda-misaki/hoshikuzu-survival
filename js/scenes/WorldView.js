@@ -80,66 +80,38 @@ function pool(scene,count,depth,number = false) {
   return children;
 }
 
-// Fixed seeds keep the same workshop layout across runs.
+// Stable visual variations do not consume the simulation's random stream.
 function sample(seed) {
   return (Math.imul(seed ^ (seed >>> 16),0x45d9f3b) >>> 0)/0x100000000;
 }
 
-function props(scene,world) {
+function obstacleType(obstacle) {
+  return obstacle.type ?? obstacle.kind;
+}
+
+function stateAt(states,id,index) {
+  if (Array.isArray(states)) {
+    const indexed = states[index];
+    if (indexed && (indexed.id === id || indexed.id == null)) return indexed;
+    return states.find(state => state.id === id);
+  }
+  return states instanceof Map ? states.get(id) : states?.[id];
+}
+
+function fieldPulse(time) {
+  return 0.65+0.35*Math.sin(time*22);
+}
+
+function bakeTable(scene) {
+  if (scene.textures.exists("table")) return;
   const art = scene.make.graphics({add:false});
-  const types = ["crate","table","sack","kiln","sign"];
-  const workshop = ["prop-crates","prop-sacks","prop-kiln","prop-sign"];
-  const fallback = ["crate","sack","kiln","sign"];
-  for (const type of types) {
-    art.clear().fillStyle(0x634934,0.22).fillEllipse(51,76,92,22);
-    if (type === "sack") {
-      art.fillStyle(0xbc9f77).fillRoundedRect(23,26,56,55,16);
-      art.fillStyle(0xd7bc91).fillRoundedRect(26,25,47,48,15).fillEllipse(49,26,30,14);
-      art.lineStyle(3,0x92724d).lineBetween(34,30,64,30);
-      art.fillStyle(0xf2deae).fillEllipse(50,53,22,18);
-    } else if (type === "kiln") {
-      art.fillStyle(0xa56950).fillRoundedRect(18,16,64,66,22);
-      art.fillStyle(INK).fillRoundedRect(32,40,36,38,14);
-      art.fillStyle(0xe58b48).fillTriangle(38,72,53,51,61,72);
-    } else if (type === "sign") {
-      art.fillStyle(0x875b42).fillRect(45,24,10,57);
-      art.fillStyle(0xb8855c).fillRoundedRect(19,20,62,32,5);
-      art.lineStyle(3,INK).lineBetween(29,32,69,32).lineBetween(33,41,65,41);
-    } else {
-      const table = type === "table";
-      const width = table ? 94 : 64, x = (100-width)/2;
-      art.fillStyle(0x875b42).fillRoundedRect(x,34,width,44,6);
-      art.fillStyle(0xb8855c).fillRoundedRect(x,24,width,33,6);
-      art.lineStyle(3,0x986e50).lineBetween(x+4,41,x+width-4,41);
-      if (table) art.fillStyle(0xf4d898).fillCircle(41,33,6).fillCircle(58,37,5);
-      else art.lineStyle(4,0x754e35).lineBetween(x+9,55,x+width-8,74);
-    }
-    art.generateTexture(type,100,92);
-  }
+  art.fillStyle(0x634934,0.22).fillEllipse(51,76,92,22);
+  art.fillStyle(0x875b42).fillRoundedRect(3,34,94,44,6);
+  art.fillStyle(0xb8855c).fillRoundedRect(3,24,94,33,6);
+  art.lineStyle(3,0x986e50).lineBetween(7,41,93,41);
+  art.fillStyle(0xf4d898).fillCircle(41,33,6).fillCircle(58,37,5);
+  art.generateTexture("table",100,92);
   art.destroy();
-  const clearance = 260, margin = 105;
-  const positions = [];
-  for (let i = 0, count = 0; count < 12; i++) {
-    const x = margin+sample(82471+i*7919)*(world.width-2*margin);
-    const y = margin+sample(39181+i*10937)*(world.height-2*margin);
-    if (Math.hypot(x-world.width/2,y-world.height/2) < clearance ||
-        positions.some(prop => Math.hypot(x-prop.x,y-prop.y) < margin*2)) continue;
-    const type = count % workshop.length;
-    const key = scene.textures.exists(workshop[type]) ? workshop[type] : fallback[type];
-    const prop = scene.add.image(x,y,key).setDepth(-8).setAlpha(0.82);
-    prop.setScale(96/Math.max(prop.width,prop.height));
-    positions.push(prop);
-    count++;
-  }
-  for (let i = 0; i < 42; i++) {
-    // The workshop art takes priority for crates and sacks. Keep the old tables.
-    if (i%3 !== 1) continue;
-    const x = margin+i*389%(world.width-2*margin), y = margin+i*613%(world.height-2*margin);
-    if (Math.hypot(x-world.width/2,y-world.height/2) < clearance ||
-        positions.some(prop => Math.hypot(x-prop.x,y-prop.y) < margin)) continue;
-    scene.add.image(x,y,"table").setDepth(-8)
-      .setScale(0.7+i%5*0.12).setRotation((i%7-3)*0.12).setAlpha(0.62);
-  }
 }
 
 class WorldView {
@@ -155,7 +127,7 @@ class WorldView {
     this.bg = scene.add.tileSprite(0,0,world.width,world.height,
       scene.textures.exists("bg-pattern") ? "bg-pattern" : "__WHITE").setOrigin(0).setAlpha(0.18).setDepth(-10);
     this.bg.setTileScale(320/this.bg.frame.width,320/this.bg.frame.height);
-    props(scene,world);
+    bakeTable(scene);
     this.g = scene.add.graphics().setDepth(1);
     this.midbossGlow = scene.add.graphics().setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
     this.over = scene.add.graphics().setDepth(9);
@@ -220,14 +192,116 @@ class WorldView {
       scale:{start:0.4,end:0.15},alpha:{start:1,end:0},rotate:{min:0,max:360}
     }).setDepth(8);
     this.fountain.reserve(particleLimit);
+    this.createField();
     this.burstIds = new Uint32Array(DATA.v4.burstCapacity);
     this.reset(world);
+  }
+
+  createField() {
+    const scene = this.scene, field = DATA.field;
+    const textures = {kiln:"prop-kiln",crate:"prop-crates",sack:"prop-sacks",table:"table",sign:"prop-sign"};
+    let kilnIndex = 0;
+    this.obstacles = (field?.obstacles ?? []).map((obstacle,index) => {
+      const {id,x,y,w,h} = obstacle, type = obstacleType(obstacle);
+      const image = scene.add.image(x,y,textures[type]).setDepth(-6).setDisplaySize(w || 76,h || 76);
+      const view = {id,index,type,image};
+      if (type === "crate") {
+        view.crack = scene.add.graphics({x,y}).setDepth(-5).setVisible(false);
+        view.crack.lineStyle(2,0x392219).beginPath().moveTo(-w*0.24,-h*0.21)
+          .lineTo(-w*0.07,-h*0.05).lineTo(-w*0.15,h*0.06).lineTo(w*0.12,h*0.19).strokePath();
+      } else if (type === "kiln") {
+        const radius = field.kilnGimmick?.radius ?? 160;
+        view.kilnIndex = kilnIndex++;
+        view.warning = scene.add.circle(x,y,radius,0xf54831,0.13).setStrokeStyle(4,0xe44235).setDepth(-8);
+        view.wave = scene.add.circle(x,y,radius,0xffb047,0.22).setStrokeStyle(5,0xff8753).setDepth(-7);
+        view.flash = scene.add.image(x,y,"glow-dot").setDisplaySize(w*2.4,h*2.4).setTint(0xffc16a)
+          .setBlendMode(Phaser.BlendModes.ADD).setDepth(-5);
+      }
+      return view;
+    });
+    this.vents = (field?.vents ?? []).map(({id,x,y},index) => {
+      const marker = scene.add.circle(x,y,20,0x51382a).setStrokeStyle(3,0xb88358).setDepth(-8);
+      const grate = scene.add.graphics({x,y}).setDepth(-7);
+      grate.lineStyle(2,0xb88358).lineBetween(-14,0,14,0).lineBetween(0,-14,0,14)
+        .lineBetween(-9,-10,-9,10).lineBetween(9,-10,9,10);
+      const glow = scene.add.image(x,y,"glow-dot").setDisplaySize(70,70).setTint(0xffdc81)
+        .setBlendMode(Phaser.BlendModes.ADD).setDepth(-6);
+      const stars = Array.from({length:8},() => scene.add.image(x,y,"gold-particle").setDepth(6));
+      return {id,index,x,y,marker,glow,stars};
+    });
+  }
+
+  syncField(world) {
+    const {field,time} = world;
+    const pulse = fieldPulse(time);
+    const enhanced = !world.visual.reduced && this.qualityLevel < 2;
+    for (const view of this.obstacles) {
+      const {id,type,image} = view;
+      if (type === "crate") {
+        const crate = stateAt(field?.obstacles,id,view.index);
+        const alive = crate?.alive !== false;
+        const damaged = crate?.hp < (DATA.field.crate?.hp ?? 30);
+        image.setVisible(alive).setTint(damaged ? 0x9d7c64 : 0xffffff);
+        view.crack.setVisible(alive && damaged);
+      } else if (type === "kiln") {
+        const phase = stateAt(field?.kilns,id,view.kilnIndex)?.phase;
+        const warning = phase === "telegraph";
+        if (phase !== view.phase && (phase === "erupt" || (view.phase === "telegraph" && phase === "idle"))) {
+          view.eruptAt = time;
+        }
+        view.phase = phase;
+        const progress = (time-view.eruptAt)/0.32;
+        const erupting = progress >= 0 && progress < 1;
+        image.setTint(warning ? 0xffad7a : 0xffffff);
+        view.warning.setVisible(warning).setAlpha(warning ? pulse : 0);
+        view.wave.setVisible(erupting && !world.visual.reduced);
+        if (erupting) view.wave.setAlpha(1-progress).setScale(0.38+0.87*progress);
+        view.flash.setVisible(enhanced && (warning || erupting))
+          .setAlpha(warning ? 0.66*pulse : Math.max(0,1-progress*2));
+      }
+    }
+    for (const {id,index,x,y,marker,glow,stars} of this.vents) {
+      const phase = stateAt(field?.vents,id,index)?.phase;
+      const active = phase === "telegraph" || phase === "erupt";
+      marker.setFillStyle(active ? 0xb47b38 : 0x51382a);
+      glow.setVisible(active).setAlpha(pulse);
+      const count = world.visual.reduced || this.qualityLevel >= 3 ? 0 : this.qualityLevel === 2 ? 3 : stars.length;
+      stars.forEach((spark,i) => {
+        const visible = phase === "erupt" && i < count;
+        spark.setVisible(visible);
+        if (!visible) return;
+        const travel = (time*2+i/stars.length)%1;
+        const spread = (sample(5813*(i+1))-0.5)*88;
+        spark.setPosition(x+spread*travel,y-90*travel).setScale(0.32*(1-travel/2))
+          .setAlpha(1-travel).setRotation(travel*4+i);
+      });
+    }
+  }
+
+  toggleOverview(world,enabled = !this.overview) {
+    this.overview = enabled;
+    if (enabled) {
+      this.camera.stopFollow().removeBounds()
+        .setZoom(Math.min(this.camera.width/world.width,this.camera.height/world.height))
+        .centerOn(world.width/2,world.height/2);
+    } else {
+      this.camera.setZoom(1).setBounds(0,0,world.width,world.height)
+        .centerOn(world.player.x,world.player.y)
+        .startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
+    }
+    this.camera.preRender();
+    return enabled;
   }
 
   reset(world) {
     this.playerMotionTime = world.time;
     this.playerWalkTime = 0;
     this.target.setPosition(world.player.x,world.player.y);
+    if (this.overview) this.toggleOverview(world,false);
+    for (const view of this.obstacles) {
+      view.phase = undefined;
+      view.eruptAt = -Infinity;
+    }
     this.camera.resetFX().centerOn(world.player.x,world.player.y);
     this.camera.preRender();
     this.particles.killAll();
@@ -655,6 +729,7 @@ class WorldView {
   render(world) {
     this.updateQuality(performance.now());
     this.world = world;
+    this.syncField(world);
     this.densityLod = this.densityLod
       ? world.enemies.used >= P.lodReleaseThreshold
       : world.enemies.used > P.lodThreshold;
@@ -766,5 +841,8 @@ class WorldView {
   }
 }
 
+Hoshikuzu.fieldObstacleType = obstacleType;
+Hoshikuzu.fieldStateAt = stateAt;
+Hoshikuzu.fieldPulse = fieldPulse;
 Hoshikuzu.WorldView = WorldView;
 }
