@@ -3,7 +3,7 @@
 {
 const H = Hoshikuzu;
 const {viewWidth,viewHeight} = H.DATA.WORLD;
-const version = "Ver 2.2.1";
+const version = "Ver 2.3.0";
 const save = window.HoshikuzuSave;
 
 H.TitleScene = class TitleScene extends Phaser.Scene {
