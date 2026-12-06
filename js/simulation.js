@@ -182,6 +182,7 @@ function addEnemy(world, type, x, y, options) {
   enemy.spriteName = enemySpriteNames[type];
   enemy.spawnedAt = world.time;
   enemy.moveX = enemy.moveY = 0;
+  enemy.detouring = false;
   enemy.flightLeft = enemy.flightTop = 0;
   enemy.flightRight = world.width;
   enemy.flightBottom = world.height;
@@ -603,7 +604,7 @@ const attacks = {
     wave.x = x;
     wave.y = y;
     wave.at = world.time+evolution.secondDelay;
-    wave.damage = Math.round(damage*evolution.secondScale);
+    wave.damage = secondPulseDamage(damage,evolution);
   },
   marimba(world, level, damage, evolution) {
     for (let i = 0; i < weaponCount(world,"marimba",level,evolution); i++) {
@@ -864,11 +865,11 @@ function segmentCircleTime(x,y,dx,dy,cx,cy,radius) {
   return entry <= 1 ? entry : Infinity;
 }
 
-function firstObstacle(world,x,y,dx,dy,radius = 0) {
+function firstObstacle(world,x,y,dx,dy,radius = 0,excluded) {
   let hit = null, time = Infinity;
   const grid = obstacleGrids.get(world.field);
   for (const {item} of grid.query(x+dx/2,y+dy/2,Math.abs(dx)/2+radius,Math.abs(dy)/2+radius)) {
-    if (!blocks(item)) continue;
+    if (item === excluded || !blocks(item)) continue;
     const left = item.x-item.w/2, right = item.x+item.w/2;
     const top = item.y-item.h/2, bottom = item.y+item.h/2;
     // A swept circle intersects the two expanded strips or a corner circle.
@@ -927,6 +928,20 @@ function eruptKiln(world,kiln,config) {
   }
 }
 
+function startFieldTelegraph(world,state,duration) {
+  state.phase = "telegraph";
+  state.timer += duration;
+  world.soundEvents.add("fieldWarn");
+}
+
+function triggerFieldTelegraphs(world,collection) {
+  const config = collection === "kilns" ? DATA.field.kilnGimmick : DATA.field.ventGimmick;
+  for (const state of Object.values(world.field[collection])) {
+    state.timer = 0;
+    startFieldTelegraph(world,state,config.telegraph);
+  }
+}
+
 function updateField(world,dt) {
   const {field} = world;
   const {kilnGimmick,ventGimmick} = DATA.field;
@@ -940,9 +955,7 @@ function updateField(world,dt) {
     state.timer -= dt;
     if (state.timer > 1e-9) continue;
     if (state.phase === "idle") {
-      state.phase = "telegraph";
-      state.timer += kilnGimmick.telegraph;
-      world.soundEvents.add("warn");
+      startFieldTelegraph(world,state,kilnGimmick.telegraph);
     } else {
       state.phase = "erupt";
       eruptKiln(world,kiln,kilnGimmick);
@@ -954,9 +967,7 @@ function updateField(world,dt) {
     state.timer -= dt;
     if (state.phase !== "erupt" && state.timer <= 1e-9) {
       if (state.phase === "idle") {
-        state.phase = "telegraph";
-        state.timer += telegraph;
-        world.soundEvents.add("warn");
+        startFieldTelegraph(world,state,telegraph);
       } else {
         state.phase = "erupt";
         state.timer += eruptDuration;
@@ -1393,7 +1404,9 @@ function updateUltimates(world, dt) {
         if (hit) damageCrate(world,hit.item,config.tickDamage*damageMultiplier(world));
         if (cast.weapon === "sugar") {
           const damage = config.dps*config.tickInterval*damageMultiplier(world);
-          for (const item of world.field.obstacles) damageCrate(world,item,damage);
+          const visibleCrates = world.field.obstacles.filter(item => item.alive &&
+            !firstObstacle(world,player.x,player.y,item.x-player.x,item.y-player.y,0,item));
+          for (const item of visibleCrates) damageCrate(world,item,damage);
         }
         cast.nextTick += config.tickInterval;
       }
@@ -1561,7 +1574,22 @@ function simulate(world, dt, move, enabled) {
       enemy.x = clamp(enemy.x,enemy.radius,world.width-enemy.radius);
       enemy.y = clamp(enemy.y,enemy.radius,world.height-enemy.radius);
     }
-    if (enemy.type !== "crow") resolveField(world,enemy,enemy.radius);
+    if (enemy.type !== "crow") {
+      const attemptedX = enemy.x, attemptedY = enemy.y;
+      resolveField(world,enemy,enemy.radius);
+      const pushX = enemy.x-attemptedX, pushY = enemy.y-attemptedY;
+      const push = Math.hypot(pushX,pushY);
+      // Start on near-normal hits and keep the same side until the pushout clears.
+      enemy.detouring = push > 1e-8 && speed > 0 &&
+        (enemy.detouring || Math.abs(pushX*directionY-pushY*directionX) <= push*0.05);
+      if (enemy.detouring) {
+        const side = enemy.order % 2 ? 1 : -1;
+        const tangentStep = side*speed*dt/push;
+        enemy.x -= pushY*tangentStep;
+        enemy.y += pushX*tangentStep;
+        resolveField(world,enemy,enemy.radius);
+      }
+    }
     if (!enemy.dummy && world.game && world.time >= player.invulnerableUntil) {
       // Query the player's contact cells inline. A revive can change the motion of later enemies.
       const reach = enemy.radius+radius;
@@ -2238,6 +2266,7 @@ function weaponCount(world,id,level,evolution) {
   }
 }
 
+const secondPulseDamage = (damage,evolution) => Math.round(damage*evolution.secondScale);
 const weaponDamage = (id,level,evolution) => evolution?.damage ?? damageAt(DATA.weapons[id],level);
 const resonanceBonus = world => DATA.endlessGrowth.mightPerStep*world.resonanceSteps;
 const applyArmor = (world,damage,contact = true) =>
@@ -2257,7 +2286,12 @@ function describeWeapon(world,id) {
   const state = world.enabled?.get(id);
   const level = state?.level ?? 1;
   const evolution = state?.evolved ? DATA.evolutions[id] : undefined;
-  const damage = weaponDamage(id,level,evolution)*damageMultiplier(world);
+  const rawDamage = weaponDamage(id,level,evolution);
+  const multiplier = damageMultiplier(world);
+  const damage = rawDamage*multiplier;
+  if (id === "vacuum" && evolution) {
+    return {damage,dps:(damage+secondPulseDamage(rawDamage,evolution)*multiplier)/weapon.interval};
+  }
   const count = weaponCount(world,id,level,evolution);
   const hitsPerSecond = weapon.spin
     ? count*weapon.spin/(weapon.hitInterval ?? DATA.tuning.orbHitInterval)
@@ -2284,7 +2318,7 @@ const weaponMethods = {
 };
 const statRows = {
   might:["火力","mightPct","%"],speed:["移動速度","speedPct","%"],
-  armor:["被ダメージ","damageTakenPct","%"],magnet:["吸引半径","magnetPx"," px"],
+  armor:["接触被ダメ","damageTakenPct","%"],magnet:["吸引半径","magnetPx"," px"],
   hp:["最大HP","maxHp",""],xp:["XP獲得量","xpPct","%"]
 };
 const displayNumber = value => String(Number(value.toFixed(2)));
@@ -2348,7 +2382,7 @@ function describeEvolution(world,next,id,evolution,row) {
   row(countLabel,weaponCount(world,id,level),weaponCount(next,id,level,evolution));
   if (id === "vacuum") {
     row("範囲",vacuumRange(world,weapon.range),vacuumRange(next,evolution.range)," px");
-    row("追加パルスのダメージ",0,Math.round(evolution.damage*evolution.secondScale)*damageMultiplier(next));
+    row("追加パルスのダメージ",0,secondPulseDamage(evolution.damage,evolution)*damageMultiplier(next));
     row("追加パルスの遅延",0,evolution.secondDelay," 秒");
   } else if (evolution.range) {
     row(id === "sugar" ? "範囲" : "周回半径",weapon.range,evolution.range," px");
@@ -2459,5 +2493,5 @@ function gameRecord(world, progress = 1) {
   return `生存 ${(time*progress).toFixed(1)}秒 ／ 撃破 ${Math.floor(world.kills*progress)}体 ／ Lv ${Math.floor(world.level*progress)}`;
 }
 
-Object.assign(Hoshikuzu,{describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+Object.assign(Hoshikuzu,{displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
 }

@@ -198,6 +198,7 @@ class UIScene extends Phaser.Scene {
       this.mapBackground = this.add.graphics();
       this.mapField = this.add.container(532,1000);
       this.mapKilns = [];
+      this.mapCrates = new Map();
       const mapScale = 148/DATA.WORLD.width;
       for (const obstacle of DATA.field?.obstacles ?? []) {
         const {id,x,y,w,h} = obstacle;
@@ -206,6 +207,7 @@ class UIScene extends Phaser.Scene {
         const block = this.add.rectangle(x*mapScale,y*mapScale,w*mapScale,h*mapScale,
           type === "crate" ? 0x9b6b49 : 0x503528);
         this.mapField.add(block);
+        if (type === "crate") this.mapCrates.set(id,block);
         if (type === "kiln") this.mapKilns.push({id,block,index:this.mapKilns.length});
       }
       this.minimap = this.add.graphics();
@@ -448,17 +450,20 @@ class UIScene extends Phaser.Scene {
     const stats = H.effectiveStats(world);
     this.panel(640,830);
     this.centered(282,"ビルド詳細",38,"#513326",true);
-    const signed = value => `${value < 0 || String(value).startsWith("+") ? "" : "+"}${value}%`;
+    const number = H.displayNumber;
+    const percent = value => `${number(value)}%`;
     const values = [
-      ["火力",signed(stats.mightPct)],
-      ["速度",`${stats.speedPx} px/s（${signed(stats.speedPct)}）`],
-      ["被ダメージ",`${stats.damageTakenPct}%`],
-      ["吸引半径",`${stats.magnetPx} px`],
-      ["最大HP",stats.maxHp],
-      ["XP",signed(stats.xpPct)],
-      ["奥義チャージ",signed(stats.ultRatePct)]
+      ["火力",percent(stats.mightPct)],
+      ["速度",`${number(stats.speedPx)} px/s（${percent(stats.speedPct)}）`],
+      ["接触被ダメ",percent(stats.damageTakenPct)],
+      ["吸引半径",`${number(stats.magnetPx)} px`],
+      ["最大HP",number(stats.maxHp)],
+      ["XP",percent(stats.xpPct)],
+      ["奥義チャージ",percent(stats.ultRatePct)]
     ];
-    if (world.mode === "endless") values.push(["共鳴",signed(stats.resonancePct)]);
+    if (world.mode === "endless") {
+      values.push(["共鳴",`${stats.resonancePct < 0 ? "" : "+"}${percent(stats.resonancePct)}`]);
+    }
     values.forEach(([name,value],i) => {
       const x = 64+i%2*303, y = 326+Math.floor(i/2)*53;
       this.overlay.add([
@@ -473,7 +478,7 @@ class UIScene extends Phaser.Scene {
       const y = 596+i*43;
       this.overlay.add([
         label(this,64,y,`${name} Lv${level}`,21),
-        label(this,655,y,`ダメージ${damage}・DPS約${dps}`,21).setOrigin(1,0)
+        label(this,655,y,`ダメージ${number(damage)}・DPS約${number(dps)}`,21).setOrigin(1,0)
       ]);
     }
     if (!stats.weapons.length) this.overlay.add(label(this,64,596,"武器なし",21));
@@ -488,6 +493,9 @@ class UIScene extends Phaser.Scene {
     this.mapField.setVisible(!overview);
     this.minimap.setVisible(!overview);
     this.mapLabel.setVisible(!overview);
+    for (const {id,alive} of world.field?.obstacles ?? []) {
+      if (alive !== undefined) this.mapCrates.get(id)?.setVisible(alive);
+    }
     for (const {id,block,index} of this.mapKilns) {
       const warning = H.fieldStateAt(world.field?.kilns,id,index)?.phase === "telegraph";
       block.setFillStyle(warning ? 0xe94b41 : 0x503528).setAlpha(warning ? H.fieldPulse(world.time) : 1);

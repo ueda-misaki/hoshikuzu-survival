@@ -264,23 +264,18 @@ class DemoPanel {
   }
 
   openField(add,group) {
-    for (const [id,words,collection,duration] of [
-      ["kilns","窯を噴火させる","kilns",DATA.field.kilnGimmick.telegraph],
-      ["vents","噴出口を噴出させる","vents",DATA.field.ventGimmick.telegraph]
+    for (const [id,words] of [
+      ["kilns","窯を噴火させる"],
+      ["vents","噴出口を噴出させる"]
     ]) {
       add(`demo-${id}`,id === "kilns" ? 180 : 520,703,288,words,() => {
-        const world = this.world, states = world.field?.[collection];
+        const world = this.world, states = world.field?.[id];
         if (!states) {
           this.feedback.setText("フィールドのシミュレーションを読み込んでいません");
           return;
         }
         this.gameplay.sound?.start(false);
-        world.commands.push(() => {
-          for (const state of states instanceof Map ? states.values() : Object.values(states)) {
-            state.phase = "telegraph";
-            state.timer = duration;
-          }
-        });
+        world.commands.push(() => H.triggerFieldTelegraphs(world,id));
         this.feedback.setText(words+"！");
       });
     }

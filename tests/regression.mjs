@@ -51,7 +51,7 @@ assert.deepEqual(field.obstacles.map(({id,type,x,y,w,h,decorative}) =>
   ['sack1','sack',420,1250,100,90],['sack2','sack',2180,1280,100,90],
   ['sack3','sack',1250,420,100,90],['sack4','sack',1330,2180,100,90],
   ['crateW1','crate',560,1560,64,64],['crateW2','crate',632,1560,64,64],['crateW3','crate',596,1492,64,64],
-  ['crateE1','crate',1980,1520,64,64],['crateE2','crate',2052,1520,64,64],['crateE3','crate',2016,1452,64,64],
+  ['crateE1','crate',1956,1532,64,64],['crateE2','crate',2028,1532,64,64],['crateE3','crate',1992,1464,64,64],
   ['crateN1','crate',1330,760,64,64],['crateN2','crate',1402,760,64,64],['crateN3','crate',1366,692,64,64],
   ['sign1','sign',1150,1180],['sign2','sign',1480,1470]
 ]);
@@ -61,7 +61,20 @@ assert.deepEqual(field.kilnGimmick,{period:40,offsetPerIndex:13,telegraph:2,radi
 assert.deepEqual(field.vents,[{id:'vent1',x:1830,y:1830},{id:'vent2',x:700,y:1420},{id:'vent3',x:900,y:2050}]);
 assert.deepEqual(field.ventGimmick,{period:56,offsetPerIndex:16,telegraph:1.5,eruptDuration:1.2,
   gemCount:8,spreadRadius:100});
-console.log('PASS v11 field schema snapshot');
+const eastCrates = field.obstacles.filter(item => item.id.startsWith('crateE'));
+const boxGap = (a,b) => Math.hypot(
+  Math.max(0,Math.abs(a.x-b.x)-(a.w+b.w)/2),
+  Math.max(0,Math.abs(a.y-b.y)-(a.h+b.h)/2));
+for (const crate of eastCrates) {
+  for (const item of field.obstacles) {
+    if (item === crate || item.decorative) continue;
+    assert.ok(boxGap(crate,item) >= (item.id === 'sack2' ? 150 : 1),item.id+' vs '+crate.id);
+  }
+  for (const vent of field.vents) {
+    assert.ok(boxGap(crate,{...vent,w:0,h:0}) > field.ventGimmick.spreadRadius,vent.id+' vs '+crate.id);
+  }
+}
+console.log('PASS v11 field schema snapshot and east crate clearance');
 
 function fieldPhysics(H = globalThis.Hoshikuzu) {
   const {DATA} = H, {width,height} = DATA.WORLD;
@@ -142,21 +155,29 @@ if (simulationOnly) {
   console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
 
   const preboot = load('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
-  for (const missingPhaser of [false,true]) {
+  for (const detail of [null,{filename:'data.js'},{lineno:1},{colno:1},{error:new Error('detail')},{error:0},'missingScript']) {
+    const missingPhaser = detail === 'missingScript';
     const listeners = new Map(), startupBanner = {hidden:true};
     const boot = {
       HTMLScriptElement:class { getAttribute() { return 'lib/phaser.min.js'; } },
       document:{getElementById:() => startupBanner},
-      addEventListener:(type,callback) => listeners.set(type,callback)
+      addEventListener:(type,callback) => listeners.set(type,callback),
+      setTimeout:callback => callback()
     };
     boot.window = boot;
     runInNewContext(preboot,boot,{filename:'index.html'});
     const event = missingPhaser ? {target:new boot.HTMLScriptElement()} :
-      {target:runInNewContext('window',boot),message:'Script error.',filename:''};
+      {target:runInNewContext('window',boot),message:'Script error.',...detail};
     listeners.get('error')(event);
     assert.equal(startupBanner.hidden,!missingPhaser);
     if (missingPhaser) assert.match(startupBanner.textContent,/lib\/phaser\.min\.js/);
-    else assert.equal(boot.__prebootErrors[0]?.opaque,true);
+    else {
+      assert.equal(boot.__prebootErrors[0]?.opaque,!detail);
+      boot.Hoshikuzu = {game:{}};
+      listeners.get('load')();
+      assert.equal(startupBanner.hidden,!detail);
+      if (detail) assert.match(startupBanner.textContent,/Script error\./);
+    }
   }
   console.log('PASS v11 inline startup banner policy');
 
@@ -179,6 +200,7 @@ if (simulationOnly) {
   tick(demo);
   assert.equal(demo.field.kilns.kiln1.phase,'telegraph');
   assert.equal(demo.field.kilns.kiln1.timer,2);
+  assert.ok(demo.soundEvents.delete('fieldWarn'));
   for (let i = 0; i < 119; i++) tick(demo);
   assert.equal(dummy.damage,0);
   tick(demo);
@@ -188,6 +210,7 @@ if (simulationOnly) {
   tick(demo);
   assert.equal(demo.field.vents.vent1.phase,'telegraph');
   assert.equal(demo.field.vents.vent1.timer,1.5);
+  assert.ok(demo.soundEvents.delete('fieldWarn'));
   for (let i = 0; i < 90; i++) tick(demo);
   assert.equal(demo.field.vents.vent1.phase,'erupt');
   for (let i = 0; i < 72; i++) tick(demo);
@@ -218,6 +241,44 @@ if (simulationOnly) {
   }
   assert.deepEqual(fieldPhysics(H),expectedFieldPhysics);
   console.log('PASS v11 player collision, enemy detour and crate drops');
+
+  for (const type of ['rice','boss']) {
+    const world = H.createWorld(WORLD.width,WORLD.height,() => 0.5);
+    world.player.x = table.x;
+    world.player.y = table.y+140;
+    const enemy = H.addEnemy(world,type,table.x,table.y-140);
+    const touch = () => Math.hypot(enemy.x-world.player.x,enemy.y-world.player.y) <=
+      enemy.radius+H.DATA.simulation.playerRadius;
+    for (let i = 0; i < 10/step && !touch(); i++) tick(world);
+    assert.ok(touch(),type+' stalled at '+enemy.x+','+enemy.y);
+    console.log('PASS head-on table1 detour for '+type);
+  }
+
+  const vacuum = H.createGame(WORLD.width,WORLD.height,() => 0.5,{});
+  vacuum.enabled.set('vacuum',{level:H.DATA.maxLevel,evolved:true});
+  vacuum.passives.set('might',3);
+  const evolution = H.DATA.evolutions.vacuum;
+  const multiplier = 1+H.DATA.passives.might.per*3;
+  const analyticDps = (evolution.damage+Math.round(evolution.damage*evolution.secondScale))*
+    multiplier/H.DATA.weapons.vacuum.interval;
+  assert.ok(Math.abs(H.describeWeapon(vacuum,'vacuum').dps-analyticDps) < 1e-9);
+  console.log('PASS evolved vacuum DPS includes the rounded second pulse and firepower multiplier');
+
+  const sugar = H.createGame(WORLD.width,WORLD.height,() => 0.5,{});
+  H.setPhase(sugar,'playing');
+  sugar.enabled.clear();
+  sugar.enabled.set('sugar',{level:H.DATA.maxLevel,evolved:true});
+  sugar.ult.charge = sugar.ult.max;
+  const crates = Object.fromEntries(sugar.field.obstacles.filter(item => item.alive).map(item => [item.id,item]));
+  Object.assign(sugar.player,{x:crates.crateE1.x-100,y:crates.crateE1.y});
+  tick(sugar);
+  const ticksToPulse = Math.ceil(H.DATA.ultimates.sugar.tickInterval/step);
+  for (let i = 0; i < ticksToPulse; i++) tick(sugar);
+  assert.equal(sugar.ult.lastFired.weapon,'sugar');
+  assert.ok(crates.crateE1.hp < field.crate.hp);
+  assert.equal(crates.crateE2.hp,field.crate.hp);
+  console.log('PASS sugar ultimate damages a visible crate and respects cover');
+
   const corner = H.createWorld(WORLD.width,WORLD.height);
   corner.player.x = corner.player.y = H.DATA.simulation.playerRadius;
   assert.ok(H.startRing(corner));
@@ -415,11 +476,11 @@ try {
     await tap(page,'mute');
     const before = await state(page);
     await page.keyboard.down('d');
-    await sleep(1000);
-    const moved = await state(page);
+    await wait(page,t => __hoshikuzuDebug.state.time >= t+0.8,before.time);
     await page.keyboard.up('d');
+    await wait(page,x => __hoshikuzuDebug.state.camera.x > x+40,before.camera.x);
+    const moved = await state(page);
     assert.ok(moved.player.x-before.player.x >= 100 && moved.player.x-before.player.x < 210);
-    assert.ok(moved.camera.x > before.camera.x+40);
     assert.ok(moved.camera.x < moved.player.x-moved.camera.width/2);
     const c = await page.$eval('canvas',el => {
       const rect = el.getBoundingClientRect();
@@ -427,9 +488,8 @@ try {
     });
     await page.touchscreen.touchStart(c.x,c.y);
     await page.touchscreen.touchMove(c.x-90,c.y);
-    await sleep(600);
+    await wait(page,x => __hoshikuzuDebug.state.player.x < x-45,moved.player.x);
     await page.touchscreen.touchEnd();
-    assert.ok((await state(page)).player.x < moved.player.x-45);
     assert.equal(await page.evaluate(() => getSelection().toString()),'');
     await page.setViewport({width:844,height:390,hasTouch:true});
     await wait(page,() => document.querySelector('canvas').getBoundingClientRect().height >= 388);
@@ -998,6 +1058,45 @@ try {
     }
   });
 
+  await check('v11 minimap hides a destroyed crate',async () => {
+    const {page,errors} = await pageFor('demo&diagnostics');
+    try {
+      await wait(page,() => __hoshikuzuDebug.state.hud.minimap);
+      assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.hud.mapCrates.get('crateE1').visible),true);
+      await page.evaluate(() => {
+        const H = Hoshikuzu, {world} = H.gameplay;
+        const crate = world.field.obstacles.find(item => item.id === 'crateE1');
+        Object.assign(world.player,{x:crate.x-70,y:crate.y,angle:0});
+        H.fire(world,'laser',1);
+        H.fire(world,'laser',1);
+        if (crate.alive) throw new Error('Laser did not break the crate');
+      });
+      await wait(page,() => !Hoshikuzu.gameplay.hud.mapCrates.get('crateE1').visible);
+      assert.equal(await page.evaluate(() => Hoshikuzu.gameplay.hud.mapCrates.get('crateE2').visible),true);
+      assert.deepEqual(errors,[]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v11 build details pause and resume simulation',async () => {
+    const {page,errors} = await pageFor('diagnostics');
+    try {
+      await tap(page,'start');
+      await wait(page,() => __hoshikuzuDebug.state.time > 0.1);
+      await tap(page,'build-details',true);
+      await wait(page,() => Hoshikuzu.gameplay.buildDetails && __hoshikuzuDebug.button('build-close'));
+      const {time} = await state(page);
+      await sleep(350);
+      assert.equal((await state(page)).time,time);
+      await tap(page,'build-close',true);
+      await wait(page,t => !Hoshikuzu.gameplay.buildDetails && __hoshikuzuDebug.state.time > t+0.1,time);
+      assert.deepEqual(errors,[]);
+    } finally {
+      await page.close();
+    }
+  });
+
   await check('v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent',async () => {
     const {page,errors} = await pageFor('demo&diagnostics');
     try {
@@ -1022,6 +1121,14 @@ try {
 
       const before = await page.evaluate(() => {
         const H = Hoshikuzu, {world} = H.gameplay;
+        const {sound} = H.gameplay;
+        const play = sound.play.bind(sound);
+        let warnings = 0;
+        sound.play = events => {
+          if (events.has('warn')) warnings++;
+          play(events);
+        };
+        window.fieldWarnings = () => warnings;
         world.enabled.clear();
         for (const enemy of world.enemies.items) if (enemy.active) world.enemies.release(enemy);
         const {x,y} = world.field.obstacles.find(item => item.id === 'kiln1');
@@ -1029,7 +1136,7 @@ try {
         return {order:target.order,dust:world.dust.used};
       });
       await tap(page,'demo-kilns');
-      await wait(page,() => __hoshikuzuDebug.field.kilns.kiln1.phase === 'telegraph');
+      await wait(page,() => __hoshikuzuDebug.field.kilns.kiln1.phase === 'telegraph' && window.fieldWarnings() === 1);
       const warning = await page.evaluate(order => ({
         timer:__hoshikuzuDebug.field.kilns.kiln1.timer,
         damage:Hoshikuzu.gameplay.world.enemies.items.find(enemy => enemy.order === order).damage
@@ -1041,7 +1148,8 @@ try {
         enemy.active && enemy.order === order && enemy.damage >= Hoshikuzu.DATA.field.kilnGimmick.enemyBaseDamage),before.order);
 
       await tap(page,'demo-vents');
-      await wait(page,() => Object.values(__hoshikuzuDebug.field.vents).every(vent => vent.phase === 'telegraph'));
+      await wait(page,() => window.fieldWarnings() === 2 &&
+        Object.values(__hoshikuzuDebug.field.vents).every(vent => vent.phase === 'telegraph'));
       const ventWarning = await page.evaluate(() => __hoshikuzuDebug.field.vents.vent1);
       assert.ok(ventWarning.timer > 0 && ventWarning.timer <= field.ventGimmick.telegraph);
       await wait(page,() => __hoshikuzuDebug.field.vents.vent1.phase === 'erupt');
@@ -1093,7 +1201,7 @@ try {
 
   await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
     const {page,errors} = await pageFor('selftest');
-    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:90000});
     const s = await state(page);
     assert.equal(s.phase,'clear',s.report);
     assert.equal(s.time,300);

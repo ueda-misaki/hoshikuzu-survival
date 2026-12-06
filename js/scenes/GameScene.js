@@ -271,9 +271,10 @@ class GameScene extends Phaser.Scene {
         this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
           this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
         const warning = world.midboss?.burstWarnUntil;
-        // The audio cue is reserved for the midboss; visual warnings are independent.
+        // Keep the encounter cue tied to midboss timing and play field telegraphs too.
         world.soundEvents.delete("warn");
-        if (warning > world.time && warning !== previousWarning) world.soundEvents.add("warn");
+        const fieldWarning = world.soundEvents.delete("fieldWarn");
+        if (fieldWarning || (warning > world.time && warning !== previousWarning)) world.soundEvents.add("warn");
         this.updateSoundIntensity(time);
         if (world.level !== level) this.sound?.playVoice("levelup");
         if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
