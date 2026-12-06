@@ -1,3 +1,4 @@
+// v11: 障害物スタック解消を追加（ボット側のバグ修正）
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
@@ -66,6 +67,10 @@ function run(H, seed, options, maxSeconds) {
   const world = H.createGame(WORLD.width, WORLD.height, H.selftestRandom(seed), {}, options);
   if (world.phase === 'title') H.setPhase(world, 'playing');
   const move = { x: 0, y: 0 };
+  const positionHistory = [];
+  const tangent = { x: 0, y: 0 };
+  let escapeUntil = 0;
+  let escapeSide = 1;
   const samples = [];
   const evolvedWeapons = new Set();
   let firstEvolutionAt = null, lv10Seconds = null;
@@ -114,8 +119,29 @@ function run(H, seed, options, maxSeconds) {
   resolveUpgrades();
   sample();
   while (world.phase === 'playing' && (options.mode === 'normal' || world.time < maxSeconds)) {
-    if (world.ticks % POLICY.decisionTicks === 0) steer(world, move);
-    H.simulate(world, simulation.step, move, world.enabled);
+    if (world.ticks % POLICY.decisionTicks === 0) {
+      steer(world, move);
+      if (world.time >= escapeUntil) {
+        const { x, y } = world.player;
+        while (positionHistory.length > 1 && positionHistory[1].time <= world.time - 1 + 1e-9) {
+          positionHistory.shift();
+        }
+        const first = positionHistory[0];
+        if (Math.hypot(move.x, move.y) < 1e-9) {
+          positionHistory.length = 0;
+        } else if (first && world.time - first.time >= 1 - 1e-9 &&
+            positionHistory.every(point => Math.hypot(x - point.x, y - point.y) < 6)) {
+          tangent.x = -move.y * escapeSide;
+          tangent.y = move.x * escapeSide;
+          escapeSide *= -1;
+          escapeUntil = world.time + 0.5;
+          positionHistory.length = 0;
+        } else {
+          positionHistory.push({ x, y, time: world.time });
+        }
+      }
+    }
+    H.simulate(world, simulation.step, world.time < escapeUntil - 1e-9 ? tangent : move, world.enabled);
     firstUltAt ??= world.ult.lastFired?.at ?? null;
     if (world.bossDefeated && bossKillSeconds === null) {
       bossKillSeconds = world.time - world.bossSpawnedAt;
