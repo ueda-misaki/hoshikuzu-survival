@@ -37,13 +37,6 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
         gameplay.begin(mode);
         gameplay.cameras.main.fadeIn(sceneFadeSeconds*1000,58,47,42);
       };
-      window.addEventListener("keydown",event => {
-        if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || gameplay.world.phase !== "title") return;
-        if (event.key.length !== 1 && event.key !== "Enter" && !event.key.startsWith("Arrow")) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        begin(gameplay.world.mode);
-      },{capture:true,signal:listeners.signal});
       const root = this.add.container(0,0);
       root.add(this.add.rectangle(viewWidth/2,viewHeight/2,viewWidth,viewHeight,0x3a2f2a,0.61));
       root.add(this.add.rectangle(360,654,654,925,0xfff6e6,0.98).setStrokeStyle(3,0xb88857));
@@ -71,15 +64,34 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
         }
       }
       text(688,"WASD・矢印キー・ドラッグで移動。攻撃はおまかせ！",22);
-      H.button(this,root,"start",360,768,418,68,"ゲーム開始",() => begin("normal"));
+      const selectedColor = 0xf8d78a, idleColor = 0xe9c675;
+      const start = H.button(this,root,"start",360,768,418,68,"ゲーム開始",
+        () => begin("normal"),{color:selectedColor});
       const {unlocked,records} = save.data.endless;
       const endless = H.button(this,root,"endless",360,848,418,65,"エンドレス",
-        () => begin("endless"),{color:unlocked ? 0xe9c675 : 0xc8c0b6});
+        () => begin("endless"),{color:unlocked ? idleColor : 0xc8c0b6});
       if (!unlocked) {
         endless.enabled = false;
         endless.background.disableInteractive();
         endless.group.setAlpha(0.65);
       }
+      let selectedMode = "normal";
+      window.addEventListener("keydown",event => {
+        if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || gameplay.world.phase !== "title") return;
+        const select = ["ArrowLeft","ArrowRight","Tab"].includes(event.key);
+        if (!select && event.key.length !== 1 && event.key !== "Enter" && !event.key.startsWith("Arrow")) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (select) {
+          if (unlocked) {
+            selectedMode = selectedMode === "normal" ? "endless" : "normal";
+            start.background.setFillStyle(selectedMode === "normal" ? selectedColor : idleColor);
+            endless.background.setFillStyle(selectedMode === "endless" ? selectedColor : idleColor);
+          }
+          return;
+        }
+        begin(selectedMode);
+      },{capture:true,signal:listeners.signal});
       text(903,unlocked ? (records.length ? `ベスト ${records[0].seconds}秒` : "ベスト 未記録") : "クリアで解放",21);
       H.button(this,root,"workshop",172,969,164,58,"工房",() => {
         if (!lockTitle()) return;

@@ -323,7 +323,7 @@ class GameScene extends Phaser.Scene {
           H.recordError("audio.play",error);
         }
       } else world.soundEvents.clear();
-      this.renderWorld.render(world);
+      this.renderWorld.render(world,this.presentationOverride?.palette);
       this.hud.sync(world,time,elapsed);
       this.finishRun(world);
     } catch (error) {

@@ -21,14 +21,6 @@ const bookend = DATA.show?.bookend ?? {
   gameoverBeatLife:1.4, gameoverDimAlpha:0.55, countUpSeconds:0.9,
   levelEdgeLife:0.45, levelEdgeAlpha:0.45
 };
-const palettes = P.tintPhases[0]?.name ? P.tintPhases : [
-  {until:60,name:"morning",color:0x000000,alpha:0},
-  {until:120,name:"golden",color:0xd9a441,alpha:0.05},
-  {until:200,name:"amber",color:0xc96a2e,alpha:0.08},
-  {until:260,name:"dusk",color:0x6a3560,alpha:0.12},
-  {until:Infinity,name:"night",color:0x1d1440,alpha:0.17}
-];
-const blendSeconds = DATA.show?.palette?.blendSeconds ?? 8;
 const stampLabels = {master:"窯元マイスター",keeper:"窯守り",shokunin:"工房職人",minarai:"新人見習い"};
 const stampLife = 0.3;
 // Sim numbers the edges clockwise from the top.
@@ -88,15 +80,6 @@ function arrow(graphics,x,y,dx,dy) {
   graphics.fillStyle(0xa53e50).lineStyle(2,0xf7f0e1).beginPath().moveTo(x+dx*8,y+dy*8)
     .lineTo(x-dx*6+dy*7,y-dy*6-dx*7).lineTo(x-dx*6-dy*7,y-dy*6+dx*7)
     .closePath().fillPath().strokePath();
-}
-
-function mixColor(from,to,progress) {
-  let color = 0;
-  for (let shift = 0; shift <= 16; shift += 8) {
-    const start = (from >> shift) & 255, end = (to >> shift) & 255;
-    color |= Math.round(start+(end-start)*progress) << shift;
-  }
-  return color;
 }
 
 function makeVignette(scene) {
@@ -274,13 +257,13 @@ class UIScene extends Phaser.Scene {
   createShowLayers() {
     const bandHeight = V*intro.letterboxRatio;
     this.introBands = this.add.container(0,0,[
-      this.add.rectangle(0,-bandHeight,W,bandHeight,ink,0.96).setOrigin(0),
-      this.add.rectangle(0,V,W,bandHeight,ink,0.96).setOrigin(0)
+      this.add.rectangle(0,-bandHeight,W,bandHeight,ink,0.88).setOrigin(0),
+      this.add.rectangle(0,V,W,bandHeight,ink,0.88).setOrigin(0)
     ]).setVisible(false);
     this.introName = label(this,0,-22,"",intro.bannerFontSize,"#fff6e6",true)
       .setOrigin(0.5).setStroke("#513326",8);
     this.introSubtitle = label(this,0,27,"",intro.bannerSubFontSize,"#ffe3a6",true)
-      .setOrigin(0.5).setBackgroundColor("#513326").setPadding(12,5);
+      .setOrigin(0.5).setBackgroundColor("rgba(81,51,38,0.66)").setPadding(12,5);
     this.introBanner = this.add.container(W/2,V*0.29,[this.introName,this.introSubtitle])
       .setDepth(13).setVisible(false);
     this.beatOverlay = this.add.rectangle(W/2,V/2,W,V,cream).setDepth(17).setVisible(false);
@@ -425,22 +408,8 @@ class UIScene extends Phaser.Scene {
   }
 
   syncPhaseTint(world) {
-    const override = this.gameplay.presentationOverride?.palette;
-    const forced = palettes.find(phase => phase.name === override);
-    const index = palettes.findIndex(phase => world.time < phase.until);
-    const target = forced ?? palettes[index] ?? palettes.at(-1);
-    const previous = palettes[index-1];
-    let {color,alpha} = target;
-    if (!forced && previous) {
-      const blend = clamp((world.time-previous.until)/blendSeconds,0,1);
-      color = mixColor(previous.color,color,blend);
-      alpha = previous.alpha+(alpha-previous.alpha)*blend;
-    }
-    if (world.boss?.active) {
-      const pulse = (forced ? forced.name === "night" : world.time >= P.finalPhaseFrom) ? 0.05 : 0.03;
-      alpha += pulse*(1+Math.sin(world.time*tau/DATA.animation.breathPeriod))/2;
-    }
-    this.phaseTintInfo = {name:target.name,color,alpha};
+    this.phaseTintInfo = H.paletteAt(world,this.gameplay.presentationOverride?.palette);
+    const {color,alpha} = this.phaseTintInfo;
     this.phaseTint.setFillStyle(color,alpha);
   }
 
@@ -726,13 +695,14 @@ class UIScene extends Phaser.Scene {
     for (const id of ["midboss","boss"]) {
       const enemy = world[id];
       const spawnedAt = world[`${id}SpawnedAt`];
-      if (spawnedAt != null && (this.spawnTimes[id] !== spawnedAt || (enemy && this.lastBosses[id] !== enemy))) {
+      if (spawnedAt != null && this.spawnTimes[id] !== spawnedAt) {
         this.spawnTimes[id] = spawnedAt;
         this.landed[id] = false;
         this.startBossIntro(world,id,time);
       }
       if (enemy?.active && enemy.entryLanded && !this.landed[id]) {
         this.landed[id] = true;
+        sound?.play(new Set(["kill"]));
         if (world.shakeEnabled !== false && !world.visual.reduced) {
           const camera = this.gameplay.camera;
           const cap = DATA.juice?.shake?.bossKill ?? intro.landShake;

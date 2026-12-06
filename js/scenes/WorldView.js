@@ -2,7 +2,55 @@
 
 {
 const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
-const props = DATA.show.props;
+const props = DATA.show?.props ?? {};
+const {
+  smokeCap = 0, smokeInterval = 1, smokeLife = 1, smokeRise = 0,
+  motes = 0, moteSize = [0,0], moteDrift = 0, moteParallax = 1,
+  lanternPositions = [], lanternGlowMax = 0, lanternPeriod = 1, lanternSway = 0
+} = props;
+const palettes = P.tintPhases[0]?.name ? P.tintPhases : [
+  {until:60,name:"morning",color:0x000000,alpha:0},
+  {until:120,name:"golden",color:0xd9a441,alpha:0.05},
+  {until:200,name:"amber",color:0xc96a2e,alpha:0.08},
+  {until:260,name:"dusk",color:0x6a3560,alpha:0.12},
+  {until:Infinity,name:"night",color:0x1d1440,alpha:0.17}
+];
+const blendSeconds = DATA.show?.palette?.blendSeconds ?? 8;
+const halfBlend = blendSeconds/2;
+
+function mixColor(from,to,progress) {
+  let color = 0;
+  for (let shift = 0; shift <= 16; shift += 8) {
+    const start = (from >> shift) & 255, end = (to >> shift) & 255;
+    color |= Math.round(start+(end-start)*progress) << shift;
+  }
+  return color;
+}
+
+Hoshikuzu.paletteAt = function paletteAt(world,overrideName) {
+  const {time} = world;
+  const forced = palettes.find(phase => phase.name === overrideName);
+  const index = palettes.findIndex(phase => time < phase.until);
+  const target = forced ?? palettes[index] ?? palettes.at(-1);
+  const {name,alpha:cap} = target;
+  let {color,alpha} = target;
+  if (!forced) {
+    const boundary = palettes.findIndex((phase,i) =>
+      i < palettes.length-1 && Math.abs(time-phase.until) < halfBlend);
+    if (boundary >= 0) {
+      const from = palettes[boundary], to = palettes[boundary+1];
+      const blend = (time-from.until+halfBlend)/blendSeconds;
+      color = mixColor(from.color,to.color,blend);
+      alpha = from.alpha+(to.alpha-from.alpha)*blend;
+    }
+  }
+  if (world.boss?.active) {
+    const pulse = (1+Math.sin(time*tau/DATA.animation.breathPeriod))/2;
+    alpha = name === "night" ? Math.max(cap-0.05,alpha-0.05*pulse) : alpha+0.03*pulse;
+  }
+  return {name,color,alpha:Math.min(alpha,cap)};
+};
+
 const GOLD = 0xd9a441;
 const INK = 0x3a2f2a;
 const slimeSize = 44;
@@ -244,18 +292,18 @@ class WorldView {
   createFieldDecor() {
     const scene = this.scene;
     this.kilns = DATA.field.obstacles.filter(({type}) => type === "kiln");
-    this.smoke = pool(scene,props.smokeCap,-5).map(image => ({
+    this.smoke = pool(scene,smokeCap,-5).map(image => ({
       image:image.setTexture("glow-dot").setTint(0xb6a399), bornAt:-Infinity, x:0, y:0
     }));
-    this.motes = pool(scene,props.motes,-4);
-    const [minSize,maxSize] = props.moteSize;
+    this.motes = pool(scene,motes,-4);
+    const [minSize,maxSize] = moteSize;
     for (let i = 0; i < this.motes.length; i++) {
       const size = minSize+(maxSize-minSize)*sample(4729*(i+1));
       this.motes[i].setTexture("glow-dot").setDisplaySize(size,size).setAlpha(0.68)
-        .setTint(0xffe3a1).setBlendMode(Phaser.BlendModes.ADD).setScrollFactor(props.moteParallax);
+        .setTint(0xffe3a1).setBlendMode(Phaser.BlendModes.ADD).setScrollFactor(moteParallax);
     }
     this.lanterns = scene.textures.exists("prop-lantern")
-      ? props.lanternPositions.map(({x,y}) => ({
+      ? lanternPositions.map(({x,y}) => ({
         glow:scene.add.image(x,y+32,"glow-dot").setDisplaySize(112,112).setTint(0xffad52)
           .setBlendMode(Phaser.BlendModes.ADD).setDepth(-6),
         image:scene.add.image(x,y,"prop-lantern").setOrigin(0.5,0).setDepth(-5)
@@ -264,17 +312,12 @@ class WorldView {
     for (const {image} of this.lanterns) image.setScale(64/image.height);
   }
 
-  syncFieldDecor(world) {
+  syncFieldDecor(world,paletteOverride) {
     const {time,width,height} = world;
     if (this.lanterns.length) {
-      const phases = P.tintPhases;
-      let index = 0;
-      while (index < phases.length-1 && time >= phases[index].until) index++;
-      const target = phases[index], previous = phases[index-1];
-      const blend = previous ? clamp((time-previous.until)/DATA.show.palette.blendSeconds,0,1) : 1;
-      const alpha = previous ? previous.alpha+(target.alpha-previous.alpha)*blend : target.alpha;
-      const glowAlpha = props.lanternGlowMax*clamp(alpha/phases[phases.length-1].alpha,0,1);
-      const sway = Math.sin(time/props.lanternPeriod*tau)*props.lanternSway;
+      const {alpha} = Hoshikuzu.paletteAt(world,paletteOverride);
+      const glowAlpha = lanternGlowMax*clamp(alpha/palettes.at(-1).alpha,0,1);
+      const sway = Math.sin(time/lanternPeriod*tau)*lanternSway;
       for (const {image,glow} of this.lanterns) {
         image.setRotation(sway);
         glow.setAlpha(glowAlpha);
@@ -282,12 +325,12 @@ class WorldView {
     }
 
     const ambient = !world.visual.reduced && this.qualityLevel < 2 && !this.densityLod;
-    if (time >= this.nextSmokeAt) {
-      const intervals = 1+Math.floor((time-this.nextSmokeAt)/props.smokeInterval);
-      this.nextSmokeAt += intervals*props.smokeInterval;
+    if (this.smoke.length && time >= this.nextSmokeAt) {
+      const intervals = 1+Math.floor((time-this.nextSmokeAt)/smokeInterval);
+      this.nextSmokeAt += intervals*smokeInterval;
       if (ambient) {
         for (const kiln of this.kilns) {
-          const puff = this.smoke.find(item => time-item.bornAt >= props.smokeLife);
+          const puff = this.smoke.find(item => time-item.bornAt >= smokeLife);
           if (!puff) break;
           puff.bornAt = time;
           puff.x = kiln.x;
@@ -297,20 +340,20 @@ class WorldView {
     }
     for (const puff of this.smoke) {
       const age = time-puff.bornAt;
-      if (!ambient || age >= props.smokeLife) {
+      if (!ambient || age >= smokeLife) {
         if (!ambient) puff.bornAt = -Infinity;
         puff.image.setVisible(false);
         continue;
       }
-      const progress = age/props.smokeLife;
-      display(puff.image,"glow-dot",puff.x,puff.y-age*props.smokeRise,24+44*progress,0.32*(1-progress));
+      const progress = age/smokeLife;
+      display(puff.image,"glow-dot",puff.x,puff.y-age*smokeRise,24+44*progress,0.32*(1-progress));
     }
     for (let i = 0; i < this.motes.length; i++) {
       const image = this.motes[i].setVisible(ambient);
       if (!ambient) continue;
       const phase = i*tau/this.motes.length;
-      const x = sample(13883*(i+1))*width+time*props.moteDrift;
-      const y = sample(27397*(i+1))*height+Math.sin(time/3+phase)*props.moteDrift;
+      const x = sample(13883*(i+1))*width+time*moteDrift;
+      const y = sample(27397*(i+1))*height+Math.sin(time/3+phase)*moteDrift;
       image.setPosition(Phaser.Math.Wrap(x,0,width),Phaser.Math.Wrap(y,0,height));
     }
   }
@@ -320,7 +363,7 @@ class WorldView {
       const enemy = world[landing.type], spawnedAt = world[landing.spawnKey];
       if (enemy?.entryLanded === true && landing.landed === false &&
           landing.enemy === enemy && landing.spawnedAt === spawnedAt) {
-        const {landRingStars,landRingSpeed} = DATA.show.intro;
+        const {landRingStars = 0,landRingSpeed = 0} = DATA.show?.intro ?? {};
         const count = Math.min(landRingStars,this.availableParticles());
         for (let i = 0; i < count; i++) {
           const particle = this.particles.emitParticleAt(enemy.x,enemy.y,1);
@@ -411,7 +454,7 @@ class WorldView {
     this.camera.preRender();
     this.particles.killAll();
     this.fountain.killAll();
-    this.nextSmokeAt = world.time+props.smokeInterval;
+    this.nextSmokeAt = world.time+smokeInterval;
     for (const puff of this.smoke) {
       puff.bornAt = -Infinity;
       puff.image.setVisible(false);
@@ -868,14 +911,14 @@ class WorldView {
     };
   }
 
-  render(world) {
+  render(world,paletteOverride) {
     this.updateQuality(performance.now());
     this.world = world;
     this.syncField(world);
     this.densityLod = this.densityLod
       ? world.enemies.used >= P.lodReleaseThreshold
       : world.enemies.used > P.lodThreshold;
-    this.syncFieldDecor(world);
+    this.syncFieldDecor(world,paletteOverride);
     const {visual,player} = world;
     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
     this.midbossGlow.clear();

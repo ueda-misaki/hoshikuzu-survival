@@ -1185,7 +1185,9 @@ try {
           const {hud} = Hoshikuzu.gameplay;
           return hud.bossIntro === null && !hud.introBanner.visible && !hud.introBands.visible && hud.frameTime;
         });
-        assert.ok((await expired.jsonValue())-startedAt >= show.intro.bannerLife*1000);
+        const lifetime = (await expired.jsonValue())-startedAt;
+        assert.ok(lifetime >= show.intro.bannerLife*1000);
+        assert.ok(lifetime <= (show.intro.bannerLife+0.6)*1000);
       }
       assert.deepEqual(await page.evaluate(() => Hoshikuzu.gameplay.hud.testIntroStarts),['midboss','boss']);
       assert.deepEqual(errors,[]);
@@ -1302,17 +1304,21 @@ try {
           return hud.phaseTintInfo;
         };
         try {
+          const halfBlend = DATA.show.palette.blendSeconds/2;
           return DATA.presentation.tintPhases.slice(0,-1).map(({until}) =>
-            [sample(until-0.1),sample(until+DATA.show.palette.blendSeconds/2),
-              sample(until+DATA.show.palette.blendSeconds)]);
+            [sample(until-halfBlend),sample(until-halfBlend/2),sample(until),sample(until+halfBlend)]);
         } finally {
           world.time = original;
         }
       });
-      for (const [index,[before,during,after]] of samples.entries()) {
+      for (const [index,[before,approaching,during,after]] of samples.entries()) {
         assert.deepEqual(before,phases[index]);
         assert.deepEqual(after,phases[index+1]);
+        assert.equal(approaching.name,before.name);
+        assert.equal(approaching.alpha,before.alpha);
+        assert.notEqual(approaching.color,before.color);
         assert.equal(during.name,after.name);
+        assert.ok(Math.abs(during.alpha-(before.alpha+after.alpha)/2) < 1e-6);
         assert.ok(during.alpha > before.alpha && during.alpha < after.alpha);
         assert.notEqual(during.color,before.color);
         assert.notEqual(during.color,after.color);
@@ -1323,9 +1329,77 @@ try {
     }
   });
 
-  await check('v13 result count-up settles and awards master and shokunin stamps',async () => {
+  await check('v13 boss tint stays within dusk and night caps',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      const samples = await page.evaluate(() => {
+        const {DATA,gameplay:{hud,world}} = Hoshikuzu;
+        const {time,boss} = world;
+        try {
+          world.boss = {active:true};
+          const phases = DATA.presentation.tintPhases;
+          return phases.slice(-2).map((_,index) => {
+            const start = phases[phases.length-3+index].until;
+            return Array.from({length:64},(_,i) => {
+              world.time = start+i/8;
+              hud.syncPhaseTint(world);
+              return hud.phaseTintInfo;
+            });
+          });
+        } finally {
+          Object.assign(world,{time,boss});
+        }
+      });
+      for (const [index,group] of samples.entries()) {
+        const {name,alpha:cap} = tintPhasesV13.at(index-2);
+        for (const sample of group) {
+          assert.equal(sample.name,name);
+          assert.ok(sample.alpha <= cap+1e-6,`${name} alpha ${sample.alpha} exceeds ${cap}`);
+          if (name === 'night') assert.ok(sample.alpha >= cap-0.05-1e-6);
+        }
+        if (name === 'night') assert.ok(group.some(sample => sample.alpha < cap-1e-6));
+      }
+      assert.deepEqual(errors,[]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v13 title keyboard selects and starts unlocked endless mode',async () => {
+    const {page,errors} = await pageFor();
+    let previousSave;
+    try {
+      previousSave = await page.evaluate(() => {
+        const {key} = Hoshikuzu.DATA.save;
+        const previous = localStorage.getItem(key);
+        const data = structuredClone(HoshikuzuSave.data);
+        data.endless.unlocked = true;
+        localStorage.setItem(key,JSON.stringify(data));
+        return previous;
+      });
+      await page.reload({waitUntil:'load'});
+      await wait(page,() => Hoshikuzu.gameplay?.title?.buttons.get('endless')?.enabled);
+      await page.keyboard.press('ArrowRight');
+      assert.equal((await state(page)).phase,'title');
+      await page.keyboard.press('Enter');
+      await wait(page,() => __hoshikuzuDebug.state.phase === 'playing' && __hoshikuzuDebug.state.mode === 'endless');
+      assert.deepEqual(errors,[]);
+    } finally {
+      if (previousSave !== undefined) {
+        await page.evaluate(previous => {
+          const {key} = Hoshikuzu.DATA.save;
+          if (previous === null) localStorage.removeItem(key);
+          else localStorage.setItem(key,previous);
+        },previousSave);
+      }
+      await page.close();
+    }
+  });
+
+  await check('v13 result count-up settles and awards master, keeper and shokunin stamps',async () => {
     for (const [phase,bossDefeated,id,label,record] of [
       ['clear',true,'master','窯元マイスター','生存 300.0秒 ／ 撃破 87体 ／ Lv 11'],
+      ['defeat',true,'keeper','窯守り','生存 176.5秒 ／ 撃破 87体 ／ Lv 11'],
       ['defeat',false,'shokunin','工房職人','生存 176.5秒 ／ 撃破 87体 ／ Lv 11']
     ]) {
       const {page,errors} = await pageFor('demo');
@@ -1337,6 +1411,16 @@ try {
             bossDefeated,midbossDefeated:true});
           setPhase(world,phase);
         },phase,bossDefeated);
+        const counting = await wait(page,() => {
+          const {DATA,gameplay:{hud}} = Hoshikuzu;
+          return hud.resultAge > 0 && hud.resultAge < DATA.show.bookend.countUpSeconds/2 &&
+            hud.resultText?.text;
+        });
+        const numbers = text => text.match(/\d+(?:\.\d+)?/g).map(Number);
+        const middle = numbers(await counting.jsonValue());
+        const final = numbers(record);
+        assert.equal(middle.length,final.length);
+        assert.ok(middle.every((value,index) => value < final[index]));
         await wait(page,() => {
           const {DATA,gameplay:{hud}} = Hoshikuzu;
           return hud.resultText && hud.resultAge >= DATA.show.bookend.countUpSeconds;
