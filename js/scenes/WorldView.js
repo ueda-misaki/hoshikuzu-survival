@@ -2,6 +2,7 @@
 
 {
 const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
+const props = DATA.show.props;
 const GOLD = 0xd9a441;
 const INK = 0x3a2f2a;
 const slimeSize = 44;
@@ -201,6 +202,7 @@ class WorldView {
     }).setDepth(8);
     this.fountain.reserve(particleLimit);
     this.createField();
+    this.createFieldDecor();
     this.burstIds = new Uint32Array(DATA.v4.burstCapacity);
     this.reset(world);
   }
@@ -237,6 +239,101 @@ class WorldView {
       const stars = Array.from({length:8},() => scene.add.image(x,y,"gold-particle").setDepth(6));
       return {id,index,x,y,marker,glow,stars};
     });
+  }
+
+  createFieldDecor() {
+    const scene = this.scene;
+    this.kilns = DATA.field.obstacles.filter(({type}) => type === "kiln");
+    this.smoke = pool(scene,props.smokeCap,-5).map(image => ({
+      image:image.setTexture("glow-dot").setTint(0xb6a399), bornAt:-Infinity, x:0, y:0
+    }));
+    this.motes = pool(scene,props.motes,-4);
+    const [minSize,maxSize] = props.moteSize;
+    for (let i = 0; i < this.motes.length; i++) {
+      const size = minSize+(maxSize-minSize)*sample(4729*(i+1));
+      this.motes[i].setTexture("glow-dot").setDisplaySize(size,size).setAlpha(0.68)
+        .setTint(0xffe3a1).setBlendMode(Phaser.BlendModes.ADD).setScrollFactor(props.moteParallax);
+    }
+    this.lanterns = scene.textures.exists("prop-lantern")
+      ? props.lanternPositions.map(({x,y}) => ({
+        glow:scene.add.image(x,y+32,"glow-dot").setDisplaySize(112,112).setTint(0xffad52)
+          .setBlendMode(Phaser.BlendModes.ADD).setDepth(-6),
+        image:scene.add.image(x,y,"prop-lantern").setOrigin(0.5,0).setDepth(-5)
+      }))
+      : [];
+    for (const {image} of this.lanterns) image.setScale(64/image.height);
+  }
+
+  syncFieldDecor(world) {
+    const {time,width,height} = world;
+    if (this.lanterns.length) {
+      const phases = P.tintPhases;
+      let index = 0;
+      while (index < phases.length-1 && time >= phases[index].until) index++;
+      const target = phases[index], previous = phases[index-1];
+      const blend = previous ? clamp((time-previous.until)/DATA.show.palette.blendSeconds,0,1) : 1;
+      const alpha = previous ? previous.alpha+(target.alpha-previous.alpha)*blend : target.alpha;
+      const glowAlpha = props.lanternGlowMax*clamp(alpha/phases[phases.length-1].alpha,0,1);
+      const sway = Math.sin(time/props.lanternPeriod*tau)*props.lanternSway;
+      for (const {image,glow} of this.lanterns) {
+        image.setRotation(sway);
+        glow.setAlpha(glowAlpha);
+      }
+    }
+
+    const ambient = !world.visual.reduced && this.qualityLevel < 2 && !this.densityLod;
+    if (time >= this.nextSmokeAt) {
+      const intervals = 1+Math.floor((time-this.nextSmokeAt)/props.smokeInterval);
+      this.nextSmokeAt += intervals*props.smokeInterval;
+      if (ambient) {
+        for (const kiln of this.kilns) {
+          const puff = this.smoke.find(item => time-item.bornAt >= props.smokeLife);
+          if (!puff) break;
+          puff.bornAt = time;
+          puff.x = kiln.x;
+          puff.y = kiln.y-kiln.h*0.28;
+        }
+      }
+    }
+    for (const puff of this.smoke) {
+      const age = time-puff.bornAt;
+      if (!ambient || age >= props.smokeLife) {
+        if (!ambient) puff.bornAt = -Infinity;
+        puff.image.setVisible(false);
+        continue;
+      }
+      const progress = age/props.smokeLife;
+      display(puff.image,"glow-dot",puff.x,puff.y-age*props.smokeRise,24+44*progress,0.32*(1-progress));
+    }
+    for (let i = 0; i < this.motes.length; i++) {
+      const image = this.motes[i].setVisible(ambient);
+      if (!ambient) continue;
+      const phase = i*tau/this.motes.length;
+      const x = sample(13883*(i+1))*width+time*props.moteDrift;
+      const y = sample(27397*(i+1))*height+Math.sin(time/3+phase)*props.moteDrift;
+      image.setPosition(Phaser.Math.Wrap(x,0,width),Phaser.Math.Wrap(y,0,height));
+    }
+  }
+
+  syncLandingRings(world) {
+    for (const landing of this.landings) {
+      const enemy = world[landing.type], spawnedAt = world[landing.spawnKey];
+      if (enemy?.entryLanded === true && landing.landed === false &&
+          landing.enemy === enemy && landing.spawnedAt === spawnedAt) {
+        const {landRingStars,landRingSpeed} = DATA.show.intro;
+        const count = Math.min(landRingStars,this.availableParticles());
+        for (let i = 0; i < count; i++) {
+          const particle = this.particles.emitParticleAt(enemy.x,enemy.y,1);
+          if (!particle) break;
+          const angle = i*tau/count;
+          particle.velocityX = Math.cos(angle)*landRingSpeed;
+          particle.velocityY = Math.sin(angle)*landRingSpeed;
+        }
+      }
+      landing.enemy = enemy;
+      landing.spawnedAt = spawnedAt;
+      landing.landed = enemy?.entryLanded;
+    }
   }
 
   syncField(world) {
@@ -314,6 +411,16 @@ class WorldView {
     this.camera.preRender();
     this.particles.killAll();
     this.fountain.killAll();
+    this.nextSmokeAt = world.time+props.smokeInterval;
+    for (const puff of this.smoke) {
+      puff.bornAt = -Infinity;
+      puff.image.setVisible(false);
+    }
+    for (const mote of this.motes) mote.setVisible(false);
+    this.landings = [
+      {type:"boss",spawnKey:"bossSpawnedAt"},
+      {type:"midboss",spawnKey:"midbossSpawnedAt"}
+    ];
     this.fountainCursor = 0;
     this.resetNumberGroups();
     this.qualityLevel = 0;
@@ -722,9 +829,13 @@ class WorldView {
     }
   }
 
-  emitParticles(emitter,count,x,y) {
+  availableParticles() {
     const limit = this.qualityLevel >= 2 ? particleLimit/2 : particleLimit;
-    const available = limit-this.particles.getAliveParticleCount()-this.fountain.getAliveParticleCount();
+    return limit-this.particles.getAliveParticleCount()-this.fountain.getAliveParticleCount();
+  }
+
+  emitParticles(emitter,count,x,y) {
+    const available = this.availableParticles();
     if (available > 0) emitter.explode(Math.min(count,available),x,y);
   }
 
@@ -764,6 +875,7 @@ class WorldView {
     this.densityLod = this.densityLod
       ? world.enemies.used >= P.lodReleaseThreshold
       : world.enemies.used > P.lodThreshold;
+    this.syncFieldDecor(world);
     const {visual,player} = world;
     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
     this.midbossGlow.clear();
@@ -838,6 +950,7 @@ class WorldView {
     this.sync(this.enemyShots,world.enemyShots.items,this.enemyShot);
     this.drawNumbers(world);
     this.drawFountains(world);
+    this.syncLandingRings(world);
     const attackAge = world.time-visual.attackAt;
     const attacking = attackAge < P.poseInterval;
     const attackPose = attacking && this.scene.textures.exists("player-pose2");
