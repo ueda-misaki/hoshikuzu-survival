@@ -4,6 +4,7 @@
 const H = Hoshikuzu;
 const {DATA, clamp} = H;
 const size = DATA.WORLD;
+const vibrationPatterns = DATA.juice?.vibrate ?? {hurt:[30],boss:[50,30,50]};
 const save = window.HoshikuzuSave;
 
 function localDate() {
@@ -92,6 +93,7 @@ class GameScene extends Phaser.Scene {
     this.renderWorld.reset(this.world);
     this.syncView();
     this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+    this.sound?.setLowHp(false);
     this.sound?.stopVoice();
     this.sound?.start(true);
     if (this.world.phase === "upgrade") this.sound?.playVoice("levelup");
@@ -111,6 +113,26 @@ class GameScene extends Phaser.Scene {
     const {voice} = save.data.settings;
     this.sound?.setVoiceEnabled(voice);
     return voice;
+  }
+
+  toggleVibration() {
+    save.settings = {vibrate:!save.settings.vibrate};
+    return save.settings.vibrate === true;
+  }
+
+  consumeHaptics(events) {
+    if (!events?.size) return;
+    try {
+      if (save.settings.vibrate !== true || typeof navigator.vibrate !== "function" ||
+          document.visibilityState !== "visible") return;
+      const pattern = events.has("boss") ? vibrationPatterns.boss :
+        events.has("hurt") ? vibrationPatterns.hurt : null;
+      if (pattern) navigator.vibrate(pattern);
+    } catch (error) {
+      H.recordError("vibrate",error);
+    } finally {
+      events.clear();
+    }
   }
 
   finishRun(world) {
@@ -263,6 +285,7 @@ class GameScene extends Phaser.Scene {
       const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
       this.previousTime = time;
       const world = this.world;
+      const previousHurtAt = world.player.hurtAt, previousBossDefeated = world.bossDefeated;
       this.syncView();
       H.updateVisualFrame(world,elapsed);
       if (world.phase === "playing" && !this.buildDetails) {
@@ -279,9 +302,21 @@ class GameScene extends Phaser.Scene {
         if (world.level !== level) this.sound?.playVoice("levelup");
         if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
       }
+      let haptics = world.haptics;
+      if (!haptics && (previousHurtAt !== world.player.hurtAt || previousBossDefeated !== world.bossDefeated)) {
+        haptics = new Set();
+        if (previousHurtAt !== world.player.hurtAt) haptics.add("hurt");
+        if (world.bossDefeated && !previousBossDefeated) haptics.add("boss");
+      }
+      this.consumeHaptics(haptics);
+      const {pickupCount} = world;
+      world.pickupCount = 0;
       if (this.sound) {
         try {
+          this.sound.setLowHp((world.phase === "playing" || world.phase === "upgrade") &&
+            world.heartbeatEnabled !== false && world.player.hp/world.player.maxHp < DATA.presentation.lowHp,world.time);
           if (world.soundEvents.delete("synergy")) world.soundEvents.add("level");
+          if (pickupCount > 0) this.sound.notePickups?.(pickupCount,world.time);
           this.sound.play(world.soundEvents);
         } catch (error) {
           world.soundEvents.clear();

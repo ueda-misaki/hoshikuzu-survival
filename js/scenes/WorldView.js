@@ -9,25 +9,32 @@ const particleLimit = 180;
 const numberLimit = 24;
 const numberWindow = 0.1;
 const frameWeight = 2/(30+1);
+const numberStyle = DATA.juice?.numbers ?? {popFrom:0.6,popTime:0.08,bigDamage:40,bigColor:"#d9a441",bigFontSize:17};
+const invulnBlink = DATA.juice?.invulnBlink ?? {};
 const enemyArt = {
   slime:{size:slimeSize,walk:"slime"},
   split:{size:slimeSize*1.3,walk:"slime",tint:"rgba(75,36,20,0.42)"},
   mini:{size:slimeSize*0.55,walk:"slime"},
   golem:{size:84,walk:"golem"},
+  charger:{size:46,pose:"enemy-charger"},
+  spitter:{size:50,pose:"enemy-spitter"},
+  splitgolem:{size:66,pose:"enemy-splitgolem"},
+  minigolem:{size:84*(DATA.enemies.minigolem?.radius ?? 12)/DATA.enemies.golem.radius,
+    pose:"enemy-golem",tint:"rgba(75,36,20,0.25)"},
   rice:{size:32},
   crow:{size:DATA.enemies.crow.size},
   midboss:{size:DATA.enemies.midboss.size},
   boss:{size:DATA.enemies.boss.size}
 };
 
-function bakeSplitTint(textures,pose) {
+function bakeSplitTint(textures,pose,tint) {
   if (!textures.exists(pose) || textures.exists(pose+"-split")) return;
   const source = textures.get(pose), image = source.getSourceImage();
   const texture = textures.createCanvas(pose+"-split",image.width,image.height);
   const ctx = texture.context;
   ctx.drawImage(image,0,0);
   ctx.globalCompositeOperation = "source-atop";
-  ctx.fillStyle = enemyArt.split.tint;
+  ctx.fillStyle = tint;
   ctx.fillRect(0,0,image.width,image.height);
   for (const name of source.getFrameNames()) {
     const {cutX,cutY,cutWidth,cutHeight} = source.get(name);
@@ -141,8 +148,9 @@ class WorldView {
       slime:scene.anims.get("enemy-slime-walk"),
       golem:scene.anims.get("enemy-golem-walk")
     };
-    bakeSplitTint(scene.textures,"enemy-slime");
-    bakeSplitTint(scene.textures,"enemy-slime-walk");
+    bakeSplitTint(scene.textures,"enemy-slime",enemyArt.split.tint);
+    bakeSplitTint(scene.textures,"enemy-slime-walk",enemyArt.split.tint);
+    bakeSplitTint(scene.textures,"enemy-golem",enemyArt.minigolem.tint);
     this.levelup = scene.add.image(0,0,"__WHITE").setDepth(10);
     this.enemies = pool(scene,DATA.limits.enemies,4);
     this.dissolves = pool(scene,DATA.limits.enemies,2);
@@ -318,6 +326,7 @@ class WorldView {
     this.boss = null;
     this.killedBoss = false;
     this.shake = 0;
+    this.shakeAmplitude = 0;
     this.densityLod = false;
     this.level = world.level;
     this.lastUltimate = null;
@@ -366,9 +375,13 @@ class WorldView {
     const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
     const blinkHz = DATA.enemies.boss.blinkHz;
     const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
-    const flash = enemy.flash > 0 || ((dashWarning || burstWarning) && bright);
-    let pose = walk?.key;
-    if (!walk) {
+    const charge = enemy.type === "charger" ? enemy.charge : null;
+    const chargeBright = charge?.phase === "windup" &&
+      Math.floor(world.time*(data.windupHz ?? 8)*2)%2 === 0;
+    if (charge?.phase === "dash") angle = clamp(charge.dx,-1,1)*animation.tilt;
+    const flash = enemy.flash > 0 || chargeBright || ((dashWarning || burstWarning) && bright);
+    let pose = walk?.key ?? art.pose;
+    if (!pose) {
       const preferred = enemyPose(world,enemy,phase);
       pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
     }
@@ -381,8 +394,17 @@ class WorldView {
     const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
     if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
       .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
-    display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
-      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+    let x = enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0);
+    let y = enemy.y+bob;
+    if (enemy.type === "spitter") {
+      const age = world.time-enemy.lastShotAt;
+      if (age >= 0 && age < 0.08) {
+        const recoil = 2*(1-age/0.08)/data.shotSpeed;
+        x -= enemy.lastShotVx*recoil;
+        y -= enemy.lastShotVy*recoil;
+      }
+    }
+    display(image,this.texture(key),x,y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
     if (this.whiteout && !flash && this.scene.textures.exists(pose+"-flash")) {
       const overlay = this.frost[this.frostUsed++];
       display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
@@ -393,7 +415,7 @@ class WorldView {
   dissolve(image,item) {
     const fade = item.life/P.dissolveLife;
     const art = enemyArt[item.type];
-    const pose = this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type];
+    const pose = art.pose ?? (this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type]);
     display(image,this.texture(pose+(item.elite ? "-elite" : art.tint ? "-split" : "")),item.x,item.y,
       art.size*(item.elite ? DATA.events.elite.scale : 1),fade,0,1+(1-fade)*(P.dissolveScale-1));
   }
@@ -437,7 +459,16 @@ class WorldView {
       text.damage = damage;
       text.setText(`−${damage}`);
     }
-    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life).setVisible(true);
+    const big = item.damage >= numberStyle.bigDamage;
+    if (text.bigDamage !== big) {
+      text.bigDamage = big;
+      text.setColor(big ? numberStyle.bigColor : "#3a2f2a");
+      text.setFontSize(big ? numberStyle.bigFontSize : DATA.feel.numbers.fontSize);
+    }
+    const age = Number.isFinite(item.hitAt) ? this.world.time-item.hitAt : DATA.feel.numbers.life-item.life;
+    const pop = clamp(age/numberStyle.popTime,0,1);
+    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life)
+      .setScale(numberStyle.popFrom+(1-numberStyle.popFrom)*pop).setVisible(true);
   }
 
   resetNumberGroups() {
@@ -758,9 +789,12 @@ class WorldView {
       if (!bossFlash) this.camera.flash(280,255,243,194,true);
       this.emitParticles(this.particles,32,x,y-18);
     }
-    if (world.shake > this.shake && !visual.reduced) {
+    if (world.shakeEnabled !== false && !visual.reduced &&
+        (world.shake > this.shake || (world.shake > 0 && world.shakeAmplitude > this.shakeAmplitude))) {
       this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+      this.shakeAmplitude = world.shakeAmplitude;
     }
+    if (world.shake <= 0) this.shakeAmplitude = 0;
     this.boss = world.boss;
     this.killedBoss = world.bossDefeated;
     this.level = world.level;
@@ -814,7 +848,9 @@ class WorldView {
       ? Math.sin(Math.PI*attackAge/P.poseInterval)*DATA.animation.bob : 0;
     const {squashLife,squashX,squashY} = DATA.animation;
     const hit = Math.max(0,1-(world.time-player.hurtAt)/squashLife);
-    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;
+    const blinkHz = invulnBlink.hz ?? 12;
+    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*blinkHz*2)%2
+      ? invulnBlink.minAlpha ?? invulnBlink.alphaMin ?? 0.35 : 1;
     display(this.player,this.texture(pose),x,y-attackBob,56,alpha,visual.tilt,
       1+(squashX-1)*hit,1+(squashY-1)*hit,frame);
     over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,

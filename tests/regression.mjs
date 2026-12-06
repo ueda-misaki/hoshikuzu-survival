@@ -13,14 +13,17 @@ const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
 const context = {};
 context.window = context;
 runInNewContext(load('js/data.js'),context);
-// v10 and v11 additions. Keep all pre-v10 weapon and evolution data in the v7 comparison.
-const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,
+// Exclude later additions explicitly so the v7 comparison still covers every original entry.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,
   ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
 assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
 for (const table of [balance.weapons,balance.evolutions]) {
   delete table.arare;
   delete table.okaki;
 }
+const enemyIdsV12 = ['charger','spitter','splitgolem','minigolem'];
+const enemiesV12 = Object.fromEntries(enemyIdsV12.map(id => [id,balance.enemies[id]]));
+for (const id of enemyIdsV12) delete balance.enemies[id];
 assert.deepStrictEqual(balance,baseline);
 console.log('PASS v7 balance snapshot');
 
@@ -117,6 +120,332 @@ function fieldPhysics(H = globalThis.Hoshikuzu) {
 const expectedFieldPhysics = {playerEntered:false,playerStopped:true,enemyEntered:false,enemyReached:true,
   chipped:true,broken:true,drops:3,values:[1,1,1]};
 
+function checkV12() {
+  assert.deepEqual(enemiesV12.charger,{
+    name:'堅焼きダッシュ',hp:26,speed:64,contact:10,dust:2,radius:14,size:46,
+    unlock:70,chance:0.06,range:340,windup:0.7,windupHz:8,dashSpeed:280,dashLife:0.55,
+    stun:0.3,rest:1.6,restSpeed:0.4
+  });
+  assert.deepEqual(enemiesV12.spitter,{
+    name:'醤油だれ壺',hp:34,speed:42,contact:8,dust:3,radius:16,size:50,
+    unlock:160,chance:0.06,near:220,far:300,fireInitial:1.6,fireInterval:3.6,fireRange:460,
+    shotSpeed:160,shotRadius:7,shotDamage:7,shotLife:3
+  });
+  assert.deepEqual(enemiesV12.splitgolem,{
+    name:'三つ割りゴーレム',hp:95,speed:30,contact:14,dust:4,radius:20,size:66,
+    unlock:130,chance:0.12,childCount:3,childOffset:16
+  });
+  assert.deepEqual(enemiesV12.minigolem,{
+    name:'小ゴーレム',hp:24,speed:36,contact:10,dust:1,radius:12
+  });
+  assert.deepEqual(juice.hitStop,{elite:0.05,ult:0.04});
+  assert.equal(juice.shake.eliteKill,3);
+  assert.equal(juice.shake.bossKill,10);
+  assert.equal(juice.numbers.bigColor,'#d9a441');
+  assert.deepEqual(juice.heartbeat,{
+    freq:55,firstLife:0.11,firstVolume:0.045,secondDelay:0.17,secondLife:0.09,secondVolume:0.032
+  });
+  console.log('PASS v12 enemy schema and feedback constants');
+
+  const H = context.Hoshikuzu;
+  const {step,dustSpeed,attractedSpeed} = H.DATA.simulation;
+  const still = {x:0,y:0}, noWeapons = new Map();
+  const sandbox = () => H.createWorld(WORLD.width,WORLD.height,() => 0.5);
+  const tick = world => H.simulate(world,step,still,noWeapons);
+  const near = (actual,expected,tolerance = 1e-8) =>
+    assert.ok(Math.abs(actual-expected) <= tolerance,`expected ${expected} ± ${tolerance}, got ${actual}`);
+  function checkPause(world, duration, amplitude) {
+    near(world.hitStop,duration,duration === 0 ? 0 : step);
+    if (amplitude !== undefined) {
+      assert.equal(world.shakeAmplitude,amplitude);
+      assert.equal(world.shake,H.DATA.feel.shake.life);
+    }
+    let accumulator = 0;
+    for (let i = 0; i < 30; i++) {
+      accumulator = H.advanceWorld(world,step,accumulator,() => still,noWeapons);
+      if (amplitude !== undefined) {
+        near(world.shake,Math.max(0,H.DATA.feel.shake.life-world.time+step));
+      }
+    }
+    near(world.hitStop,0);
+    near(world.pausedTime,duration);
+  }
+  for (const [type,options,duration,amplitude] of [
+    ['slime',undefined,0],
+    ['golem',H.eliteOptions,juice.hitStop.elite,juice.shake.eliteKill],
+    ['boss',undefined,0,juice.shake.bossKill]
+  ]) {
+    const world = sandbox();
+    const enemy = H.addEnemy(world,type,world.player.x+100,world.player.y,options);
+    world.commands.push(() => H.strike(world,enemy,enemy.hp));
+    tick(world);
+    assert.equal(enemy.active,false,type);
+    checkPause(world,duration,amplitude);
+  }
+  const ultimate = sandbox();
+  ultimate.enabled = new Map([['senbei',{level:H.DATA.maxLevel,evolved:true}]]);
+  ultimate.ult.charge = ultimate.ult.max;
+  tick(ultimate);
+  assert.equal(ultimate.ult.firedCount,1);
+  checkPause(ultimate,juice.hitStop.ult,juice.shake.ult);
+  assert.equal(ultimate.ult.firedCount,1);
+  console.log('PASS v12 hit-stop tiers, single-fire events and kill shakes');
+
+  const charger = enemiesV12.charger;
+  function windUp(world,x,y) {
+    const enemy = H.addEnemy(world,'charger',x,y);
+    tick(world);
+    assert.equal(enemy.charge.phase,'windup');
+    for (let i = 1; i <= Math.round(charger.windup/step); i++) {
+      tick(world);
+      assert.equal(enemy.x,x);
+      assert.equal(enemy.y,y);
+      assert.equal(enemy.charge.phase,i < Math.round(charger.windup/step) ? 'windup' : 'dash');
+    }
+    return enemy;
+  }
+  const open = sandbox();
+  Object.assign(open.player,{x:800,y:300});
+  const runner = windUp(open,500,300);
+  const {dx,dy} = runner.charge;
+  near(dx,1);
+  near(dy,0);
+  open.player.y += 150;
+  const dashSteps = Math.round(charger.dashLife/step);
+  for (let i = 1; i <= dashSteps; i++) {
+    tick(open);
+    near(runner.x,500+i*charger.dashSpeed*step);
+    near(runner.y,300);
+    assert.equal(runner.charge.dx,dx);
+    assert.equal(runner.charge.dy,dy);
+    assert.equal(runner.charge.phase,i < dashSteps ? 'dash' : 'rest');
+  }
+  assert.equal(runner.charge.timer,charger.rest);
+
+  const covered = sandbox();
+  const table = covered.field.obstacles.find(item => item.id === 'table1');
+  const edge = table.x-table.w/2;
+  Object.assign(covered.player,{x:table.x+table.w/2+35,y:table.y});
+  const blocked = windUp(covered,edge-70,table.y);
+  for (let i = 0; i < dashSteps && blocked.charge.phase === 'dash'; i++) {
+    tick(covered);
+    assert.ok(blocked.x+blocked.radius <= edge+1e-8);
+  }
+  assert.equal(blocked.charge.phase,'stun');
+  assert.equal(blocked.charge.timer,charger.stun);
+  near(blocked.x+blocked.radius,edge);
+  for (let i = 0; i < Math.round(charger.stun/step); i++) {
+    tick(covered);
+    assert.ok(blocked.x+blocked.radius <= edge+1e-8);
+  }
+  assert.equal(blocked.charge.phase,'rest');
+  assert.equal(blocked.charge.timer,charger.rest);
+  console.log('PASS v12 charger windup, fixed dash heading, timeout and table stun');
+
+  const split = sandbox();
+  const parent = H.addEnemy(split,'splitgolem',600,300);
+  H.strike(split,parent,parent.hp);
+  const children = split.enemies.items.filter(enemy => enemy.active);
+  assert.equal(children.length,3);
+  const angles = children.map(child => Math.atan2(child.y-parent.y,child.x-parent.x)).sort((a,b) => a-b);
+  const turn = 2*Math.PI;
+  for (let i = 0; i < angles.length; i++) {
+    near((angles[(i+1)%angles.length]-angles[i]+turn)%turn,turn/3);
+  }
+  console.log('PASS v12 splitgolem children are spaced 120 degrees apart');
+  for (const child of children) {
+    assert.equal(child.type,'minigolem');
+    near(Math.hypot(child.x-parent.x,child.y-parent.y),enemiesV12.splitgolem.childOffset);
+    H.strike(split,child,child.hp);
+  }
+  assert.equal(split.enemies.used,0);
+  console.log('PASS v12 splitgolem spawns three children and minigolem does not split');
+
+  for (const startDistance of [120,380]) {
+    const world = sandbox();
+    Object.assign(world.player,{x:600,y:300});
+    const enemy = H.addEnemy(world,'spitter',600+startDistance,300);
+    for (let i = 0; i < Math.round(5/step); i++) tick(world);
+    const distance = Math.hypot(enemy.x-world.player.x,enemy.y-world.player.y);
+    assert.ok(distance >= 200 && distance <= 320,`spitter distance from ${startDistance}: ${distance}`);
+  }
+  const shooting = sandbox();
+  Object.assign(shooting.player,{x:table.x+155,y:table.y});
+  const spitter = H.addEnemy(shooting,'spitter',edge-110,table.y);
+  const {fireInitial,fireInterval,shotLife} = enemiesV12.spitter;
+  for (let i = 0; i < Math.round(fireInitial/step); i++) tick(shooting);
+  const shot = shooting.enemyShots.items.find(item => item.active);
+  assert.ok(shot && shot.vx > 0,'spitter fires toward the table');
+  const firstShotAt = spitter.lastShotAt;
+  near(firstShotAt,fireInitial,step);
+  near(spitter.lastShotVx,shot.vx);
+  near(spitter.lastShotVy,shot.vy);
+  for (let i = 0; i < Math.round(shotLife/step) && shot.active; i++) {
+    assert.ok(shot.x+shot.radius <= edge+1e-8);
+    tick(shooting);
+  }
+  assert.equal(shot.active,false);
+  assert.ok(shot.life > 0,'table stops the shot before its lifetime expires');
+  near(shot.x+shot.radius,edge,enemiesV12.spitter.shotSpeed*step);
+  console.log('PASS v12 spitter spacing and enemy projectile cover');
+
+  for (let i = 0; i <= Math.ceil(fireInterval/step) && spitter.lastShotAt === firstShotAt; i++) tick(shooting);
+  near(spitter.lastShotAt-firstShotAt,fireInterval,step+1e-8);
+  console.log('PASS v12 spitter second shot follows fireInterval within one step');
+
+  const gems = sandbox();
+  const {player} = gems;
+  const distances = [player.magnet/2,player.magnet*0.9];
+  for (const distance of distances) {
+    H.dropDust(gems,{type:'slime',x:player.x+distance,y:player.y},1);
+  }
+  tick(gems);
+  const speeds = gems.dust.items.filter(gem => gem.active)
+    .map((gem,i) => (player.x+distances[i]-gem.x)/step);
+  assert.equal(speeds.length,2);
+  speeds.forEach((speed,i) =>
+    near(speed,dustSpeed+(attractedSpeed-dustSpeed)*(1-distances[i]/player.magnet)));
+  assert.ok(speeds[0] > speeds[1]);
+  console.log('PASS v12 gem speed grows toward the center of the pickup radius');
+
+  const batch = sandbox();
+  const {pickupRadius} = H.DATA.simulation;
+  const pickupDistance = pickupRadius+(dustSpeed+1)*step;
+  for (let i = 0; i < 3; i++) {
+    H.dropDust(batch,{type:'slime',x:batch.player.x+pickupDistance,y:batch.player.y},1);
+  }
+  tick(batch);
+  assert.equal(batch.pickupCount,3);
+  assert.equal(batch.dust.used,0);
+  assert.equal(batch.soundEvents.has('pickup'),true);
+
+  let audioTime = 0;
+  const frequencies = [];
+  const param = {setValueAtTime() {},exponentialRampToValueAtTime() {}};
+  runInNewContext(load('js/audio.js'),{
+    Hoshikuzu:H, Math:Object.assign(Object.create(Math),{random:() => 0.5}),
+    window:{AudioContext:class {
+      state = 'running';
+      get currentTime() { return audioTime; }
+      createGain() { return {gain:{...param},connect() {}}; }
+      createOscillator() {
+        return {frequency:{...param,setValueAtTime:hz => frequencies.push(hz)},
+          connect() {},start() {},stop() {}};
+      }
+    }}
+  },{filename:'audio.js'});
+  const sound = H.setupSound(error => assert.fail(error));
+  sound.start(false);
+  sound.notePickups(1,0);
+  sound.play(new Set(['pickup']));
+  audioTime += 0.1;
+  sound.notePickups(batch.pickupCount,batch.time);
+  sound.play(batch.soundEvents);
+  near(frequencies[1]/frequencies[0],2**(3/12));
+  audioTime += 0.1;
+  sound.notePickups(3,batch.time+juice.pickup.ladderWindow+step);
+  sound.play(new Set(['pickup']));
+  near(frequencies[2]/frequencies[0],2**(2/12));
+  console.log('PASS v12 three gems collected in one step advance the pickup pitch ladder');
+
+  const storage = new Map(), vibrations = [];
+  Object.assign(context,{
+    localStorage:{getItem:key => storage.get(key) ?? null,setItem:(key,value) => storage.set(key,value)},
+    Phaser:{Scene:class {}},
+    navigator:{vibrate:pattern => vibrations.push(Array.from(pattern))},
+    document:{visibilityState:'visible'}
+  });
+  for (const script of ['save','scenes/GameScene','scenes/TitleScene']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const api = context.HoshikuzuSave, {key,version} = save;
+  assert.equal(version,1);
+  const defaults = JSON.parse(JSON.stringify(api.load()));
+  assert.deepEqual(defaults.settings,{voice:true,vibrate:true});
+  const legacy = {...defaults,settings:{voice:false}};
+  storage.set(key,JSON.stringify(legacy));
+  assert.deepEqual({...api.load().settings},{voice:false,vibrate:true});
+  api.settings = {vibrate:false};
+  assert.deepEqual(JSON.parse(storage.get(key)).settings,{voice:false,vibrate:false});
+  assert.deepEqual({...api.load().settings},{voice:false,vibrate:false});
+
+  const future = JSON.stringify({...legacy,version:version+1});
+  storage.set(key,future);
+  assert.deepEqual({...api.load().settings},{voice:false,vibrate:true});
+  api.settings = {vibrate:false};
+  assert.equal(api.save(),false);
+  assert.equal(storage.get(key),future);
+  const broken = '{"dust":';
+  storage.set(key,broken);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.load())),defaults);
+  assert.ok([...storage].some(([id,value]) => id.startsWith(key+'-corrupt-') && value === broken));
+  assert.deepEqual(JSON.parse(storage.get(key)),defaults);
+  console.log('PASS v12 v1 save compatibility, future version and corrupt backup');
+
+  const gameplay = new H.GameScene();
+  for (const [vibrate,visibilityState,expected] of [
+    [false,'visible',[]], [true,'visible',[[30]]], [true,'hidden',[]]
+  ]) {
+    api.settings = {vibrate};
+    context.document.visibilityState = visibilityState;
+    const world = H.createGame(WORLD.width,WORLD.height,() => 0.5,{});
+    H.setPhase(world,'playing');
+    assert.equal(H.hurtPlayer(world,10),true);
+    assert.equal(world.haptics.has('hurt'),true);
+    gameplay.consumeHaptics(world.haptics);
+    assert.equal(world.haptics.size,0);
+    gameplay.consumeHaptics(world.haptics);
+    assert.deepEqual(vibrations.splice(0),expected);
+  }
+  console.log('PASS v12 vibration on damage follows settings and page visibility');
+
+  context.document.visibilityState = 'visible';
+  for (const events of [new Set(['boss','hurt']),new Set(['hurt','boss'])]) {
+    gameplay.consumeHaptics(events);
+    assert.equal(events.size,0);
+    assert.deepEqual(vibrations.splice(0),[juice.vibrate.boss]);
+  }
+  console.log('PASS v12 simultaneous boss and hurt vibrate once with the boss pattern');
+
+  const labels = [], actions = new Map();
+  const label = {setOrigin() { return this; },setAlign() { return this; },
+    setWordWrapWidth() { return this; },setY() { return this; },setFontSize() { return this; },setText() {}};
+  H.label = (scene,x,y,text) => { labels.push(text); return label; };
+  H.button = (scene,group,id,x,y,w,h,caption,action) => {
+    actions.set(id,action);
+    return {background:{disableInteractive() {}},group:{setAlpha() {}}};
+  };
+  const title = new H.TitleScene();
+  title.events = {once() {}};
+  title.add = {container:() => ({add() {}}),rectangle:() => ({setStrokeStyle() {}})};
+  title.textures = {exists:() => false};
+  title.create({gameplay:{world:{phase:'title'}}});
+  assert.ok(labels.includes('Ver 2.3.0'));
+  console.log('PASS v12 title scene emits the Ver 2.3.0 label');
+
+  runInNewContext(load('js/scenes/DemoPanel.js'),context,{filename:'DemoPanel.js'});
+  const panel = Object.assign(Object.create(H.DemoPanel.prototype),{
+    gameplay:{world:sandbox(),renderWorld:{}},
+    scene:{add:title.add,buttons:new Map()},
+    content:{removeAll() {},setVisible() {},add() {}},
+    expanded:true,enemyIds:['slime'],enemyIndex:0
+  });
+  panel.open('events');
+  for (const type of enemyIdsV12) actions.get('demo-'+type)();
+  const hp = panel.world.player.hp;
+  actions.get('demo-hurt')();
+  tick(panel.world);
+  assert.deepEqual(Array.from(panel.world.enemies.items.filter(enemy => enemy.active),enemy => enemy.type),enemyIdsV12);
+  assert.equal(panel.world.player.hp,hp-H.DATA.enemies.slime.contact);
+  assert.equal(panel.world.haptics.has('hurt'),true);
+  console.log('PASS v12 demo event callbacks spawn all four enemies and preview damage');
+  delete H.label;
+  delete H.button;
+}
+
+runInNewContext(load('js/simulation.js'),context,{filename:'simulation.js'});
+checkV12();
+
 if (simulationOnly) {
   for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {
     let config;
@@ -145,7 +474,7 @@ if (simulationOnly) {
     addEventListener:events.addEventListener.bind(events),
     dispatchEvent:events.dispatchEvent.bind(events)
   });
-  for (const script of ['diagnostics','simulation','selftest']) {
+  for (const script of ['diagnostics','selftest']) {
     runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
   }
   const H = context.Hoshikuzu;
@@ -348,7 +677,8 @@ if (simulationOnly) {
   assert.equal(world.phase,'clear');
   assert.equal(world.time,300);
   assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
-  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240');
+  assert.deepEqual(results.filter(result => !result.passed),[]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants');
   process.exit(0);
 }
 
@@ -756,14 +1086,34 @@ try {
     await page.close();
   });
 
-  await check('v9 title version and renderer',async () => {
+  await check('v12 demo spawns the new enemies and previews damage feedback',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      await tap(page,'tab-events');
+      await waitForDemoTab(page,'events',[...enemyIdsV12.map(id => 'demo-'+id),'demo-hurt']);
+      for (const type of enemyIdsV12) {
+        await tap(page,'demo-'+type);
+        await wait(page,type => Hoshikuzu.gameplay.world.enemies.items.some(enemy =>
+          enemy.active && enemy.type === type),type);
+      }
+      const before = (await state(page)).hp;
+      await tap(page,'demo-hurt');
+      await wait(page,before => __hoshikuzuDebug.state.hp < before,before);
+      assert.deepEqual(errors,[]);
+      assert.equal(await banner(page),false);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v12 title version and renderer',async () => {
     const {page} = await pageFor();
     await wait(page,() => __hoshikuzuDebug.button('start'));
     const display = await page.evaluate(() => ({
       renderer:__hoshikuzuDebug.state.renderer,
       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
       version:Hoshikuzu.gameplay.title.children.list.some(group =>
-        group.list?.some(child => child.text === 'Ver 2.2.1'))
+        group.list?.some(child => child.text === 'Ver 2.3.0'))
     }));
     assert.equal(display.renderer,display.expected);
     assert.equal(display.version,true);
@@ -805,7 +1155,7 @@ try {
       version:result.version,dust:0,totalDust:0,
       nodes:Object.fromEntries(Object.keys(meta.nodes).map(id => [id,0])),
       stats:{runs:0,clears:0,deaths:0,bestTime:0},
-      endless:{unlocked:false,records:[]},settings:{voice:true}
+      endless:{unlocked:false,records:[]},settings:{voice:true,vibrate:true}
     });
     assert.deepEqual(result.mods,{speedMul:1,magnetAdd:0,hpAdd:0,xpMul:1,
       armorMul:1,startLevel:0,revive:false,ultRateMul:1});
@@ -1206,9 +1556,9 @@ try {
     assert.equal(s.phase,'clear',s.report);
     assert.equal(s.time,300);
     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
-    assert.equal(s.selftest.length,109);
+    assert.equal(s.selftest.length,112);
     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
-    assert.match(s.report,/109\/109 PASS/);
+    assert.match(s.report,/112\/112 PASS/);
     assert.deepEqual(errors,[]);
     assert.equal(await banner(page),false);
     await capture(page,'selftest-390x844');

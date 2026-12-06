@@ -49,6 +49,12 @@ function setupSound(recordError) {
   let mix = MIX.calm, automaticMix = MIX.calm, hatBuffer, noiseBuffer;
   let musicRequested = false, fileLoad, fileBuffers, bombLoad, bombBuffer;
   let automaticPhase = "normal", forcedPhase = null;
+  const pickupConfig = Hoshikuzu.DATA?.juice?.pickup ?? {ladderWindow:1,ladderMaxStep:8};
+  const vignettePeriod = Hoshikuzu.DATA?.presentation?.vignettePeriod ?? 1.2;
+  const heartbeat = Hoshikuzu.DATA?.juice?.heartbeat ??
+    {freq:55,firstLife:0.11,firstVolume:0.045,secondDelay:0.17,secondLife:0.09,secondVolume:0.032};
+  let pickupStep = 0, lastPickupAt = -Infinity, heartbeatCycle;
+  const heartbeatVoices = [];
   const voiceConfig = Hoshikuzu.DATA?.voice;
   const voiceIds = Object.keys(voiceConfig?.lines ?? {});
   const voiceBuffers = new Map(), voiceLoads = new Map(), lastVoice = new Map();
@@ -89,7 +95,7 @@ function setupSound(recordError) {
     oscillator.frequency.setValueAtTime(from,time);
     oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
     playSource(oscillator,bus,active,time,life,volume);
-    return true;
+    return oscillator;
   }
 
   function hat(time) {
@@ -277,6 +283,8 @@ function setupSound(recordError) {
       latestVoice = voiceRequest;
       stopVoice();
       for (const voice of voices) voice.stop();
+      heartbeatVoices.length = 0;
+      heartbeatCycle = undefined;
       stopPlayback();
     } else {
       schedulePlayback();
@@ -303,7 +311,9 @@ function setupSound(recordError) {
   }
 
   function playEffect(effect,time) {
-    const pitch = jitter(SE_PITCH_JITTER), volume = effect.volume*jitter(SE_VOLUME_JITTER);
+    let pitch = jitter(SE_PITCH_JITTER);
+    const volume = effect.volume*jitter(SE_VOLUME_JITTER);
+    if (effect === SOUND_EFFECTS.pickup) pitch *= 2**(pickupStep/12);
     if (effect.wave) {
       tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
     }
@@ -422,6 +432,34 @@ function setupSound(recordError) {
       updateMix();
     },
     layerState() { return {...enabled}; },
+    notePickups(count,worldTime) {
+      if (count <= 0) return;
+      const elapsed = worldTime-lastPickupAt;
+      const {ladderWindow,ladderMaxStep} = pickupConfig;
+      const step = elapsed >= 0 && elapsed <= ladderWindow ? pickupStep+count : count-1;
+      pickupStep = Math.min(step,ladderMaxStep);
+      lastPickupAt = worldTime;
+    },
+    setLowHp(active,worldTime) {
+      if (!active || muted || audio?.state !== "running") {
+        for (const source of heartbeatVoices) {
+          if (source && voices.has(source)) source.stop();
+        }
+        heartbeatVoices.length = 0;
+        heartbeatCycle = undefined;
+        return;
+      }
+      const cycle = Math.floor(worldTime/vignettePeriod);
+      const previous = heartbeatCycle;
+      heartbeatCycle = cycle;
+      if (previous === undefined || cycle <= previous || !effectRoom(2)) return;
+      const now = audio.currentTime;
+      const {freq,firstLife,firstVolume,secondDelay,secondLife,secondVolume} = heartbeat;
+      heartbeatVoices.splice(0,heartbeatVoices.length,
+        tone(master,voices,"sine",freq,freq,now,firstLife,firstVolume),
+        tone(master,voices,"sine",freq,freq,now+secondDelay,secondLife,secondVolume)
+      );
+    },
     stopMusic,
     toggle,
     playVoice,

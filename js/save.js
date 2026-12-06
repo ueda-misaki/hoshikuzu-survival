@@ -3,13 +3,14 @@
 ((root) => {
   const {save: {key, version, recordsMax}, meta: {nodes}} = root.Hoshikuzu.DATA;
   const migrations = new Map();
+  const hasOwn = (object,key) => Object.prototype.hasOwnProperty.call(object,key);
   const nodeIds = Object.keys(nodes);
   const defaults = () => ({
     version, dust:0, totalDust:0,
     nodes:Object.fromEntries(nodeIds.map(id => [id,0])),
     stats:{runs:0, clears:0, deaths:0, bestTime:0},
     endless:{unlocked:false, records:[]},
-    settings:{voice:true}
+    settings:{voice:true,vibrate:true}
   });
   const nonnegative = value => Number.isFinite(value) && value >= 0;
   const count = value => Number.isSafeInteger(value) && value >= 0;
@@ -21,10 +22,16 @@
     nonnegative(data.stats.bestTime) && typeof data.endless?.unlocked === "boolean" &&
     Array.isArray(data.endless.records) && data.endless.records.length <= recordsMax &&
     data.endless.records.every((rec,i,records) => validRecord(rec) && (!i || records[i-1].seconds >= rec.seconds)) &&
-    typeof data.settings?.voice === "boolean";
+    typeof data.settings?.voice === "boolean" &&
+    (!hasOwn(data.settings,"vibrate") || typeof data.settings.vibrate === "boolean");
+
+  function normalizeSettings(data) {
+    if (typeof data.settings.vibrate !== "boolean") data.settings.vibrate = true;
+    return data;
+  }
 
   function readOnlyView(parsed) {
-    const view = valid({...parsed,version}) ? parsed : defaults();
+    const view = valid({...parsed,version}) ? normalizeSettings(parsed) : defaults();
     for (const record of view.endless.records) Object.freeze(record);
     Object.freeze(view.endless.records);
     Object.freeze(view.endless);
@@ -54,8 +61,13 @@
     get data() { return data; },
     get settings() { return data.settings; },
     set settings(value) {
-      if (readOnly || typeof value?.voice !== "boolean") return;
-      data.settings = {voice:value.voice};
+      if (readOnly) return;
+      const {voice,vibrate} = value ?? {};
+      if (typeof voice !== "boolean" && typeof vibrate !== "boolean") return;
+      data.settings = {
+        voice:typeof voice === "boolean" ? voice : data.settings.voice,
+        vibrate:typeof vibrate === "boolean" ? vibrate : data.settings.vibrate
+      };
       api.save();
     },
     load() {
@@ -76,7 +88,7 @@
           if (parsed?.version !== before+1) throw new Error("Invalid save migration");
         }
         if (!valid(parsed)) throw new Error("Invalid save data");
-        return data = parsed;
+        return data = normalizeSettings(parsed);
       } catch {
         data = defaults();
         try {
@@ -123,7 +135,7 @@
       return true;
     },
     buy(id) {
-      if (readOnly || !Object.hasOwn(nodes,id)) return false;
+      if (readOnly || !hasOwn(nodes,id)) return false;
       const level = data.nodes[id];
       const {max,costs} = nodes[id];
       if (level >= max || data.dust < costs[level]) return false;
