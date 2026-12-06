@@ -1,0 +1,2468 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i11-integ
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24a3c-b7b0-77b3-b61f-c3fb4f1eea79
+--------
+user
+# Codex 指示書 82 — GPT 独立レビュー指摘の修正 (Issue #17、品質ループ第11回)
+
+あなたはこのリポジトリの実装者です。統合済みツリーで作業します。
+**コミットしないこと。** GPT (gpt-6.2-sol) の独立レビューで実在を確認した
+指摘を修正します。数値の正本は SCHEMA です。変更は下記の範囲に限ること。
+
+## 修正1 (Major): 回収ピッチラダーが複数回収を取りこぼす
+現状: collectDust は world.soundEvents (Set) に "pickup" を積むため、
+1フレームに複数ジェムを回収しても音側は1回しか数えられない。
+- js/simulation.js: createWorld に `pickupCount: 0` を追加し、collectDust が
+  ジェムを1つ回収するたびに +1 する。
+- js/scenes/GameScene.js: sound.play(world.soundEvents) の前に、
+  world.pickupCount > 0 なら sound.notePickups(world.pickupCount, world.time)
+  を呼び、world.pickupCount を 0 に戻す（音が無い場合も戻すこと）。
+- js/audio.js: notePickups(count, worldTime) を公開する。意味論:
+  前回の回収バッチから juice.pickup.ladderWindow 秒以内なら
+  pickupStep = min(pickupStep + count, ladderMaxStep)、窓を超えていれば
+  pickupStep = min(count - 1, ladderMaxStep)（バッチ内の2個目以降が
+  段階を上げる）。playEffect の pickup 経路は従来通り pickupStep を
+  使う。notePickups が無いモック等では壊れないこと。
+
+## 修正2 (Major): シェイクのカメラ再発火（強いイベントの取りこぼし）
+js/scenes/WorldView.js: 現在は world.shake が前回描画値より大きい時だけ
+camera.shake を呼ぶため、同タイマーでより大きな amplitude のイベントが
+来ると画面に反映されない場合がある。現在のカメラシェイクに使った
+amplitude を保持し、「world.shake > 0 かつ world.shakeAmplitude が
+保持値より大きい」場合も再発火するようにする。既存の発火条件は維持する。
+
+## 修正3 (Minor): ダメージ数字の金色が CSS 色でない
+- js/data.js: juice.numbers.bigColor を 0xd9a441 → "#d9a441" (文字列) にする。
+- SCHEMA.md「手触り (v12)」と tests/regression.mjs の該当リテラルを同期する。
+
+## 修正4 (Minor): charger の点滅が windupHz を読んでいない
+js/scenes/WorldView.js: charger の予告点滅で `data.blinkHz ?? 8` と
+なっている箇所を `data.windupHz ?? 8` にする（boss 側の blinkHz は触らない）。
+
+## 修正5 (Minor): 心拍の定数を juice へ
+- js/data.js: juice.heartbeat を追加する:
+  {freq:55, firstLife:0.11, firstVolume:0.045, secondDelay:0.17,
+  secondLife:0.09, secondVolume:0.032}（現行の audio.js ハードコード値）。
+- js/audio.js: setLowHp の該当数値を juice.heartbeat から読む
+  （フォールバックは現行値と同じ）。
+- SCHEMA.md「手触り (v12)」に heartbeat の行を追記し、
+  tests/regression.mjs の juice 照合に追随させる。
+
+## 修正6 (Minor): バイブレーションの同フレーム優先順位
+js/scenes/GameScene.js: consumeHaptics で "boss" と "hurt" が同時に
+ある場合は boss のパターンだけを1回呼ぶ（hurt で上書きしない）。
+
+## 修正7 (Minor): ジェムの回収判定と移動速度の不一致
+js/simulation.js: collectDust で、そのステップの実効速度
+（attracted なら attractedSpeed、通常は SCHEMA の補間速度）を一度だけ
+計算し、回収判定 (pickupRadius + speed*dt) と移動の両方に使う。
+
+## 修正8 (Minor/perf): spitter の反動が敵弾プールを走査している
+- js/simulation.js: spitter が発射する瞬間に enemy.lastShotAt = world.time、
+  enemy.lastShotVx/Vy = 弾の初速ベクトルを記録する。
+- js/scenes/WorldView.js: 反動の計算を world.enemyShots の走査から
+  lastShotAt/lastShotVx/lastShotVy の参照に置き換える（反動の見た目:
+  発射後 0.08秒で最大2px相当、従来の計算結果と同等に保つこと）。
+
+## 修正9 (堅牢性): save.js の Object.hasOwn
+js/save.js: Object.hasOwn の使用箇所を、ローカルヘルパ
+（Object.prototype.hasOwnProperty.call）経由に置き換える。
+意味論は変えない。
+
+## 回帰の追加 (tests/regression.mjs の v12 節)
+- ラダー複数回収: 1ステップで3ジェム回収すると pickupCount が3に
+  なり、音側の段階が3個分進む（モックで検証できる形でよい）。
+- バイブレーション優先: "boss" と "hurt" が同時に積まれた場合、
+  navigator.vibrate への呼び出しは boss パターンの1回だけ。
+- 分裂の角度: splitgolem の子3体が等角度（120度間隔）に配置される。
+- spitter の発射間隔: 2発目の発射が初発から fireInterval 後
+  (±1ステップ) に来る。
+
+## 検証（実施して報告すること）
+- `node tests/regression.mjs --simulation` が全て PASS すること。
+- `node --check` を変更した全 JS に通す。
+- git diff のファイル一覧（許可範囲: js/data.js, js/simulation.js,
+  js/scenes/GameScene.js, js/scenes/WorldView.js, js/audio.js,
+  js/save.js, SCHEMA.md, tests/regression.mjs）。
+
+## 報告に含めること
+- 修正ごとの変更要約と、追加した回帰チェックの結果。
+
+codex
+PLAN.md と SCHEMA.md を確認し、指定された8ファイルの範囲で9件の修正と回帰チェックを進めます。
+exec
+/bin/bash -lc "git status --short
+rg -n 'pickup|heartbeat|consumeHaptics|lastShake|blinkHz|enemyShots|hasOwn|spitter|splitgolem|手触り' js/{audio,data,simulation,save}.js js/scenes/{GameScene,WorldView}.js tests/regression.mjs SCHEMA.md PLAN.md
+ls -a" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 0ms:
+js/audio.js:11:  pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+js/audio.js:52:  const pickupConfig = Hoshikuzu.DATA?.juice?.pickup ?? {ladderWindow:1,ladderMaxStep:8};
+js/audio.js:54:  let pickupStep = 0, heartbeatCycle;
+js/audio.js:55:  const heartbeatVoices = [];
+js/audio.js:284:      heartbeatVoices.length = 0;
+js/audio.js:285:      heartbeatCycle = undefined;
+js/audio.js:314:    if (effect === SOUND_EFFECTS.pickup) {
+js/audio.js:315:      const previous = lastEffect.get("pickup") ?? -Infinity;
+js/audio.js:316:      pickupStep = time-previous <= pickupConfig.ladderWindow
+js/audio.js:317:        ? Math.min(pickupStep+1,pickupConfig.ladderMaxStep) : 0;
+js/audio.js:318:      pitch *= 2**(pickupStep/12);
+js/audio.js:433:      if (!Object.prototype.hasOwnProperty.call(enabled,name)) return;
+js/audio.js:440:        for (const source of heartbeatVoices) {
+js/audio.js:443:        heartbeatVoices.length = 0;
+js/audio.js:444:        heartbeatCycle = undefined;
+js/audio.js:448:      const previous = heartbeatCycle;
+js/audio.js:449:      heartbeatCycle = cycle;
+js/audio.js:452:      heartbeatVoices.splice(0,heartbeatVoices.length,
+js/scenes/GameScene.js:123:  consumeHaptics(events) {
+js/scenes/GameScene.js:182:          (key.length === 1 || key === "enter" || Object.prototype.hasOwnProperty.call(directions,key))) {
+js/scenes/GameScene.js:195:      if (!Object.prototype.hasOwnProperty.call(directions,key)) return;
+js/scenes/GameScene.js:312:      this.consumeHaptics(haptics);
+js/scenes/GameScene.js:316:            world.heartbeatEnabled !== false && world.player.hp/world.player.maxHp < DATA.presentation.lowHp,world.time);
+js/data.js:127:    spitter:{name:"醤油だれ壺", hp:34, speed:42, contact:8, dust:3, radius:16, size:50,
+js/data.js:130:    splitgolem:{name:"三つ割りゴーレム", hp:95, speed:30, contact:14, dust:4, radius:20, size:66,
+js/data.js:138:      warningShake:2, blinkHz:8, summonEvery:12, minMinions:4, maxMinions:6,
+js/data.js:161:  limits: {enemies:400, enemyShots:96, shots:256, dust:500},
+js/data.js:162:  simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, attractedSpeed:520, pickupRadius:12},
+js/data.js:169:    pickup:{ladderWindow:1.0, ladderMaxStep:8},
+js/scenes/WorldView.js:20:  spitter:{size:50,pose:"enemy-spitter"},
+js/scenes/WorldView.js:21:  splitgolem:{size:66,pose:"enemy-splitgolem"},
+js/scenes/WorldView.js:180:    this.enemyShots = pool(scene,DATA.limits.enemyShots,7);
+js/scenes/WorldView.js:375:    const blinkHz = DATA.enemies.boss.blinkHz;
+js/scenes/WorldView.js:376:    const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+js/scenes/WorldView.js:379:      Math.floor(world.time*(data.blinkHz ?? 8)*2)%2 === 0;
+js/scenes/WorldView.js:396:    let x = enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0);
+js/scenes/WorldView.js:398:    if (enemy.type === "spitter") {
+js/scenes/WorldView.js:402:      for (const shot of world.enemyShots.items) {
+js/scenes/WorldView.js:842:    this.sync(this.enemyShots,world.enemyShots.items,this.enemyShot);
+js/scenes/WorldView.js:855:    const blinkHz = invulnBlink.hz ?? 12;
+js/scenes/WorldView.js:856:    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*blinkHz*2)%2
+js/simulation.js:35:  spitter:"enemy-spitter",splitgolem:"enemy-splitgolem",minigolem:"enemy-golem"};
+js/simulation.js:140:    enemyShots:new Pool(DATA.limits.enemyShots), bombs:new Pool(DATA.items.bomb.capacity),
+js/simulation.js:179:  enemy.fireTimer = type === "spitter" ? DATA.enemies.spitter.fireInitial : 0;
+js/simulation.js:363:  if (enemy.type === "splitgolem") splitGolem(world,enemy);
+js/simulation.js:369:  const {childCount,childOffset} = DATA.enemies.splitgolem;
+js/simulation.js:1323:    world.enemyShots.clear();
+js/simulation.js:1647:    } else if (!enemy.dummy && enemy.type === "spitter") {
+js/simulation.js:1776:      world.enemyShots.clear();
+js/simulation.js:1795:  const shot = world.enemyShots.take();
+js/simulation.js:1819:  const {player,enemyShots} = world;
+js/simulation.js:1820:  if (!enemyShots.used) return;
+js/simulation.js:1822:    enemyShots.clear();
+js/simulation.js:1827:  if (enemyShots.used*satellites.length >= satelliteGridMinPairs) {
+js/simulation.js:1831:  for (const shot of enemyShots.items) {
+js/simulation.js:1834:      enemyShots.release(shot);
+js/simulation.js:1843:      enemyShots.release(shot);
+js/simulation.js:1846:      enemyShots.release(shot);
+js/simulation.js:1849:      enemyShots.release(shot);
+js/simulation.js:1929:      const {charger,split,splitgolem,spitter} = DATA.enemies;
+js/simulation.js:1935:        if (rolls(splitgolem)) type = "splitgolem";
+js/simulation.js:1936:        else if (rolls(spitter)) type = "spitter";
+js/simulation.js:2197:      world.soundEvents.add("pickup");
+js/simulation.js:2224:    world.soundEvents.add("pickup");
+js/simulation.js:2252:  const {dustSpeed,attractedSpeed,pickupRadius} = DATA.simulation;
+js/simulation.js:2259:    if (distance <= pickupRadius+baseSpeed*dt) {
+js/simulation.js:2262:      world.soundEvents.add("pickup");
+SCHEMA.md:32:## 手触り (feel) — 品質ループ第1回で追加（この表が正本）
+SCHEMA.md:261:| 焦げ玉（敵弾） | 速度 130 px/s、半径 8、ダメージ 10、寿命 2.8秒、誘導なし。プール上限 limits.enemyShots = 96。プレイヤー接触時は通常の無敵時間ルールを適用し、命中したら弾は消える |
+SCHEMA.md:770:## 手触り (v12) — 品質ループ第11回で追加（この節が juice の正本）
+SCHEMA.md:772:前提: v12 の手触り定数は新名前空間 `DATA.juice` に置く。v1 の
+SCHEMA.md:811:### 拾い心地 (juice.pickup)
+SCHEMA.md:816:- 回収 SE ラダー: 回収 SE (pickup) は、直前の回収から 1.0秒以内の
+SCHEMA.md:821:### 低HP心拍 (juice.heartbeat)
+SCHEMA.md:854:| spitter | 醤油だれ壺 | 34 | 42 | 8 | 3 | 16 | 160秒〜 (golem 置換) |
+SCHEMA.md:855:| splitgolem | 三つ割りゴーレム | 95 | 30 | 14 | 4 | 20 | 130秒〜 (golem 置換) |
+SCHEMA.md:858:- 表示サイズ: charger 46px / spitter 50px / splitgolem 66px /
+SCHEMA.md:863:  - type が golem なら: splitgolem.chance = 0.18 で splitgolem に置換。
+SCHEMA.md:864:    外れた場合のみ spitter.chance = 0.12 で spitter に置換する。
+SCHEMA.md:879:### spitter の行動 (enemies.spitter)
+SCHEMA.md:885:| 醤油弾 | 速度 175px/s、半径 7、ダメージ 7、寿命 3.0秒。敵弾プール (limits.enemyShots = 96) を共用し、障害物に当たると消滅する（v11 の敵弾遮蔽規則） |
+SCHEMA.md:888:### splitgolem / minigolem (enemies.splitgolem)
+SCHEMA.md:889:- splitgolem は撃破時に minigolem を 3体、撃破位置から半径 16px の
+SCHEMA.md:897:- (v12) splitgolem の撃破で生まれる minigolem は最大3体。
+SCHEMA.md:899:- (v12) spitter は静止したプレイヤーに対して、距離 200〜320px の
+SCHEMA.md:900:  帯から長時間 (5秒) 逸脱しない。spitter の弾は障害物と交差しない。
+tests/regression.mjs:24:const enemyIdsV12 = ['charger','spitter','splitgolem','minigolem'];
+tests/regression.mjs:129:  assert.deepEqual(enemiesV12.spitter,{
+tests/regression.mjs:134:  assert.deepEqual(enemiesV12.splitgolem,{
+tests/regression.mjs:242:  const parent = H.addEnemy(split,'splitgolem',600,300);
+tests/regression.mjs:248:    near(Math.hypot(child.x-parent.x,child.y-parent.y),enemiesV12.splitgolem.childOffset);
+tests/regression.mjs:252:  console.log('PASS v12 splitgolem spawns three children and minigolem does not split');
+tests/regression.mjs:257:    const enemy = H.addEnemy(world,'spitter',600+startDistance,300);
+tests/regression.mjs:260:    assert.ok(distance >= 200 && distance <= 320,`spitter distance from ${startDistance}: ${distance}`);
+tests/regression.mjs:264:  H.addEnemy(shooting,'spitter',edge-110,table.y);
+tests/regression.mjs:265:  const {fireInitial,shotLife} = enemiesV12.spitter;
+tests/regression.mjs:267:  const shot = shooting.enemyShots.items.find(item => item.active);
+tests/regression.mjs:268:  assert.ok(shot && shot.vx > 0,'spitter fires toward the table');
+tests/regression.mjs:275:  near(shot.x+shot.radius,edge,enemiesV12.spitter.shotSpeed*step);
+tests/regression.mjs:276:  console.log('PASS v12 spitter spacing and enemy projectile cover');
+tests/regression.mjs:291:  console.log('PASS v12 gem speed grows toward the center of the pickup radius');
+tests/regression.mjs:337:    gameplay.consumeHaptics(world.haptics);
+tests/regression.mjs:339:    gameplay.consumeHaptics(world.haptics);
+tests/regression.mjs:863:  await check('demo encounters: boss warning/descent/bar, rush, elite, crow and pickup',async () => {
+tests/regression.mjs:905:  await check('v8 demo buttons reach the simulation and bomb pickup detonates',async () => {
+js/save.js:25:    (!Object.hasOwn(data.settings,"vibrate") || typeof data.settings.vibrate === "boolean");
+js/save.js:137:      if (readOnly || !Object.hasOwn(nodes,id)) return false;
+PLAN.md:14:- 第1回の範囲は **見た目・手触り・音** のみ。コンテンツ量の拡張（ボス/イベント/敵種追加）は
+PLAN.md:22:- 手触りと音の追加仕様は SCHEMA.md の「手触り (feel)」「音 (sound)」節が正本。
+PLAN.md:429:  「瞬間瞬間の難易度は適度」の手触り。エスカレーションは両側（プレイヤーの力の
+PLAN.md:1066:## v12 変更 (2026-12-06、品質ループ第11回 — 手触り＋敵の種類 Ver 2.3.0)
+PLAN.md:1068:- 一次入力は小浜の選択（2026-12-06、Issue #17）: 「手触り＋敵の種類でいく」。
+PLAN.md:1069:  第10回終了時点の正直スコアは約86で、最低軸は手触り78（暫定）と
+PLAN.md:1073:  フィールド）は凍結。v12 の追加は新名前空間 `juice`（手触り定数）と
+PLAN.md:1080:- 設計柱との対応: 手触り→柱1（薙ぎ倒す爽快感の質そのもの）、
+PLAN.md:1084:A. 手触り (juice):
+PLAN.md:1125:   2. **spitter 醤油だれ壺**: プレイヤーとの距離を 220〜300px に
+PLAN.md:1128:   3. **splitgolem 三つ割りゴーレム**: 遅くて硬い。撃破で小ゴーレム
+PLAN.md:1138:     splitgolem 18%、外れたら spitter 22%。enemyIds の均等抽選には
+PLAN.md:1146:C. ?demo 追加: 新敵4種のスポーンボタン、手触り検証（被弾シミュレーション/
+PLAN.md:1151:   spitter の弾が木箱に遮られる / 分裂の瞬間が分かる / 低HP の
+PLAN.md:1182:| WS-ASSETS | `assets/`（新規: enemy-charger/spitter/splitgolem の原画 `assets/src/` と出荷 webp） | imagegen は公式 Codex |
+PLAN.md:1187:- sim が公開する手触りイベント: `world.haptics`（Set。"hurt" / "boss" を
+PLAN.md:1201:      splitgolem の分裂数/spitter の距離維持と弾の遮蔽/
+PLAN.md:1206:- [ ] ?demo に新敵スポーンと手触り検証の操作がある
+PLAN.md:1212:- [ ] スクショ: charger 予告/突進、spitter と遮蔽、分裂の瞬間、
+PLAN.md:1218:- [ ] 手触り軸のスコアは小浜の iPhone 実プレイまで暫定と明記する
+PLAN.md:1226:| spitter の弾で敵弾プールが枯渇する | 発射間隔と同時存在はプール上限 96 の既存規則に従う | 発射間隔を延ばす（新敵数値の範囲で調整可） |
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "sed -n '45,60p;300,328p;395,465p' js/audio.js
+sed -n '120,137p;286,329p' js/scenes/GameScene.js
+rg -n -i shake js/scenes/WorldView.js
+sed -n '395,423p' js/scenes/WorldView.js
+sed -n '133,151p;170,185p;1643,1675p;1790,1820p;2248,2282p' js/simulation.js
+sed -n '155,177p' js/data.js
+sed -n '790,838p' SCHEMA.md
+sed -n '1,40p;105,146p;227,352p' tests/regression.mjs
+rg -n 'selftest|chrom|playwright|--simulation|listen' tests/regression.mjs
+ls -a .logs .prompts
+head -30 js/save.js" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 56ms:
+
+function setupSound(recordError) {
+  let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+  let audio, master, music, resumePending = false, unavailable = false;
+  let mix = MIX.calm, automaticMix = MIX.calm, hatBuffer, noiseBuffer;
+  let musicRequested = false, fileLoad, fileBuffers, bombLoad, bombBuffer;
+  let automaticPhase = "normal", forcedPhase = null;
+  const pickupConfig = Hoshikuzu.DATA?.juice?.pickup ?? {ladderWindow:1,ladderMaxStep:8};
+  const vignettePeriod = Hoshikuzu.DATA?.presentation?.vignettePeriod ?? 1.2;
+  let pickupStep = 0, heartbeatCycle;
+  const heartbeatVoices = [];
+  const voiceConfig = Hoshikuzu.DATA?.voice;
+  const voiceIds = Object.keys(voiceConfig?.lines ?? {});
+  const voiceBuffers = new Map(), voiceLoads = new Map(), lastVoice = new Map();
+  let voiceBus, spoken, voiceEnabled = true, voiceRequest = 0, latestVoice = 0, resume;
+  const fileTracks = new Map();
+      const samples = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random()*2-1;
+    }
+    const source = audio.createBufferSource(), filter = audio.createBiquadFilter();
+    source.buffer = noiseBuffer;
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(layer.from*pitch,time);
+    filter.frequency.exponentialRampToValueAtTime(layer.to*pitch,time+layer.life);
+    playSource(source,master,voices,time,layer.life,volume,0.008,filter);
+  }
+
+  function playEffect(effect,time) {
+    let pitch = jitter(SE_PITCH_JITTER);
+    const volume = effect.volume*jitter(SE_VOLUME_JITTER);
+    if (effect === SOUND_EFFECTS.pickup) {
+      const previous = lastEffect.get("pickup") ?? -Infinity;
+      pickupStep = time-previous <= pickupConfig.ladderWindow
+        ? Math.min(pickupStep+1,pickupConfig.ladderMaxStep) : 0;
+      pitch *= 2**(pickupStep/12);
+    }
+    if (effect.wave) {
+      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
+    }
+    if (effect.repeatAt && effectRoom()) {
+      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time+effect.repeatAt,effect.life,volume);
+    }
+    if (effect.noise && effectRoom()) playNoise(effect.noise,time,pitch,volume);
+    if (effect.sub && effectRoom()) {
+      const {from,to,life} = effect.sub;
+                fileBuffers = Object.fromEntries(entries);
+              }, error => recordError("audio.music",error));
+          }
+          schedulePlayback();
+          musicTimer = setInterval(() => {
+            try {
+              schedulePlayback();
+            } catch (error) {
+              stopMusic();
+              recordError("audio.schedule",error);
+            }
+          },50);
+        }
+      } catch (error) {
+        resumePending = false;
+        recordError("audio.start",error);
+      }
+    },
+    async whenLoadsSettled() {
+      await Promise.all([fileLoad,bombLoad,...voiceLoads.values()]);
+    },
+    setIntensity(i, bossActive, timeSeconds = 0) {
+      const intensity = Math.max(0,Math.min(1,i));
+      automaticMix = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
+        : intensity >= COMBAT_INTENSITY ? MIX.combat : MIX.calm;
+      automaticPhase = bossActive ? "boss"
+        : timeSeconds >= TENSION_SECONDS || intensity >= TENSION_INTENSITY ? "tension" : "normal";
+      if (!fileBuffers) updateSynthMix();
+      updateFileMusic();
+    },
+    setPhase(name) {
+      if (name !== null && !PHASES.includes(name)) return;
+      forcedPhase = name;
+      if (!fileBuffers) updateSynthMix();
+      updateFileMusic();
+    },
+    phaseState,
+    setLayer(name,on) {
+      if (!Object.prototype.hasOwnProperty.call(enabled,name)) return;
+      enabled[name] = Boolean(on);
+      updateMix();
+    },
+    layerState() { return {...enabled}; },
+    setLowHp(active,worldTime) {
+      if (!active || muted || audio?.state !== "running") {
+        for (const source of heartbeatVoices) {
+          if (source && voices.has(source)) source.stop();
+        }
+        heartbeatVoices.length = 0;
+        heartbeatCycle = undefined;
+        return;
+      }
+      const cycle = Math.floor(worldTime/vignettePeriod);
+      const previous = heartbeatCycle;
+      heartbeatCycle = cycle;
+      if (previous === undefined || cycle <= previous || !effectRoom(2)) return;
+      const now = audio.currentTime;
+      heartbeatVoices.splice(0,heartbeatVoices.length,
+        tone(master,voices,"sine",55,55,now,0.11,0.045),
+        tone(master,voices,"sine",55,55,now+0.17,0.09,0.032)
+      );
+    },
+    stopMusic,
+    toggle,
+    playVoice,
+    stopVoice() {
+      latestVoice = voiceRequest;
+      stopVoice();
+    },
+    setVoiceEnabled(on) {
+      voiceEnabled = Boolean(on);
+    return save.settings.vibrate === true;
+  }
+
+  consumeHaptics(events) {
+    if (!events?.size) return;
+    try {
+      if (save.settings.vibrate !== true || typeof navigator.vibrate !== "function" ||
+          document.visibilityState !== "visible") return;
+      for (const event of events) {
+        const pattern = vibrationPatterns[event];
+        if (!pattern) continue;
+        try { navigator.vibrate(pattern); }
+        catch (error) { H.recordError("vibrate",error); }
+      }
+    } finally {
+      events.clear();
+    }
+  }
+      const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+      this.previousTime = time;
+      const world = this.world;
+      const previousHurtAt = world.player.hurtAt, previousBossDefeated = world.bossDefeated;
+      this.syncView();
+      H.updateVisualFrame(world,elapsed);
+      if (world.phase === "playing" && !this.buildDetails) {
+        const {level,reviveAt} = world;
+        const previousWarning = world.midboss?.burstWarnUntil;
+        this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+          this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+        const warning = world.midboss?.burstWarnUntil;
+        // Keep the encounter cue tied to midboss timing and play field telegraphs too.
+        world.soundEvents.delete("warn");
+        const fieldWarning = world.soundEvents.delete("fieldWarn");
+        if (fieldWarning || (warning > world.time && warning !== previousWarning)) world.soundEvents.add("warn");
+        this.updateSoundIntensity(time);
+        if (world.level !== level) this.sound?.playVoice("levelup");
+        if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
+      }
+      let haptics = world.haptics;
+      if (!haptics && (previousHurtAt !== world.player.hurtAt || previousBossDefeated !== world.bossDefeated)) {
+        haptics = new Set();
+        if (previousHurtAt !== world.player.hurtAt) haptics.add("hurt");
+        if (world.bossDefeated && !previousBossDefeated) haptics.add("boss");
+      }
+      this.consumeHaptics(haptics);
+      if (this.sound) {
+        try {
+          this.sound.setLowHp((world.phase === "playing" || world.phase === "upgrade") &&
+            world.heartbeatEnabled !== false && world.player.hp/world.player.maxHp < DATA.presentation.lowHp,world.time);
+          if (world.soundEvents.delete("synergy")) world.soundEvents.add("level");
+          this.sound.play(world.soundEvents);
+        } catch (error) {
+          world.soundEvents.clear();
+          H.recordError("audio.play",error);
+        }
+      } else world.soundEvents.clear();
+      this.renderWorld.render(world);
+      this.hud.sync(world,time,elapsed);
+      this.finishRun(world);
+    } catch (error) {
+      this.sound?.stopMusic();
+      H.recordError("frame",error,true);
+328:    this.shake = 0;
+396:    let x = enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0);
+799:    if (world.shakeEnabled !== false && world.shake > this.shake && !visual.reduced) {
+800:      this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+805:    this.shake = world.shake;
+      .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+    let x = enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0);
+    let y = enemy.y+bob;
+    if (enemy.type === "spitter") {
+      // The enemy-shot pool exposes velocity and life, so reconstruct the launch point.
+      const shotLife = data.shotLife ?? 3;
+      const shotSpeed = data.shotSpeed ?? 175;
+      for (const shot of world.enemyShots.items) {
+        if (!shot.active || shot.radius !== (data.shotRadius ?? 7)) continue;
+        const age = shotLife-shot.life;
+        if (age < 0 || age >= 0.08 || Math.abs(Math.hypot(shot.vx,shot.vy)-shotSpeed) > 0.01) continue;
+        const originX = shot.x-shot.vx*age, originY = shot.y-shot.vy*age;
+        if (Math.hypot(enemy.x-originX,enemy.y-originY) > enemy.radius) continue;
+        const recoil = 2*(1-age/0.08)/shotSpeed;
+        x -= shot.vx*recoil;
+        y -= shot.vy*recoil;
+        break;
+      }
+    }
+    display(image,this.texture(key),x,y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+    if (this.whiteout && !flash && this.scene.textures.exists(pose+"-flash")) {
+      const overlay = this.frost[this.frostUsed++];
+      display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
+        0.28,angle,sx,sy,frame);
+    }
+  }
+
+  dissolve(image,item) {
+    const fade = item.life/P.dissolveLife;
+      dissolves:new Pool(DATA.limits.enemies), trails:new Pool(presentation.trailCapacity),
+      notes:new Pool(presentation.noteCapacity), levelStars:new Pool(presentation.levelStars)
+    },
+    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+    midboss:null, midbossSpawnedAt:null, midbossDefeated:false,
+    linesWarnAt:null, linesStartedAt:null, linesSide:null, linesNextWave:Infinity, linesWavesLeft:0,
+    ringWarnAt:null, ringStartedAt:null,
+    enemyShots:new Pool(DATA.limits.enemyShots), bombs:new Pool(DATA.items.bomb.capacity),
+    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
+    lineCounts:{}, line:"", rushLine:"", healEffect:0,
+    crowWarnings:new Pool(DATA.limits.enemies),
+    bursts:new Pool(DATA.v4.burstCapacity),
+    levelup:{life:0,x:0,y:0},
+    secondWaves:new Pool(DATA.limits.shots),
+    heals:new Pool(DATA.limits.enemies),
+    enemies:new Pool(DATA.limits.enemies),
+    shots:new Pool(DATA.limits.shots, () => ({
+      hit:new Uint8Array(DATA.limits.enemies),
+      ghosts:Array.from({length:presentation.senbeiGhosts},() => ({x:0,y:0,angle:0}))
+  const stats = DATA.events.elite;
+  const scaleAt = world.mode === "endless" ? endlessHpScaleAt : hpScaleAt;
+  const maxHp = isBoss(type) ? hp*(options?.hpScale ?? 1) :
+    hp*scaleAt(world.time)*(elite ? stats.hpMultiplier : 1);
+  const angle = Math.atan2(world.player.y-y,world.player.x-x);
+  enemy.type = type;
+  enemy.index = index;
+  enemy.order = ++world.enemyOrder;
+  enemy.charge = type === "charger" ? {phase:"approach",timer:0,dx:0,dy:0} : null;
+  enemy.fireTimer = type === "spitter" ? DATA.enemies.spitter.fireInitial : 0;
+  enemy.strafeSign = enemy.order % 2 ? 1 : -1;
+  enemy.radius = radius*(elite ? stats.scale : 1);
+  enemy.x = x;
+  enemy.y = y;
+  enemy.vx = enemy.vy = 0;
+  enemy.hp = enemy.maxHp = maxHp;
+            charge.timer = 0;
+          }
+          break;
+      }
+    } else if (!enemy.dummy && enemy.type === "spitter") {
+      enemy.fireTimer -= dt;
+      if (enemy.fireTimer <= 1e-9) {
+        enemy.fireTimer += type.fireInterval;
+        if (distance <= type.fireRange) spawnEnemyShot(world,enemy,type,Math.atan2(dy,dx));
+      }
+      if (distance < type.near) {
+        directionX = -directionX;
+        directionY = -directionY;
+      } else if (distance <= type.far) {
+        [directionX,directionY] = [-directionY*enemy.strafeSign,directionX*enemy.strafeSign];
+      }
+    }
+    if (whiteout && !charging) speed *= DATA.ultimates.sugar.slowScale;
+    const beforeX = enemy.x, beforeY = enemy.y;
+    enemy.moveX = directionX*speed + (knockback ? enemy.vx : 0);
+    enemy.moveY = directionY*speed + (knockback ? enemy.vy : 0);
+    enemy.x += enemy.moveX*dt;
+    enemy.y += enemy.moveY*dt;
+    if (enemy.type === "crow" && (enemy.x < enemy.flightLeft-type.exitMargin || enemy.x > enemy.flightRight+type.exitMargin ||
+        enemy.y < enemy.flightTop-type.exitMargin || enemy.y > enemy.flightBottom+type.exitMargin)) {
+      world.enemies.release(enemy);
+      continue;
+    }
+    if (enemy.dummy || charging) {
+      enemy.x = clamp(enemy.x,enemy.radius,world.width-enemy.radius);
+      enemy.y = clamp(enemy.y,enemy.radius,world.height-enemy.radius);
+    }
+    if (enemy.type !== "crow") {
+  world.shakeAmplitude = world.shake > 0 ? Math.max(world.shakeAmplitude,amplitude) : amplitude;
+  world.shake = DATA.feel.shake.life;
+}
+
+function spawnEnemyShot(world, enemy, stats, angle) {
+  const shot = world.enemyShots.take();
+  if (!shot) return false;
+  Object.assign(shot,{x:enemy.x,y:enemy.y,vx:Math.cos(angle)*stats.shotSpeed,
+    vy:Math.sin(angle)*stats.shotSpeed,radius:stats.shotRadius,
+    damage:stats.shotDamage,life:stats.shotLife});
+  return true;
+}
+
+function updateMidbossBurst(world, enemy, stats) {
+  if (world.time >= enemy.nextBurst) {
+    enemy.burstWarnUntil = enemy.burstAt = enemy.nextBurst+stats.burstWarning;
+    enemy.nextBurst += stats.burstEvery;
+    world.soundEvents.add("warn");
+  }
+  if (world.time < enemy.burstAt) return;
+  enemy.burstAt = Infinity;
+  enemy.burstWarnUntil = 0;
+  const phase = world.random()*tau;
+  for (let i = 0; i < stats.burstCount; i++) {
+    if (!spawnEnemyShot(world,enemy,stats,phase+i*tau/stats.burstCount)) break;
+  }
+}
+
+function updateEnemyShots(world, dt) {
+  const {player,enemyShots} = world;
+  if (!enemyShots.used) return;
+}
+
+function collectDust(world, dt) {
+  const {player} = world;
+  const {dustSpeed,attractedSpeed,pickupRadius} = DATA.simulation;
+  for (const dust of world.dust.items) {
+    if (!dust.active) continue;
+    const dx = player.x-dust.x, dy = player.y-dust.y;
+    const distance = Math.hypot(dx,dy);
+    if (!dust.attracted && distance > player.magnet) continue;
+    const baseSpeed = dust.attracted ? attractedSpeed : dustSpeed;
+    if (distance <= pickupRadius+baseSpeed*dt) {
+      gainXp(world,dust.value,dust.xpValue);
+      world.dust.release(dust);
+      world.soundEvents.add("pickup");
+    } else {
+      const speed = dust.attracted ? attractedSpeed :
+        dustSpeed+(attractedSpeed-dustSpeed)*(1-distance/player.magnet);
+      const travel = speed*dt;
+      dust.x += dx/distance*travel;
+      dust.y += dy/distance*travel;
+    }
+  }
+}
+
+function xpNeeded(level) {
+  return DATA.growth.xpStart+(level-1)*DATA.growth.xpPerLevel;
+}
+
+const evolutionChoice = id => `evolve-${id}`;
+const evolutionChoices = weaponIds.map(evolutionChoice);
+const canEvolve = state => state?.level === DATA.maxLevel && !state.evolved;
+
+function checkLevel(world) {
+  const needed = xpNeeded(world.level);
+    spawnPoints:[[0,1.35],[30,1.26],[60,1.14],[90,1.00],[120,0.86],[150,0.74],
+      [180,0.62],[210,0.45],[240,0.35],[270,0.29],[300,0.25]],
+    hpPoints:[[0,1.00],[30,1.18],[60,1.38],[90,1.60],[120,1.85],[150,2.10],
+      [180,2.40],[210,2.72],[240,3.15],[270,3.60],[300,4.05]]},
+  growth: {xpStart:4, xpPerLevel:2, focusWeights:{3:3,4:4}, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},
+  maxLevel:5, damageMultiplier:1.25,
+  limits: {enemies:400, enemyShots:96, shots:256, dust:500},
+  simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, attractedSpeed:520, pickupRadius:12},
+  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+  juice: {
+    hitStop:{elite:0.05, ult:0.04},
+    shake:{eliteKill:3, bossKill:10, kiln:6, kilnRange:340, ult:3},
+    burstScale:{mediumRadius:20, largeRadius:40, small:1, medium:1.5, large:2},
+    numbers:{bigDamage:40, bigFontSize:17, bigColor:0xd9a441, popFrom:0.6, popTime:0.08},
+    pickup:{ladderWindow:1.0, ladderMaxStep:8},
+    ultPunch:{slowLife:0.25, slowRate:0.3},
+    invulnBlink:{hz:12, minAlpha:0.35},
+    vibrate:{hurt:[30], boss:[50,30,50]}
+  },
+  feel: {
+    killStop:0.04, golemStop:0.08, maxStop:0.09, hitFlash:0.08,
+    knockback:140, drumKnockback:320, knockbackTau:0.12,
+    stars:{capacity:400,min:8,max:14,lifeMin:0.35,lifeMax:0.6},
+| イベント | 振幅 |
+|---|---|
+| プレイヤー被弾 | 4px（既存 feel.shake のまま） |
+| エリート撃破 | 3px |
+| ボス撃破 | 10px |
+| 窯の噴火 | 6px（プレイヤーが窯中心から 340px 以内のときだけ） |
+| 奥義発動 | 3px |
+- 持続は既存 feel.shake.life (0.15秒) を共用する。複数イベントが
+  重なったら振幅は最大値を取る（既存 shakeWorld の規則）。
+
+### 撃破バーストのサイズ別スケール (juice.burstScale)
+- 敵半径で分類する: 小 (<20px): 星数 ×1.0 / 中 (20〜39px): ×1.5 /
+  大 (≥40px): ×2.0。初速も同じ倍率で上げる。基礎の星数は既存
+  feel.stars (8〜14)、プール上限 400 は不変。端数は切り捨て。
+
+### ダメージ数字 (juice.numbers)
+- 出現時スケールイン: 0.6→1.0 を 0.08秒。寿命/上昇速度/プールは
+  既存 feel.numbers のまま。
+- 大ヒット表示: ダメージ ≥ 40 の数字は金色 (#d9a441) ＋フォント
+  17px（通常 12px）で表示する。クリティカルの仕組みは無い（表示のみ）。
+
+### 拾い心地 (juice.pickup)
+- ジェム加速: 吸引半径内のジェムの速度は、プレイヤーまでの距離 d と
+  吸引半径 R で speed = dustSpeed + (attractedSpeed − dustSpeed)
+  × (1 − d/R) とする（中心ほど速い）。attracted フラグのジェムは
+  従来通り attractedSpeed 固定。
+- 回収 SE ラダー: 回収 SE (pickup) は、直前の回収から 1.0秒以内の
+  連続回収でピッチが半音ずつ上がる（倍率 2^(段/12)、最大8段）。
+  1.0秒を超えたら段は 0 に戻る。ラダーは audio.js の状態であり、
+  sim・回収判定には影響しない。
+
+### 低HP心拍 (juice.heartbeat)
+- HP 比率が presentation.lowHp (0.3) 未満の間、ビネットのパルス
+  周期 (presentation.vignettePeriod) に同期して心拍 SE を鳴らす
+  （低音サイン 55Hz の2連サンプ、音量は SE として控えめ）。
+  HP が回復して閾値を超えたら止まる。マスターミュートで止まる。
+
+### 被弾と無敵時間 (juice.invulnBlink)
+- 無敵時間中のプレイヤーは 12Hz で点滅し、不透明度の下限は 0.35。
+  無敵が終わったら即座に通常表示へ戻る。
+
+### 奥義パンチ (juice.ultPunch)
+- 奥義発動時に slowLife 0.25秒・slowRate 0.3 のスローモーションを
+  重ねる（既存の入力時間倍率の仕組みを使う）。ボス撃破スロー等と
+  重なった場合は残り時間が長い方を優先する。
+
+### バイブレーション (juice.vibrate / settings.vibrate)
+| イベント | パターン |
+|---|---|
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+// Exclude later additions explicitly so the v7 comparison still covers every original entry.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
+const enemyIdsV12 = ['charger','spitter','splitgolem','minigolem'];
+const enemiesV12 = Object.fromEntries(enemyIdsV12.map(id => [id,balance.enemies[id]]));
+for (const id of enemyIdsV12) delete balance.enemies[id];
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+assert.equal(passives.slots,4);
+assert.equal(passives.offerWeight,2);
+assert.deepStrictEqual(Object.entries(passives).filter(([,passive]) => passive.max)
+  .map(([id,{max,per}]) => [id,max,per]),[
+  ['might',5,0.08],['speed',5,0.04],['armor',5,0.93],['magnet',5,18],['hp',5,20],['xp',5,0.06]
+]);
+assert.deepStrictEqual(Object.values(kiwami).map(card => card.per),[1.03,1.02,15,10,1.03,1.06]);
+assert.deepStrictEqual(endlessGrowth,{dustPerStep:50,mightPerStep:0.01});
+assert.deepStrictEqual(Object.entries(synergies).map(([id,{weapon,passive,level}]) => [id,weapon,passive,level]),[
+  ['drillFlame','senbei','might',5],['bigSuction','vacuum','magnet',5],['noteEye','marimba','xp',5],
+  ['ironWall','okaki','armor',5],['sonicArare','arare','speed',5]
+    enemyEntered ||= inside(enemy,table);
+  }
+  const enemyReached = Math.hypot(enemy.x-player.x,enemy.y-player.y) <= 35;
+  world.enemies.release(enemy);
+
+  const crate = obstacle('crateE1');
+  Object.assign(player,{x:crate.x-70,y:crate.y,angle:0});
+  const before = world.dust.used;
+  H.fire(world,'laser',1);
+  const chipped = crate.alive && crate.hp === 8 && world.dust.used === before;
+  H.fire(world,'laser',1);
+  return {playerEntered,playerStopped,enemyEntered,enemyReached,chipped,broken:!crate.alive && crate.hp === 0,
+    drops:world.dust.used-before,values:[...world.dust.items].filter(gem => gem.active).map(gem => gem.value)};
+}
+
+const expectedFieldPhysics = {playerEntered:false,playerStopped:true,enemyEntered:false,enemyReached:true,
+  chipped:true,broken:true,drops:3,values:[1,1,1]};
+
+function checkV12() {
+  assert.deepEqual(enemiesV12.charger,{
+    name:'堅焼きダッシュ',hp:26,speed:64,contact:10,dust:2,radius:14,size:46,
+    unlock:70,chance:0.10,range:340,windup:0.6,windupHz:8,dashSpeed:300,dashLife:0.55,
+    stun:0.3,rest:1.6,restSpeed:0.4
+  });
+  assert.deepEqual(enemiesV12.spitter,{
+    name:'醤油だれ壺',hp:34,speed:42,contact:8,dust:3,radius:16,size:50,
+    unlock:160,chance:0.12,near:220,far:300,fireInitial:1.6,fireInterval:3.2,fireRange:460,
+    shotSpeed:175,shotRadius:7,shotDamage:7,shotLife:3
+  });
+  assert.deepEqual(enemiesV12.splitgolem,{
+    name:'三つ割りゴーレム',hp:95,speed:30,contact:14,dust:4,radius:20,size:66,
+    unlock:130,chance:0.18,childCount:3,childOffset:16
+  });
+  assert.deepEqual(enemiesV12.minigolem,{
+    name:'小ゴーレム',hp:24,speed:36,contact:10,dust:1,radius:12
+  });
+  assert.deepEqual(juice.hitStop,{elite:0.05,ult:0.04});
+  assert.equal(juice.shake.eliteKill,3);
+  assert.equal(juice.shake.bossKill,10);
+  console.log('PASS v12 enemy schema and feedback constants');
+
+  const H = context.Hoshikuzu;
+    tick(covered);
+    assert.ok(blocked.x+blocked.radius <= edge+1e-8);
+  }
+  assert.equal(blocked.charge.phase,'stun');
+  assert.equal(blocked.charge.timer,charger.stun);
+  near(blocked.x+blocked.radius,edge);
+  for (let i = 0; i < Math.round(charger.stun/step); i++) {
+    tick(covered);
+    assert.ok(blocked.x+blocked.radius <= edge+1e-8);
+  }
+  assert.equal(blocked.charge.phase,'rest');
+  assert.equal(blocked.charge.timer,charger.rest);
+  console.log('PASS v12 charger windup, fixed dash heading, timeout and table stun');
+
+  const split = sandbox();
+  const parent = H.addEnemy(split,'splitgolem',600,300);
+  H.strike(split,parent,parent.hp);
+  const children = split.enemies.items.filter(enemy => enemy.active);
+  assert.equal(children.length,3);
+  for (const child of children) {
+    assert.equal(child.type,'minigolem');
+    near(Math.hypot(child.x-parent.x,child.y-parent.y),enemiesV12.splitgolem.childOffset);
+    H.strike(split,child,child.hp);
+  }
+  assert.equal(split.enemies.used,0);
+  console.log('PASS v12 splitgolem spawns three children and minigolem does not split');
+
+  for (const startDistance of [120,380]) {
+    const world = sandbox();
+    Object.assign(world.player,{x:600,y:300});
+    const enemy = H.addEnemy(world,'spitter',600+startDistance,300);
+    for (let i = 0; i < Math.round(5/step); i++) tick(world);
+    const distance = Math.hypot(enemy.x-world.player.x,enemy.y-world.player.y);
+    assert.ok(distance >= 200 && distance <= 320,`spitter distance from ${startDistance}: ${distance}`);
+  }
+  const shooting = sandbox();
+  Object.assign(shooting.player,{x:table.x+155,y:table.y});
+  H.addEnemy(shooting,'spitter',edge-110,table.y);
+  const {fireInitial,shotLife} = enemiesV12.spitter;
+  for (let i = 0; i < Math.round(fireInitial/step); i++) tick(shooting);
+  const shot = shooting.enemyShots.items.find(item => item.active);
+  assert.ok(shot && shot.vx > 0,'spitter fires toward the table');
+  for (let i = 0; i < Math.round(shotLife/step) && shot.active; i++) {
+    assert.ok(shot.x+shot.radius <= edge+1e-8);
+    tick(shooting);
+  }
+  assert.equal(shot.active,false);
+  assert.ok(shot.life > 0,'table stops the shot before its lifetime expires');
+  near(shot.x+shot.radius,edge,enemiesV12.spitter.shotSpeed*step);
+  console.log('PASS v12 spitter spacing and enemy projectile cover');
+
+  const gems = sandbox();
+  const {player} = gems;
+  const distances = [player.magnet/2,player.magnet*0.9];
+  for (const distance of distances) {
+    H.dropDust(gems,{type:'slime',x:player.x+distance,y:player.y},1);
+  }
+  tick(gems);
+  const speeds = gems.dust.items.filter(gem => gem.active)
+    .map((gem,i) => (player.x+distances[i]-gem.x)/step);
+  assert.equal(speeds.length,2);
+  speeds.forEach((speed,i) =>
+    near(speed,dustSpeed+(attractedSpeed-dustSpeed)*(1-distances[i]/player.magnet)));
+  assert.ok(speeds[0] > speeds[1]);
+  console.log('PASS v12 gem speed grows toward the center of the pickup radius');
+
+  const storage = new Map(), vibrations = [];
+  Object.assign(context,{
+    localStorage:{getItem:key => storage.get(key) ?? null,setItem:(key,value) => storage.set(key,value)},
+    Phaser:{Scene:class {}},
+    navigator:{vibrate:pattern => vibrations.push(Array.from(pattern))},
+    document:{visibilityState:'visible'}
+  });
+  for (const script of ['save','scenes/GameScene','scenes/TitleScene']) {
+    runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+  }
+  const api = context.HoshikuzuSave, {key,version} = save;
+  assert.equal(version,1);
+  const defaults = JSON.parse(JSON.stringify(api.load()));
+  assert.deepEqual(defaults.settings,{voice:true,vibrate:true});
+  const legacy = {...defaults,settings:{voice:false}};
+  storage.set(key,JSON.stringify(legacy));
+  assert.deepEqual({...api.load().settings},{voice:false,vibrate:true});
+  api.settings = {vibrate:false};
+  assert.deepEqual(JSON.parse(storage.get(key)).settings,{voice:false,vibrate:false});
+  assert.deepEqual({...api.load().settings},{voice:false,vibrate:false});
+
+  const future = JSON.stringify({...legacy,version:version+1});
+  storage.set(key,future);
+  assert.deepEqual({...api.load().settings},{voice:false,vibrate:true});
+  api.settings = {vibrate:false};
+  assert.equal(api.save(),false);
+  assert.equal(storage.get(key),future);
+  const broken = '{"dust":';
+  storage.set(key,broken);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.load())),defaults);
+  assert.ok([...storage].some(([id,value]) => id.startsWith(key+'-corrupt-') && value === broken));
+  assert.deepEqual(JSON.parse(storage.get(key)),defaults);
+  console.log('PASS v12 v1 save compatibility, future version and corrupt backup');
+
+  const gameplay = new H.GameScene();
+  for (const [vibrate,visibilityState,expected] of [
+    [false,'visible',[]], [true,'visible',[[30]]], [true,'hidden',[]]
+  ]) {
+    api.settings = {vibrate};
+    context.document.visibilityState = visibilityState;
+    const world = H.createGame(WORLD.width,WORLD.height,() => 0.5,{});
+    H.setPhase(world,'playing');
+    assert.equal(H.hurtPlayer(world,10),true);
+    assert.equal(world.haptics.has('hurt'),true);
+    gameplay.consumeHaptics(world.haptics);
+    assert.equal(world.haptics.size,0);
+    gameplay.consumeHaptics(world.haptics);
+    assert.deepEqual(vibrations.splice(0),expected);
+  }
+  console.log('PASS v12 vibration on damage follows settings and page visibility');
+
+  const labels = [], actions = new Map();
+  const label = {setOrigin() { return this; },setAlign() { return this; },
+    setWordWrapWidth() { return this; },setY() { return this; },setFontSize() { return this; },setText() {}};
+  H.label = (scene,x,y,text) => { labels.push(text); return label; };
+  H.button = (scene,group,id,x,y,w,h,caption,action) => {
+    actions.set(id,action);
+    return {background:{disableInteractive() {}},group:{setAlpha() {}}};
+  };
+  const title = new H.TitleScene();
+10:const simulationOnly = process.argv.includes("--simulation");
+411:  for (const script of ['diagnostics','selftest']) {
+423:    const listeners = new Map(), startupBanner = {hidden:true};
+427:      addEventListener:(type,callback) => listeners.set(type,callback),
+434:    listeners.get('error')(event);
+440:      listeners.get('load')();
+599:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+602:  const move = H.createAutopilot(H.selftestRandom());
+621:  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+1464:            // data.js runs after the inline boot listener and before diagnostics drains the queue.
+1486:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+1487:    const {page,errors} = await pageFor('selftest');
+1493:    assert.equal(s.selftest.length,112);
+1494:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+1498:    await capture(page,'selftest-390x844');
+.logs:
+.
+..
+23-phaser-migration.log
+25-gpt-review-fixes-q5.log
+75-fix-demo-drag-v11.md
+76-gpt-review-fixes-v11.md
+after-demo.png
+after-ingame6s.png
+after-levelup.png
+after-title.png
+audio-engine-harness-v8.mjs
+base-ingame6s.png
+base-title.png
+codex-run10.log
+codex-run11.log
+codex-run12.log
+codex-run13.log
+codex-run14.log
+codex-run15.log
+codex-run16.log
+codex-run17.log
+codex-run18.log
+codex-run19.log
+codex-run2.log
+codex-run20.log
+codex-run21.log
+codex-run22.log
+codex-run23.log
+codex-run24.log
+codex-run25.log
+codex-run26.log
+codex-run27.log
+codex-run28.log
+codex-run29.log
+codex-run3.log
+codex-run30-ws1.log
+codex-run31-ws2.log
+codex-run32-ws3.log
+codex-run33-fixtools.log
+codex-run34-fixgame.log
+codex-run35-playbot-telemetry.log
+codex-run36-sim-v8.log
+codex-run37-tuning1.log
+codex-run38-tuning2.log
+codex-run39-tuning3.log
+codex-run4.log
+codex-run40-render-v8.log
+codex-run41-audio-v8.log
+codex-run42-perf-density.log
+codex-run43-perf-fix.log
+codex-run44-density-lod.log
+codex-run45-review-fixes.log
+codex-run46-assets.log
+codex-run47-core.log
+codex-run48-fx.log
+codex-run49-ui.log
+codex-run5.log
+codex-run50-integration.log
+codex-run51-fixes.log
+codex-run52-fixes2.log
+codex-run53-perf.log
+codex-run54-perfguard.log
+codex-run55-saveguards.log
+codex-run56-count.log
+codex-run6.log
+codex-run7.log
+codex-run8.log
+codex-run9.log
+codex-runs.md
+dbg-bomb-retry.mjs
+dbg-buttons.mjs
+diag-entries.mjs
+gpt-review-2026-12-05.md
+gpt-review-fix-2026-12-05.md
+gpt-review-q1-2026-12-05.md
+gpt-review-q2-2026-12-05.md
+gpt-review-q2-2026-12-05.usage
+gpt-review-q3-2026-12-05.md
+gpt-review-q3-run.py
+gpt-review-q4-2026-12-05.txt
+gpt-review-q4-run.py
+gpt-review-q5-2026-12-05.txt
+gpt-review-q5-run.py
+gpt-review-q6-2026-12-05.txt
+gpt-review-q6-run.py
+gpt-review-q7-2026-12-05.txt
+gpt-review-q7-run.py
+gpt-review-v9-code.txt
+gpt-review-v9-full.txt
+gpt-review-v9-prompt.txt
+gpt-review-v9-result.txt
+http-server.log
+i10
+i10-integration.md
+i10-tuning.md
+i11
+i11-voice
+i9
+instruments-audio-after.json
+instruments-audio-baseline.json
+instruments-perf-after.json
+instruments-perf-after2.json
+instruments-perf-baseline.json
+instruments-perf-v8-density-final.json
+instruments-perf-v8-density-lod.json
+instruments-perf-v8-density-lod2.json
+instruments-perf-v8-density.json
+instruments-perf-v8-rep-final.json
+instruments-perf-v8-rep.json
+instruments-perf-v8-rep2.json
+instruments-perf-v9-density.json
+instruments-perf-v9-rep.json
+instruments-playbot-baseline.json
+instruments-playbot-v8-after-a.json
+instruments-playbot-v8-baseline.json
+instruments-playbot-v8-final.json
+instruments-playbot-v8-tune1.json
+instruments-playbot-v8-tune2.json
+instruments-playbot-v8-tune3.json
+measure-ult-perf.mjs
+perf-ab-v8.mjs
+perf-sim-probe-v8.mjs
+perf-v9-density.log
+perf-v9-rep.log
+perf-v9-rep2.log
+perf-v9-ult-measure.log
+perf-v9-ult-measure2.log
+perf-v9-ult.log
+perf-v9-ult2.log
+perf-v9-ult3.log
+playbot-v9-endless-max-tuned.json
+q3-review-fixes.md
+q4-review-fixes.md
+qa-http-save.mjs
+qa-live.mjs
+qa-repro-upgrade.mjs
+qa-save-corrupt.mjs
+qa-save-migration.mjs
+qa-upgrade-pause.mjs
+qa-v7.mjs
+qa-v8.mjs
+quality-loop-1.md
+quality-loop-10.md
+quality-loop-11-voice.md
+quality-loop-2.md
+quality-loop-3.md
+quality-loop-4-verification.md
+quality-loop-4.md
+quality-loop-5-plan.md
+quality-loop-5.md
+quality-loop-6.md
+quality-loop-7.md
+quality-loop-8.md
+quality-loop-9.md
+regression-v9-final.log
+regression-v9-final2.log
+regression-v9-run.log
+regression-v9-run2.log
+regression-v9-run3.log
+regression-v9-run4.log
+regression-v9-run5.log
+regression-v9-run52-evidence.log
+review-fixes-v8.md
+sheetcheck-enemy-golem-walk.webp.json
+sheetcheck-enemy-slime-walk.webp.json
+sheetcheck-player-walk.webp.json
+shots-v6
+shots-v7
+shots-v7.mjs
+shots-v8
+shots-v9
+suno
+v3-demo-boss.png
+v3-demo-crow-elite.png
+v3-demo-rush.png
+v4-before-boss-spawn.png
+v4-demo-boss-intro.png
+v4-demo-boss-landed.png
+v4-demo-crow-warning.png
+v4-demo-evolved-orb.png
+v4-ingame-burst.png
+v4-ingame-levelup.png
+v5-demo-boss.png
+v5-ingame.png
+v5-levelup.png
+v5-lowhp.png
+v5-result.png
+v5-title.png
+verification-2026-12-05.md
+verification-fix-2026-12-05.md
+ws-core-v9.md
+
+.prompts:
+.
+..
+01-initial-instruction.md
+02-demo-harness.md
+03-main-game.md
+04-fix-notfound-pointer-capture.md
+05-fix-stale-pointer-fallback.md
+06-assets-imagegen-run.md
+06-assets-imagegen.md
+07-implementation-feel-sound-run.md
+07-implementation-feel-sound.md
+08-gpt-review-fixes-q1-run.md
+08-gpt-review-fixes-q1.md
+09-regression-banner-assertion.md
+10-regression-banner-assertion-file.md
+11-assets-content-run.md
+11-assets-content.md
+12-implementation-content-run.md
+12-implementation-content.md
+13-gpt-review-fixes-q2-run.md
+13-gpt-review-fixes-q2.md
+14-assets-effects-run.md
+14-assets-effects.md
+15-implementation-v4-run.md
+15-implementation-v4.md
+16-assets-effects-rekey.md
+17-fix-demo-rush-test-race.md
+18-gpt-review-fixes-q3-run.md
+18-gpt-review-fixes-q3.md
+19-fix-q3-test-failures-run.md
+19-fix-q3-test-failures.md
+20-assets-presentation-run.md
+20-assets-presentation.md
+21-implementation-v5-run.md
+21-implementation-v5.md
+22-gpt-review-fixes-q4-run.md
+22-gpt-review-fixes-q4.md
+23-phaser-migration.md
+24-fix-rejection-log.md
+25-gpt-review-fixes-q5.md
+26-instruments-q6.md
+27-ws1-audio-q6.md
+28-ws2-animation-q6.md
+29-fix-perf-profile.md
+30-ws3-polish-q6.md
+31-fix-tools-q6.md
+32-fix-game-q6.md
+33-playbot-telemetry-v8.md
+34-sim-escalation-v8.md
+35-render-v8.md
+36-audio-v8.md
+37-tuning-round1-v8.md
+38-tuning-round2-v8.md
+39-tuning-round3-v8.md
+40-perf-density-v8.md
+41-perf-file-protocol-v8.md
+42-density-lod-v8.md
+43-review-fixes-v8-notes.md
+43-review-fixes-v8.md
+46-assets-v9.md
+47-core-v9.md
+48-fx-v9.md
+49-ui-v9.md
+50-integration-v9.md
+51-fixes-v9.md
+52-fixes2-v9.md
+53-perf-voice-allowlist.md
+54-perf-ult-guard.md
+55-save-guards.md
+56-selftest-count.md
+57-assets-v10.md
+58-core-v10.md
+59-perf-v10.md
+59b-perf2-v10.md
+60-ui-v10.md
+61-fix1-v10.md
+62-fix2-v10.md
+63-fix3-v10.md
+64-core-v11.md
+65-ui-v11.md
+66-hotfix-script-error.md
+67-integration-v11.md
+68-tuning-v11.md
+69-tuning2-v11.md
+70-tuning3-v11.md
+71-tuning4-v11.md
+72-tuning5-v11.md
+73-tuning6-v11.md
+74-economy-rescale-v11.md
+75-fix-demo-drag-v11.md
+76-gpt-review-fixes-v11.md
+77-assets-v12-run.md
+77-voice-swap-v221.md
+"use strict";
+
+((root) => {
+  const {save: {key, version, recordsMax}, meta: {nodes}} = root.Hoshikuzu.DATA;
+  const migrations = new Map();
+  const nodeIds = Object.keys(nodes);
+  const defaults = () => ({
+    version, dust:0, totalDust:0,
+    nodes:Object.fromEntries(nodeIds.map(id => [id,0])),
+    stats:{runs:0, clears:0, deaths:0, bestTime:0},
+    endless:{unlocked:false, records:[]},
+    settings:{voice:true,vibrate:true}
+  });
+  const nonnegative = value => Number.isFinite(value) && value >= 0;
+  const count = value => Number.isSafeInteger(value) && value >= 0;
+  const validRecord = rec => rec && count(rec.seconds) && count(rec.kills) &&
+    count(rec.level) && rec.level > 0 && typeof rec.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
+  const valid = data => data?.version === version && nonnegative(data.dust) && nonnegative(data.totalDust) &&
+    data.nodes && nodeIds.every(id => count(data.nodes[id]) && data.nodes[id] <= nodes[id].max) &&
+    data.stats && ["runs","clears","deaths"].every(id => count(data.stats[id])) &&
+    nonnegative(data.stats.bestTime) && typeof data.endless?.unlocked === "boolean" &&
+    Array.isArray(data.endless.records) && data.endless.records.length <= recordsMax &&
+    data.endless.records.every((rec,i,records) => validRecord(rec) && (!i || records[i-1].seconds >= rec.seconds)) &&
+    typeof data.settings?.voice === "boolean" &&
+    (!Object.hasOwn(data.settings,"vibrate") || typeof data.settings.vibrate === "boolean");
+
+  function normalizeSettings(data) {
+    if (typeof data.settings.vibrate !== "boolean") data.settings.vibrate = true;
+    return data;
+  }
+
+exec
+/bin/bash -lc "rg -n 'bigColor|return \\{|setupSound|recordError' js/audio.js tests/regression.mjs
+sed -n '145,175p;610,642p' tests/regression.mjs
+sed -n '795,809p' js/scenes/WorldView.js
+ls /opt/hatch/bin
+rg -n 'setupSound|sound =' js/scenes/GameScene.js
+sed -n '838,849p' SCHEMA.md" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 0ms:
+tests/regression.mjs:116:  return {playerEntered,playerStopped,enemyEntered,enemyReached,chipped,broken:!crate.alive && crate.hp === 0,
+tests/regression.mjs:350:    return {background:{disableInteractive() {}},group:{setAlpha() {}}};
+tests/regression.mjs:646:  return {page,external,errors};
+tests/regression.mjs:709:        return {
+tests/regression.mjs:751:      return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+tests/regression.mjs:876:        return {scrollY:camera.scrollY,y:world.boss.y,halfSprite:Hoshikuzu.DATA.enemies.boss.size/2};
+tests/regression.mjs:961:          return {shadows,particles,angle:image.rotation,sx:image.scaleX/baseScale,sy:image.scaleY/baseScale};
+tests/regression.mjs:977:          return {normal,dense,atEntry,atRelease,restored,nextBurst:sample().particles};
+tests/regression.mjs:1085:      return {first,mods,version,insufficient,dust,earned,purchases,capped,bought,max,
+tests/regression.mjs:1121:      return {hp,maxHp,speed,magnet};
+tests/regression.mjs:1132:      return {hp,maxHp,speed,magnet};
+tests/regression.mjs:1156:      return {revived,maxHp};
+tests/regression.mjs:1270:        return {stats:debug.effectiveStats(),laser:debug.describeOffer('laser'),
+tests/regression.mjs:1329:        return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+tests/regression.mjs:1420:        return {order:target.order,dust:world.dust.used};
+js/audio.js:46:function setupSound(recordError) {
+js/audio.js:272:      recordError("audio.voice",error);
+js/audio.js:339:  return {
+js/audio.js:347:            recordError("audio.start","Web Audio を利用できません。");
+js/audio.js:375:            },error => { recordError("audio.voice."+id,error); }));
+js/audio.js:380:            error => recordError("audio.sample",error));
+js/audio.js:386:            error => { resumePending = false; recordError("audio.resume",error); }
+js/audio.js:396:              }, error => recordError("audio.music",error));
+js/audio.js:404:              recordError("audio.schedule",error);
+js/audio.js:410:        recordError("audio.start",error);
+js/audio.js:437:    layerState() { return {...enabled}; },
+js/audio.js:472:      return {enabled:voiceEnabled,muted,playing:Boolean(spoken),
+js/audio.js:492:Hoshikuzu.setupSound = setupSound;
+
+  const H = context.Hoshikuzu;
+  const {step,dustSpeed,attractedSpeed} = H.DATA.simulation;
+  const still = {x:0,y:0}, noWeapons = new Map();
+  const sandbox = () => H.createWorld(WORLD.width,WORLD.height,() => 0.5);
+  const tick = world => H.simulate(world,step,still,noWeapons);
+  const near = (actual,expected,tolerance = 1e-8) =>
+    assert.ok(Math.abs(actual-expected) <= tolerance,`expected ${expected} ± ${tolerance}, got ${actual}`);
+  function checkPause(world, duration, amplitude) {
+    near(world.hitStop,duration,duration === 0 ? 0 : step);
+    if (amplitude !== undefined) {
+      assert.equal(world.shakeAmplitude,amplitude);
+      assert.equal(world.shake,H.DATA.feel.shake.life);
+    }
+    let accumulator = 0;
+    for (let i = 0; i < 30; i++) {
+      accumulator = H.advanceWorld(world,step,accumulator,() => still,noWeapons);
+      if (amplitude !== undefined) {
+        near(world.shake,Math.max(0,H.DATA.feel.shake.life-world.time+step));
+      }
+    }
+    near(world.hitStop,0);
+    near(world.pausedTime,duration);
+  }
+  for (const [type,options,duration,amplitude] of [
+    ['slime',undefined,0],
+    ['golem',H.eliteOptions,juice.hitStop.elite,juice.shake.eliteKill],
+    ['boss',undefined,0,juice.shake.bossKill]
+  ]) {
+    const world = sandbox();
+    const enemy = H.addEnemy(world,type,world.player.x+100,world.player.y,options);
+  }
+  assert.equal(world.phase,'clear');
+  assert.equal(world.time,300);
+  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
+  assert.deepEqual(results.filter(result => !result.passed),[]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+});
+
+let failed = 0, passed = 1;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+    if (world.level > this.level && !visual.reduced) {
+      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+      this.emitParticles(this.particles,32,x,y-18);
+    }
+    if (world.shakeEnabled !== false && world.shake > this.shake && !visual.reduced) {
+      this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+    }
+    this.boss = world.boss;
+    this.killedBoss = world.bossDefeated;
+    this.level = world.level;
+    this.shake = world.shake;
+    if (!visual.reduced) {
+      if (this.qualityLevel < 2) {
+        if (world.movingPlayer && visual.trailAt > this.lastTrailAt) {
+          this.emitParticles(this.particles,1,x,y+P.footOffset);
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+gamma-connector-cli
+genui-display-render
+geocode
+getmattered
+ghl
+github
+google-travel
+gopuff-connector-cli
+grab-mcp
+granola-cli
+groundquote-connector-cli
+grubhub
+gumroad-mcp
+gusto-connector-cli
+hatch
+hatch-browser-lease-helper
+hatch-chromium-sandbox
+hatch-connector-output
+hatch-doctor
+hatch-execd
+hatch-healthd
+hatch-multicall
+hatch-rescue
+hatch-rescue-systemctl
+hatch-rescuectl
+hatch-slide-style
+hatch-vault
+hatch-ws-client
+hatch-zeitgeist
+hatch_gws_auth
+hatch_gws_cli
+hatch_igd_cli
+hatch_messenger_cli
+health-cli
+healthex
+healthkit-cli
+hootsuite-connector-cli
+hotels
+hubspot-connector-cli
+ifttt-connector-cli
+ilu-rennik-connector-cli
+image-search
+imap-email
+ingress-rev-proxy
+inkmotion
+inkspired-connector-cli
+instacart
+instagram-cli
+instagram-messages-cli
+instaport-connector-cli
+intellist-connector-cli
+jellypod-connector-cli
+justpark
+kavak
+klaviyo
+klynx-connector-cli
+krea-connector-cli
+kukini
+lemonpost-connector-cli
+linear
+local-falcon-connector-cli
+local-search
+lookfantastic
+lovable
+luau-connector-cli
+lugg
+luma-connector-cli
+manufact-connector-cli
+media-generation
+media-library
+meltflex-connector-cli
+mercury
+meta-ads-cli
+meta-catalog-search
+moneyforward-me
+movemate-connector-cli
+muse-mail
+myprotein
+native-comms-cli
+notion-cli
+onepassword
+opendoor-connector-cli
+opentable
+opusclip-connector-cli
+otter-connector-cli
+outlook-calendar
+outlook-contacts
+outlook-mail
+pandadoc-connector-cli
+pantry-persona-connector-cli
+pantryfy-connector-cli
+paperoffice-ai
+partypal-connector-cli
+paypal
+pcexpress
+peloton
+peristyle-grocery-cart-connector-cli
+pethubble-connector-cli
+philips-hue
+pickup-briefing-animation
+piki-connector-cli
+places
+plaid
+playdrop-connector-cli
+pool
+postiz-connector-cli
+postpone-connector-cli
+printify
+privsep-test-fully-isolated
+product-lists
+quickbooks
+rankify-connector-cli
+rappi-mcp
+readwise-mcp
+rememberthemilk-connector-cli
+remote-storage
+replit
+revup-connector-cli
+runway-mcp
+ryanair
+ryze-ai-connector-cli
+save-to-spotify
+secondpage-connector-cli
+security-ctf
+sentisense-connector-cli
+share
+shelvio-connector-cli
+shop-wallet-cli
+shopback-mcp
+shopify
+shopping
+shopsbuilder-connector-cli
+siftivo-connector-cli
+slack
+solmarrow-connector-cli
+spawnd
+spotify-api
+spreeflo-connector-cli
+stripe
+stripe-link
+studocu-connector-cli
+subscription-status
+super-ai-connector-cli
+superhuman
+swarm-by-foursquare-connector-cli
+sweetgreen
+tabico-connector-cli
+tailscale
+taim-connector-cli
+tella-connector-cli
+tessie-api
+testbunny-connector-cli
+the-prompting-company-connector-cli
+threads-cli
+threads-messages-cli
+ticketmaster
+todoist
+trainingdojo-connector-cli
+trustandwill-connector-cli
+tts
+turo-connector-cli
+typeform-connector-cli
+uber-courier
+ucp-cli
+vercel
+vidiq-mcp
+vritto-connector-cli
+vurbalize-connector-cli
+walmart
+warp-connector-cli
+wavelength-connector-cli
+wearables-display
+web-search
+wendy-connector-cli
+withings
+wix-connector-cli
+workouter-connector-cli
+xero-connector-cli
+zapier
+zendesk-connector-cli
+zocdoc
+zoom
+31:      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+|---|---|
+| プレイヤー被弾 | [30] |
+| ボス撃破 | [50, 30, 50] |
+- 発火条件は全て満たすときだけ: settings.vibrate === true、
+  navigator.vibrate が関数として存在する、document が可視状態。
+  sim は world.haptics (Set) に "hurt" / "boss" を積み、GameScene が
+  消費する。例外が出てもゲームは止めない（捕捉して記録のみ）。
+- settings.vibrate の既定は true。旧セーブ（キー無し）は load 時に
+  true で正規化する。セーブ形式の version は 1 のまま。
+
+## 敵 (v12) — 品質ループ第11回で追加（この節が新規敵の正本）
+
+
+exec
+/bin/bash -lc "sed -n '335,368p;475,493p' js/audio.js
+rg -n 'AudioContext|createOscillator' tests .logs/audio-engine-harness-v8.mjs
+rg -n 'setColor|bigColor' js/scenes/WorldView.js
+rg -n 'function dropDust|spawnEnemyShot\\(' js/simulation.js" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 0ms:
+      playSource(source,master,voices,time,bombBuffer.duration/pitch,volume);
+    }
+  }
+
+  return {
+    start(withMusic) {
+      if (unavailable) return;
+      try {
+        if (!audio) {
+          const Context = window.AudioContext || window.webkitAudioContext;
+          if (!Context) {
+            unavailable = true;
+            recordError("audio.start","Web Audio を利用できません。");
+            return;
+          }
+          audio = new Context();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
+          if (voiceConfig) {
+            voiceBus = audio.createGain();
+            voiceBus.gain.value = voiceConfig.gain;
+            voiceBus.connect(master);
+          }
+          for (const name of LAYERS) {
+            const node = audio.createGain(), target = layerTarget(name);
+            node.label = name;
+            node.gain.value = target;
+            node.connect(music);
+            layers[name] = {node,from:target,target,start:audio.currentTime};
+          }
+    play(events) {
+      if (!muted && audio?.state === "running") {
+        const now = audio.currentTime;
+        for (const name of soundEffectNames) {
+          if (!effectRoom()) break;
+          const effect = SOUND_EFFECTS[name];
+          if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+          if (effect.repeatAt && !effectRoom(2)) continue;
+          playEffect(effect,now);
+          lastEffect.set(name,now);
+        }
+      }
+      events.clear();
+    }
+  };
+}
+
+Hoshikuzu.setupSound = setupSound;
+}
+.logs/audio-engine-harness-v8.mjs:5:// AudioContext + stubbed fetch/decodeAudioData and checks the file-BGM
+.logs/audio-engine-harness-v8.mjs:28:  class AudioContext {
+.logs/audio-engine-harness-v8.mjs:33:    createOscillator() { return scheduledSource('oscillator', { type: 'sine', frequency: parameter(440) }); }
+.logs/audio-engine-harness-v8.mjs:40:    Hoshikuzu: {}, window: { AudioContext }, fetch: fetchImpl,
+12:const numberStyle = DATA.juice?.numbers ?? {popFrom:0.6,popTime:0.08,bigDamage:40,bigColor:"#d9a441",bigFontSize:17};
+472:      text.setColor(big ? numberStyle.bigColor : "#3a2f2a");
+1651:        if (distance <= type.fireRange) spawnEnemyShot(world,enemy,type,Math.atan2(dy,dx));
+1794:function spawnEnemyShot(world, enemy, stats, angle) {
+1814:    if (!spawnEnemyShot(world,enemy,stats,phase+i*tau/stats.burstCount)) break;
+2212:function dropDust(world, enemy, value = dustValue(enemy),
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+def edit(path, *changes):
+    file = Path(path)
+    text = file.read_text()
+    for before, after in changes:
+        assert text.count(before)==1, (path,before)
+        text = text.replace(before,after)
+    file.write_text(text)
+edit('SCHEMA.md',
+  ('金色 (#d9a441)', '金色 (CSS 文字列 "'`"#d9a441"`)'"'),
+  ('  1.0秒を超えたら段は 0 に戻る。ラダーは audio.js の状態であり、\\n  sim・回収判定には影響しない。',
+   '  1描画フレーム内で回収したジェムはまとめて数え、窓内なら個数分、\\n  初回または窓外なら2個目以降の個数分だけ段を進める。\\n  ラダーは audio.js の状態であり、sim・回収判定には影響しない。'),
+  ('### 低HP心拍 (juice.heartbeat)\\n','### 低HP心拍 (juice.heartbeat)\\n| freq (Hz) | firstLife (秒) | firstVolume | secondDelay (秒) | secondLife (秒) | secondVolume |\\n|---|---|---|---|---|---|\\n| 55 | 0.11 | 0.045 | 0.17 | 0.09 | 0.032 |\\n'),
+  ('  消費する。例外が出てもゲームは止めない（捕捉して記録のみ）。',
+   '  消費する。同じフレームに両方ある場合はボス撃破のパターンを1回鳴らす。\\n  例外が出てもゲームは止めない（捕捉して記録のみ）。'.replace('鳴らす','実行する')))
+edit('js/data.js',('bigColor:0xd9a441','bigColor:\"#d9a441\"'),
+  ('pickup:{ladderWindow:1.0, ladderMaxStep:8},','pickup:{ladderWindow:1.0, ladderMaxStep:8},\\n    heartbeat:{freq:55, firstLife:0.11, firstVolume:0.045, secondDelay:0.17, secondLife:0.09, secondVolume:0.032},'))
+edit('js/simulation.js',('dustOrder:0, xp:0','dustOrder:0, xp:0, pickupCount:0'),
+  ('  enemy.strafeSign =', '  enemy.lastShotAt = -Infinity;\\n  enemy.lastShotVx = enemy.lastShotVy = 0;\\n  enemy.strafeSign ='),
+  ('    damage:stats.shotDamage,life:stats.shotLife});\\n  return true;',
+   '    damage:stats.shotDamage,life:stats.shotLife});\\n  if (enemy.type === \"spitter\") {\\n    enemy.lastShotAt = world.time;\\n    enemy.lastShotVx = shot.vx;\\n    enemy.lastShotVy = shot.vy;\\n  }\\n  return true;'),
+  ('''    const baseSpeed = dust.attracted ? attractedSpeed : dustSpeed;
+    if (distance <= pickupRadius+baseSpeed*dt) {
+      gainXp(world,dust.value,dust.xpValue);
+      world.dust.release(dust);
+      world.soundEvents.add(\"pickup\");
+    } else {
+      const speed = dust.attracted ? attractedSpeed :
+        dustSpeed+(attractedSpeed-dustSpeed)*(1-distance/player.magnet);
+      const travel = speed*dt;''',
+   '''    const speed = dust.attracted ? attractedSpeed :
+      dustSpeed+(attractedSpeed-dustSpeed)*(1-distance/player.magnet);
+    const travel = speed*dt;
+    if (distance <= pickupRadius+travel) {
+      gainXp(world,dust.value,dust.xpValue);
+      world.dust.release(dust);
+      world.pickupCount++;
+      world.soundEvents.add(\"pickup\");
+    } else {'''))
+edit('js/scenes/GameScene.js',
+  ('''      for (const event of events) {
+        const pattern = vibrationPatterns[event];
+        if ("'!pattern) continue;
+        try { navigator.vibrate(pattern); }
+        catch (error) { H.recordError("vibrate",error); }
+      }'"''','''      const pattern = events.has(\"boss\") ? vibrationPatterns.boss :
+        events.has(\"hurt\") ? vibrationPatterns.hurt : null;
+      if (pattern) navigator.vibrate(pattern);
+    } catch (error) {
+      H.recordError(\"vibrate\",error);'''),
+  ('      this.consumeHaptics(haptics);','      this.consumeHaptics(haptics);\\n      const {pickupCount} = world;\\n      world.pickupCount = 0;'),
+  ('          this.sound.play(world.soundEvents);','          if (pickupCount > 0) this.sound.notePickups?.(pickupCount,world.time);\\n          this.sound.play(world.soundEvents);'))
+edit('js/audio.js',('  let pickupStep = 0, heartbeatCycle;',
+  '''  const heartbeat = Hoshikuzu.DATA?.juice?.heartbeat ??
+    {freq:55,firstLife:0.11,firstVolume:0.045,secondDelay:0.17,secondLife:0.09,secondVolume:0.032};
+  let pickupStep = 0, lastPickupAt = -Infinity, heartbeatCycle;'''),
+  ('''    if (effect === SOUND_EFFECTS.pickup) {
+      const previous = lastEffect.get(\"pickup\") ?? -Infinity;
+      pickupStep = time-previous <= pickupConfig.ladderWindow
+        ? Math.min(pickupStep+1,pickupConfig.ladderMaxStep) : 0;
+      pitch *= 2**(pickupStep/12);
+    }''','''    if (effect === SOUND_EFFECTS.pickup) pitch *= 2**(pickupStep/12);'''),
+  ('    setLowHp(active,worldTime) {','''    notePickups(count,worldTime) {
+      if (count <= 0) return;
+      const elapsed = worldTime-lastPickupAt;
+      const {ladderWindow,ladderMaxStep} = pickupConfig;
+      const step = elapsed >= 0 && elapsed <= ladderWindow ? pickupStep+count : count-1;
+      pickupStep = Math.min(step,ladderMaxStep);
+      lastPickupAt = worldTime;
+    },
+    setLowHp(active,worldTime) {'''),
+  ('''      heartbeatVoices.splice(0,heartbeatVoices.length,
+        tone(master,voices,\"sine\",55,55,now,0.11,0.045),
+        tone(master,voices,\"sine\",55,55,now+0.17,0.09,0.032)''','''      const {freq,firstLife,firstVolume,secondDelay,secondLife,secondVolume} = heartbeat;
+      heartbeatVoices.splice(0,heartbeatVoices.length,
+        tone(master,voices,\"sine\",freq,freq,now,firstLife,firstVolume),
+        tone(master,voices,\"sine\",freq,freq,now+secondDelay,secondLife,secondVolume)'''))
+file = Path('js/scenes/WorldView.js')
+view = file.read_text()
+start = view.index('      // The enemy-shot pool')
+end = view.index('\\n    }',start)
+edit(str(file),(view[start:end],'''      const age = world.time-enemy.lastShotAt;
+      if (age >= 0 && age < 0.08) {
+        const recoil = 2*(1-age/0.08)/data.shotSpeed;
+        x -= enemy.lastShotVx*recoil;
+        y -= enemy.lastShotVy*recoil;
+      }'''),
+  ('    this.shake = 0;','    this.shake = 0;\\n    this.shakeAmplitude = 0;'),
+  ('data.blinkHz ?? 8','data.windupHz ?? 8'),
+  ('''    if (world.shakeEnabled "'!== false && world.shake > this.shake && !visual.reduced) {
+      this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+    }'"''','''    if (world.shakeEnabled "'!== false && !visual.reduced &&
+        (world.shake > this.shake || (world.shake > 0 && world.shakeAmplitude > this.shakeAmplitude))) {
+      this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+      this.shakeAmplitude = world.shakeAmplitude;
+    }
+    if (world.shake <= 0) this.shakeAmplitude = 0;'"'''))
+edit('js/save.js',('  const migrations = new Map();','  const migrations = new Map();\\n  const hasOwn = (object,key) => Object.prototype.hasOwnProperty.call(object,key);'),
+  ('Object.hasOwn(data.settings,\"vibrate\")','hasOwn(data.settings,\"vibrate\")'),
+  ('Object.hasOwn(nodes,id)','hasOwn(nodes,id)'))
+PY
+sed -n '365,395p' js/audio.js
+rg -n 'function tone|jitter|vibrat' js/audio.js js/scenes/GameScene.js
+sed -n '2219,2239p' js/simulation.js" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 0ms:
+          }
+        }
+        if (!voiceLoads.size && typeof fetch === "function" && audio.decodeAudioData) {
+          for (const id of voiceIds) {
+            voiceLoads.set(id,loadBuffer("voice-"+id).then(buffer => {
+              voiceBuffers.set(id,buffer);
+              return buffer;
+            },error => { recordError("audio.voice."+id,error); }));
+          }
+        }
+        if (!bombLoad && typeof fetch === "function" && audio.decodeAudioData) {
+          bombLoad = loadBuffer("sfx-bomb").then(buffer => { bombBuffer = buffer; },
+            error => recordError("audio.sample",error));
+        }
+        if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+          resumePending = true;
+          resume = audio.resume().then(
+            () => { resumePending = false; },
+            error => { resumePending = false; recordError("audio.resume",error); }
+          );
+        }
+        if (withMusic && musicTimer === undefined) {
+          musicRequested = true;
+          if (!fileLoad && typeof fetch === "function" && audio.decodeAudioData) {
+            fileLoad = Promise.all(PHASES.map(async phase => [phase,await loadBuffer("bgm-"+phase)]))
+              .then(entries => {
+                stopSynthMusic();
+                fileBuffers = Object.fromEntries(entries);
+              }, error => recordError("audio.music",error));
+          }
+          schedulePlayback();
+js/scenes/GameScene.js:7:const vibrationPatterns = DATA.juice?.vibrate ?? {hurt:[30],boss:[50,30,50]};
+js/scenes/GameScene.js:119:    save.settings = {vibrate:!save.settings.vibrate};
+js/scenes/GameScene.js:120:    return save.settings.vibrate === true;
+js/scenes/GameScene.js:126:      if (save.settings.vibrate !== true || typeof navigator.vibrate !== "function" ||
+js/scenes/GameScene.js:128:      const pattern = events.has("boss") ? vibrationPatterns.boss :
+js/scenes/GameScene.js:129:        events.has("hurt") ? vibrationPatterns.hurt : null;
+js/scenes/GameScene.js:130:      if (pattern) navigator.vibrate(pattern);
+js/scenes/GameScene.js:132:      H.recordError("vibrate",error);
+js/audio.js:44:const jitter = range => 1 + (Math.random()*2-1)*range;
+js/audio.js:91:  function tone(bus, active, wave, from, to, time, life, volume) {
+js/audio.js:314:    let pitch = jitter(SE_PITCH_JITTER);
+js/audio.js:315:    const volume = effect.volume*jitter(SE_VOLUME_JITTER);
+function dropDust(world, enemy, value = dustValue(enemy),
+    x = enemy.x, y = enemy.y, xpValue = value, merge = false) {
+  let dust = world.dust.take();
+  if (!dust) {
+    dust = world.dust.items[0];
+    for (const item of world.dust.items) if (item.order < dust.order) dust = item;
+    if (merge) {
+      dust.xpValue = (dust.xpValue ?? dust.value)+xpValue;
+      dust.value += value;
+      return;
+    }
+    gainXp(world,dust.value,dust.xpValue);
+    world.soundEvents.add("pickup");
+  }
+  dust.x = x;
+  dust.y = y;
+  dust.value = value;
+  dust.xpValue = xpValue;
+  dust.attracted = false;
+  dust.size = enemy.elite || enemy.type === "midboss" ? DATA.events.elite.gemSize : 16;
+  dust.order = ++world.dustOrder;
+
+exec
+/bin/bash -lc "head -9 js/audio.js
+sed -n '68,110p' js/audio.js
+sed -n '275,288p' js/scenes/GameScene.js
+rg -n 'function simulate|world.time \\+=' js/simulation.js
+node -e \"console.log(require.resolve('puppeteer-core'))\"" in /home/hatch/workspace/hz-i11-integ
+ exited 1 in 3ms:
+"use strict";
+
+{
+const SOUND_EFFECTS = {
+  level:{wave:"triangle",from:523.25,to:1046.5,life:0.27,volume:0.15,gap:0.25,
+    noise:{from:2400,to:3600,life:0.09},sub:{from:130,to:165,life:0.14}},
+  hurt:{wave:"sawtooth",from:180,to:80,life:0.17,volume:0.08,gap:0.25,
+    noise:{from:1050,to:380,life:0.13},sub:{from:100,to:45,life:0.16}},
+  kill:{wave:"sine",from:392,to:784,life:0.13,volume:0.14,gap:0.075,
+  function roomForVoice(melody,count = 1) {
+    return voices.size+notes.size+fileTracks.size+Number(Boolean(spoken))+count <= MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
+  }
+
+  function playSource(source, bus, active, time, life, volume, attack = 0.008, filter) {
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(0.001,time);
+    gain.gain.exponentialRampToValueAtTime(volume,time+attack);
+    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+    source.connect(filter ?? gain);
+    if (filter) filter.connect(gain);
+    gain.connect(bus);
+    active.add(source);
+    source.onended = () => {
+      active.delete(source);
+      source.disconnect();
+      filter?.disconnect();
+      gain.disconnect();
+    };
+    source.start(time);
+    source.stop(time+life);
+  }
+
+  function tone(bus, active, wave, from, to, time, life, volume) {
+    if (!roomForVoice(bus === layers.melody?.node)) return false;
+    const oscillator = audio.createOscillator();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(from,time);
+    oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+    playSource(oscillator,bus,active,time,life,volume);
+    return oscillator;
+  }
+
+  function hat(time) {
+    // The oscillator-only analyzer does not implement buffer sources.
+    if (!audio.createBufferSource || !roomForVoice(false)) return;
+    if (!hatBuffer) {
+      hatBuffer = audio.createBuffer(1,Math.ceil(audio.sampleRate*HAT_LIFE),audio.sampleRate);
+      const samples = hatBuffer.getChannelData(0);
+      let previous = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const noise = Math.random()*2-1;
+        samples[i] = (noise-previous)*0.5;
+    }
+  }
+
+  update(time,delta) {
+    if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+    try {
+      if (H.failNextFrame) {
+        H.failNextFrame = false;
+        throw new Error("診断用メインループエラー");
+      }
+      const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+      this.previousTime = time;
+      const world = this.world;
+      const previousHurtAt = world.player.hurtAt, previousBossDefeated = world.bossDefeated;
+1469:function simulate(world, dt, move, enabled) {
+1472:  world.time += dt;
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module 'puppeteer-core'
+Require stack:
+- /home/hatch/workspace/hz-i11-integ/[eval]
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at require.resolve (node:internal/modules/helpers:175:31)
+    at [eval]:1:21
+    at runScriptInThisContext (node:internal/vm:219:10)
+    at node:internal/process/execution:451:12
+    at [eval]-wrapper:6:24
+    at runScriptInContext (node:internal/process/execution:449:60)
+    at evalFunction (node:internal/process/execution:283:30) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [ '/home/hatch/workspace/hz-i11-integ/[eval]' ]
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('tests/regression.mjs')
+s=p.read_text().replace(\"  console.log('PASS v12 enemy schema\", \"\"\"  assert.equal(juice.numbers.bigColor,'#d9a441');
+  assert.deepEqual(juice.heartbeat,{
+    freq:55,firstLife:0.11,firstVolume:0.045,secondDelay:0.17,secondLife:0.09,secondVolume:0.032
+  });
+  console.log('PASS v12 enemy schema\"\"\")
+s=s.replace(\"  assert.equal(children.length,3);\",\"\"\"  assert.equal(children.length,3);
+  const angles = children.map(child => Math.atan2(child.y-parent.y,child.x-parent.x)).sort((a,b) => a-b);
+  const turn = 2*Math.PI;
+  for (let i = 0; i < angles.length; i++) {
+    near((angles[(i+1)%angles.length]-angles[i]+turn)%turn,turn/3);
+  }
+  console.log('PASS v12 splitgolem children are spaced 120 degrees apart');\"\"\")
+s=s.replace(\"  H.addEnemy(shooting,'spitter',edge-110,table.y);\\n  const {fireInitial,shotLife}\",\"  const spitter = H.addEnemy(shooting,'spitter',edge-110,table.y);\\n  const {fireInitial,fireInterval,shotLife}\")
+s=s.replace(\"  for (let i = 0; i < Math.round(shotLife/step)\", \"\"\"  const firstShotAt = spitter.lastShotAt;
+  near(firstShotAt,fireInitial,step);
+  near(spitter.lastShotVx,shot.vx);
+  near(spitter.lastShotVy,shot.vy);
+  for (let i = 0; i < Math.round(shotLife/step)\"\"\")
+s=s.replace(\"  const gems = sandbox();\",\"\"\"  for (let i = 0; i <= Math.ceil(fireInterval/step) && spitter.lastShotAt === firstShotAt; i++) tick(shooting);
+  near(spitter.lastShotAt-firstShotAt,fireInterval,step+1e-8);
+  console.log('PASS v12 spitter second shot follows fireInterval within one step');
+
+  const gems = sandbox();\"\"\")
+s=s.replace(\"  const storage = new Map(), vibrations = [];\",\"\"\"  const batch = sandbox();
+  const {pickupRadius} = H.DATA.simulation;
+  const pickupDistance = pickupRadius+(dustSpeed+1)*step;
+  for (let i = 0; i < 3; i++) {
+    H.dropDust(batch,{type:'slime',x:batch.player.x+pickupDistance,y:batch.player.y},1);
+  }
+  tick(batch);
+  assert.equal(batch.pickupCount,3);
+  assert.equal(batch.dust.used,0);
+  assert.equal(batch.soundEvents.has('pickup'),true);
+
+  let audioTime = 0;
+  const frequencies = [];
+  const param = {setValueAtTime() {},exponentialRampToValueAtTime() {}};
+  runInNewContext(load('js/audio.js'),{
+    Hoshikuzu:H, Math:Object.assign(Object.create(Math),{random:() => 0.5}),
+    window:{AudioContext:class {
+      state = 'running';
+      get currentTime() { return audioTime; }
+      createGain() { return {gain:{...param},connect() {}}; }
+      createOscillator() {
+        return {frequency:{...param,setValueAtTime:hz => frequencies.push(hz)},
+          connect() {},start() {},stop() {}};
+      }
+    }}
+  },{filename:'audio.js'});
+  const sound = H.setupSound(error => assert.fail(error));
+  sound.start(false);
+  sound.notePickups(1,0);
+  sound.play(new Set(['pickup']));
+  audioTime += 0.1;
+  sound.notePickups(batch.pickupCount,batch.time);
+  sound.play(batch.soundEvents);
+  near(frequencies[1]/frequencies[0],2**(3/12));
+  audioTime += 0.1;
+  sound.notePickups(3,batch.time+juice.pickup.ladderWindow+step);
+  sound.play(new Set(['pickup']));
+  near(frequencies[2]/frequencies[0],2**(2/12));
+  console.log('PASS v12 three gems collected in one step advance the pickup pitch ladder');
+
+  const storage = new Map(), vibrations = [];\"\"\")
+s=s.replace(\"  const labels = [], actions = new Map();\",\"\"\"  context.document.visibilityState = 'visible';
+  for (const events of [new Set(['boss','hurt']),new Set(['hurt','boss'])]) {
+    gameplay.consumeHaptics(events);
+    assert.equal(events.size,0);
+    assert.deepEqual(vibrations.splice(0),[juice.vibrate.boss]);
+  }
+  console.log('PASS v12 simultaneous boss and hurt vibrate once with the boss pattern');
+
+  const labels = [], actions = new Map();\"\"\")
+p.write_text(s)
+PY
+node tests/regression.mjs --simulation
+" in /home/hatch/workspace/hz-i11-integ
+exec
+/bin/bash -lc "rg --files --hidden /tmp /opt/hatch /home/hatch/workspace -g 'package.json' 2>/dev/null | rg '/(puppeteer-core|playwright)/package.json' | head
+file /opt/hatch/bin/hatch-chromium-sandbox
+ls /usr/bin/*chrom*" in /home/hatch/workspace/hz-i11-integ
+ exited 2 in 503ms:
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright/package.json
+/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/package.json
+/opt/hatch/bin/hatch-chromium-sandbox: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=3efb70e46f1dd77ec4041d91942a7cfbdbb4e629, stripped
+ls: cannot access '/usr/bin/*chrom*': No such file or directory
+
+codex
+追加した4件の回帰チェックが通りました。続いて Chromium で `?demo` と `?selftest` を含むブラウザ回帰を実行します。
+exec
+/bin/bash -lc 'git diff --name-only
+git diff --check
+for changed in $(git diff --name-only -- '"'*.js' '*.mjs'); do node --check \""'$changed" || exit; printf '"'PASS %s\\n' \""'$changed"; done' in /home/hatch/workspace/hz-i11-integ
+exec
+/bin/bash -lc "cat >/tmp/hz-i11-browser-loader.mjs <<'EOF'
+import {createRequire} from 'node:module';
+import {pathToFileURL} from 'node:url';
+const require = createRequire('/home/hatch/workspace/hoshikuzu-survival/package.json');
+export function resolve(specifier, context, nextResolve) {
+  if (specifier === 'puppeteer-core') return {url:pathToFileURL(require.resolve(specifier)).href,shortCircuit:true};
+  return nextResolve(specifier,context);
+}
+EOF
+node --loader /tmp/hz-i11-browser-loader.mjs tests/regression.mjs >/tmp/hz-i11-browser-regression.log 2>&1" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 2602ms:
+SCHEMA.md
+js/audio.js
+js/data.js
+js/save.js
+js/scenes/GameScene.js
+js/scenes/WorldView.js
+js/simulation.js
+tests/regression.mjs
+PASS js/audio.js
+PASS js/data.js
+PASS js/save.js
+PASS js/scenes/GameScene.js
+PASS js/scenes/WorldView.js
+PASS js/simulation.js
+PASS tests/regression.mjs
+
+ exited 1 in 3050ms:
+exec
+/bin/bash -lc "tail -18 /tmp/hz-i11-browser-regression.log
+git diff --stat
+sed -n '1066,1127p' PLAN.md
+sed -n '24,36p' js/scenes/GameScene.js
+sed -n '1469,1498p' js/simulation.js" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 0ms:
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+ SCHEMA.md              | 13 +++++++---
+ js/audio.js            | 24 ++++++++++-------
+ js/data.js             |  3 ++-
+ js/save.js             |  5 ++--
+ js/scenes/GameScene.js | 14 +++++-----
+ js/scenes/WorldView.js | 26 ++++++++-----------
+ js/simulation.js       | 19 +++++++++-----
+ tests/regression.mjs   | 70 ++++++++++++++++++++++++++++++++++++++++++++++++--
+ 8 files changed, 129 insertions(+), 45 deletions(-)
+## v12 変更 (2026-12-06、品質ループ第11回 — 手触り＋敵の種類 Ver 2.3.0)
+
+- 一次入力は小浜の選択（2026-12-06、Issue #17）: 「手触り＋敵の種類でいく」。
+  第10回終了時点の正直スコアは約86で、最低軸は手触り78（暫定）と
+  コンテンツ84。本回はこの2軸を直接上げる。
+- 土台の扱い: Ver 2.2.1（ボイス差し替え）の上に積む。v11 までの全名前空間
+  （曲線/武器/パッシブ/シナジー/噴水/極み/共鳴/奥義/メタ/セーブ v1/
+  フィールド）は凍結。v12 の追加は新名前空間 `juice`（手触り定数）と
+  `enemies` への新規4種の追加に限る。data-baseline-v7 の差分ガードは
+  v10/v11 と同じ方式で、新規分（juice と新規敵キー）を除外リストに
+  明示追加してから旧分ゼロドリフトを維持する。
+- バランスガード: 通常0メタのテレメトリ帯は v10/v11 の T0 帯をそのまま
+  維持する。調整レバーは **スポーン組成（置換ロールの確率）と新規敵の
+  数値のみ**。既存の武器/パッシブ/敵/曲線/ギミックの数値は触らない。
+- 設計柱との対応: 手触り→柱1（薙ぎ倒す爽快感の質そのもの）、
+  敵の種類→柱1+3（動きの文法を増やし、工房の地形と絡ませる）。
+
+### スコープ (v12) — 数値の正本は SCHEMA「(v12)」各節
+A. 手触り (juice):
+   1. ヒットストップの階層化: v1 の「全撃破 40ms・ゴーレム/ボス 80ms」
+      （DATA.feel.killStop/golemStop）は **v12 で置き換える設計判断**として
+      廃止し、エリート撃破 50ms / 奥義発動 40ms のみにする。通常敵の
+      撃破では止めない（テンポ優先、柱1）。ボス/中ボス撃破は既存の
+      スローモーションが担う。DATA.feel の値自体は v7 スナップショット
+      整合のため残置し、参照を juice.hitStop へ移すことをここに記録する
+      （maxStop のクランプは feel.maxStop を継続使用）。
+   2. 画面シェイクのイベント別振幅: 被弾 4px（既存 feel.shake）/
+      エリート撃破 3px / ボス撃破 10px / 窯噴火 6px（プレイヤーが
+      半径 340px 以内のとき）/ 奥義発動 3px。shakeWorld の既存経路を使う。
+   3. 撃破バーストのサイズ別スケール: 敵半径で 小/中/大 に分け、
+      星の数と初速を juice.burstScale で変える。プール上限は不変。
+   4. ダメージ数字: 出現時にスケールイン（0.6→1.0、0.08秒）。
+      ダメージ ≥40 は「大ヒット」として金色＋拡大フォントで表示する
+      （クリティカルという仕組みは追加しない。表示のみ）。
+   5. 拾い心地: 吸引範囲内のジェムに加速カーブ（中心に近いほど速い、
+      dustSpeed→attractedSpeed を距離で補間）。回収 SE は 1.0秒窓内の
+      連続回収でピッチが半音ずつ上がるラダー（最大8段、窓を過ぎたら
+      リセット）。ラダーは audio.js 側の状態で持ち、sim に影響しない。
+   6. 低HP: 既存ビネットのパルス周期に同期する心拍 SE を追加する
+      （HP が presentation.lowHp 未満の間だけ、2連の低音サンプ）。
+      ミュート/ボイス設定とは独立にマスターミュートで止まる。
+   7. 被弾フィードバック: 既存の赤フラッシュに加え、無敵時間中の
+      プレイヤー点滅（juice.invulnBlink）を明瞭化する。
+   8. 奥義パンチ: 発動時に既存スロー機構で 0.25秒・0.3倍の
+      スローモーションを重ねる（カットインと併用。ボス撃破スローと
+      重なったら長い方を優先）。
+   9. バイブレーション: navigator.vibrate を被弾 [30] / ボス撃破
+      [50,30,50] で使う。ガード条件: save.settings.vibrate が true、
+      navigator.vibrate が存在する、ページが可視。設定はセーブ形式
+      v1 のまま settings に vibrate を追加する後方互換拡張とし、
+      キーが欠けた旧セーブは既定 true で読み込む（移行・検証・
+      セッターは voice と対称に扱う）。トグルは ?demo とタイトルの
+      設定並びに置く（タイトルはボイスボタンの隣に小さく追加）。
+B. 敵の種類（数値の正本は SCHEMA「敵 (v12)」）:
+   1. **charger 堅焼きダッシュ**: 通常追尾→射程 340px で予告 0.6秒
+      （点滅＋減速停止）→ 予告終了時点のプレイヤー位置へ 300px/s で
+      0.55秒直進→反動 1.6秒。ダッシュは障害物のスライド解決で
+      止まり、当たったら 0.3秒スタンする（地形が盾になる v11 の
+      世界観を敵の文法にも広げる）。
+   2. **spitter 醤油だれ壺**: プレイヤーとの距離を 220〜300px に
+      保ち（近いと下がり、遠いと詰め、中間は横移動）、2.4秒ごとに
+      醤油弾（敵弾プール共用、障害物に遮られる）を吐く。
+
+  create() {
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      save.load();
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.sound?.setVoiceEnabled(save.data.settings.voice);
+      this.nextIntensityUpdate = -Infinity;
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+function simulate(world, dt, move, enabled) {
+  if (world.game && world.phase !== "playing") return;
+  updateEffects(world,dt);
+  world.time += dt;
+  if (world.game) {
+    world.time = ++world.ticks * DATA.simulation.step;
+    if (world.time >= DATA.difficulty.duration) {
+      if (world.mode === "normal") {
+        world.time = DATA.difficulty.duration;
+        setPhase(world,"clear");
+        return;
+      }
+      world.endlessPassed300 = true;
+      updateEndlessCycles(world);
+    }
+    if (world.time >= DATA.events.rush.start && world.time <= DATA.events.rush.latest &&
+        world.rushStartedAt === null) startRush(world);
+    if (world.time >= DATA.events.elite.start && world.eliteSpawnedAt === null) spawnElite(world);
+    if (world.time >= DATA.enemies.boss.unlock && world.bossSpawnedAt === null) spawnBoss(world);
+    if (world.time >= DATA.enemies.midboss.unlock && world.midbossSpawnedAt === null) spawnMidboss(world);
+    scheduleWaves(world);
+    if (world.time >= world.nextSpawn && spawnEnemy(world)) {
+      const intervalAt = world.mode === "endless" ? endlessSpawnIntervalAt : spawnIntervalAt;
+      world.nextSpawn = world.time+intervalAt(world.time);
+    }
+  }
+  for (const warning of world.crowWarnings.items) {
+    if (!warning.active || world.time+1e-9 < warning.at) continue;
+    world.crowWarnings.release(warning);
+    const crow = addEnemy(world,"crow",warning.x,warning.y);
+
+exec
+/bin/bash -lc "rg -n 'error|Error|FATAL' /tmp/hz-i11-browser-regression.log | head -12
+rg --files --hidden /opt /home/hatch/.cache /tmp -g chrome -g chromium -g chrome-headless-shell 2>/dev/null | head -30
+/opt/hatch/bin/hatch-chromium-sandbox --version" in /home/hatch/workspace/hz-i11-integ
+ exited 127 in 211ms:
+22:            this._reject(callback, new TargetCloseError('Target closed'));
+25:TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+31:  cause: ProtocolError
+/opt/meta-chromium/chrome
+hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+
+exec
+/bin/bash -lc 'PUPPETEER_EXECUTABLE_PATH=/opt/meta-chromium/chrome node --loader /tmp/hz-i11-browser-loader.mjs tests/regression.mjs >/tmp/hz-i11-browser-regression-direct.log 2>&1' in /home/hatch/workspace/hz-i11-integ
+ exited 1 in 2182ms:
+ succeeded in 31823ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS v12 enemy schema and feedback constants
+PASS v12 hit-stop tiers, single-fire events and kill shakes
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS v12 title scene emits the Ver 2.3.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 109 simulation assertions, weapon checks and evolutions; world clamp
+PASS v11 inline startup banner policy
+PASS v11 demo callbacks: kiln warning and eruption; configured gems per vent
+PASS v11 player collision, enemy detour and crate drops
+PASS head-on table1 detour for rice
+PASS head-on table1 detour for boss
+PASS evolved vacuum DPS includes the rounded second pulse and firepower multiplier
+PASS sugar ultimate damages a visible crate and respects cover
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants
+
+exec
+/bin/bash -lc "tail -12 /tmp/hz-i11-browser-regression-direct.log
+git status --short
+sed -n '1535,1565p' tests/regression.mjs" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 0ms:
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+ M SCHEMA.md
+ M js/audio.js
+ M js/data.js
+ M js/save.js
+ M js/scenes/GameScene.js
+ M js/scenes/WorldView.js
+ M js/simulation.js
+ M tests/regression.mjs
+        });
+        await page.goto(target.href,{waitUntil:'load'});
+        if (missingPhaser) {
+          assert.equal(await banner(page),true);
+          assert.match(await page.$eval('#error',el => el.textContent),/lib\/phaser\.min\.js/);
+        } else {
+          await wait(page,() => __hoshikuzuDebug.state?.phase === 'title');
+          const entries = await page.evaluate(() => __hoshikuzuDebug.entries);
+          assert.ok(entries.some(entry => entry.type === 'preboot' && entry.message === 'Script error.'));
+          assert.equal(await banner(page),false);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:90000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,112);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/112\/112 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+
+exec
+/bin/bash -lc "/opt/meta-chromium/chrome --headless --no-sandbox --disable-dev-shm-usage --user-data-dir=/tmp/hz-i11-chrome --dump-dom about:blank
+ls -l /opt/meta-chromium/chrome
+rg -n 'chrom|browser-service' .logs/i11* -g '*.md' | head -30" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 0ms:
+[1206/072555.619642:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 /opt/meta-chromium/chrome
+
+exec
+/bin/bash -lc 'browser-service --help
+browser-broker --help
+ls -d /home/hatch/workspace/*/node_modules/@*/*chrom* /opt/*chrom*' in /home/hatch/workspace/hz-i11-integ
+ exited 2 in 27ms:
+Browser open/find via MslBrowserService through Stefi.
+
+Usage: browser-service [OPTIONS] --operation <OPERATION>
+
+Options:
+      --operation <OPERATION>
+          Tool operation: "open", "find", or "lookup_citation_url"
+      --url <URL>
+          URL to fetch (for open with URL string)
+      --url-id <URL_ID>
+          Page ID from a prior browser.open or web.search result
+      --outlink-idx <OUTLINK_IDX>
+          Outlink index to follow on the referenced page (browser.open)
+      --outlink-indices <OUTLINK_INDICES>
+          Outlink indices for batch lookup (browser.lookup_citation_url). Repeat the flag to pass multiple indices: `--outlink-indices 0 --outlink-indices 2 --outlink-indices 5`. When absent or empty, returns all outlinks (capped at 30)
+      --line-start <LINE_START>
+          Line number to start viewing/searching from (0-indexed)
+      --pattern <PATTERN>
+          Text pattern to search for (case-insensitive)
+      --mode <MODE>
+          Caller-classified request mode (open only)
+      --conversation-id <CONVERSATION_ID>
+          Conversation id for the Stefi payload (default: generated UUID). Not the local page-cache scope -- that comes from JARVIS_SESSION_ID
+      --user-provided-urls <USER_PROVIDED_URLS>
+          JSON array of URLs explicitly provided by the user in conversation
+      --location-context <LOCATION_CONTEXT>
+          JSON location context from the daemon (client_ip, lat, lon, tz)
+      --request-id <REQUEST_ID>
+          Optional request id for correlation
+      --iteration-index <ITERATION_INDEX>
+          0-based iteration index within the current user turn
+      --url-endpoint <URL_ENDPOINT>
+          API endpoint URL override
+      --timeout-secs <TIMEOUT_SECS>
+          HTTP timeout in seconds [default: 30]
+      --retries <RETRIES>
+          Retries for transient request failures (network errors, 408/425, 5xx, and direct-provider 429 responses). CAGI 429 responses are terminal [default: 2]
+  -h, --help
+          Print help
+Long-running broker daemon that routes browser sessions to leased VMVM browsers
+
+Usage: browser-broker [OPTIONS] --browser-vm-image <BROWSER_VM_IMAGE>
+
+Options:
+      --socket <SOCKET>
+          UDS path to listen on. Default `/run/hatch/browser-broker/browser-broker.sock`, owned by `hatch-browser-broker`. The broker uses mode `0666` for reachability and authorizes peers with SO_PEERCRED after accept. Lives in a per-service subdir of the shared `/run/hatch/` tree, but that subdir is DELIBERATELY not bind-mounted into the runtime cell: the cell has NO path to the broker. The sole client is the host daemon, admitted by exact cgroup identity plus `--allowed-peer-uid`; the in-cell→broker bind remains absent to close the HiTL-consent bypass [default: /run/hatch/browser-broker/browser-broker.sock]
+      --instance <INSTANCE>
+          Fixed runtime owned by this process; never selected by an RPC caller [default: user]
+      --audit-log <AUDIT_LOG>
+          Optional audit-log file. Omitted in production: the broker writes its JSON audit trail to stdout, captured by the journal (`journalctl -u com.hatch.browser-broker`). A path selects a file sink instead (tests / ad-hoc local runs)
+      --allowed-peer-uid <UID>
+          One or more daemon uids allowed to connect after the PeerAcl cgroup check (SO_PEERCRED). Empty list rejects every connection fail-closed
+      --lease-helper-socket <LEASE_HELPER_SOCKET>
+          UDS of the privileged lease helper the on-demand lease router relays lease ops through (forwards to the stefi-proxy; performs the viewer bind-mount). The broker uid cannot reach the stefi-proxy directly [default: /run/hatch/browser-lease-helper/helper.sock]
+      --browser-vm-image <BROWSER_VM_IMAGE>
+          Immutable leased browser VM image ref
+      --retain-vmvm-for-debug
+          Development only: retain an already-active failed VMVM route and its broker-private Docker API socket until the 15-minute lease TTL or broker shutdown. Idle retained leases are not renewed; renewed demand extends the lease before reuse when its remaining runway is unsafe and restarts an exited retained browser container without recreating it. Has no effect on local-cell routes or VMVM admission
+  -h, --help
+          Print help
+ls: cannot access '/home/hatch/workspace/*/node_modules/@*/*chrom*': No such file or directory
+/opt/meta-chromium
+
+exec
+/bin/bash -lc "find /opt /tmp /home/hatch /usr -type f \\( -name firefox -o -name chrome -o -name chromium -o -name chrome-headless-shell \\) -print 2>/dev/null | head -40
+git diff --check" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 14939ms:
+/opt/meta-chromium/chrome
+/home/hatch/workspace/suno-misaki/mv-pilot-neon/remotion/node_modules/.remotion/chrome-headless-shell/158.0.8127.2-remotion-v3/linux64/chrome-headless-shell-linux64/chrome-headless-shell
+
+codex
+Issue #17 のレビュー指摘9件を修正しました。コミットはしていません。
+
+1. **回収ピッチ** — 描画フレーム内のジェム回収数を音声側に渡し、まとめてラダーに反映します。音声なしでも回収数をリセットし、旧モックにも対応しました。
+2. **カメラシェイク** — タイマーが同じでも、前回の発火時より振幅が大きければ再発火します。
+3. **ダメージ数字** — 大ヒットの金色を CSS 色文字列 `"#d9a441"` に統一しました。
+4. **charger の点滅** — 予告点滅が `windupHz` を参照するようにしました。
+5. **低HP心拍** — 現行の6定数を `juice.heartbeat` に移し、SCHEMA と回帰チェックを同期しました。
+6. **振動の優先順位** — ボス撃破と被弾が同時なら、ボス撃破のパターンを1回だけ実行します。
+7. **ジェム吸引** — 同じ実効速度を回収判定と移動に使います。
+8. **spitter の反動** — 発射時刻と初速ベクトルから、発射直後の最大2pxから0.08秒で減衰する反動を計算します。
+9. **セーブ互換性** — `Object.hasOwn` を `hasOwnProperty.call` を使うローカルヘルパーに置き換えました。
+
+**検証結果**
+
+- `node tests/regression.mjs --simulation` は全件 PASS。追加した4件も通過しました。1ステップで3ジェムを回収すると窓内で3段進み、ボス撃破と被弾が同時でも振動は1回、splitgolem の子3体は120度間隔、spitter の2発目は `fireInterval` の±1ステップ以内でした。
+- 変更した `.js` 6本と `tests/regression.mjs` は `node --check` を通過し、`git diff --check` も通過しました。
+- 実ブラウザの `?demo` と `?selftest` は未確認です。Chromium の起動が環境の `unshare` 制限で失敗し、直接起動も必須の WebGL ポリシーがないため停止しました。Node 側のデモ操作チェックと300秒自動走行は通過しました。
+
+`git diff --name-only` は指定範囲内の8ファイルです。
+
+```text
+SCHEMA.md
+js/audio.js
+js/data.js
+js/save.js
+js/scenes/GameScene.js
+js/scenes/WorldView.js
+js/simulation.js
+tests/regression.mjs
+```
+tokens used
+44,202
+Issue #17 のレビュー指摘9件を修正しました。コミットはしていません。
+
+1. **回収ピッチ** — 描画フレーム内のジェム回収数を音声側に渡し、まとめてラダーに反映します。音声なしでも回収数をリセットし、旧モックにも対応しました。
+2. **カメラシェイク** — タイマーが同じでも、前回の発火時より振幅が大きければ再発火します。
+3. **ダメージ数字** — 大ヒットの金色を CSS 色文字列 `"#d9a441"` に統一しました。
+4. **charger の点滅** — 予告点滅が `windupHz` を参照するようにしました。
+5. **低HP心拍** — 現行の6定数を `juice.heartbeat` に移し、SCHEMA と回帰チェックを同期しました。
+6. **振動の優先順位** — ボス撃破と被弾が同時なら、ボス撃破のパターンを1回だけ実行します。
+7. **ジェム吸引** — 同じ実効速度を回収判定と移動に使います。
+8. **spitter の反動** — 発射時刻と初速ベクトルから、発射直後の最大2pxから0.08秒で減衰する反動を計算します。
+9. **セーブ互換性** — `Object.hasOwn` を `hasOwnProperty.call` を使うローカルヘルパーに置き換えました。
+
+**検証結果**
+
+- `node tests/regression.mjs --simulation` は全件 PASS。追加した4件も通過しました。1ステップで3ジェムを回収すると窓内で3段進み、ボス撃破と被弾が同時でも振動は1回、splitgolem の子3体は120度間隔、spitter の2発目は `fireInterval` の±1ステップ以内でした。
+- 変更した `.js` 6本と `tests/regression.mjs` は `node --check` を通過し、`git diff --check` も通過しました。
+- 実ブラウザの `?demo` と `?selftest` は未確認です。Chromium の起動が環境の `unshare` 制限で失敗し、直接起動も必須の WebGL ポリシーがないため停止しました。Node 側のデモ操作チェックと300秒自動走行は通過しました。
+
+`git diff --name-only` は指定範囲内の8ファイルです。
+
+```text
+SCHEMA.md
+js/audio.js
+js/data.js
+js/save.js
+js/scenes/GameScene.js
+js/scenes/WorldView.js
+js/simulation.js
+tests/regression.mjs
+```

@@ -1,0 +1,1007 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i11-integ
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24a53-e386-7d40-b0f1-138317d33dd1
+--------
+user
+# Codex 指示書 84 — テレメトリ調整ラウンド3（最終） (Issue #17、品質ループ第11回)
+
+あなたはこのリポジトリの実装者です。統合済みツリーで作業します。
+**コミットしないこと。**
+
+## 背景（テレメトリ第3回）
+- T0: クリア 70.0%（帯内）、ボス撃破率 63.3%（帯 64–90%、1ラン差）。
+  他項目は全て帯内。
+- エンドレス: 生存中央値 446.9秒（目標 800秒以上）。ボス戦ウィンドウと
+  その後のチップダメージ蓄積が壁。これが最終調整ラウンド。
+
+## 調整内容（data.js の新規敵の値のみ。他は一切変更しないこと）
+`DATA.enemies.spitter`:
+- chance: 0.08 → 0.06
+- fireInterval: 3.2 → 3.6
+`DATA.enemies.charger`:
+- chance: 0.08 → 0.06
+`DATA.enemies.splitgolem`:
+- chance: 0.14 → 0.12
+既存の全数値と minigolem は変更しない。
+
+## 同期（3ファイルを同じ値に揃えること）
+1. `js/data.js` — 上記の値。
+2. `SCHEMA.md` — 「敵 (v12)」の表と置換抽選の該当数値。
+3. `tests/regression.mjs` — v12 節の新規敵の期待リテラルを追随させる。
+
+## 検証（実施して報告すること）
+- `node tests/regression.mjs --simulation` が全て PASS すること。
+- git diff が上記3ファイルだけであること。
+
+## 報告に含めること
+- 変更した値の一覧（ファイル別）と検証結果。
+
+codex
+3ファイルの該当箇所と作業ツリーを確認し、指定の4値を同期して検証します。
+exec
+/bin/bash -lc "rg -n 'spitter|charger|splitgolem|置換抽選|3\\.2' js/data.js SCHEMA.md tests/regression.mjs PLAN.md; rg -n 'selftest|playwright|chrom' tests/regression.mjs; ls -a" in /home/hatch/workspace/hz-i11-integ
+exec
+/bin/bash -lc 'git status --short && git diff --name-only' in /home/hatch/workspace/hz-i11-integ
+ succeeded in 419ms:
+SCHEMA.md:529:| 弾速 / 旋回 / 寿命 | 420 px/s / 3.2 rad/s / 2.2秒 |
+SCHEMA.md:858:| charger | 堅焼きダッシュ | 26 | 64 | 10 | 2 | 14 | 70秒〜 (slime 置換、chance 0.08) |
+SCHEMA.md:859:| spitter | 醤油だれ壺 | 34 | 42 | 8 | 3 | 16 | 160秒〜 (golem 置換、chance 0.08) |
+SCHEMA.md:860:| splitgolem | 三つ割りゴーレム | 95 | 30 | 14 | 4 | 20 | 130秒〜 (golem 置換、chance 0.14) |
+SCHEMA.md:863:- 表示サイズ: charger 46px / spitter 50px / splitgolem 66px /
+SCHEMA.md:866:  - type が slime なら: charger.chance = 0.08 で charger に置換。
+SCHEMA.md:868:  - type が golem なら: splitgolem.chance = 0.14 で splitgolem に置換。
+SCHEMA.md:869:    外れた場合のみ spitter.chance = 0.08 で spitter に置換する。
+SCHEMA.md:872:### charger の行動 (enemies.charger)
+SCHEMA.md:884:### spitter の行動 (enemies.spitter)
+SCHEMA.md:888:| 発射間隔 | 3.2秒（初回は出現から 1.6秒後） |
+SCHEMA.md:893:### splitgolem / minigolem (enemies.splitgolem)
+SCHEMA.md:894:- splitgolem は撃破時に minigolem を 3体、撃破位置から半径 16px の
+SCHEMA.md:899:- (v12) charger は windup を経ずに dash 速度にならない。dash 中の
+SCHEMA.md:900:  方向は変わらない。いかなるフレームでも charger は固体障害物の
+SCHEMA.md:902:- (v12) splitgolem の撃破で生まれる minigolem は最大3体。
+SCHEMA.md:904:- (v12) spitter は静止したプレイヤーに対して、距離 200〜320px の
+SCHEMA.md:905:  帯から長時間 (5秒) 逸脱しない。spitter の弾は障害物と交差しない。
+js/data.js:77:    arare:{name:"あられミサイル",damage:14,interval:1.6,count:2,levelsPerExtra:2,speed:420,turnRate:3.2,life:2.2},
+js/data.js:124:    charger:{name:"堅焼きダッシュ", hp:26, speed:64, contact:10, dust:2, radius:14, size:46,
+js/data.js:127:    spitter:{name:"醤油だれ壺", hp:34, speed:42, contact:8, dust:3, radius:16, size:50,
+js/data.js:128:      unlock:160, chance:0.08, near:220, far:300, fireInitial:1.6, fireInterval:3.2, fireRange:460,
+js/data.js:130:    splitgolem:{name:"三つ割りゴーレム", hp:95, speed:30, contact:14, dust:4, radius:20, size:66,
+tests/regression.mjs:24:const enemyIdsV12 = ['charger','spitter','splitgolem','minigolem'];
+tests/regression.mjs:124:  assert.deepEqual(enemiesV12.charger,{
+tests/regression.mjs:129:  assert.deepEqual(enemiesV12.spitter,{
+tests/regression.mjs:131:    unlock:160,chance:0.08,near:220,far:300,fireInitial:1.6,fireInterval:3.2,fireRange:460,
+tests/regression.mjs:134:  assert.deepEqual(enemiesV12.splitgolem,{
+tests/regression.mjs:194:  const charger = enemiesV12.charger;
+tests/regression.mjs:196:    const enemy = H.addEnemy(world,'charger',x,y);
+tests/regression.mjs:199:    for (let i = 1; i <= Math.round(charger.windup/step); i++) {
+tests/regression.mjs:203:      assert.equal(enemy.charge.phase,i < Math.round(charger.windup/step) ? 'windup' : 'dash');
+tests/regression.mjs:214:  const dashSteps = Math.round(charger.dashLife/step);
+tests/regression.mjs:217:    near(runner.x,500+i*charger.dashSpeed*step);
+tests/regression.mjs:223:  assert.equal(runner.charge.timer,charger.rest);
+tests/regression.mjs:235:  assert.equal(blocked.charge.timer,charger.stun);
+tests/regression.mjs:237:  for (let i = 0; i < Math.round(charger.stun/step); i++) {
+tests/regression.mjs:242:  assert.equal(blocked.charge.timer,charger.rest);
+tests/regression.mjs:243:  console.log('PASS v12 charger windup, fixed dash heading, timeout and table stun');
+tests/regression.mjs:246:  const parent = H.addEnemy(split,'splitgolem',600,300);
+tests/regression.mjs:255:  console.log('PASS v12 splitgolem children are spaced 120 degrees apart');
+tests/regression.mjs:258:    near(Math.hypot(child.x-parent.x,child.y-parent.y),enemiesV12.splitgolem.childOffset);
+tests/regression.mjs:262:  console.log('PASS v12 splitgolem spawns three children and minigolem does not split');
+tests/regression.mjs:267:    const enemy = H.addEnemy(world,'spitter',600+startDistance,300);
+tests/regression.mjs:270:    assert.ok(distance >= 200 && distance <= 320,`spitter distance from ${startDistance}: ${distance}`);
+tests/regression.mjs:274:  const spitter = H.addEnemy(shooting,'spitter',edge-110,table.y);
+tests/regression.mjs:275:  const {fireInitial,fireInterval,shotLife} = enemiesV12.spitter;
+tests/regression.mjs:278:  assert.ok(shot && shot.vx > 0,'spitter fires toward the table');
+tests/regression.mjs:279:  const firstShotAt = spitter.lastShotAt;
+tests/regression.mjs:281:  near(spitter.lastShotVx,shot.vx);
+tests/regression.mjs:282:  near(spitter.lastShotVy,shot.vy);
+tests/regression.mjs:289:  near(shot.x+shot.radius,edge,enemiesV12.spitter.shotSpeed*step);
+tests/regression.mjs:290:  console.log('PASS v12 spitter spacing and enemy projectile cover');
+tests/regression.mjs:292:  for (let i = 0; i <= Math.ceil(fireInterval/step) && spitter.lastShotAt === firstShotAt; i++) tick(shooting);
+tests/regression.mjs:293:  near(spitter.lastShotAt-firstShotAt,fireInterval,step+1e-8);
+tests/regression.mjs:294:  console.log('PASS v12 spitter second shot follows fireInterval within one step');
+PLAN.md:468:- G3: 生存敵数中央値 — 240秒 ≥ 75 かつ 60秒値の 3.2倍以上、270秒 ≥ 95。
+PLAN.md:1120:   1. **charger 堅焼きダッシュ**: 通常追尾→射程 340px で予告 0.6秒
+PLAN.md:1125:   2. **spitter 醤油だれ壺**: プレイヤーとの距離を 220〜300px に
+PLAN.md:1128:   3. **splitgolem 三つ割りゴーレム**: 遅くて硬い。撃破で小ゴーレム
+PLAN.md:1137:     charger 12% を先に判定し、外れたら既存 split 18%。golem ロール→
+PLAN.md:1138:     splitgolem 18%、外れたら spitter 22%。enemyIds の均等抽選には
+PLAN.md:1150:   charger 予告の点滅が電話幅で読める / ダッシュが障害物で止まる /
+PLAN.md:1151:   spitter の弾が木箱に遮られる / 分裂の瞬間が分かる / 低HP の
+PLAN.md:1182:| WS-ASSETS | `assets/`（新規: enemy-charger/spitter/splitgolem の原画 `assets/src/` と出荷 webp） | imagegen は公式 Codex |
+PLAN.md:1200:      バイブレーションのガード/charger の予告→突進→障害物停止/
+PLAN.md:1201:      splitgolem の分裂数/spitter の距離維持と弾の遮蔽/
+PLAN.md:1212:- [ ] スクショ: charger 予告/突進、spitter と遮蔽、分裂の瞬間、
+PLAN.md:1225:| charger が障害物に挟まって詰まる | ダッシュ終了条件（変位なし検出）＋スタン明けは通常追尾。selftest で非侵入を守る | 予告中に方向を再ロックしない仕様を維持し、詰まりはボット側でなく sim 側で解消 |
+PLAN.md:1226:| spitter の弾で敵弾プールが枯渇する | 発射間隔と同時存在はプール上限 96 の既存規則に従う | 発射間隔を延ばす（新敵数値の範囲で調整可） |
+477:  for (const script of ['diagnostics','selftest']) {
+665:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+668:  const move = H.createAutopilot(H.selftestRandom());
+687:  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+1552:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+1553:    const {page,errors} = await pageFor('selftest');
+1559:    assert.equal(s.selftest.length,112);
+1560:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+1564:    await capture(page,'selftest-390x844');
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+node_modules
+tests
+tools
+
+ succeeded in 708ms:
+exec
+/bin/bash -lc "sed -n '122,135p' js/data.js; sed -n '120,143p;665,710p' tests/regression.mjs; cat AGENTS.md; ls -l /opt/hatch/bin/hatch-chromium-sandbox; rg -n 'demo|process.argv' tests/regression.mjs | tail -18" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 534ms:
+      unlock:100, chance:0.18, radius:15*1.3, miniOffset:14, miniCount:2},
+    mini:{name:"ミニスライム", hp:6, speed:78, contact:4, dust:0, radius:15*0.55},
+    charger:{name:"堅焼きダッシュ", hp:26, speed:64, contact:10, dust:2, radius:14, size:46,
+      unlock:70, chance:0.08, range:340, windup:0.7, windupHz:8, dashSpeed:280, dashLife:0.55,
+      stun:0.3, rest:1.6, restSpeed:0.4},
+    spitter:{name:"醤油だれ壺", hp:34, speed:42, contact:8, dust:3, radius:16, size:50,
+      unlock:160, chance:0.08, near:220, far:300, fireInitial:1.6, fireInterval:3.2, fireRange:460,
+      shotSpeed:160, shotRadius:7, shotDamage:7, shotLife:3},
+    splitgolem:{name:"三つ割りゴーレム", hp:95, speed:30, contact:14, dust:4, radius:20, size:66,
+      unlock:130, chance:0.14, childCount:3, childOffset:16},
+    minigolem:{name:"小ゴーレム", hp:24, speed:36, contact:10, dust:1, radius:12},
+    midboss:{name:"窯番ゴーレム", hp:1000, speed:30, contact:18, dust:25, unlock:150,
+      size:120, radius:46, entry:1, burstEvery:7, burstWarning:0.8, burstCount:10,
+      shotSpeed:130, shotRadius:8, shotDamage:10, shotLife:2.8},
+const expectedFieldPhysics = {playerEntered:false,playerStopped:true,enemyEntered:false,enemyReached:true,
+  chipped:true,broken:true,drops:3,values:[1,1,1]};
+
+function checkV12() {
+  assert.deepEqual(enemiesV12.charger,{
+    name:'堅焼きダッシュ',hp:26,speed:64,contact:10,dust:2,radius:14,size:46,
+    unlock:70,chance:0.08,range:340,windup:0.7,windupHz:8,dashSpeed:280,dashLife:0.55,
+    stun:0.3,rest:1.6,restSpeed:0.4
+  });
+  assert.deepEqual(enemiesV12.spitter,{
+    name:'醤油だれ壺',hp:34,speed:42,contact:8,dust:3,radius:16,size:50,
+    unlock:160,chance:0.08,near:220,far:300,fireInitial:1.6,fireInterval:3.2,fireRange:460,
+    shotSpeed:160,shotRadius:7,shotDamage:7,shotLife:3
+  });
+  assert.deepEqual(enemiesV12.splitgolem,{
+    name:'三つ割りゴーレム',hp:95,speed:30,contact:14,dust:4,radius:20,size:66,
+    unlock:130,chance:0.14,childCount:3,childOffset:16
+  });
+  assert.deepEqual(enemiesV12.minigolem,{
+    name:'小ゴーレム',hp:24,speed:36,contact:10,dust:1,radius:12
+  });
+  assert.deepEqual(juice.hitStop,{elite:0.05,ult:0.04});
+  assert.equal(juice.shake.eliteKill,3);
+  assert.equal(juice.shake.bossKill,10);
+  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+  world.view = {x:(WORLD.width-WORLD.viewWidth)/2,y:(WORLD.height-WORLD.viewHeight)/2,
+    width:WORLD.viewWidth,height:WORLD.viewHeight};
+  const move = H.createAutopilot(H.selftestRandom());
+  let accumulator = 0;
+  H.setPhase(world,'playing');
+  for (let i = 0; i < 1200 && world.phase === 'playing'; i++) {
+    const {player,view} = world;
+    view.x = H.clamp(view.x+(player.x-view.width/2-view.x)*WORLD.cameraLerp,0,world.width-view.width);
+    view.y = H.clamp(view.y+(player.y-view.height/2-view.y)*WORLD.cameraLerp,0,world.height-view.height);
+    accumulator = H.advanceWorld(world,1/60,accumulator,move,world.enabled,true);
+  }
+  assert.equal(world.phase,'clear');
+  assert.equal(world.time,300);
+  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
+  assert.deepEqual(results.filter(result => !result.passed),[]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+});
+
+let failed = 0, passed = 1;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+1255:    await tap(page,'demo-ult-vacuum');
+1260:    await tap(page,'demo-cutin');
+1261:    await tap(page,'demo-ult-laser');
+1265:    await tap(page,'demo-voice-ult');
+1282:    await tap(page,'demo-voice-toggle');
+1289:    await tap(page,'demo-endless');
+1322:    const {page,errors} = await pageFor('demo&diagnostics');
+1388:  await check('v11 demo touch drag from canvas center moves the player',async () => {
+1389:    const {page,errors} = await pageFor('demo');
+1412:    const {page,errors} = await pageFor('demo&diagnostics');
+1450:  await check('v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent',async () => {
+1451:    const {page,errors} = await pageFor('demo&diagnostics');
+1464:      await waitForDemoTab(page,'field',['demo-kilns','demo-vents','demo-overview']);
+1465:      await tap(page,'demo-overview');
+1468:      await tap(page,'demo-overview');
+1470:      await waitForDemoTab(page,'field',['demo-kilns','demo-vents']);
+1488:      await tap(page,'demo-kilns');
+1500:      await tap(page,'demo-vents');
+
+exec
+/bin/bash -lc "python - <<'PY'
+from pathlib import Path
+p=Path('SCHEMA.md')
+s=p.read_text()
+a=s.index('| charger |')
+b=s.index('### splitgolem / minigolem',a)
+p.write_text(s[:a]+s[a:b].replace('0.08','0.06').replace('0.14','0.12').replace('3.2秒','3.6秒')+s[b:])
+for file,space in [('js/data.js',' '),('tests/regression.mjs','')]:
+    p=Path(file)
+    s=p.read_text()
+    for unlock,old,new in [(70,'0.08','0.06'),(160,'0.08','0.06'),(130,'0.14','0.12')]:
+        a=f'unlock:{unlock},{space}chance:'
+        assert s.count(a+old)==1
+        s=s.replace(a+old,a+new)
+    assert s.count('fireInterval:3.2')==1
+    p.write_text(s.replace('fireInterval:3.2','fireInterval:3.6'))
+PY
+git diff --check && git diff --name-only && git diff
+head -24 tests/regression.mjs" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 900ms:
+/bin/bash: line 1: python: command not found
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+// Exclude later additions explicitly so the v7 comparison still covers every original entry.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
+const enemyIdsV12 = ['charger','spitter','splitgolem','minigolem'];
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('SCHEMA.md')
+s=p.read_text()
+a=s.index('| charger |')
+b=s.index('### splitgolem / minigolem',a)
+p.write_text(s[:a]+s[a:b].replace('0.08','0.06').replace('0.14','0.12').replace('3.2秒','3.6秒')+s[b:])
+for file,space in [('js/data.js',' '),('tests/regression.mjs','')]:
+    p=Path(file)
+    s=p.read_text()
+    for unlock,old,new in [(70,'0.08','0.06'),(160,'0.08','0.06'),(130,'0.14','0.12')]:
+        a=f'unlock:{unlock},{space}chance:'
+        assert s.count(a+old)==1
+        s=s.replace(a+old,a+new)
+    assert s.count('fireInterval:3.2')==1
+    p.write_text(s.replace('fireInterval:3.2','fireInterval:3.6'))
+PY
+git diff --check && git diff --name-only && git diff" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 1435ms:
+SCHEMA.md
+js/data.js
+tests/regression.mjs
+diff --git a/SCHEMA.md b/SCHEMA.md
+index a914216..5e9b595 100644
+--- a/SCHEMA.md
++++ b/SCHEMA.md
+@@ -855,18 +855,18 @@ DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
+ ### 新規敵一覧 (enemies.<id>)
+ | id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 半径 | 出現 |
+ |---|---|---|---|---|---|---|---|
+-| charger | 堅焼きダッシュ | 26 | 64 | 10 | 2 | 14 | 70秒〜 (slime 置換、chance 0.08) |
+-| spitter | 醤油だれ壺 | 34 | 42 | 8 | 3 | 16 | 160秒〜 (golem 置換、chance 0.08) |
+-| splitgolem | 三つ割りゴーレム | 95 | 30 | 14 | 4 | 20 | 130秒〜 (golem 置換、chance 0.14) |
++| charger | 堅焼きダッシュ | 26 | 64 | 10 | 2 | 14 | 70秒〜 (slime 置換、chance 0.06) |
++| spitter | 醤油だれ壺 | 34 | 42 | 8 | 3 | 16 | 160秒〜 (golem 置換、chance 0.06) |
++| splitgolem | 三つ割りゴーレム | 95 | 30 | 14 | 4 | 20 | 130秒〜 (golem 置換、chance 0.12) |
+ | minigolem | 小ゴーレム | 24 | 36 | 10 | 1 | 12 | 分裂からのみ |
+ 
+ - 表示サイズ: charger 46px / spitter 50px / splitgolem 66px /
+   minigolem は enemy-golem テクスチャを半径比で縮小表示する。
+ - スポーン置換ロール（通常スポーンの抽選で、enemyIds の均等抽選の後）:
+-  - type が slime なら: charger.chance = 0.08 で charger に置換。
++  - type が slime なら: charger.chance = 0.06 で charger に置換。
+     外れた場合のみ既存の split 置換 (0.18) を判定する。
+-  - type が golem なら: splitgolem.chance = 0.14 で splitgolem に置換。
+-    外れた場合のみ spitter.chance = 0.08 で spitter に置換する。
++  - type が golem なら: splitgolem.chance = 0.12 で splitgolem に置換。
++    外れた場合のみ spitter.chance = 0.06 で spitter に置換する。
+   - 置換は通常スポーンのみ。イベント/ボス系の直接スポーンには適用しない。
+ 
+ ### charger の行動 (enemies.charger)
+@@ -885,7 +885,7 @@ DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
+ | 項目 | 値 |
+ |---|---|
+ | 距離維持 | プレイヤーとの距離 < 220 で離れ、> 300 で詰め、その間は横移動（方向はスポーン順の偶奇で固定） |
+-| 発射間隔 | 3.2秒（初回は出現から 1.6秒後） |
++| 発射間隔 | 3.6秒（初回は出現から 1.6秒後） |
+ | 発射条件 | プレイヤーとの距離 ≤ 460px |
+ | 醤油弾 | 速度 160px/s、半径 7、ダメージ 7、寿命 3.0秒。敵弾プール (limits.enemyShots = 96) を共用し、障害物に当たると消滅する（v11 の敵弾遮蔽規則） |
+ - 弾の向きは発射時点のプレイヤー位置への直線。誘導なし。
+diff --git a/js/data.js b/js/data.js
+index 9d912d1..8ea03a5 100644
+--- a/js/data.js
++++ b/js/data.js
+@@ -122,13 +122,13 @@ Hoshikuzu.DATA = {
+       unlock:100, chance:0.18, radius:15*1.3, miniOffset:14, miniCount:2},
+     mini:{name:"ミニスライム", hp:6, speed:78, contact:4, dust:0, radius:15*0.55},
+     charger:{name:"堅焼きダッシュ", hp:26, speed:64, contact:10, dust:2, radius:14, size:46,
+-      unlock:70, chance:0.08, range:340, windup:0.7, windupHz:8, dashSpeed:280, dashLife:0.55,
++      unlock:70, chance:0.06, range:340, windup:0.7, windupHz:8, dashSpeed:280, dashLife:0.55,
+       stun:0.3, rest:1.6, restSpeed:0.4},
+     spitter:{name:"醤油だれ壺", hp:34, speed:42, contact:8, dust:3, radius:16, size:50,
+-      unlock:160, chance:0.08, near:220, far:300, fireInitial:1.6, fireInterval:3.2, fireRange:460,
++      unlock:160, chance:0.06, near:220, far:300, fireInitial:1.6, fireInterval:3.6, fireRange:460,
+       shotSpeed:160, shotRadius:7, shotDamage:7, shotLife:3},
+     splitgolem:{name:"三つ割りゴーレム", hp:95, speed:30, contact:14, dust:4, radius:20, size:66,
+-      unlock:130, chance:0.14, childCount:3, childOffset:16},
++      unlock:130, chance:0.12, childCount:3, childOffset:16},
+     minigolem:{name:"小ゴーレム", hp:24, speed:36, contact:10, dust:1, radius:12},
+     midboss:{name:"窯番ゴーレム", hp:1000, speed:30, contact:18, dust:25, unlock:150,
+       size:120, radius:46, entry:1, burstEvery:7, burstWarning:0.8, burstCount:10,
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index fdd8201..a02a410 100644
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -123,17 +123,17 @@ const expectedFieldPhysics = {playerEntered:false,playerStopped:true,enemyEntere
+ function checkV12() {
+   assert.deepEqual(enemiesV12.charger,{
+     name:'堅焼きダッシュ',hp:26,speed:64,contact:10,dust:2,radius:14,size:46,
+-    unlock:70,chance:0.08,range:340,windup:0.7,windupHz:8,dashSpeed:280,dashLife:0.55,
++    unlock:70,chance:0.06,range:340,windup:0.7,windupHz:8,dashSpeed:280,dashLife:0.55,
+     stun:0.3,rest:1.6,restSpeed:0.4
+   });
+   assert.deepEqual(enemiesV12.spitter,{
+     name:'醤油だれ壺',hp:34,speed:42,contact:8,dust:3,radius:16,size:50,
+-    unlock:160,chance:0.08,near:220,far:300,fireInitial:1.6,fireInterval:3.2,fireRange:460,
++    unlock:160,chance:0.06,near:220,far:300,fireInitial:1.6,fireInterval:3.6,fireRange:460,
+     shotSpeed:160,shotRadius:7,shotDamage:7,shotLife:3
+   });
+   assert.deepEqual(enemiesV12.splitgolem,{
+     name:'三つ割りゴーレム',hp:95,speed:30,contact:14,dust:4,radius:20,size:66,
+-    unlock:130,chance:0.14,childCount:3,childOffset:16
++    unlock:130,chance:0.12,childCount:3,childOffset:16
+   });
+   assert.deepEqual(enemiesV12.minigolem,{
+     name:'小ゴーレム',hp:24,speed:36,contact:10,dust:1,radius:12
+
+exec
+/bin/bash -lc 'node tests/regression.mjs --simulation' in /home/hatch/workspace/hz-i11-integ
+exec
+/bin/bash -lc 'node tests/regression.mjs > /tmp/hz-i11-browser84.log 2>&1' in /home/hatch/workspace/hz-i11-integ
+ exited 1 in 6504ms:
+exec
+/bin/bash -lc 'tail -18 /tmp/hz-i11-browser84.log; git status --short' in /home/hatch/workspace/hz-i11-integ
+ succeeded in 903ms:
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+ M SCHEMA.md
+ M js/data.js
+ M tests/regression.mjs
+
+exec
+/bin/bash -lc "command -v chromium chromium-browser google-chrome; ls -l /opt/hatch/bin; rg -n 'Error' /tmp/hz-i11-browser84.log | head; rg -n 'demo|selftest' js/main.js | head -20; ls /opt" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 604ms:
+total 28744984
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 adobe-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22630640 Jan  1  1980 aftership
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 agentman-skills-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 agenttask-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23810424 Jan  1  1980 agoda
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 ahrefs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 ai-manga-studio-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 airtable
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 app-00widget
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 argos
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 arketa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23365520 Jan  1  1980 asana
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 aura-historia-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 authdc
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 avatar-media-generation
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 basecamp
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 beehiiv-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25394216 Jan  1  1980 box-cli
+-rwxr-xr-x   2 nobody nogroup  46991184 Jan  1  1980 browser-broker
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 browser-service
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 builtin-artifacts
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 bulkpublish
+-rwxr-xr-x   2 nobody nogroup  24722800 Jan  1  1980 calendly
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 canva
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 capital-one-shopping-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 careem-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 carrefour
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 cars
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 certarc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 chavruti-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 circle-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 circleback-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 close-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 cloudflare
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 clutch-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 crosswalk-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 crunchbase-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 cult-beauty
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 deal-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 debenhams
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 deepl-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 deglaze-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 descript-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 despegar
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 device-data
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 dns-doctor-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 doordash-mcp
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 dreamrender-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23257680 Jan  1  1980 dropbox
+-rwxr-xr-x   2 nobody nogroup  49118544 Jan  1  1980 duffel
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 easyjet
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 edits
+-rwxr-xr-x   2 nobody nogroup  23056624 Jan  1  1980 edits-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 eight-sleep
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 elevenlabs-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 engentfy-cadence-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 estimatekit-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22746944 Jan  1  1980 etsy-cli
+-rwxr-xr-x   2 nobody nogroup  23638392 Jan  1  1980 evernote
+-rwxr-xr-x   2 nobody nogroup  26877312 Jan  1  1980 expedia
+-rwxr-xr-x   2 nobody nogroup  32937480 Jan  1  1980 facebook-cli
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 feature-request
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 fever-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 fidexa-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23464160 Jan  1  1980 figma
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 filament-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 financial-datasets-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 find-a-pro-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 findtime-io-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25758648 Jan  1  1980 flightaware
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 flights
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 flow-state-endurance-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 flux
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 forthclear-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24618608 Jan  1  1980 function-health
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 gamma-connector-cli
+-rwxr-xr-x   2 nobody nogroup  27375032 Jan  1  1980 genui-display-render
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 geocode
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 getmattered
+-rwxr-xr-x   2 nobody nogroup  25643856 Jan  1  1980 ghl
+-rwxr-xr-x   2 nobody nogroup  23367960 Jan  1  1980 github
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 google-travel
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 gopuff-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 grab-mcp
+-rwxr-xr-x   2 nobody nogroup  22708536 Jan  1  1980 granola-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 groundquote-connector-cli
+-rwxr-xr-x   2 nobody nogroup  43193664 Jan  1  1980 grubhub
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 gumroad-mcp
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 gusto-connector-cli
+-rwxr-xr-x   2 nobody nogroup 781282120 Jan  1  1980 hatch
+-rwxr-xr-x   2 nobody nogroup  15692904 Jan  1  1980 hatch-browser-lease-helper
+-rwxr-xr-x   2 nobody nogroup    492648 Jan  1  1980 hatch-chromium-sandbox
+-rwxr-xr-x   2 nobody nogroup   3905960 Jan  1  1980 hatch-connector-output
+-rwxr-xr-x   2 nobody nogroup  12793520 Jan  1  1980 hatch-doctor
+-rwxr-xr-x   2 nobody nogroup  13760344 Jan  1  1980 hatch-execd
+-rwxr-xr-x   2 nobody nogroup  14807560 Jan  1  1980 hatch-healthd
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 hatch-multicall
+-rwxr-xr-x   2 nobody nogroup  16003248 Jan  1  1980 hatch-rescue
+-rwxr-xr-x   2 nobody nogroup   2518192 Jan  1  1980 hatch-rescue-systemctl
+-rwxr-xr-x   2 nobody nogroup  10785576 Jan  1  1980 hatch-rescuectl
+-rwxr-xr-x   2 nobody nogroup  19597032 Jan  1  1980 hatch-slide-style
+-rwxr-xr-x   2 nobody nogroup  13368960 Jan  1  1980 hatch-vault
+-rwxr-xr-x   2 nobody nogroup  20304616 Jan  1  1980 hatch-ws-client
+-rwxr-xr-x   2 nobody nogroup  24662080 Jan  1  1980 hatch-zeitgeist
+-rwxr-xr-x   2 nobody nogroup  19962224 Jan  1  1980 hatch_gws_auth
+-rwxr-xr-x   2 nobody nogroup  29590344 Jan  1  1980 hatch_gws_cli
+-rwxr-xr-x   2 nobody nogroup  22151016 Jan  1  1980 hatch_igd_cli
+-rwxr-xr-x   2 nobody nogroup  25781920 Jan  1  1980 hatch_messenger_cli
+-rwxr-xr-x   2 nobody nogroup  29054984 Jan  1  1980 health-cli
+-rwxr-xr-x   2 nobody nogroup  24486152 Jan  1  1980 healthex
+-rwxr-xr-x   2 nobody nogroup  25506056 Jan  1  1980 healthkit-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 hootsuite-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 hotels
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 hubspot-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 ifttt-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 ilu-rennik-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 image-search
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 imap-email
+-rwxr-xr-x   2 nobody nogroup  23528536 Jan  1  1980 ingress-rev-proxy
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 inkmotion
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 inkspired-connector-cli
+-rwxr-xr-x   2 nobody nogroup  39596312 Jan  1  1980 instacart
+-rwxr-xr-x   2 nobody nogroup  38765896 Jan  1  1980 instagram-cli
+-rwxr-xr-x   2 nobody nogroup  25515704 Jan  1  1980 instagram-messages-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 instaport-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 intellist-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 jellypod-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 justpark
+-rwxr-xr-x   2 nobody nogroup  22951680 Jan  1  1980 kavak
+-rwxr-xr-x   2 nobody nogroup  28658496 Jan  1  1980 klaviyo
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 klynx-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 krea-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 kukini
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 lemonpost-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23510040 Jan  1  1980 linear
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 local-falcon-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22047656 Jan  1  1980 local-search
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 lookfantastic
+-rwxr-xr-x   2 nobody nogroup  23489984 Jan  1  1980 lovable
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 luau-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 lugg
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 luma-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 manufact-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 media-generation
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 media-library
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 meltflex-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 mercury
+-rwxr-xr-x   2 nobody nogroup  49120856 Jan  1  1980 meta-ads-cli
+-rwxr-xr-x   2 nobody nogroup  22481752 Jan  1  1980 meta-catalog-search
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 moneyforward-me
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 movemate-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 muse-mail
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 myprotein
+-rwxr-xr-x   2 nobody nogroup  19417176 Jan  1  1980 native-comms-cli
+-rwxr-xr-x   2 nobody nogroup  24738472 Jan  1  1980 notion-cli
+-rwxr-xr-x   2 nobody nogroup  19587808 Jan  1  1980 onepassword
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 opendoor-connector-cli
+-rwxr-xr-x   2 nobody nogroup  28697016 Jan  1  1980 opentable
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 opusclip-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 otter-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24982080 Jan  1  1980 outlook-calendar
+-rwxr-xr-x   2 nobody nogroup  22976976 Jan  1  1980 outlook-contacts
+-rwxr-xr-x   2 nobody nogroup  25182400 Jan  1  1980 outlook-mail
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 pandadoc-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 pantry-persona-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 pantryfy-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 paperoffice-ai
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 partypal-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23842464 Jan  1  1980 paypal
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 pcexpress
+-rwxr-xr-x   2 nobody nogroup  25663456 Jan  1  1980 peloton
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 peristyle-grocery-cart-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 pethubble-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22680312 Jan  1  1980 philips-hue
+-rwxr-xr-x   2 nobody nogroup  21706312 Jan  1  1980 pickup-briefing-animation
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 piki-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22299024 Jan  1  1980 places
+-rwxr-xr-x   2 nobody nogroup  24870000 Jan  1  1980 plaid
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 playdrop-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 pool
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 postiz-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 postpone-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24389120 Jan  1  1980 printify
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 privsep-test-fully-isolated
+-rwxr-xr-x   2 nobody nogroup  19722632 Jan  1  1980 product-lists
+-rwxr-xr-x   2 nobody nogroup  28342520 Jan  1  1980 quickbooks
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 rankify-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 rappi-mcp
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 readwise-mcp
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 rememberthemilk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24897952 Jan  1  1980 remote-storage
+-rwxr-xr-x   2 nobody nogroup  23088672 Jan  1  1980 replit
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 revup-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 runway-mcp
+-rwxr-xr-x   2 nobody nogroup  22967832 Jan  1  1980 ryanair
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 ryze-ai-connector-cli
+-rwxr-xr-x   2 nobody nogroup  22319504 Jan  1  1980 save-to-spotify
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 secondpage-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21899744 Jan  1  1980 security-ctf
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 sentisense-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 share
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 shelvio-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21663344 Jan  1  1980 shop-wallet-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 shopback-mcp
+-rwxr-xr-x   2 nobody nogroup  24058176 Jan  1  1980 shopify
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 shopping
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 shopsbuilder-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 siftivo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23455648 Jan  1  1980 slack
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 solmarrow-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23460896 Jan  1  1980 spawnd
+-rwxr-xr-x   2 nobody nogroup  25278608 Jan  1  1980 spotify-api
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 spreeflo-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23246080 Jan  1  1980 stripe
+-rwxr-xr-x   2 nobody nogroup  25376752 Jan  1  1980 stripe-link
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 studocu-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 subscription-status
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 super-ai-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 superhuman
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 swarm-by-foursquare-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 sweetgreen
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 tabico-connector-cli
+-rwxr-xr-x   2 nobody nogroup  21907888 Jan  1  1980 tailscale
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 taim-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 tella-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24090864 Jan  1  1980 tessie-api
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 testbunny-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 the-prompting-company-connector-cli
+-rwxr-xr-x   2 nobody nogroup  26234568 Jan  1  1980 threads-cli
+-rwxr-xr-x   2 nobody nogroup  25259688 Jan  1  1980 threads-messages-cli
+-rwxr-xr-x   2 nobody nogroup  24538760 Jan  1  1980 ticketmaster
+-rwxr-xr-x   2 nobody nogroup  23473200 Jan  1  1980 todoist
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 trainingdojo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 trustandwill-connector-cli
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 tts
+-rwxr-xr-x   2 nobody nogroup  25589896 Jan  1  1980 turo-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 typeform-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24036880 Jan  1  1980 uber-courier
+-rwxr-xr-x   2 nobody nogroup  47071024 Jan  1  1980 ucp-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 vercel
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 vidiq-mcp
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 vritto-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 vurbalize-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 walmart
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 warp-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 wavelength-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24901352 Jan  1  1980 wearables-display
+-rwxr-xr-x  49 nobody nogroup  74891024 Jan  1  1980 web-search
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 wendy-connector-cli
+-rwxr-xr-x   2 nobody nogroup  24883664 Jan  1  1980 withings
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 wix-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 workouter-connector-cli
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 xero-connector-cli
+-rwxr-xr-x   2 nobody nogroup  23196864 Jan  1  1980 zapier
+-rwxr-xr-x 898 nobody nogroup 178125800 Jan  1  1980 zendesk-connector-cli
+-rwxr-xr-x   2 nobody nogroup  25761504 Jan  1  1980 zocdoc
+-rwxr-xr-x   2 nobody nogroup  23146768 Jan  1  1980 zoom
+19:            this._reject(callback, new TargetCloseError('Target closed'));
+22:TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+28:  cause: ProtocolError
+37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+hatch
+hatch-image
+hatch-private
+meta-chromium
+muse
+
+codex
+指定の4値を同期し、差分が3ファイルに限られることを確認しました。既定の Chromium ランチャーが起動直後に終了したため、環境内の Chromium で再試行します。
+exec
+/bin/bash -lc "ls -la /opt/meta-chromium; rg --files --hidden /opt/meta-chromium | rg '/(chrome|chromium|headless_shell)"'$'"' | head; /opt/hatch/bin/hatch-chromium-sandbox --version" in /home/hatch/workspace/hz-i11-integ
+ exited 127 in 318ms:
+total 349372
+drwxr-xr-x 1 nobody nogroup       520 Jan  1  1970 .
+drwxr-xr-x 1 root   root           66 Dec  6 06:31 ..
+-rw-r--r-- 1 nobody nogroup     66019 Jan  1  1970 MANIFEST.json
+-rw-r--r-- 1 nobody nogroup       650 Jan  1  1970 README.md
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 chrome
+-rw-r--r-- 1 nobody nogroup    580553 Jan  1  1970 chrome_100_percent.pak
+-rw-r--r-- 1 nobody nogroup    946039 Jan  1  1970 chrome_200_percent.pak
+-rwxr-xr-x 1 nobody nogroup   2023248 Jan  1  1970 chrome_crashpad_handler
+-rw-r--r-- 1 nobody nogroup  10824576 Jan  1  1970 icudtl.dat
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libEGL.so
+-rwxr-xr-x 1 nobody nogroup    234960 Jan  1  1970 libGLESv2.so
+lrwxrwxrwx 1 nobody nogroup        12 Jan  1  1970 libGLESv2_test.so -> libGLESv2.so
+-rwxr-xr-x 1 nobody nogroup   4069672 Jan  1  1970 libvk_swiftshader.so
+-rwxr-xr-x 1 nobody nogroup    691632 Jan  1  1970 libvulkan.so.1
+drwxr-xr-x 1 nobody nogroup     13568 Jan  1  1970 locales
+-rw-r--r-- 1 nobody nogroup  27741339 Jan  1  1970 resources.pak
+-rw-r--r-- 1 nobody nogroup    355928 Jan  1  1970 snapshot_blob.bin
+-rw-r--r-- 1 nobody nogroup    709560 Jan  1  1970 v8_context_snapshot.bin
+-rw-r--r-- 1 nobody nogroup       107 Jan  1  1970 vk_swiftshader_icd.json
+/opt/meta-chromium/chrome
+hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+
+exec
+/bin/bash -lc 'PUPPETEER_EXECUTABLE_PATH=/opt/meta-chromium/chrome node tests/regression.mjs > /tmp/hz-i11-browser84-retry.log 2>&1' in /home/hatch/workspace/hz-i11-integ
+exec
+/bin/bash -lc 'tail -12 /tmp/hz-i11-browser84-retry.log; git diff --check && git status --short' in /home/hatch/workspace/hz-i11-integ
+ succeeded in 1011ms:
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS v12 title scene emits the Ver 2.3.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+ M SCHEMA.md
+ M js/data.js
+ M tests/regression.mjs
+
+ exited 1 in 6216ms:
+exec
+/bin/bash -lc "tail -18 /tmp/hz-i11-browser84-retry.log; sed -n '1550,1575p' tests/regression.mjs" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 100ms:
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+  });
+
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:90000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,112);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/112\/112 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+console.log(`${passed}/${passed+failed} regression checks passed`);
+if (failed) process.exitCode = 1;
+
+exec
+/bin/bash -lc '/opt/meta-chromium/chrome --headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$(mktemp -d /tmp/hz84-chrome.XXXXXX) --dump-dom about:blank' in /home/hatch/workspace/hz-i11-integ
+ exited 13 in 1409ms:
+[1206/075045.737561:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+
+codex
+環境内の Chromium も起動時にポリシーエラーで終了しました。cloud-desktop スキルを使い、共有ブラウザで確認できるか調べます。
+exec
+/bin/bash -lc 'cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md' in /home/hatch/workspace/hz-i11-integ
+ succeeded in 331ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+exec
+/bin/bash -lc 'ls -Ld /usr/local/bin/cloud-agent-browser-runtime /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json; git diff --check; git diff --name-only' in /home/hatch/workspace/hz-i11-integ
+ succeeded in 1327ms:
+ls: cannot access '/usr/local/bin/cloud-agent-browser-runtime': No such file or directory
+ls: cannot access '/opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json': No such file or directory
+SCHEMA.md
+js/data.js
+tests/regression.mjs
+
+exec
+/bin/bash -lc "ps -eo pid,etime,time,pcpu,args | rg 'node tests/regression|PID'; sed -n '620,666p' tests/regression.mjs" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 322ms:
+fatal library error, lookup self
+  const landingWorld = H.createWorld(WORLD.width,WORLD.height);
+  landingWorld.view = {y:660,width:WORLD.viewWidth,height:WORLD.viewHeight};
+  const landingBoss = H.spawnBoss(landingWorld);
+  const down = {x:0,y:1};
+  while (!landingBoss.entryLanded && landingWorld.time < H.DATA.v4.bossEntry+step) {
+    H.simulate(landingWorld,step,down,enabled);
+    const {player,view} = landingWorld;
+    view.y += (player.y-view.height/2-view.y)*WORLD.cameraLerp;
+  }
+  assert.ok(landingBoss.entryLanded);
+  assert.ok(landingBoss.y-landingWorld.view.y-H.DATA.enemies.boss.size/2 > 203);
+  console.log('PASS boss lands below the HP bar while the camera follows downward movement');
+
+  const drillWorld = H.createWorld(720,510);
+  const drillTarget = H.addDummy(drillWorld,'golem',drillWorld.player.x+64,drillWorld.player.y);
+  H.fire(drillWorld,'senbei',5,true);
+  const drill = drillWorld.shots.items.find(shot => shot.active && shot.angle === 0);
+  assert.ok(drill?.evolution);
+  for (const shot of drillWorld.shots.items) if (shot !== drill) drillWorld.shots.release(shot);
+  for (let i = 0; i < 18; i++) tick(drillWorld);
+  assert.equal(drillTarget.damage,34);
+  for (let i = 0; i < 40 && drill.active; i++) tick(drillWorld);
+  assert.equal(drill.active,false);
+  assert.equal(drillTarget.damage,68);
+
+  const waveWorld = H.createWorld(720,510);
+  H.fire(waveWorld,'vacuum',5,true);
+  const waveTarget = H.addDummy(waveWorld,'golem',waveWorld.player.x+140,waveWorld.player.y);
+  for (let i = 0; i < 14; i++) tick(waveWorld);
+  assert.equal(waveTarget.damage,0);
+  tick(waveWorld);
+  assert.equal(waveTarget.damage,16);
+
+  const comboWorld = H.createWorld(720,510);
+  const comboTarget = H.addDummy(comboWorld,'rice',100,100);
+  H.strike(comboWorld,comboTarget,comboTarget.hp);
+  for (let i = 0; i < Math.round(2/step)-1; i++) tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  comboWorld.time = 2-step;
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,0);
+  console.log('PASS drill return hit, delayed vacuum wave, and combo expiry');
+
+  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+  world.view = {x:(WORLD.width-WORLD.viewWidth)/2,y:(WORLD.height-WORLD.viewHeight)/2,
+
+ succeeded in 119528ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS v12 enemy schema and feedback constants
+PASS v12 hit-stop tiers, single-fire events and kill shakes
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS v12 title scene emits the Ver 2.3.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 109 simulation assertions, weapon checks and evolutions; world clamp
+PASS v11 inline startup banner policy
+PASS v11 demo callbacks: kiln warning and eruption; configured gems per vent
+PASS v11 player collision, enemy detour and crate drops
+PASS head-on table1 detour for rice
+PASS head-on table1 detour for boss
+PASS evolved vacuum DPS includes the rounded second pulse and firepower multiplier
+PASS sugar ultimate damages a visible crate and respects cover
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants
+
+codex
+Issue #17 の最終調整として、指定の4値を3ファイルで同期しました。コミットは行っていません。
+
+| ファイル | 変更内容 |
+|---|---|
+| [js/data.js](/home/hatch/workspace/hz-i11-integ/js/data.js:124) | `spitter.chance` 0.08 → 0.06、`spitter.fireInterval` 3.2 → 3.6 秒、`charger.chance` 0.08 → 0.06、`splitgolem.chance` 0.14 → 0.12 |
+| [SCHEMA.md](/home/hatch/workspace/hz-i11-integ/SCHEMA.md:855) | 「敵 (v12)」の一覧表と置換抽選で `spitter` と `charger` を 0.08 → 0.06、`splitgolem` を 0.14 → 0.12。`spitter` の発射間隔を 3.2 → 3.6 秒 |
+| [tests/regression.mjs](/home/hatch/workspace/hz-i11-integ/tests/regression.mjs:123) | v12 の期待値を `spitter.chance` 0.06、`spitter.fireInterval` 3.6、`charger.chance` 0.06、`splitgolem.chance` 0.12 に更新 |
+
+- `node tests/regression.mjs --simulation` は全項目 PASS。`spitter` の2発目の発射間隔と、300秒の自動プレイ完走を確認しました。
+- `git diff --check` は問題なし。`git diff --name-only` は上記3ファイルのみでした。
+- 実ブラウザでの `?demo` と `?selftest` は未確認です。Chromium が環境の起動制限で終了し、共有ブラウザも利用できませんでした。
+tokens used
+59,714
+Issue #17 の最終調整として、指定の4値を3ファイルで同期しました。コミットは行っていません。
+
+| ファイル | 変更内容 |
+|---|---|
+| [js/data.js](/home/hatch/workspace/hz-i11-integ/js/data.js:124) | `spitter.chance` 0.08 → 0.06、`spitter.fireInterval` 3.2 → 3.6 秒、`charger.chance` 0.08 → 0.06、`splitgolem.chance` 0.14 → 0.12 |
+| [SCHEMA.md](/home/hatch/workspace/hz-i11-integ/SCHEMA.md:855) | 「敵 (v12)」の一覧表と置換抽選で `spitter` と `charger` を 0.08 → 0.06、`splitgolem` を 0.14 → 0.12。`spitter` の発射間隔を 3.2 → 3.6 秒 |
+| [tests/regression.mjs](/home/hatch/workspace/hz-i11-integ/tests/regression.mjs:123) | v12 の期待値を `spitter.chance` 0.06、`spitter.fireInterval` 3.6、`charger.chance` 0.06、`splitgolem.chance` 0.12 に更新 |
+
+- `node tests/regression.mjs --simulation` は全項目 PASS。`spitter` の2発目の発射間隔と、300秒の自動プレイ完走を確認しました。
+- `git diff --check` は問題なし。`git diff --name-only` は上記3ファイルのみでした。
+- 実ブラウザでの `?demo` と `?selftest` は未確認です。Chromium が環境の起動制限で終了し、共有ブラウザも利用できませんでした。

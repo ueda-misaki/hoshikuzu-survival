@@ -1,0 +1,3951 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i11-ui
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24a1e-eff0-7b63-bc0a-df8edbe9bd56
+--------
+user
+# Codex 指示書 79 — 手触りの描画/音/デモ配線 (Issue #17、品質ループ第11回・WS-UI)
+
+あなたはこのリポジトリの実装者です。`PLAN.md` の **v12 節** と `SCHEMA.md` の
+**「手触り (v12)」「敵 (v12)」** を読んでから始めてください。数値は SCHEMA が正本です。
+**コミットしないこと。**
+
+変更してよいファイル: `js/scenes/WorldView.js`, `js/scenes/UIScene.js`,
+`js/scenes/GameScene.js`, `js/scenes/DemoPanel.js`, `js/scenes/BootScene.js`,
+`js/scenes/TitleScene.js`, `js/audio.js`。
+`js/data.js` / `js/simulation.js` / `js/save.js` は別ワークストリームが担当する。
+**読むだけにして変更しないこと。** sim 側の契約は次で固定されている前提で
+実装すること（無ければ自分の側だけで完結する形にし、報告に明記する）:
+- `DATA.juice`（SCHEMA v12 の定数群）が存在する。
+- `world.haptics` (Set) に sim が "hurt" / "boss" を積む。
+- charger の敵オブジェクトは `enemy.charge = {phase, timer, dx, dy}` を持ち、
+  phase は "approach" | "windup" | "dash" | "stun" | "rest"。
+- 新規敵の type は "charger" | "spitter" | "splitgolem" | "minigolem" で、
+  spriteName は enemy-charger / enemy-spitter / enemy-splitgolem /
+  enemy-golem（minigolem）が入る。
+
+## 1. BootScene — 新規テクスチャの登録
+- 読み込み names に "enemy-charger", "enemy-spitter", "enemy-splitgolem" を
+  追加する（assets/enemy-*.webp は WS-ASSETS が配置する。ファイルが無い
+  場合の既存フォールバック挙動を壊さないこと）。enemy- 接頭辞の
+  フラッシュ変種は既存の仕組みで自動生成される想定でよい。
+- splitgolem / minigolem の色調変種が必要なら、既存の bakeSplitTint と
+  同型の仕組みで "enemy-golem" から薄い焦げ色の変種を作り、WorldView の
+  種別対応に使う（判断と方式を報告すること。必須ではない）。
+
+## 2. WorldView — 新規敵と手触りの描画
+- charger: charge.phase === "windup" の間、本体を 8Hz で通常テクスチャと
+  "-flash" 変種の交互表示にして予告を描く（ボスの予告点滅と同じ文法）。
+  dash 中は移動方向への傾き（既存の敵傾きの範囲内）を付ける。
+- spitter: 発射の瞬間に軽い反動（後方へ 2px の一瞬のオフセット等、
+  既存のコード変換の範囲）を持たせる。弾は既存の enemy-shot 描画を共用。
+- minigolem: 既存の種別スケール方式（半径ベース）で enemy-golem を
+  小さく描く。splitgolem は専用テクスチャで描く。
+- 無敵時間中のプレイヤー点滅: プレイヤーの無敵残り時間が見える箇所から
+  読み、juice.invulnBlink (12Hz、下限 alpha 0.35) で点滅させる。
+  無敵でないときは従来表示と完全に同じにすること。
+- ダメージ数字: 各数字にスケールイン（juice.numbers.popFrom → 1.0 を
+  popTime 秒で）を付ける。ダメージ値が juice.numbers.bigDamage 以上の
+  数字は金色 (juice.numbers.bigColor) ＋フォントサイズ
+  juice.numbers.bigFontSize で描く。プール済みテキストの再利用方式を
+  壊さず、スタイルの切り替えは表示中アイテム単位で行うこと。
+  数字アイテムがダメージ値を持たない場合は既存フィールドから
+  辿れる値を使う（無ければ報告に明記し、通常表示のままにする）。
+
+## 3. GameScene — ハプティクスの消費
+- 毎フレーム world.haptics を確認し、イベントがあれば次を全て満たす
+  ときだけ navigator.vibrate(juice.vibrate[event]) を呼ぶ:
+  save.settings.vibrate === true / navigator.vibrate が関数 /
+  document.visibilityState === "visible"。
+  呼んだ/呼ばなかったによらず haptics はそのフレームで消費（clear）する。
+  例外は捕捉して recordError に記録のみ（バナーは出さない）。
+
+## 4. audio.js — 回収ピッチラダーと心拍 SE
+- 回収 SE (pickup) の再生にラダーを付ける: 直前の pickup 再生から
+  juice.pickup.ladderWindow 秒以内の連続再生では、基本周波数に
+  2^(段/12) を掛ける（段は最大 juice.pickup.ladderMaxStep）。
+  窓を超えたら段を 0 に戻す。既存の SE ジッターと重なってもよい。
+  実装は playEffect の pickup 経路に閉じること。
+- 心拍 SE を追加する: `sound.setLowHp(active)` のような公開メソッドを
+  用意し、active の間は presentation.vignettePeriod の周期で
+  低音サイン (55Hz) の2連サンプを鳴らす。GameScene/UIScene の
+  既存の低HP判定（HP 比率 < presentation.lowHp）が見える箇所から
+  毎フレーム相当の頻度で setLowHp を呼ぶ配線を入れること
+  （呼ぶ側は GameScene を基本とし、適切な箇所が UIScene 側なら
+  そちらでもよい。判断を報告すること）。
+  マスターミュート中は鳴らさない。BGM/ボイスの経路は変更しない。
+
+## 5. DemoPanel — 新敵スポーンと手触り検証の操作
+- 敵スポーンの並びに charger / spitter / splitgolem / minigolem の
+  ボタンを追加する（既存の敵スポーンボタンと同じ方式・addEnemy 経由）。
+- 手触り検証の操作を追加する:
+  - 「被弾シミュレーション」ボタン（プレイヤーに接触ダメージ相当の
+    被弾を発生させ、シェイク/フラッシュ/バイブレーションを確認できる）。
+  - 「低HP化」ボタン（HP を最大の 20% にし、心拍とビネットを確認できる）。
+  - トグル: シェイク ON/OFF（world 側の既存トグル方式に倣う）、
+    心拍 SE ON/OFF、バイブレーション ON/OFF（save.settings.vibrate へ
+    書き込み、タイトル側トグルと状態を一致させる）。
+- 既存のデモ操作（武器/進化/ギミック/ボス等）を壊さないこと。
+
+## 6. TitleScene — バイブレーション設定トグル
+- ボイスボタンの並びに「バイブ ON/OFF」の小ボタンを追加し、
+  save.settings = {vibrate: !current} の形で切り替える
+  （セッターは部分更新に対応済みの前提。表示は現在値から描く）。
+  レイアウトは既存のボタン列を崩さない範囲で調整してよい。
+
+## 検証（このワークストリーム内で実施し、結果を報告すること）
+- node --check で変更した全 JS の構文確認。
+- 既存の ?demo が開けることの確認は統合フェーズで行うため、ここでは
+  「契約（DATA.juice / world.haptics / enemy.charge）が data.js /
+  simulation.js の現行コードに存在するか」を grep で確認し、
+  無い項目は「統合待ち」として報告に明記すること（自分の側の
+  コードは契約がある前提で書いてよい）。
+- git diff で変更ファイルが許可範囲内だけであることを確認する。
+
+## 報告に含めること
+- 変更ファイルと各変更の要約、SCHEMA の表と実装の対応。
+- 心拍の配線先の判断、splitgolem/minigolem の色調変種の判断。
+- 契約が未存在だった項目の一覧（統合フェーズで照合する）。
+
+codex
+PLAN.md の v12 節と SCHEMA.md の該当表を読み、現行の sim 契約と描画・音声の接続点を確認します。変更は指定された JS ファイルに限定します。
+exec
+/bin/bash -lc "git status --short
+rg -n 'v12|手触り' PLAN.md SCHEMA.md
+rg -n 'haptics|charge|juice|vibrate|spitter' js/{data,simulation,save}.js
+rg -n 'flash|number|tilt|invul|enemy' js/scenes/WorldView.js
+rg -n 'lowHp|update\\(|recordError|pickup|shake|voice|addEnemy|bakeSplit|names' js/scenes/{GameScene,UIScene,DemoPanel,BootScene,TitleScene}.js js/audio.js" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 53ms:
+SCHEMA.md:32:## 手触り (feel) — 品質ループ第1回で追加（この表が正本）
+SCHEMA.md:770:## 手触り (v12) — 品質ループ第11回で追加（この節が juice の正本）
+SCHEMA.md:772:前提: v12 の手触り定数は新名前空間 `DATA.juice` に置く。v1 の
+SCHEMA.md:773:DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
+SCHEMA.md:774:スナップショット整合のため残置。PLAN v12 の設計判断を参照）。
+SCHEMA.md:848:## 敵 (v12) — 品質ループ第11回で追加（この節が新規敵の正本）
+SCHEMA.md:892:### 不変条件 (v12 で追加 — テストで守る)
+SCHEMA.md:893:- (v12) charger は windup を経ずに dash 速度にならない。dash 中の
+SCHEMA.md:896:- (v12) splitgolem の撃破で生まれる minigolem は最大3体。
+SCHEMA.md:898:- (v12) spitter は静止したプレイヤーに対して、距離 200〜320px の
+SCHEMA.md:900:- (v12) ヒットストップは feel.maxStop を超えない。通常敵の撃破では
+SCHEMA.md:902:- (v12) settings.vibrate が欠けた v1 セーブは vibrate=true で
+PLAN.md:14:- 第1回の範囲は **見た目・手触り・音** のみ。コンテンツ量の拡張（ボス/イベント/敵種追加）は
+PLAN.md:22:- 手触りと音の追加仕様は SCHEMA.md の「手触り (feel)」「音 (sound)」節が正本。
+PLAN.md:429:  「瞬間瞬間の難易度は適度」の手触り。エスカレーションは両側（プレイヤーの力の
+PLAN.md:1066:## v12 変更 (2026-12-06、品質ループ第11回 — 手触り＋敵の種類 Ver 2.3.0)
+PLAN.md:1068:- 一次入力は小浜の選択（2026-12-06、Issue #17）: 「手触り＋敵の種類でいく」。
+PLAN.md:1069:  第10回終了時点の正直スコアは約86で、最低軸は手触り78（暫定）と
+PLAN.md:1073:  フィールド）は凍結。v12 の追加は新名前空間 `juice`（手触り定数）と
+PLAN.md:1080:- 設計柱との対応: 手触り→柱1（薙ぎ倒す爽快感の質そのもの）、
+PLAN.md:1083:### スコープ (v12) — 数値の正本は SCHEMA「(v12)」各節
+PLAN.md:1084:A. 手触り (juice):
+PLAN.md:1086:      （DATA.feel.killStop/golemStop）は **v12 で置き換える設計判断**として
+PLAN.md:1119:B. 敵の種類（数値の正本は SCHEMA「敵 (v12)」）:
+PLAN.md:1146:C. ?demo 追加: 新敵4種のスポーンボタン、手触り検証（被弾シミュレーション/
+PLAN.md:1155:### 事前登録する数値目標 (v12 — 結果を見る前に固定)
+PLAN.md:1177:### ファイル所有マップ (v12 — 逐次統合)
+PLAN.md:1183:| 統合 | `tests/regression.mjs`（v12 節の追加＋ガード除外の明示）, `CHANGELOG.md` | 統合ランが全体を通す |
+PLAN.md:1187:- sim が公開する手触りイベント: `world.haptics`（Set。"hurt" / "boss" を
+PLAN.md:1196:### Definition of Done (v12)
+PLAN.md:1197:- [ ] PLAN v12 / SCHEMA v12 がコードに先行している
+PLAN.md:1206:- [ ] ?demo に新敵スポーンと手触り検証の操作がある
+PLAN.md:1218:- [ ] 手触り軸のスコアは小浜の iPhone 実プレイまで暫定と明記する
+PLAN.md:1220:### リスク登録簿 (v12)
+js/simulation.js:119:    ult:{charge:0,max:DATA.ultimates.gauge.max,firedCount:0,lastFired:null,active:null,
+js/simulation.js:315:        const {chargePerDust} = DATA.ultimates.gauge;
+js/simulation.js:318:        const charge = scaleUltCharge(world,earnedDust*chargePerDust);
+js/simulation.js:319:        ult.charge = Math.min(ult.max,ult.charge+charge);
+js/simulation.js:1245:  if (ult.charge < ult.max) return;
+js/simulation.js:1253:  ult.charge = 0;
+js/simulation.js:2275:const scaleUltCharge = (world,charge) => charge*world.mods.ultRateMul*kiwamiMultiplier(world,"ult");
+js/data.js:17:    laserCharge:0.15, chargeRadius:40, chargeAlpha:0.75,
+js/data.js:30:    gauge:{max:100,chargePerDust:0.7,bossDamageCap:700},
+4:const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
+9:const numberLimit = 24;
+10:const numberWindow = 0.1;
+12:const enemyArt = {
+30:  ctx.fillStyle = enemyArt.split.tint;
+70:function pool(scene,count,depth,number = false) {
+74:    const object = number ? scene.add.text(0,0,"",{
+75:      fontFamily:"sans-serif",fontStyle:"bold",fontSize:DATA.feel.numbers.fontSize,color:"#3a2f2a",
+138:    this.bossWalk = scene.anims.get("enemy-boss-walk");
+140:    this.enemyWalk = {
+141:      slime:scene.anims.get("enemy-slime-walk"),
+142:      golem:scene.anims.get("enemy-golem-walk")
+144:    bakeSplitTint(scene.textures,"enemy-slime");
+145:    bakeSplitTint(scene.textures,"enemy-slime-walk");
+172:    this.enemyShots = pool(scene,DATA.limits.enemyShots,7);
+173:    this.numbers = pool(scene,DATA.feel.numbers.capacity,11,true);
+174:    this.numberHits = [];
+175:    this.numberGroups = Array.from({length:numberLimit},() => ({}));
+217:        view.flash = scene.add.image(x,y,"glow-dot").setDisplaySize(w*2.4,h*2.4).setTint(0xffc16a)
+259:        view.flash.setVisible(enhanced && (warning || erupting))
+346:  enemy(image,enemy) {
+348:    const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
+349:    const moving = enemy.moveX || enemy.moveY;
+350:    const walk = this.animEnabled && moving ? this.enemyWalk[art.walk] : null;
+354:      phase = enemyBobPhase(world,enemy);
+355:      const stride = Math.hypot(enemy.moveX,enemy.moveY);
+357:      angle = stride ? enemy.moveX/stride*animation.tilt : 0;
+358:      const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
+359:      const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+360:      const breath = enemy.type === "boss" && !(this.animEnabled && this.bossWalk) ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+363:      if (this.qualityLevel === 0 && enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+365:    const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+366:    const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+369:    const flash = enemy.flash > 0 || ((dashWarning || burstWarning) && bright);
+372:      const preferred = enemyPose(world,enemy,phase);
+373:      pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
+375:    let frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+376:    if (enemy.type === "boss" && this.animEnabled && this.bossWalk) {
+378:      const dashing = world.time >= enemy.dashStart && world.time < enemy.dashEnd;
+379:      frame = dashWarning ? 2 : dashing ? 3 : moving ? animationFrame(this.bossWalk,world.time-enemy.spawnedAt) : 0;
+381:    const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+383:      .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+384:    display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
+385:      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+386:    if (this.whiteout && !flash && this.scene.textures.exists(pose+"-flash")) {
+388:      display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
+395:    const art = enemyArt[item.type];
+396:    const pose = this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type];
+429:  enemyShot(image,shot,index) {
+431:    display(image,"enemy-shot",shot.x,shot.y,shot.radius*4,1,0,flicker);
+434:  number(text,item) {
+440:    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life).setVisible(true);
+445:    for (const group of this.numberGroups) group.until = -Infinity;
+450:      this.sync(this.numbers,world.numbers.items,this.number);
+454:    const hits = this.numberHits, groups = this.numberGroups;
+455:    const {life,speed} = DATA.feel.numbers;
+457:    for (const hit of world.numbers.items) {
+464:      let group = groups.find(item => item.until > hit.hitAt && item.enemyId === hit.enemyId &&
+465:        hit.hitAt-item.hitAt <= numberWindow+1e-9);
+471:        group.enemyId = hit.enemyId;
+479:    for (let i = 0; i < this.numbers.length; i++) {
+480:      const text = this.numbers[i], group = groups[i];
+485:        this.number(text,group);
+756:    if (bossFlash) this.camera.flash(350,255,239,183,true);
+758:      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+791:    this.sync(this.enemies,world.enemies.items,this.enemy);
+804:    this.sync(this.enemyShots,world.enemyShots.items,this.enemyShot);
+817:    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;
+818:    display(this.player,this.texture(pose),x,y-attackBob,56,alpha,visual.tilt,
+820:    over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+visual.tilt)*29,
+821:      y-attackBob+Math.sin(player.angle+visual.tilt)*29,3);
+js/scenes/UIScene.js:49:    try { action(); } catch (error) { H.recordError("input",error); }
+js/scenes/UIScene.js:246:      H.recordError("boot",error,true);
+js/scenes/UIScene.js:735:    const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
+js/scenes/GameScene.js:30:      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+js/scenes/GameScene.js:31:      this.sound?.setVoiceEnabled(save.data.settings.voice);
+js/scenes/GameScene.js:52:      H.recordError("boot",error,true);
+js/scenes/GameScene.js:110:    save.settings = {voice:!save.data.settings.voice};
+js/scenes/GameScene.js:111:    const {voice} = save.data.settings;
+js/scenes/GameScene.js:112:    this.sound?.setVoiceEnabled(voice);
+js/scenes/GameScene.js:113:    return voice;
+js/scenes/GameScene.js:252:      H.recordError("audio.setIntensity",error);
+js/scenes/GameScene.js:256:  update(time,delta) {
+js/scenes/GameScene.js:288:          H.recordError("audio.play",error);
+js/scenes/GameScene.js:296:      H.recordError("frame",error,true);
+js/scenes/TitleScene.js:45:      const voice = H.button(this,root,"voice",485,969,224,58,caption(save.data.settings.voice),
+js/scenes/TitleScene.js:46:        () => voice.name.setText(caption(gameplay.toggleVoice())),{size:22});
+js/scenes/TitleScene.js:51:      H.recordError("boot",error,true);
+js/scenes/DemoPanel.js:405:    const voiceCaption = on => `ボイス ${on ? "ON" : "OFF"}`;
+js/scenes/DemoPanel.js:406:    const voice = add("demo-voice-toggle",180,965,288,voiceCaption(save.data.settings.voice),
+js/scenes/DemoPanel.js:407:      () => voice.name.setText(voiceCaption(this.gameplay.toggleVoice())));
+js/scenes/DemoPanel.js:415:    Object.keys(DATA.voice.lines).forEach((id,i) => {
+js/scenes/DemoPanel.js:416:      const control = add(`demo-voice-${id}`,100+i%4*173,1018+Math.floor(i/4)*50,164,`${id} 再生`,() => {
+js/audio.js:11:  pickup:{wave:"triangle",from:880,to:1318.51,life:0.09,volume:0.09,gap:0.08},
+js/audio.js:46:function setupSound(recordError) {
+js/audio.js:52:  const voiceConfig = Hoshikuzu.DATA?.voice;
+js/audio.js:53:  const voiceIds = Object.keys(voiceConfig?.lines ?? {});
+js/audio.js:54:  const voiceBuffers = new Map(), voiceLoads = new Map(), lastVoice = new Map();
+js/audio.js:55:  let voiceBus, spoken, voiceEnabled = true, voiceRequest = 0, latestVoice = 0, resume;
+js/audio.js:60:  const voices = new Set(), notes = new Set(), lastEffect = new Map();
+js/audio.js:63:    return voices.size+notes.size+fileTracks.size+Number(Boolean(spoken))+count <= MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
+js/audio.js:240:    if (!voiceEnabled || muted || !voiceIds.includes(name)) return false;
+js/audio.js:241:    const cooldown = voiceConfig.lines[name].cooldown;
+js/audio.js:243:    const request = ++voiceRequest;
+js/audio.js:245:      const buffer = voiceBuffers.get(name) ?? await voiceLoads.get(name);
+js/audio.js:247:      if (!buffer || request <= latestVoice || !voiceEnabled || muted || audio.state !== "running") return false;
+js/audio.js:254:      source.connect(voiceBus);
+js/audio.js:265:      music.gain.value = MUSIC.volume*voiceConfig.duck;
+js/audio.js:268:      recordError("audio.voice",error);
+js/audio.js:277:      latestVoice = voiceRequest;
+js/audio.js:279:      for (const voice of voices) voice.stop();
+js/audio.js:288:    return voices.size+count <= MAX_EFFECT_VOICES && roomForVoice(false,count);
+js/audio.js:302:    playSource(source,master,voices,time,layer.life,volume,0.008,filter);
+js/audio.js:308:      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
+js/audio.js:311:      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time+effect.repeatAt,effect.life,volume);
+js/audio.js:316:      tone(master,voices,"sine",from*pitch,to*pitch,time,life,volume);
+js/audio.js:322:      playSource(source,master,voices,time,bombBuffer.duration/pitch,volume);
+js/audio.js:334:            recordError("audio.start","Web Audio を利用できません。");
+js/audio.js:344:          if (voiceConfig) {
+js/audio.js:345:            voiceBus = audio.createGain();
+js/audio.js:346:            voiceBus.gain.value = voiceConfig.gain;
+js/audio.js:347:            voiceBus.connect(master);
+js/audio.js:357:        if (!voiceLoads.size && typeof fetch === "function" && audio.decodeAudioData) {
+js/audio.js:358:          for (const id of voiceIds) {
+js/audio.js:359:            voiceLoads.set(id,loadBuffer("voice-"+id).then(buffer => {
+js/audio.js:360:              voiceBuffers.set(id,buffer);
+js/audio.js:362:            },error => { recordError("audio.voice."+id,error); }));
+js/audio.js:367:            error => recordError("audio.sample",error));
+js/audio.js:373:            error => { resumePending = false; recordError("audio.resume",error); }
+js/audio.js:383:              }, error => recordError("audio.music",error));
+js/audio.js:391:              recordError("audio.schedule",error);
+js/audio.js:397:        recordError("audio.start",error);
+js/audio.js:401:      await Promise.all([fileLoad,bombLoad,...voiceLoads.values()]);
+js/audio.js:429:      latestVoice = voiceRequest;
+js/audio.js:433:      voiceEnabled = Boolean(on);
+js/audio.js:434:      if (!voiceEnabled) {
+js/audio.js:435:        latestVoice = voiceRequest;
+js/audio.js:439:    voiceState() {
+js/audio.js:440:      return {enabled:voiceEnabled,muted,playing:Boolean(spoken),
+js/audio.js:441:        loaded:Object.fromEntries(voiceIds.map(id => [id,voiceBuffers.has(id)]))};
+js/scenes/BootScene.js:10:    const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
+js/scenes/BootScene.js:20:    Promise.all([...names,...optional,...Object.keys(sheets)].map(name => new Promise(resolve => {
+js/scenes/BootScene.js:31:          Hoshikuzu.recordError("image",error);
+js/scenes/BootScene.js:36:        Hoshikuzu.recordError("image",image.getAttribute("src"));
+js/scenes/BootScene.js:41:      for (const name of names) {
+js/scenes/BootScene.js:47:    }).catch(error => Hoshikuzu.recordError("boot",error,true));
+
+exec
+/bin/bash -lc "sed -n '1066,1225p' PLAN.md
+sed -n '770,906p' SCHEMA.md
+cat js/scenes/GameScene.js
+sed -n '1,45p;340,402p;430,490p' js/scenes/WorldView.js
+rg -n 'spawn|shake|open\\(|add\\(' js/scenes/DemoPanel.js
+rg -n 'damagePlayer|hurtPlayer|invulnerableUntil|function addEnemy|enemySpriteNames|function.*Shot|recordError' js/simulation.js
+sed -n '40,65p;300,330p;400,455p' js/audio.js
+cat js/scenes/BootScene.js js/scenes/TitleScene.js" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 0ms:
+## v12 変更 (2026-12-06、品質ループ第11回 — 手触り＋敵の種類 Ver 2.3.0)
+
+- 一次入力は小浜の選択（2026-12-06、Issue #17）: 「手触り＋敵の種類でいく」。
+  第10回終了時点の正直スコアは約86で、最低軸は手触り78（暫定）と
+  コンテンツ84。本回はこの2軸を直接上げる。
+- 土台の扱い: Ver 2.2.1（ボイス差し替え）の上に積む。v11 までの全名前空間
+  （曲線/武器/パッシブ/シナジー/噴水/極み/共鳴/奥義/メタ/セーブ v1/
+  フィールド）は凍結。v12 の追加は新名前空間 `juice`（手触り定数）と
+  `enemies` への新規4種の追加に限る。data-baseline-v7 の差分ガードは
+  v10/v11 と同じ方式で、新規分（juice と新規敵キー）を除外リストに
+  明示追加してから旧分ゼロドリフトを維持する。
+- バランスガード: 通常0メタのテレメトリ帯は v10/v11 の T0 帯をそのまま
+  維持する。調整レバーは **スポーン組成（置換ロールの確率）と新規敵の
+  数値のみ**。既存の武器/パッシブ/敵/曲線/ギミックの数値は触らない。
+- 設計柱との対応: 手触り→柱1（薙ぎ倒す爽快感の質そのもの）、
+  敵の種類→柱1+3（動きの文法を増やし、工房の地形と絡ませる）。
+
+### スコープ (v12) — 数値の正本は SCHEMA「(v12)」各節
+A. 手触り (juice):
+   1. ヒットストップの階層化: v1 の「全撃破 40ms・ゴーレム/ボス 80ms」
+      （DATA.feel.killStop/golemStop）は **v12 で置き換える設計判断**として
+      廃止し、エリート撃破 50ms / 奥義発動 40ms のみにする。通常敵の
+      撃破では止めない（テンポ優先、柱1）。ボス/中ボス撃破は既存の
+      スローモーションが担う。DATA.feel の値自体は v7 スナップショット
+      整合のため残置し、参照を juice.hitStop へ移すことをここに記録する
+      （maxStop のクランプは feel.maxStop を継続使用）。
+   2. 画面シェイクのイベント別振幅: 被弾 4px（既存 feel.shake）/
+      エリート撃破 3px / ボス撃破 10px / 窯噴火 6px（プレイヤーが
+      半径 340px 以内のとき）/ 奥義発動 3px。shakeWorld の既存経路を使う。
+   3. 撃破バーストのサイズ別スケール: 敵半径で 小/中/大 に分け、
+      星の数と初速を juice.burstScale で変える。プール上限は不変。
+   4. ダメージ数字: 出現時にスケールイン（0.6→1.0、0.08秒）。
+      ダメージ ≥40 は「大ヒット」として金色＋拡大フォントで表示する
+      （クリティカルという仕組みは追加しない。表示のみ）。
+   5. 拾い心地: 吸引範囲内のジェムに加速カーブ（中心に近いほど速い、
+      dustSpeed→attractedSpeed を距離で補間）。回収 SE は 1.0秒窓内の
+      連続回収でピッチが半音ずつ上がるラダー（最大8段、窓を過ぎたら
+      リセット）。ラダーは audio.js 側の状態で持ち、sim に影響しない。
+   6. 低HP: 既存ビネットのパルス周期に同期する心拍 SE を追加する
+      （HP が presentation.lowHp 未満の間だけ、2連の低音サンプ）。
+      ミュート/ボイス設定とは独立にマスターミュートで止まる。
+   7. 被弾フィードバック: 既存の赤フラッシュに加え、無敵時間中の
+      プレイヤー点滅（juice.invulnBlink）を明瞭化する。
+   8. 奥義パンチ: 発動時に既存スロー機構で 0.25秒・0.3倍の
+      スローモーションを重ねる（カットインと併用。ボス撃破スローと
+      重なったら長い方を優先）。
+   9. バイブレーション: navigator.vibrate を被弾 [30] / ボス撃破
+      [50,30,50] で使う。ガード条件: save.settings.vibrate が true、
+      navigator.vibrate が存在する、ページが可視。設定はセーブ形式
+      v1 のまま settings に vibrate を追加する後方互換拡張とし、
+      キーが欠けた旧セーブは既定 true で読み込む（移行・検証・
+      セッターは voice と対称に扱う）。トグルは ?demo とタイトルの
+      設定並びに置く（タイトルはボイスボタンの隣に小さく追加）。
+B. 敵の種類（数値の正本は SCHEMA「敵 (v12)」）:
+   1. **charger 堅焼きダッシュ**: 通常追尾→射程 340px で予告 0.6秒
+      （点滅＋減速停止）→ 予告終了時点のプレイヤー位置へ 300px/s で
+      0.55秒直進→反動 1.6秒。ダッシュは障害物のスライド解決で
+      止まり、当たったら 0.3秒スタンする（地形が盾になる v11 の
+      世界観を敵の文法にも広げる）。
+   2. **spitter 醤油だれ壺**: プレイヤーとの距離を 220〜300px に
+      保ち（近いと下がり、遠いと詰め、中間は横移動）、2.4秒ごとに
+      醤油弾（敵弾プール共用、障害物に遮られる）を吐く。
+   3. **splitgolem 三つ割りゴーレム**: 遅くて硬い。撃破で小ゴーレム
+      (minigolem) 3体に分裂する。既存 split（スライム→速いミニ）とは
+      「子が遅くて硬い」点で文法を分ける。minigolem は分裂しない。
+      minigolem の見た目は enemy-golem の縮小＋色調で流用する
+      （v8 の split/mini 流用方式の継承。新規生成は3種のみ）。
+   4. 盾型（正面軽減）は **任意枠** とする: 上記3種の統合とテレメトリ
+      調整が3ラウンド以内に収まった場合のみ追加を検討し、入れない
+      判断も記録してよい（スコープ保護のための事前決定）。
+   - スポーン統合: 既存の置換ロール方式を継承する。slime ロール→
+     charger 12% を先に判定し、外れたら既存 split 18%。golem ロール→
+     splitgolem 18%、外れたら spitter 22%。enemyIds の均等抽選には
+     入れない（組成を確率だけで調整できるようにするため）。
+   - エリートイベント（180秒）は従来通りゴーレム固定とする
+     （新種のエリート化は本回やらない。判断として記録）。
+   - 新規スプライト3種は Codex GPT 生成（既存のマゼンタキーイング
+     パイプライン、原画は assets/src/）。単枚スプライトのため
+     sheet-check の対象は歩行シートのみとし、単枚は寸法/alpha の
+     簡易チェック＋スクショ目視で担保する。
+C. ?demo 追加: 新敵4種のスポーンボタン、手触り検証（被弾シミュレーション/
+   低HP化/シェイク・ヒットストップ・心拍・バイブレーションのトグル、
+   バイブレーションは設定にも書く）。
+D. feel チェックリスト（スクショ/デモで評価し .logs に残す）:
+   charger 予告の点滅が電話幅で読める / ダッシュが障害物で止まる /
+   spitter の弾が木箱に遮られる / 分裂の瞬間が分かる / 低HP の
+   ビネット＋心拍 / 奥義スローの重なりが煩くない / 大ヒット数字が
+   読める / 敵が密集しても演出過多で見えなくならない。
+
+### 事前登録する数値目標 (v12 — 結果を見る前に固定)
+**テレメトリ**（play-bot 30ラン、シード固定。ボット方針は変更しない）:
+- T0（0メタ・通常）: v10/v11 の帯をそのまま再現 — クリア率 68〜92%、
+  死亡時刻中央値 ≥265秒、240秒敵数中央値 68〜95、ボス撃破率 64〜90%、
+  ボス撃破時間中央値 34〜58秒、Lv10 到達中央値 112〜150秒、
+  初進化中央値 148〜198秒。帯を出たら組成確率と新規敵数値のみで
+  調整する（最大3ラウンド）。
+- Tendless12（0メタ・エンドレス）: 生存中央値 ≥800秒、
+  DPS 中央値 @600 ≥ 4,976、DPS @900 > DPS @600。
+- Tmax（フルメタ・通常）: クリア率 ≤97%（構造的に未達が続く項目だが
+  目標は書き換えない）、ボス撃破時間中央値 ≥20秒（床）。
+- Teconomy12: 星屑中央値 M''' を実測して報告。工房ツリー総額 18,286 が
+  [12M''', 20M'''] に入ること。帯外なら単一係数で1回だけ再スケール。
+
+**性能**（perf-profile、同一セッション・単独・逐次 A/B。
+pristine = Ver 2.2.1 の worktree）:
+- 代表 p95 ≤ pristine の同セッション p95（非悪化）。
+- 最大密度 p95 ≤ pristine の同セッション p95（非悪化）。
+- 敵の同時上限（400）とシナリオのダミー数は減らさない。
+- 絶対値は参考として併記する（VM スロットルの分散が支配的なため、
+  合否は同一セッション相対比較を正とする。第10回と同じ扱い）。
+
+### ファイル所有マップ (v12 — 逐次統合)
+| WS | 所有ファイル | 備考 |
+|---|---|---|
+| WS-CORE | `js/data.js`（juice 追加＋enemies 新規4種のみ。旧分は凍結）, `js/simulation.js`, `js/selftest.js`, `js/save.js`（settings.vibrate の後方互換追加のみ） | 新敵の行動状態は enemy オブジェクトに持ち、固定ステップで進める |
+| WS-FX/UI | `js/scenes/WorldView.js`, `js/scenes/UIScene.js`, `js/scenes/GameScene.js`（ハプティクス消費）, `js/scenes/DemoPanel.js`, `js/scenes/BootScene.js`（新規テクスチャ登録）, `js/audio.js`（ピッチラダー/心拍 SE）, `js/scenes/TitleScene.js`（バイブレーション設定トグル） | sim の公開状態を読むだけ |
+| WS-ASSETS | `assets/`（新規: enemy-charger/spitter/splitgolem の原画 `assets/src/` と出荷 webp） | imagegen は公式 Codex |
+| 統合 | `tests/regression.mjs`（v12 節の追加＋ガード除外の明示）, `CHANGELOG.md` | 統合ランが全体を通す |
+| 凍結 | `tests/data-baseline-v7.json`, `lib/`, `tools/play-bot.mjs`（方針変更なし） | |
+
+インターフェース契約:
+- sim が公開する手触りイベント: `world.haptics`（Set。"hurt" / "boss" を
+  sim が積み、GameScene が消費して navigator.vibrate を呼ぶ。
+  soundEvents とは分ける）。シェイクは既存 world.shake/shakeAmplitude。
+- 新敵の行動状態: enemy.charge = {phase, timer, dx, dy} 等を種別ごとに
+  持ち、render は enemy.type と位相を読んで点滅等を描く（新規の
+  render→sim 書き込みはしない）。
+- セーブ: settings の正規化は load 時に行い、vibrate が欠けた旧データは
+  {voice, vibrate:true} に揃える。version は 1 のまま変えない。
+
+### Definition of Done (v12)
+- [ ] PLAN v12 / SCHEMA v12 がコードに先行している
+- [ ] テレメトリ T0 / Tendless12 / Tmax / Teconomy12 の達成可否が数値で示される
+- [ ] 回帰テスト ALL PASS（ヒットストップ階層/シェイク発火回数/
+      バイブレーションのガード/charger の予告→突進→障害物停止/
+      splitgolem の分裂数/spitter の距離維持と弾の遮蔽/
+      ジェム加速/2.2.x セーブ互換を追加し、v7 差分ガードは
+      新規分を明示除外してゼロドリフト）
+- [ ] ?selftest 不変条件 ALL PASS（新敵の出現時刻/障害物非侵入/
+      ヒットストップ上限を追加）
+- [ ] ?demo に新敵スポーンと手触り検証の操作がある
+- [ ] perf-profile: 代表/最大密度が同一セッション A/B で照合される
+- [ ] GPT 独立レビュー（演出過多の監査＋新規敵の公平性＋セーブ互換を含む）
+      通過、実在指摘は修正
+- [ ] QA チェックリスト（第9回の集合＋旧セーブ移行＋バイブレーション
+      非対応環境）を実施し .logs に残す
+- [ ] スクショ: charger 予告/突進、spitter と遮蔽、分裂の瞬間、
+      低HP、奥義パンチを確認（feel チェックリスト）
+- [ ] CHANGELOG に Ver 2.3.0、タイトル画面のバージョン表記を 2.3.0 に
+- [ ] Pages 公開＋ライブバイト照合、コミット author の API 確認
+- [ ] 開発ログ投稿パッケージ（Mastodon 文＋X スレッド文＋ベスト
+      スクショ）を報告に含める
+- [ ] 手触り軸のスコアは小浜の iPhone 実プレイまで暫定と明記する
+
+### リスク登録簿 (v12)
+| リスク | 緩和 | フォールバック（事前決定） |
+|---|---|---|
+| ヒットストップ削減で爽快感がむしろ落ちる | エリート/奥義に絞って残し、feel チェックリストで確認 | juice.hitStop に golem 撃破 30ms を足す判断を記録して実施 |
+| 新敵の突進/敵弾で T0 帯が崩れる | 調整レバーは組成確率と新敵数値のみ。事前登録帯で検証 | 確率を下げて再測（最大3R）。それでも帯外なら正直に報告 |
+| charger が障害物に挟まって詰まる | ダッシュ終了条件（変位なし検出）＋スタン明けは通常追尾。selftest で非侵入を守る | 予告中に方向を再ロックしない仕様を維持し、詰まりはボット側でなく sim 側で解消 |
+## 手触り (v12) — 品質ループ第11回で追加（この節が juice の正本）
+
+前提: v12 の手触り定数は新名前空間 `DATA.juice` に置く。v1 の
+DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
+スナップショット整合のため残置。PLAN v12 の設計判断を参照）。
+クランプは引き続き feel.maxStop を使う。演出のみの項目は sim の
+数値（ダメージ/出現/XP）に影響しない。ヒットストップとジェム加速
+だけは sim の時間/回収に触れるため、不変条件で守る。
+
+### ヒットストップ階層 (juice.hitStop)
+| イベント | 停止 |
+|---|---|
+| 通常敵の撃破 | 0（止めない） |
+| エリート撃破 | 0.05秒 |
+| 奥義発動 | 0.04秒 |
+| ボス/中ボス撃破 | 0（既存スローモーションが担う） |
+- 発火はイベントごとに1回だけ。同時多発時は feel.maxStop (0.09) で
+  クランプする（既存規則）。?demo のヒットストップ OFF では全て無効。
+
+### シェイク (juice.shake)
+| イベント | 振幅 |
+|---|---|
+| プレイヤー被弾 | 4px（既存 feel.shake のまま） |
+| エリート撃破 | 3px |
+| ボス撃破 | 10px |
+| 窯の噴火 | 6px（プレイヤーが窯中心から 340px 以内のときだけ） |
+| 奥義発動 | 3px |
+- 持続は既存 feel.shake.life (0.15秒) を共用する。複数イベントが
+  重なったら振幅は最大値を取る（既存 shakeWorld の規則）。
+
+### 撃破バーストのサイズ別スケール (juice.burstScale)
+- 敵半径で分類する: 小 (<20px): 星数 ×1.0 / 中 (20〜39px): ×1.5 /
+  大 (≥40px): ×2.0。初速も同じ倍率で上げる。基礎の星数は既存
+  feel.stars (8〜14)、プール上限 400 は不変。端数は切り捨て。
+
+### ダメージ数字 (juice.numbers)
+- 出現時スケールイン: 0.6→1.0 を 0.08秒。寿命/上昇速度/プールは
+  既存 feel.numbers のまま。
+- 大ヒット表示: ダメージ ≥ 40 の数字は金色 (#d9a441) ＋フォント
+  17px（通常 12px）で表示する。クリティカルの仕組みは無い（表示のみ）。
+
+### 拾い心地 (juice.pickup)
+- ジェム加速: 吸引半径内のジェムの速度は、プレイヤーまでの距離 d と
+  吸引半径 R で speed = dustSpeed + (attractedSpeed − dustSpeed)
+  × (1 − d/R) とする（中心ほど速い）。attracted フラグのジェムは
+  従来通り attractedSpeed 固定。
+- 回収 SE ラダー: 回収 SE (pickup) は、直前の回収から 1.0秒以内の
+  連続回収でピッチが半音ずつ上がる（倍率 2^(段/12)、最大8段）。
+  1.0秒を超えたら段は 0 に戻る。ラダーは audio.js の状態であり、
+  sim・回収判定には影響しない。
+
+### 低HP心拍 (juice.heartbeat)
+- HP 比率が presentation.lowHp (0.3) 未満の間、ビネットのパルス
+  周期 (presentation.vignettePeriod) に同期して心拍 SE を鳴らす
+  （低音サイン 55Hz の2連サンプ、音量は SE として控えめ）。
+  HP が回復して閾値を超えたら止まる。マスターミュートで止まる。
+
+### 被弾と無敵時間 (juice.invulnBlink)
+- 無敵時間中のプレイヤーは 12Hz で点滅し、不透明度の下限は 0.35。
+  無敵が終わったら即座に通常表示へ戻る。
+
+### 奥義パンチ (juice.ultPunch)
+- 奥義発動時に slowLife 0.25秒・slowRate 0.3 のスローモーションを
+  重ねる（既存の入力時間倍率の仕組みを使う）。ボス撃破スロー等と
+  重なった場合は残り時間が長い方を優先する。
+
+### バイブレーション (juice.vibrate / settings.vibrate)
+| イベント | パターン |
+|---|---|
+| プレイヤー被弾 | [30] |
+| ボス撃破 | [50, 30, 50] |
+- 発火条件は全て満たすときだけ: settings.vibrate === true、
+  navigator.vibrate が関数として存在する、document が可視状態。
+  sim は world.haptics (Set) に "hurt" / "boss" を積み、GameScene が
+  消費する。例外が出てもゲームは止めない（捕捉して記録のみ）。
+- settings.vibrate の既定は true。旧セーブ（キー無し）は load 時に
+  true で正規化する。セーブ形式の version は 1 のまま。
+
+## 敵 (v12) — 品質ループ第11回で追加（この節が新規敵の正本）
+
+### 新規敵一覧 (enemies.<id>)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 半径 | 出現 |
+|---|---|---|---|---|---|---|---|
+| charger | 堅焼きダッシュ | 26 | 64 | 10 | 2 | 14 | 70秒〜 (slime 置換) |
+| spitter | 醤油だれ壺 | 34 | 42 | 8 | 3 | 16 | 160秒〜 (golem 置換) |
+| splitgolem | 三つ割りゴーレム | 95 | 30 | 14 | 4 | 20 | 130秒〜 (golem 置換) |
+| minigolem | 小ゴーレム | 24 | 36 | 10 | 1 | 12 | 分裂からのみ |
+
+- 表示サイズ: charger 46px / spitter 50px / splitgolem 66px /
+  minigolem は enemy-golem テクスチャを半径比で縮小表示する。
+- スポーン置換ロール（通常スポーンの抽選で、enemyIds の均等抽選の後）:
+  - type が slime なら: charger.chance = 0.12 で charger に置換。
+    外れた場合のみ既存の split 置換 (0.18) を判定する。
+  - type が golem なら: splitgolem.chance = 0.18 で splitgolem に置換。
+    外れた場合のみ spitter.chance = 0.22 で spitter に置換する。
+  - 置換は通常スポーンのみ。イベント/ボス系の直接スポーンには適用しない。
+
+### charger の行動 (enemies.charger)
+| 項目 | 値 |
+|---|---|
+| 予告入り | プレイヤーとの距離 ≤ 340px かつ反動が明けているとき |
+| 予告 (windup) | 0.6秒。その間は移動しない。本体が点滅する (8Hz、白フラッシュ変種) |
+| 突進 (dash) | 予告終了時点のプレイヤー位置へ方向を固定し 300px/s で 0.55秒 |
+| 突進の終了 | 時間切れ、または障害物のスライド解決で実変位がほぼ止まったとき → スタン 0.3秒 |
+| 反動 (rest) | 1.6秒。通常速度の 40% で追尾 |
+- 突進中も接触ダメージと被弾は通常規則。障害物・ワールド端で
+  止まるのは移動解決の結果であり、すり抜けはしない。
+
+### spitter の行動 (enemies.spitter)
+| 項目 | 値 |
+|---|---|
+| 距離維持 | プレイヤーとの距離 < 220 で離れ、> 300 で詰め、その間は横移動（方向はスポーン順の偶奇で固定） |
+| 発射間隔 | 2.4秒（初回は出現から 1.2秒後） |
+| 発射条件 | プレイヤーとの距離 ≤ 460px |
+| 醤油弾 | 速度 175px/s、半径 7、ダメージ 9、寿命 3.0秒。敵弾プール (limits.enemyShots = 96) を共用し、障害物に当たると消滅する（v11 の敵弾遮蔽規則） |
+- 弾の向きは発射時点のプレイヤー位置への直線。誘導なし。
+
+### splitgolem / minigolem (enemies.splitgolem)
+- splitgolem は撃破時に minigolem を 3体、撃破位置から半径 16px の
+  等角度に出現させる（敵プールに空きがない場合は出現しない）。
+  minigolem は分裂しない。撃破クレジット・星屑は通常経路を通す。
+
+### 不変条件 (v12 で追加 — テストで守る)
+- (v12) charger は windup を経ずに dash 速度にならない。dash 中の
+  方向は変わらない。いかなるフレームでも charger は固体障害物の
+  AABB 内部に入らない。
+- (v12) splitgolem の撃破で生まれる minigolem は最大3体。
+  minigolem からは何も生まれない。
+- (v12) spitter は静止したプレイヤーに対して、距離 200〜320px の
+  帯から長時間 (5秒) 逸脱しない。spitter の弾は障害物と交差しない。
+- (v12) ヒットストップは feel.maxStop を超えない。通常敵の撃破では
+  hitStop が増えない。
+- (v12) settings.vibrate が欠けた v1 セーブは vibrate=true で
+  読み込まれ、保存往復で他のフィールドが欠落しない。
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, clamp} = H;
+const size = DATA.WORLD;
+const save = window.HoshikuzuSave;
+
+function localDate() {
+  const date = new Date();
+  return [date.getFullYear(),date.getMonth()+1,date.getDate()]
+    .map((part,index) => String(part).padStart(index === 0 ? 4 : 2,"0")).join("-");
+}
+const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
+const INTENSITY_ENEMY_CAP = 18;
+const directions = {
+  a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+  w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+};
+
+class GameScene extends Phaser.Scene {
+  constructor() { super("GameScene"); }
+
+  create() {
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      save.load();
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.sound?.setVoiceEnabled(save.data.settings.voice);
+      this.nextIntensityUpdate = -Infinity;
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+      this.camera = this.renderWorld.camera;
+      this.syncView();
+      this.setupControls();
+      H.gameplay = this;
+      if (this.demo || H.query.has("diagnostics")) {
+        window.__hoshikuzuBuild = Object.freeze({
+          describeOffer: offer => H.describeOffer?.(this.world,offer),
+          effectiveStats: () => H.effectiveStats?.(this.world)
+        });
+      }
+      this.scene.launch("UIScene",{gameplay:this});
+      if (this.selftest) {
+        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+        if (!this.demo) this.begin();
+      }
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  newWorld(mode) {
+    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+    const sandbox = this.demo && !mode;
+    const world = sandbox ? H.createWorld(size.width,size.height,random)
+      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,mods:mode && !this.selftest ? save.mods() : undefined});
+    world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
+    if (sandbox) {
+      world.enabled = new Map();
+      world.phase = "playing";
+      world.level = 1;
+      world.kills = 0;
+    }
+    return world;
+  }
+
+  syncView() {
+    if (this.renderWorld.overview) return;
+    const view = this.world.view;
+    view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
+    view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
+  }
+
+  begin(mode = this.world.mode, restartDemo = false) {
+    if (this.world.phase === "playing" && !(this.demo && restartDemo)) return;
+    if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+    this.resetDrag();
+    this.buildDetails = false;
+    this.world = this.newWorld(mode);
+    this.runRecorded = false;
+    if (this.world.phase === "title") {
+      H.setPhase(this.world,"playing");
+      H.speak(this.world,"playing");
+    }
+    this.accumulator = 0;
+    this.nextIntensityUpdate = -Infinity;
+    this.updateSoundIntensity(this.time.now);
+    this.renderWorld.reset(this.world);
+    this.syncView();
+    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+    this.sound?.stopVoice();
+    this.sound?.start(true);
+    if (this.world.phase === "upgrade") this.sound?.playVoice("levelup");
+    if (mode === "endless") this.sound?.playVoice("endless");
+  }
+
+  showTitle() {
+    this.resetDrag();
+    this.buildDetails = false;
+    this.world = this.newWorld();
+    this.renderWorld.reset(this.world);
+    this.syncView();
+  }
+
+  toggleVoice() {
+    save.settings = {voice:!save.data.settings.voice};
+    const {voice} = save.data.settings;
+    this.sound?.setVoiceEnabled(voice);
+    return voice;
+  }
+
+  finishRun(world) {
+    const cleared = world.phase === "clear", died = world.phase === "defeat";
+    if (this.runRecorded || !world.game || (!cleared && !died)) return;
+    this.runRecorded = true;
+    if (!this.selftest) {
+      const endlessRecord = world.mode === "endless" && died
+        ? {seconds:Math.floor(world.time),kills:world.kills,level:world.level,date:localDate()}
+        : undefined;
+      save.earn({dust:world.dustCollected,cleared,died,time:world.time,endlessRecord});
+    }
+    this.sound?.playVoice(cleared ? "clear" : "death");
+  }
+
+  setBuildDetails(open) {
+    if (open && (this.world.phase !== "playing" || !H.effectiveStats)) return;
+    this.resetDrag();
+    this.accumulator = 0;
+    this.buildDetails = open;
+  }
+
+  setupControls() {
+    const canvas = this.game.canvas;
+    const held = new Set(), move = {x:0,y:0};
+    let pointer = null;
+    this.resetDrag = () => {
+      const id = pointer?.id;
+      pointer = null;
+      move.x = 0;
+      move.y = 0;
+      if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    };
+    const abort = new AbortController();
+    const listen = (target,type,handler) => target.addEventListener(type,handler,{signal:abort.signal});
+    this.events.once("shutdown",() => {
+      abort.abort();
+      this.sound?.stopMusic();
+      this.sound?.stopVoice();
+    });
+    canvas.setAttribute("aria-label","星煎餅工房のフィールド");
+    listen(window,"keydown",event => {
+      const key = event.key.toLowerCase();
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      if (this.scene.isActive("TitleScene") && this.world.phase === "title" && !event.repeat &&
+          (key.length === 1 || key === "enter" || Object.prototype.hasOwnProperty.call(directions,key))) {
+        this.begin();
+      }
+      if (!event.repeat && (this.world.phase === "clear" || this.world.phase === "defeat") &&
+          !this.selftest && (key === "enter" || key === " ")) {
+        event.preventDefault();
+        this.begin();
+        return;
+      }
+      if (this.world.phase === "upgrade" && this.hud?.upgradeKey(key,event.shiftKey)) {
+        event.preventDefault();
+        return;
+      }
+      if (!Object.prototype.hasOwnProperty.call(directions,key)) return;
+      event.preventDefault();
+      held.add(key);
+    });
+    listen(window,"keyup",event => held.delete(event.key.toLowerCase()));
+    listen(window,"blur",() => { held.clear(); pointer = null; });
+    listen(canvas,"pointerdown",event => {
+      if (pointer || event.button !== 0) return;
+      window.getSelection()?.removeAllRanges();
+      if (this.world.phase !== "playing" || this.buildDetails) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = (event.clientX-rect.left)*size.viewWidth/rect.width;
+      const y = (event.clientY-rect.top)*size.viewHeight/rect.height;
+      if (this.hud?.blocksPointer(x,y)) return;
+      pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+      this.sound?.start(this.world.game);
+      try { canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic or inactive pointer. */ }
+    });
+    listen(window,"pointermove",event => {
+      if (pointer?.id !== event.pointerId) return;
+      pointer.dx = event.clientX-pointer.x;
+      pointer.dy = event.clientY-pointer.y;
+      pointer.dragged ||= Math.hypot(pointer.dx,pointer.dy) >= DATA.tuning.dragThreshold;
+    });
+    listen(window,"pointerup",event => {
+      if (pointer?.id !== event.pointerId) return;
+      if (this.demo && !this.world.game && !pointer.dragged) {
+        const rect = canvas.getBoundingClientRect(), {view} = this.world;
+        const x = (event.clientX-rect.left)*view.width/rect.width;
+        const y = (event.clientY-rect.top)*view.height/rect.height;
+        if (this.renderWorld.overview) {
+          const point = this.camera.getWorldPoint(x,y);
+          if (point.x >= 0 && point.x <= this.world.width && point.y >= 0 && point.y <= this.world.height) {
+            this.hud.demoPanel.addAt(point.x,point.y);
+          }
+        } else this.hud.demoPanel.addAt(view.x+x,view.y+y);
+      }
+      pointer = null;
+    });
+    for (const type of ["pointercancel","lostpointercapture"]) listen(window,type,event => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    });
+    this.readMove = () => {
+      move.x = 0;
+      move.y = 0;
+      for (const key of held) {
+        move.x += directions[key][0];
+        move.y += directions[key][1];
+      }
+      if (pointer?.dragged) {
+        move.x = pointer.dx;
+        move.y = pointer.dy;
+      }
+      return move;
+    };
+  }
+
+  choose(id) {
+    if (!id) return;
+    const version = this.world.choiceVersion;
+    H.chooseUpgrade(this.world,id);
+    if (this.world.choiceVersion !== version) this.sound?.playVoice("levelup");
+    this.accumulator = 0;
+  }
+
+  updateSoundIntensity(time) {
+    if (!this.sound || time < this.nextIntensityUpdate) return;
+    this.nextIntensityUpdate = time+INTENSITY_INTERVAL_MS;
+    try {
+      const {player,enemies,boss} = this.world;
+      let nearby = 0;
+      for (const enemy of enemies.items) {
+        if (!enemy.active || enemy.hp <= 0) continue;
+        const dx = enemy.x-player.x, dy = enemy.y-player.y;
+        if (dx*dx+dy*dy > INTENSITY_RADIUS_SQUARED) continue;
+        nearby++;
+        if (nearby === INTENSITY_ENEMY_CAP) break;
+      }
+      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active),this.world.time);
+    } catch (error) {
+      H.recordError("audio.setIntensity",error);
+    }
+  }
+
+  update(time,delta) {
+    if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+    try {
+      if (H.failNextFrame) {
+        H.failNextFrame = false;
+        throw new Error("診断用メインループエラー");
+      }
+      const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+      this.previousTime = time;
+      const world = this.world;
+      this.syncView();
+      H.updateVisualFrame(world,elapsed);
+      if (world.phase === "playing" && !this.buildDetails) {
+        const {level,reviveAt} = world;
+        const previousWarning = world.midboss?.burstWarnUntil;
+        this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+          this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+        const warning = world.midboss?.burstWarnUntil;
+        // Keep the encounter cue tied to midboss timing and play field telegraphs too.
+        world.soundEvents.delete("warn");
+        const fieldWarning = world.soundEvents.delete("fieldWarn");
+        if (fieldWarning || (warning > world.time && warning !== previousWarning)) world.soundEvents.add("warn");
+        this.updateSoundIntensity(time);
+        if (world.level !== level) this.sound?.playVoice("levelup");
+        if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
+      }
+      if (this.sound) {
+        try {
+          if (world.soundEvents.delete("synergy")) world.soundEvents.add("level");
+          this.sound.play(world.soundEvents);
+        } catch (error) {
+          world.soundEvents.clear();
+          H.recordError("audio.play",error);
+        }
+      } else world.soundEvents.clear();
+      this.renderWorld.render(world);
+      this.hud.sync(world,time,elapsed);
+      this.finishRun(world);
+    } catch (error) {
+      this.sound?.stopMusic();
+      H.recordError("frame",error,true);
+    }
+  }
+}
+
+H.GameScene = GameScene;
+}
+"use strict";
+
+{
+const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
+const GOLD = 0xd9a441;
+const INK = 0x3a2f2a;
+const slimeSize = 44;
+const particleLimit = 180;
+const numberLimit = 24;
+const numberWindow = 0.1;
+const frameWeight = 2/(30+1);
+const enemyArt = {
+  slime:{size:slimeSize,walk:"slime"},
+  split:{size:slimeSize*1.3,walk:"slime",tint:"rgba(75,36,20,0.42)"},
+  mini:{size:slimeSize*0.55,walk:"slime"},
+  golem:{size:84,walk:"golem"},
+  rice:{size:32},
+  crow:{size:DATA.enemies.crow.size},
+  midboss:{size:DATA.enemies.midboss.size},
+  boss:{size:DATA.enemies.boss.size}
+};
+
+function bakeSplitTint(textures,pose) {
+  if (!textures.exists(pose) || textures.exists(pose+"-split")) return;
+  const source = textures.get(pose), image = source.getSourceImage();
+  const texture = textures.createCanvas(pose+"-split",image.width,image.height);
+  const ctx = texture.context;
+  ctx.drawImage(image,0,0);
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = enemyArt.split.tint;
+  ctx.fillRect(0,0,image.width,image.height);
+  for (const name of source.getFrameNames()) {
+    const {cutX,cutY,cutWidth,cutHeight} = source.get(name);
+    texture.add(name,0,cutX,cutY,cutWidth,cutHeight);
+  }
+  texture.refresh();
+}
+
+function star(graphics,x,y,r,angle,color,alpha = 1,outline = false) {
+  graphics.fillStyle(color,alpha).beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = angle+i*Math.PI/5, size = i%2 ? r*0.56 : r;
+    graphics.lineTo(x+Math.cos(a)*size,y+Math.sin(a)*size);
+  }
+  graphics.closePath().fillPath();
+      }
+    }
+  }
+
+  texture(name) { return this.scene.textures.exists(name) ? name : "__MISSING"; }
+
+  enemy(image,enemy) {
+    const world = this.world, g = this.g;
+    const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
+    const moving = enemy.moveX || enemy.moveY;
+    const walk = this.animEnabled && moving ? this.enemyWalk[art.walk] : null;
+    let bob = 0, angle = 0, sx = 1, sy = 1;
+    let phase;
+    if (!this.densityLod) {
+      phase = enemyBobPhase(world,enemy);
+      const stride = Math.hypot(enemy.moveX,enemy.moveY);
+      bob = stride ? Math.sin(phase)*animation.bob : 0;
+      angle = stride ? enemy.moveX/stride*animation.tilt : 0;
+      const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
+      const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+      const breath = enemy.type === "boss" && !(this.animEnabled && this.bossWalk) ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+      sx = pop*breath*(1+(animation.squashX-1)*hit);
+      sy = pop*breath*(1+(animation.squashY-1)*hit);
+      if (this.qualityLevel === 0 && enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+    }
+    const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+    const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+    const blinkHz = DATA.enemies.boss.blinkHz;
+    const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+    const flash = enemy.flash > 0 || ((dashWarning || burstWarning) && bright);
+    let pose = walk?.key;
+    if (!walk) {
+      const preferred = enemyPose(world,enemy,phase);
+      pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
+    }
+    let frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+    if (enemy.type === "boss" && this.animEnabled && this.bossWalk) {
+      pose = this.bossWalk.key;
+      const dashing = world.time >= enemy.dashStart && world.time < enemy.dashEnd;
+      frame = dashWarning ? 2 : dashing ? 3 : moving ? animationFrame(this.bossWalk,world.time-enemy.spawnedAt) : 0;
+    }
+    const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+    if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
+      .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+    display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
+      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+    if (this.whiteout && !flash && this.scene.textures.exists(pose+"-flash")) {
+      const overlay = this.frost[this.frostUsed++];
+      display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
+        0.28,angle,sx,sy,frame);
+    }
+  }
+
+  dissolve(image,item) {
+    const fade = item.life/P.dissolveLife;
+    const art = enemyArt[item.type];
+    const pose = this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type];
+    display(image,this.texture(pose+(item.elite ? "-elite" : art.tint ? "-split" : "")),item.x,item.y,
+      art.size*(item.elite ? DATA.events.elite.scale : 1),fade,0,1+(1-fade)*(P.dissolveScale-1));
+  }
+
+  burst(image,item,index) {
+    const progress = 1-item.life/DATA.v4.burstLife;
+    const flicker = 1+0.12*Math.sin(this.world.time*tau*9+index);
+    display(image,"enemy-shot",shot.x,shot.y,shot.radius*4,1,0,flicker);
+  }
+
+  number(text,item) {
+    const damage = Math.round(item.damage);
+    if (text.damage !== damage) {
+      text.damage = damage;
+      text.setText(`−${damage}`);
+    }
+    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life).setVisible(true);
+  }
+
+  resetNumberGroups() {
+    this.seenNumbers = new WeakMap();
+    for (const group of this.numberGroups) group.until = -Infinity;
+  }
+
+  drawNumbers(world) {
+    if (this.qualityLevel < 3 || !world.showNumbers) {
+      this.sync(this.numbers,world.numbers.items,this.number);
+      if (!world.showNumbers) this.resetNumberGroups();
+      return;
+    }
+    const hits = this.numberHits, groups = this.numberGroups;
+    const {life,speed} = DATA.feel.numbers;
+    hits.length = 0;
+    for (const hit of world.numbers.items) {
+      if (!hit.active || this.seenNumbers.get(hit) === hit.hitAt) continue;
+      this.seenNumbers.set(hit,hit.hitAt);
+      hits.push(hit);
+    }
+    hits.sort((a,b) => a.hitAt-b.hitAt);
+    for (const hit of hits) {
+      let group = groups.find(item => item.until > hit.hitAt && item.enemyId === hit.enemyId &&
+        hit.hitAt-item.hitAt <= numberWindow+1e-9);
+      if (group) {
+        group.damage += hit.damage;
+      } else {
+        group = groups.find(item => item.until <= world.time);
+        if (!group) continue;
+        group.enemyId = hit.enemyId;
+        group.hitAt = hit.hitAt;
+        group.damage = hit.damage;
+      }
+      group.until = world.time+hit.life;
+      group.x = hit.x;
+      group.originY = hit.y+(life-hit.life)*speed;
+    }
+    for (let i = 0; i < this.numbers.length; i++) {
+      const text = this.numbers[i], group = groups[i];
+      if (group && group.until > world.time) {
+        group.life = group.until-world.time;
+        group.y = group.originY-(life-group.life)*speed;
+        text.setActive(true);
+        this.number(text,group);
+      } else if (text.active) {
+        text.setActive(false).setVisible(false);
+      }
+    }
+  }
+25:    this.root.add([this.tabs,this.content,this.log]);
+26:    this.root.add(label(scene,30,155,"星煎餅工房の武器調整室",21,"#6e5037",true));
+28:    this.root.add(this.stats);
+33:        this.open(this.selected);
+42:      button(scene,this.tabs,`tab-${id}`,197+i*70,1166,68,56,title,() => this.open(id),{size:17});
+47:      this.open(this.selected);
+50:    this.log.add(scene.add.rectangle(360,728,680,822,0x403028,0.98).setStrokeStyle(2,0xd9a441));
+52:    this.log.add(this.logText);
+56:    this.open("weapons");
+73:  open(tab) {
+83:    group.add(scene.add.rectangle(360,910,685,490,0xfff6e6,0.98).setStrokeStyle(2,0x987452));
+85:    group.add(this.feedback);
+92:        group.add(label(scene,34,y,weapon.name,21,"#3a2f2a",true).setOrigin(0,0.5));
+93:        const level = add(`demo-lv-${id}`,347,y,108,`Lv ${this.levels.get(id)}`,() => {
+98:        add(`weapon-${id}`,456,y,95,"発動",() => this.fire(id,this.levels.get(id),false));
+99:        add(`evolve-${id}`,594,y,161,"進化を発動",() => this.fire(id,DATA.maxLevel,true),
+102:      add("stop",567,1111,220,"全武器を停止",() => {
+113:          return H.spawnBoss(world);
+121:          return H.spawnElite(world);
+123:        ["crow","カラス出現",world => H.spawnEnemy(world,"crow")],
+133:          return H.spawnMidboss(world);
+149:      events.forEach(([id,words,action],i) => add(`demo-${id}`,180+i%2*340,702+Math.floor(i/2)*55,288,words,() => {
+157:      const enemy = add("enemy-type",178,980,275,DATA.enemies[this.enemyIds[this.enemyIndex]].name,() => {
+161:      add("dummy-add",392,980,118,"追加",() => {
+165:      const moving = add("moving",530,980,134,this.world.moving ? "移動中" : "静止中",() => {
+169:      add("clear",177,1035,275,"全削除",() => {
+200:        const control = add(id,180+i%2*340,721+Math.floor(i/2)*63,288,caption(),() => {
+213:      const animation = add("demo-anim",520,847,288,`アニメーション ${H.presentationFlags.anim ? "ON" : "OFF"}`,() => {
+222:        const control = add(`demo-layer-${name}`,180+i%2*340,910+Math.floor(i/2)*63,288,
+235:      const music = add("demo-music",180,1036,288,musicCaption(),() => {
+244:        const phaseButton = add(`demo-music-${phase ?? "auto"}`,105+i*170,1116,154,caption,() => {
+271:      add(`demo-${id}`,id === "kilns" ? 180 : 520,703,288,words,() => {
+283:    const overview = add("demo-overview",360,1110,288,view.overview ? "通常表示に戻す" : "レイアウト全景",() => {
+285:      this.open("field");
+296:    const passive = add("demo-passive-select",171,705,276,DATA.passives[passiveId()].name,() => {
+300:    const level = add("demo-passive-level",389,705,134,`Lv ${this.passiveLevel}`,() => {
+304:    add("demo-passive-grant",570,705,204,"指定 Lv まで付与",() => {
+317:    const kiwami = add("demo-kiwami-select",171,758,276,DATA.kiwami[kiwamiId()].name,() => {
+321:    add("demo-kiwami-grant",389,758,134,"極み付与",() => {
+328:    add("demo-v10-endless",570,758,204,"エンドレス開始",() => this.gameplay.begin("endless",true));
+329:    add("demo-resonance",171,811,276,"共鳴 +1段（エンドレス）",() => {
+339:    this.content.add([this.resonance,this.synergyStatus]);
+342:      add(`demo-fountain-${id}`,137+223*i,865,208,`${title}噴水 +${total}`,() => {
+371:    add("demo-ult-fill",180,703,288,"ゲージ満タン",() => {
+380:    add("demo-endless",520,703,288,"エンドレス開始",() => this.gameplay.begin("endless",true));
+382:      add(`demo-ult-${id}`,126+i%3*234,756+Math.floor(i/3)*53,220,
+394:    add("demo-dust",126,913,220,"星屑 +10000",editMeta(data => {
+399:      add(`demo-meta-${id}`,full ? 360 : 594,913,220,title,editMeta(data => {
+406:    const voice = add("demo-voice-toggle",180,965,288,voiceCaption(save.data.settings.voice),
+409:    const cutin = add("demo-cutin",520,965,288,cutinCaption(),() => {
+416:      const control = add(`demo-voice-${id}`,100+i%4*173,1018+Math.floor(i/4)*50,164,`${id} 再生`,() => {
+32:const enemySpriteNames = {slime:"enemy-slime",golem:"enemy-golem",rice:"enemy-rice",crow:"enemy-crow",boss:"enemy-boss",
+123:    player:{x:width/2, y:height/2, angle:0, hp, maxHp:hp, speed:DATA.player.speed*mods.speedMul, magnet:DATA.player.magnet+mods.magnetAdd, hurtAt:-Infinity, invulnerableUntil:0},
+158:function addEnemy(world, type, x, y, options) {
+182:  enemy.spriteName = enemySpriteNames[type];
+483:function newShot(world, kind, angle, damage, life, evolution) {
+518:function steerShot(shot, target, limit) {
+925:  if (Math.hypot(world.player.x-x,world.player.y-y) <= radius) hurtPlayer(world,playerDamage,true,true);
+991:function updateShots(world, dt) {
+1179:function hitCratesWithShot(world,shot,radius,damage) {
+1593:    if (!enemy.dummy && world.game && world.time >= player.invulnerableUntil) {
+1601:        hurtPlayer(world,type.contact);
+1642:function hurtPlayer(world, damage, contact = true, fieldDamage = false) {
+1644:  if (!world.game || world.time < player.invulnerableUntil) return false;
+1654:  player.invulnerableUntil = world.time+DATA.player.invulnerability;
+1662:      player.invulnerableUntil = world.time+invuln;
+1703:function updateEnemyShots(world, dt) {
+1733:        hurtPlayer(world,shot.damage,false)) {
+2496:Object.assign(Hoshikuzu,{displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+const PHASE_MIX = {normal:MIX.calm,tension:MIX.intense,boss:MIX.boss};
+const LAYERS = ["percussion","bass","melody","sparkle"];
+const COMBAT_INTENSITY = 0.3, INTENSE_INTENSITY = 0.8;
+const HAT_LIFE = 0.045;
+const jitter = range => 1 + (Math.random()*2-1)*range;
+
+function setupSound(recordError) {
+  let muted = false, musicTimer, musicIndex = 0, nextNote = 0;
+  let audio, master, music, resumePending = false, unavailable = false;
+  let mix = MIX.calm, automaticMix = MIX.calm, hatBuffer, noiseBuffer;
+  let musicRequested = false, fileLoad, fileBuffers, bombLoad, bombBuffer;
+  let automaticPhase = "normal", forcedPhase = null;
+  const voiceConfig = Hoshikuzu.DATA?.voice;
+  const voiceIds = Object.keys(voiceConfig?.lines ?? {});
+  const voiceBuffers = new Map(), voiceLoads = new Map(), lastVoice = new Map();
+  let voiceBus, spoken, voiceEnabled = true, voiceRequest = 0, latestVoice = 0, resume;
+  const fileTracks = new Map();
+  const phaseState = () => forcedPhase ?? automaticPhase;
+  const enabled = Object.fromEntries(LAYERS.map(name => [name,true]));
+  const layers = {};
+  const voices = new Set(), notes = new Set(), lastEffect = new Map();
+
+  function roomForVoice(melody,count = 1) {
+    return voices.size+notes.size+fileTracks.size+Number(Boolean(spoken))+count <= MAX_SOURCES-(melody ? 0 : RESERVED_MELODY_VOICES);
+  }
+
+    filter.frequency.setValueAtTime(layer.from*pitch,time);
+    filter.frequency.exponentialRampToValueAtTime(layer.to*pitch,time+layer.life);
+    playSource(source,master,voices,time,layer.life,volume,0.008,filter);
+  }
+
+  function playEffect(effect,time) {
+    const pitch = jitter(SE_PITCH_JITTER), volume = effect.volume*jitter(SE_VOLUME_JITTER);
+    if (effect.wave) {
+      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
+    }
+    if (effect.repeatAt && effectRoom()) {
+      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time+effect.repeatAt,effect.life,volume);
+    }
+    if (effect.noise && effectRoom()) playNoise(effect.noise,time,pitch,volume);
+    if (effect.sub && effectRoom()) {
+      const {from,to,life} = effect.sub;
+      tone(master,voices,"sine",from*pitch,to*pitch,time,life,volume);
+    }
+    if (effect.sample && bombBuffer && effectRoom()) {
+      const source = audio.createBufferSource();
+      source.buffer = bombBuffer;
+      source.playbackRate.value = pitch;
+      playSource(source,master,voices,time,bombBuffer.duration/pitch,volume);
+    }
+  }
+
+  return {
+    start(withMusic) {
+      if (unavailable) return;
+      try {
+        if (!audio) {
+    async whenLoadsSettled() {
+      await Promise.all([fileLoad,bombLoad,...voiceLoads.values()]);
+    },
+    setIntensity(i, bossActive, timeSeconds = 0) {
+      const intensity = Math.max(0,Math.min(1,i));
+      automaticMix = bossActive ? MIX.boss : intensity >= INTENSE_INTENSITY ? MIX.intense
+        : intensity >= COMBAT_INTENSITY ? MIX.combat : MIX.calm;
+      automaticPhase = bossActive ? "boss"
+        : timeSeconds >= TENSION_SECONDS || intensity >= TENSION_INTENSITY ? "tension" : "normal";
+      if (!fileBuffers) updateSynthMix();
+      updateFileMusic();
+    },
+    setPhase(name) {
+      if (name !== null && !PHASES.includes(name)) return;
+      forcedPhase = name;
+      if (!fileBuffers) updateSynthMix();
+      updateFileMusic();
+    },
+    phaseState,
+    setLayer(name,on) {
+      if (!Object.prototype.hasOwnProperty.call(enabled,name)) return;
+      enabled[name] = Boolean(on);
+      updateMix();
+    },
+    layerState() { return {...enabled}; },
+    stopMusic,
+    toggle,
+    playVoice,
+    stopVoice() {
+      latestVoice = voiceRequest;
+      stopVoice();
+    },
+    setVoiceEnabled(on) {
+      voiceEnabled = Boolean(on);
+      if (!voiceEnabled) {
+        latestVoice = voiceRequest;
+        stopVoice();
+      }
+    },
+    voiceState() {
+      return {enabled:voiceEnabled,muted,playing:Boolean(spoken),
+        loaded:Object.fromEntries(voiceIds.map(id => [id,voiceBuffers.has(id)]))};
+    },
+    play(events) {
+      if (!muted && audio?.state === "running") {
+        const now = audio.currentTime;
+        for (const name of soundEffectNames) {
+          if (!effectRoom()) break;
+          const effect = SOUND_EFFECTS[name];
+          if (!events.has(name) || now-(lastEffect.get(name) ?? -Infinity) < effect.gap) continue;
+          if (effect.repeatAt && !effectRoom(2)) continue;
+          playEffect(effect,now);
+          lastEffect.set(name,now);
+        }
+      }
+      events.clear();
+"use strict";
+
+Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
+  constructor() { super("BootScene"); }
+
+  create() {
+    // Image elements use relative URLs without XHR or CORS under file://.
+    const icons = ["senbei","vacuum","marimba","orb","laser","sugar","arare","okaki",
+      "might","speed","armor","magnet","hp","xp","kiwami","resonance"];
+    const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
+      "enemy-rice","enemy-crow","enemy-boss","enemy-midboss","item-onigiri","item-bomb","gem","bg-pattern","fx-burst",
+      "fx-levelup","fx-note","face-normal","face-damage","face-happy","title",...icons.map(id => `icon-${id}`)];
+    const optional = ["cutin-attack","cutin-triumph","prop-crates","prop-sacks","prop-kiln","prop-sign"];
+    const sheets = {
+      "player-walk": {count:4,frameRate:8},
+      "enemy-slime-walk": {count:4,frameRate:6},
+      "enemy-golem-walk": {count:2,frameRate:3},
+      "enemy-boss-walk": {count:4,columns:2,width:512,walkCount:2,frameRate:Hoshikuzu.DATA.presentation.bossAnim.frameRate}
+    };
+    Promise.all([...names,...optional,...Object.keys(sheets)].map(name => new Promise(resolve => {
+      const image = new Image();
+      image.onload = () => {
+        try {
+          if (sheets[name]) this.registerAnimation(name,image,sheets[name]);
+          else {
+            this.textures.addImage(name,image);
+            if (name.startsWith("enemy-")) this.variant(name,image,"#fff","-flash");
+            if (name === "enemy-golem") this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite");
+          }
+        } catch (error) {
+          Hoshikuzu.recordError("image",error);
+        }
+        resolve();
+      };
+      image.onerror = () => {
+        Hoshikuzu.recordError("image",image.getAttribute("src"));
+        resolve();
+      };
+      image.src = `assets/${name}.webp`;
+    }))).then(() => {
+      for (const name of names) {
+        if (!this.textures.exists(name)) this.fallback(name);
+      }
+      this.registerEnemyShot();
+      this.registerLightTextures();
+      this.scene.start("GameScene");
+    }).catch(error => Hoshikuzu.recordError("boot",error,true));
+  }
+
+  registerAnimation(name,image,{count,frameRate,columns = count,width,walkCount = count}) {
+    const frameWidth = image.naturalWidth/columns, frameHeight = image.naturalHeight/(count/columns);
+    if (!Number.isInteger(frameWidth) || frameWidth !== frameHeight || (width && image.naturalWidth !== width)) {
+      throw new Error(`Invalid sprite sheet dimensions: ${name}`);
+    }
+    this.textures.addSpriteSheet(name,image,{frameWidth,frameHeight});
+    const variants = [];
+    if (name.startsWith("enemy-")) variants.push(this.variant(name,image,"#fff","-flash"));
+    if (name === "enemy-golem-walk") {
+      variants.push(this.variant(name,image,Hoshikuzu.DATA.events.elite.tint,"-elite"));
+    }
+    for (const texture of variants) {
+      for (let frame = 0; frame < count; frame++) {
+        texture.add(frame,0,frame%columns*frameWidth,Math.floor(frame/columns)*frameHeight,frameWidth,frameHeight);
+      }
+    }
+    this.anims.create({
+      key:name,
+      frames:this.anims.generateFrameNumbers(name,{start:0,end:walkCount-1}),
+      frameRate,
+      repeat:-1
+    });
+  }
+
+  fallback(name) {
+    if (["bg-pattern","title","player-pose2","enemy-slime-pose2"].includes(name)) return;
+    if (name.startsWith("icon-")) {
+      const id = name.slice(5);
+      const texture = this.textures.createCanvas(name,96,96);
+      const ctx = texture.context;
+      ctx.fillStyle = id in Hoshikuzu.DATA.weapons ? "#884356" :
+        id in Hoshikuzu.DATA.passives ? "#39665a" : "#795726";
+      ctx.beginPath();
+      ctx.arc(48,48,44,0,2*Math.PI);
+      ctx.fill();
+      ctx.fillStyle = "#fff6e6";
+      ctx.font = "bold 46px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(id[0].toUpperCase(),48,48);
+      texture.refresh();
+      return;
+    }
+    if (name === "enemy-midboss") {
+      const image = this.textures.get("enemy-golem").getSourceImage();
+      const texture = this.variant("enemy-midboss",image,"rgba(66,37,30,0.58)","");
+      this.variant(name,texture.getSourceImage(),"#fff","-flash");
+      return;
+    }
+    const g = this.make.graphics({add:false});
+    const ink = 0x3a2f2a, gold = 0xd9a441;
+    const star = (radius,color) => {
+      g.fillStyle(color).lineStyle(3,ink).beginPath();
+      for (let i = 0; i < 10; i++) {
+        const angle = i*Math.PI/5-Math.PI/2, r = i%2 ? radius*0.56 : radius;
+        g.lineTo(48+Math.cos(angle)*r,48+Math.sin(angle)*r);
+      }
+      g.closePath().fillPath().strokePath();
+    };
+    if (name === "item-onigiri") {
+      g.fillStyle(0xfff8df).lineStyle(3,ink).beginPath().moveTo(48,10)
+        .lineTo(86,83).lineTo(10,83).closePath().fillPath().strokePath();
+      g.fillStyle(ink).fillRect(35,57,26,26);
+    } else if (name === "item-bomb") {
+      star(35,0x433633);
+      g.lineStyle(6,0xf7d58c).lineBetween(64,24,76,13);
+      g.fillStyle(0xff9a3f).fillCircle(78,11,6);
+      g.fillStyle(0xffebac).fillCircle(78,11,3);
+    } else if (name === "fx-note") {
+      g.fillStyle(0x795382).fillEllipse(34,70,31,22).fillRect(44,16,7,51).fillRect(48,16,20,9);
+    } else if (name === "fx-levelup") {
+      g.lineStyle(3,gold).strokeEllipse(48,78,72,20);
+      g.fillStyle(0xedc566,0.44).fillRect(36,12,24,66);
+    } else if (name.startsWith("enemy-")) {
+      const colors = {slime:0x8d715f,golem:0xb48160,rice:0xede0aa,crow:0x353124,boss:0x543527};
+      const type = name.slice(6);
+      const block = type === "golem" || type === "boss";
+      g.fillStyle(colors[type]).lineStyle(3,ink);
+      if (block) g.fillRoundedRect(8,8,80,80,11).strokeRoundedRect(8,8,80,80,11);
+      else g.fillEllipse(48,48,80,type === "rice" ? 88 : 64);
+      g.fillStyle(0xfff6e6).fillCircle(32,46,4).fillCircle(64,46,4);
+    } else if (name.startsWith("face-")) {
+      g.fillStyle(name === "face-damage" ? 0xd98a9e : 0xffebc3).fillCircle(48,48,43);
+      g.fillStyle(ink).fillCircle(33,42,4).fillCircle(63,42,4);
+      g.lineStyle(4,ink).beginPath();
+      if (name === "face-happy") g.arc(48,52,13,0,Math.PI);
+      else if (name === "face-damage") g.arc(48,68,13,Math.PI,2*Math.PI);
+      else g.moveTo(38,61).lineTo(58,61);
+      g.strokePath();
+    } else {
+      star(43,gold);
+      if (name === "player") g.fillStyle(ink).fillCircle(36,46,4).fillCircle(60,46,4);
+    }
+    g.generateTexture(name,96,96);
+    if (name.startsWith("enemy-")) {
+      const canvas = this.textures.get(name).getSourceImage();
+      this.variant(name,canvas,"#fff","-flash");
+      if (name === "enemy-golem") this.variant(name,canvas,Hoshikuzu.DATA.events.elite.tint,"-elite");
+    }
+    g.destroy();
+  }
+
+  registerEnemyShot() {
+    const g = this.make.graphics({add:false});
+    // Layer translucent discs to bake a soft orange halo around the bright core.
+    for (let radius = 16; radius > 4; radius--) {
+      g.fillStyle(0xff6930,0.065).fillCircle(16,16,radius);
+    }
+    g.fillStyle(0xffa346,0.94).fillCircle(16,16,6);
+    g.fillStyle(0xffebbb).fillCircle(16,16,3);
+    g.generateTexture("enemy-shot",32,32);
+    g.destroy();
+  }
+
+  registerLightTextures() {
+    const size = 128, center = size/2;
+    const glow = this.textures.createCanvas("glow-dot",size,size);
+    const gradient = glow.context.createRadialGradient(center,center,0,center,center,center);
+    gradient.addColorStop(0,"#fff");
+    gradient.addColorStop(1,"rgba(255,255,255,0)");
+    glow.context.fillStyle = gradient;
+    glow.context.fillRect(0,0,size,size);
+    glow.refresh();
+
+    const vignette = this.textures.createCanvas("snow-vignette",size,size);
+    const edge = vignette.context.createRadialGradient(center,center,center*0.55,center,center,center);
+    edge.addColorStop(0,"rgba(255,255,255,0)");
+    edge.addColorStop(1,"rgba(255,255,255,0.42)");
+    vignette.context.fillStyle = edge;
+    vignette.context.fillRect(0,0,size,size);
+    vignette.refresh();
+  }
+
+  variant(name,image,color,suffix) {
+    const texture = this.textures.createCanvas(name+suffix,image.naturalWidth ?? image.width,image.naturalHeight ?? image.height);
+    const ctx = texture.context;
+    ctx.drawImage(image,0,0);
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.fillStyle = color;
+    ctx.fillRect(0,0,texture.width,texture.height);
+    texture.refresh();
+    return texture;
+  }
+};
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {viewWidth,viewHeight} = H.DATA.WORLD;
+const version = "Ver 2.2.1";
+const save = window.HoshikuzuSave;
+
+H.TitleScene = class TitleScene extends Phaser.Scene {
+  constructor() { super("TitleScene"); }
+
+  create({gameplay}) {
+    try {
+      if (gameplay.world.phase !== "title") {
+        this.scene.stop();
+        return;
+      }
+      gameplay.title = this;
+      this.buttons = new Map();
+      this.events.once("shutdown",() => { gameplay.title = null; });
+      const root = this.add.container(0,0);
+      root.add(this.add.rectangle(viewWidth/2,viewHeight/2,viewWidth,viewHeight,0x3a2f2a,0.61));
+      root.add(this.add.rectangle(360,654,654,925,0xfff6e6,0.98).setStrokeStyle(3,0xb88857));
+      const text = (y,words,size,bold = false) => root.add(
+        H.label(this,360,y,words,size,"#513326",bold).setOrigin(0.5).setAlign("center").setWordWrapWidth(600)
+      );
+      text(240,"星屑サバイバル",52,true);
+      text(294,"星煎餅工房を守ろう！",21);
+      if (this.textures.exists("title")) root.add(this.add.image(360,490,"title").setDisplaySize(602,338.625));
+      text(688,"WASD・矢印キー・ドラッグで移動。攻撃はおまかせ！",22);
+      H.button(this,root,"start",360,768,418,68,"ゲーム開始",() => gameplay.begin("normal"));
+      const {unlocked,records} = save.data.endless;
+      const endless = H.button(this,root,"endless",360,848,418,65,"エンドレス",
+        () => gameplay.begin("endless"),{color:unlocked ? 0xe9c675 : 0xc8c0b6});
+      if (!unlocked) {
+        endless.enabled = false;
+        endless.background.disableInteractive();
+        endless.group.setAlpha(0.65);
+      }
+      text(903,unlocked ? (records.length ? `ベスト ${records[0].seconds}秒` : "ベスト 未記録") : "クリアで解放",21);
+      H.button(this,root,"workshop",235,969,224,58,"工房",() => {
+        this.scene.start("WorkshopScene",{gameplay});
+      });
+      const caption = on => `ボイス ${on ? "ON" : "OFF"}`;
+      const voice = H.button(this,root,"voice",485,969,224,58,caption(save.data.settings.voice),
+        () => voice.name.setText(caption(gameplay.toggleVoice())),{size:22});
+      H.button(this,root,"demo-link",360,1052,244,60,"武器調整デモ",() => { location.search = "?demo"; },{size:22});
+      root.add(H.label(this,viewWidth-30,viewHeight-56,"ボイス: AivisSpeech: まお",16,"#d8c7b5").setOrigin(1));
+      root.add(H.label(this,viewWidth-30,viewHeight-28,version,22,"#fff6e6").setOrigin(1));
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+};
+}
+
+exec
+/bin/bash -lc "sed -n '1,180p' js/scenes/DemoPanel.js
+sed -n '1,118p;225,305p' js/scenes/GameScene.js
+sed -n '1,40p;346,402p;434,490p;745,768p' js/scenes/WorldView.js
+sed -n '158,194p;1642,1685p;1688,1730p' js/simulation.js
+sed -n '728,748p' js/scenes/UIScene.js
+rg -n 'settings|vignettePeriod|shakeEnabled|hitStopEnabled|function enemyPose|function displayNumber' js/{save,simulation,data}.js js/scenes/*.js
+sed -n '872,892p' SCHEMA.md" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 0ms:
+"use strict";
+
+{
+const save = window.HoshikuzuSave;
+const H = Hoshikuzu, {DATA, weaponIds, label, button} = H;
+const passiveIds = Object.keys(DATA.passives).filter(id => DATA.passives[id].max);
+const kiwamiIds = Object.keys(DATA.kiwami);
+
+class DemoPanel {
+  constructor(scene) {
+    this.scene = scene;
+    this.gameplay = scene.gameplay;
+    this.enemyIndex = 0;
+    this.enemyIds = ["slime","golem","rice","crow","boss"];
+    this.expanded = true;
+    this.logOpen = false;
+    this.selected = "weapons";
+    this.lastLogCount = -1;
+    this.passiveIndex = this.kiwamiIndex = 0;
+    this.passiveLevel = 1;
+    this.root = scene.add.container(0,0).setDepth(24);
+    this.tabs = scene.add.container(0,0);
+    this.content = scene.add.container(0,0);
+    this.log = scene.add.container(0,0).setVisible(false);
+    this.root.add([this.tabs,this.content,this.log]);
+    this.root.add(label(scene,30,155,"星煎餅工房の武器調整室",21,"#6e5037",true));
+    this.stats = label(scene,37,1208,"",19,"#fff6e6").setBackgroundColor("#4d372a").setPadding(7);
+    this.root.add(this.stats);
+    button(scene,this.tabs,"demo-toggle",91,1166,140,56,"操作を隠す",() => {
+      this.expanded = !this.expanded;
+      if (!this.expanded && this.gameplay.renderWorld.overview) {
+        this.gameplay.renderWorld.toggleOverview(this.world,false);
+        this.open(this.selected);
+      }
+      this.content.setVisible(this.expanded);
+      for (const [id,info] of scene.buttons) {
+        if (id.startsWith("tab-")) this.show(info,this.expanded);
+      }
+      scene.buttons.get("demo-toggle").name.setText(this.expanded ? "操作を隠す" : "操作を表示");
+    },{size:18});
+    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","演出"],[3,"v9","奥義"],[4,"build","ビルド"],[5,"field","地形"]]) {
+      button(scene,this.tabs,`tab-${id}`,197+i*70,1166,68,56,title,() => this.open(id),{size:17});
+    }
+    button(scene,this.tabs,"demo-log",639,1166,114,56,"デバッグログ",() => {
+      this.logOpen = !this.logOpen;
+      this.log.setVisible(this.logOpen);
+      this.open(this.selected);
+      if (this.scene.report) this.scene.report.setVisible(false);
+    },{size:17});
+    this.log.add(scene.add.rectangle(360,728,680,822,0x403028,0.98).setStrokeStyle(2,0xd9a441));
+    this.logText = label(scene,32,330,"",17,"#fff6e6").setLineSpacing(6);
+    this.log.add(this.logText);
+    if (scene.gameplay.selftest) button(scene,this.tabs,"demo-test",106,320,156,49,"自己検証",() => {
+      scene.report.setVisible(!scene.report.visible);
+    },{size:19});
+    this.open("weapons");
+  }
+
+  get world() { return this.gameplay.world; }
+
+  show(info,visible) {
+    info.enabled = visible;
+    info.group.setVisible(visible);
+    if (visible) info.background.setInteractive({useHandCursor:true});
+    else info.background.disableInteractive();
+  }
+
+  addAt(x,y) {
+    const type = this.enemyIds[this.enemyIndex];
+    this.world.commands.push(() => H.addDummy(this.world,type,x,y));
+  }
+
+  open(tab) {
+    const scene = this.scene, group = this.content;
+    this.selected = tab;
+    if ((tab !== "field" || this.logOpen) && this.gameplay.renderWorld.overview) {
+      this.gameplay.renderWorld.toggleOverview(this.world,false);
+    }
+    group.removeAll(true);
+    for (const [id,info] of scene.buttons) if (!info.group.scene) scene.buttons.delete(id);
+    this.content.setVisible(this.expanded && !this.logOpen);
+    if (this.logOpen) return;
+    group.add(scene.add.rectangle(360,910,685,490,0xfff6e6,0.98).setStrokeStyle(2,0x987452));
+    this.feedback = label(scene,32,1064,"",20).setWordWrapWidth(655);
+    group.add(this.feedback);
+    const add = (id,x,y,w,words,action,options = {}) =>
+      button(scene,group,id,x,y,w,49,words,action,{size:19,...options});
+    if (tab === "weapons") {
+      this.levels ??= new Map(weaponIds.map(id => [id,1]));
+      weaponIds.forEach((id,i) => {
+        const y = 703+i*50, weapon = DATA.weapons[id], evolution = DATA.evolutions[id];
+        group.add(label(scene,34,y,weapon.name,21,"#3a2f2a",true).setOrigin(0,0.5));
+        const level = add(`demo-lv-${id}`,347,y,108,`Lv ${this.levels.get(id)}`,() => {
+          const next = this.levels.get(id)%DATA.maxLevel+1;
+          this.levels.set(id,next);
+          level.name.setText(`Lv ${next}`);
+        });
+        add(`weapon-${id}`,456,y,95,"発動",() => this.fire(id,this.levels.get(id),false));
+        add(`evolve-${id}`,594,y,161,"進化を発動",() => this.fire(id,DATA.maxLevel,true),
+          {color:Number.parseInt(evolution.color.slice(1),16),textColor:"#fff6e6"});
+      });
+      add("stop",567,1111,220,"全武器を停止",() => {
+        const world = this.world;
+        world.commands.push(() => { world.enabled.clear(); world.shots.clear(); world.secondWaves.clear(); });
+        this.feedback.setText("全武器を停止しました、先輩！");
+      });
+      this.feedback.setY(1090).setWordWrapWidth(405);
+      this.feedback.setText("武器と Lv を選んで試してみましょう！");
+    } else if (tab === "events") {
+      const events = [
+        ["boss","ボス召喚",world => {
+          if (!world.boss) { world.bossSpawnedAt = null; world.bossDefeated = false; }
+          return H.spawnBoss(world);
+        }],
+        ["rush","米粒ラッシュ発火",world => {
+          if (world.time >= world.rushEnd) world.rushStartedAt = null;
+          return H.startRush(world);
+        }],
+        ["elite","エリート出現",world => {
+          if (!world.enemies.items.some(enemy => enemy.active && enemy.elite)) world.eliteSpawnedAt = null;
+          return H.spawnElite(world);
+        }],
+        ["crow","カラス出現",world => H.spawnEnemy(world,"crow")],
+        ["heal","おにぎり出現",world => {
+          const {player} = world, {demoMissingHp,demoOffset} = DATA.events.heal;
+          const direction = player.x < world.width/2 ? 1 : -1;
+          const item = H.addHeal(world,player.x+direction*demoOffset,player.y);
+          if (item) player.hp = player.maxHp-demoMissingHp;
+          return item;
+        }],
+        ["midboss","中ボス召喚",world => {
+          if (!world.midboss) { world.midbossSpawnedAt = null; world.midbossDefeated = false; }
+          return H.spawnMidboss(world);
+        }],
+        ["lines","ラッシュライン",world => {
+          if (!world.linesWavesLeft) { world.linesStartedAt = null; world.linesSide = null; }
+          return H.startLines(world);
+        }],
+        ["ring","包囲リング",world => {
+          world.ringStartedAt = null;
+          return H.startRing(world);
+        }],
+        ["bomb","ボム設置",world => {
+          const {player} = world;
+          const direction = player.x < world.width/2 ? 1 : -1;
+          return H.addBomb(world,player.x+direction*DATA.items.bomb.dropOffset,player.y);
+        }]
+      ];
+      events.forEach(([id,words,action],i) => add(`demo-${id}`,180+i%2*340,702+Math.floor(i/2)*55,288,words,() => {
+        const world = this.world;
+        this.gameplay.sound?.start(false);
+        world.commands.push(() => {
+          const message = action(world) ? words+"！" : "出現中、または上限です。";
+          if (this.selected === "events" && !this.logOpen) this.feedback.setText(message);
+        });
+      }));
+      const enemy = add("enemy-type",178,980,275,DATA.enemies[this.enemyIds[this.enemyIndex]].name,() => {
+        this.enemyIndex = (this.enemyIndex+1)%this.enemyIds.length;
+        enemy.name.setText(DATA.enemies[this.enemyIds[this.enemyIndex]].name);
+      });
+      add("dummy-add",392,980,118,"追加",() => {
+        const {player} = this.world;
+        this.addAt(player.x+64,player.y);
+      });
+      const moving = add("moving",530,980,134,this.world.moving ? "移動中" : "静止中",() => {
+        this.world.moving = !this.world.moving;
+        moving.name.setText(this.world.moving ? "移動中" : "静止中");
+      });
+      add("clear",177,1035,275,"全削除",() => {
+        const world = this.world;
+        world.commands.push(() => {
+          world.enemies.clear();
+          world.crowWarnings.clear();
+          world.boss = world.midboss = null;
+          world.enemyShots.clear();
+          world.bombs.clear();
+          world.linesWavesLeft = 0;
+          world.rushEnd = 0;
+        });
+      });
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, clamp} = H;
+const size = DATA.WORLD;
+const save = window.HoshikuzuSave;
+
+function localDate() {
+  const date = new Date();
+  return [date.getFullYear(),date.getMonth()+1,date.getDate()]
+    .map((part,index) => String(part).padStart(index === 0 ? 4 : 2,"0")).join("-");
+}
+const INTENSITY_INTERVAL_MS = 250, INTENSITY_RADIUS_SQUARED = 320**2;
+const INTENSITY_ENEMY_CAP = 18;
+const directions = {
+  a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0],
+  w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1]
+};
+
+class GameScene extends Phaser.Scene {
+  constructor() { super("GameScene"); }
+
+  create() {
+    try {
+      this.demo = H.query.has("demo");
+      this.selftest = H.query.has("selftest");
+      this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      save.load();
+      this.sound = this.selftest ? null : H.setupSound(H.recordError);
+      this.sound?.setVoiceEnabled(save.data.settings.voice);
+      this.nextIntensityUpdate = -Infinity;
+      this.lineCounts = {};
+      this.world = this.newWorld();
+      this.renderWorld = new H.WorldView(this,this.world);
+      this.camera = this.renderWorld.camera;
+      this.syncView();
+      this.setupControls();
+      H.gameplay = this;
+      if (this.demo || H.query.has("diagnostics")) {
+        window.__hoshikuzuBuild = Object.freeze({
+          describeOffer: offer => H.describeOffer?.(this.world,offer),
+          effectiveStats: () => H.effectiveStats?.(this.world)
+        });
+      }
+      this.scene.launch("UIScene",{gameplay:this});
+      if (this.selftest) {
+        this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+        if (!this.demo) this.begin();
+      }
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  newWorld(mode) {
+    const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+    const sandbox = this.demo && !mode;
+    const world = sandbox ? H.createWorld(size.width,size.height,random)
+      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,mods:mode && !this.selftest ? save.mods() : undefined});
+    world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
+    if (sandbox) {
+      world.enabled = new Map();
+      world.phase = "playing";
+      world.level = 1;
+      world.kills = 0;
+    }
+    return world;
+  }
+
+  syncView() {
+    if (this.renderWorld.overview) return;
+    const view = this.world.view;
+    view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
+    view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
+  }
+
+  begin(mode = this.world.mode, restartDemo = false) {
+    if (this.world.phase === "playing" && !(this.demo && restartDemo)) return;
+    if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+    this.resetDrag();
+    this.buildDetails = false;
+    this.world = this.newWorld(mode);
+    this.runRecorded = false;
+    if (this.world.phase === "title") {
+      H.setPhase(this.world,"playing");
+      H.speak(this.world,"playing");
+    }
+    this.accumulator = 0;
+    this.nextIntensityUpdate = -Infinity;
+    this.updateSoundIntensity(this.time.now);
+    this.renderWorld.reset(this.world);
+    this.syncView();
+    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+    this.sound?.stopVoice();
+    this.sound?.start(true);
+    if (this.world.phase === "upgrade") this.sound?.playVoice("levelup");
+    if (mode === "endless") this.sound?.playVoice("endless");
+  }
+
+  showTitle() {
+    this.resetDrag();
+    this.buildDetails = false;
+    this.world = this.newWorld();
+    this.renderWorld.reset(this.world);
+    this.syncView();
+  }
+
+  toggleVoice() {
+    save.settings = {voice:!save.data.settings.voice};
+    const {voice} = save.data.settings;
+    this.sound?.setVoiceEnabled(voice);
+    return voice;
+  }
+
+  finishRun(world) {
+    const cleared = world.phase === "clear", died = world.phase === "defeat";
+    if (this.runRecorded || !world.game || (!cleared && !died)) return;
+      return move;
+    };
+  }
+
+  choose(id) {
+    if (!id) return;
+    const version = this.world.choiceVersion;
+    H.chooseUpgrade(this.world,id);
+    if (this.world.choiceVersion !== version) this.sound?.playVoice("levelup");
+    this.accumulator = 0;
+  }
+
+  updateSoundIntensity(time) {
+    if (!this.sound || time < this.nextIntensityUpdate) return;
+    this.nextIntensityUpdate = time+INTENSITY_INTERVAL_MS;
+    try {
+      const {player,enemies,boss} = this.world;
+      let nearby = 0;
+      for (const enemy of enemies.items) {
+        if (!enemy.active || enemy.hp <= 0) continue;
+        const dx = enemy.x-player.x, dy = enemy.y-player.y;
+        if (dx*dx+dy*dy > INTENSITY_RADIUS_SQUARED) continue;
+        nearby++;
+        if (nearby === INTENSITY_ENEMY_CAP) break;
+      }
+      this.sound.setIntensity(Math.min(1,nearby/INTENSITY_ENEMY_CAP),Boolean(boss?.active),this.world.time);
+    } catch (error) {
+      H.recordError("audio.setIntensity",error);
+    }
+  }
+
+  update(time,delta) {
+    if (H.errors.fatal || !this.renderWorld || !this.hud) return;
+    try {
+      if (H.failNextFrame) {
+        H.failNextFrame = false;
+        throw new Error("診断用メインループエラー");
+      }
+      const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+      this.previousTime = time;
+      const world = this.world;
+      this.syncView();
+      H.updateVisualFrame(world,elapsed);
+      if (world.phase === "playing" && !this.buildDetails) {
+        const {level,reviveAt} = world;
+        const previousWarning = world.midboss?.burstWarnUntil;
+        this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+          this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+        const warning = world.midboss?.burstWarnUntil;
+        // Keep the encounter cue tied to midboss timing and play field telegraphs too.
+        world.soundEvents.delete("warn");
+        const fieldWarning = world.soundEvents.delete("fieldWarn");
+        if (fieldWarning || (warning > world.time && warning !== previousWarning)) world.soundEvents.add("warn");
+        this.updateSoundIntensity(time);
+        if (world.level !== level) this.sound?.playVoice("levelup");
+        if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
+      }
+      if (this.sound) {
+        try {
+          if (world.soundEvents.delete("synergy")) world.soundEvents.add("level");
+          this.sound.play(world.soundEvents);
+        } catch (error) {
+          world.soundEvents.clear();
+          H.recordError("audio.play",error);
+        }
+      } else world.soundEvents.clear();
+      this.renderWorld.render(world);
+      this.hud.sync(world,time,elapsed);
+      this.finishRun(world);
+    } catch (error) {
+      this.sound?.stopMusic();
+      H.recordError("frame",error,true);
+    }
+  }
+}
+
+H.GameScene = GameScene;
+}
+"use strict";
+
+{
+const {DATA, presentation:P, clamp, tau, enemyBobPhase, enemyPose} = Hoshikuzu;
+const GOLD = 0xd9a441;
+const INK = 0x3a2f2a;
+const slimeSize = 44;
+const particleLimit = 180;
+const numberLimit = 24;
+const numberWindow = 0.1;
+const frameWeight = 2/(30+1);
+const enemyArt = {
+  slime:{size:slimeSize,walk:"slime"},
+  split:{size:slimeSize*1.3,walk:"slime",tint:"rgba(75,36,20,0.42)"},
+  mini:{size:slimeSize*0.55,walk:"slime"},
+  golem:{size:84,walk:"golem"},
+  rice:{size:32},
+  crow:{size:DATA.enemies.crow.size},
+  midboss:{size:DATA.enemies.midboss.size},
+  boss:{size:DATA.enemies.boss.size}
+};
+
+function bakeSplitTint(textures,pose) {
+  if (!textures.exists(pose) || textures.exists(pose+"-split")) return;
+  const source = textures.get(pose), image = source.getSourceImage();
+  const texture = textures.createCanvas(pose+"-split",image.width,image.height);
+  const ctx = texture.context;
+  ctx.drawImage(image,0,0);
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = enemyArt.split.tint;
+  ctx.fillRect(0,0,image.width,image.height);
+  for (const name of source.getFrameNames()) {
+    const {cutX,cutY,cutWidth,cutHeight} = source.get(name);
+    texture.add(name,0,cutX,cutY,cutWidth,cutHeight);
+  }
+  texture.refresh();
+}
+
+function star(graphics,x,y,r,angle,color,alpha = 1,outline = false) {
+  graphics.fillStyle(color,alpha).beginPath();
+  enemy(image,enemy) {
+    const world = this.world, g = this.g;
+    const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
+    const moving = enemy.moveX || enemy.moveY;
+    const walk = this.animEnabled && moving ? this.enemyWalk[art.walk] : null;
+    let bob = 0, angle = 0, sx = 1, sy = 1;
+    let phase;
+    if (!this.densityLod) {
+      phase = enemyBobPhase(world,enemy);
+      const stride = Math.hypot(enemy.moveX,enemy.moveY);
+      bob = stride ? Math.sin(phase)*animation.bob : 0;
+      angle = stride ? enemy.moveX/stride*animation.tilt : 0;
+      const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
+      const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+      const breath = enemy.type === "boss" && !(this.animEnabled && this.bossWalk) ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+      sx = pop*breath*(1+(animation.squashX-1)*hit);
+      sy = pop*breath*(1+(animation.squashY-1)*hit);
+      if (this.qualityLevel === 0 && enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+    }
+    const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+    const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+    const blinkHz = DATA.enemies.boss.blinkHz;
+    const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+    const flash = enemy.flash > 0 || ((dashWarning || burstWarning) && bright);
+    let pose = walk?.key;
+    if (!walk) {
+      const preferred = enemyPose(world,enemy,phase);
+      pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
+    }
+    let frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+    if (enemy.type === "boss" && this.animEnabled && this.bossWalk) {
+      pose = this.bossWalk.key;
+      const dashing = world.time >= enemy.dashStart && world.time < enemy.dashEnd;
+      frame = dashWarning ? 2 : dashing ? 3 : moving ? animationFrame(this.bossWalk,world.time-enemy.spawnedAt) : 0;
+    }
+    const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+    if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
+      .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+    display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),
+      enemy.y+bob,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+    if (this.whiteout && !flash && this.scene.textures.exists(pose+"-flash")) {
+      const overlay = this.frost[this.frostUsed++];
+      display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
+        0.28,angle,sx,sy,frame);
+    }
+  }
+
+  dissolve(image,item) {
+    const fade = item.life/P.dissolveLife;
+    const art = enemyArt[item.type];
+    const pose = this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type];
+    display(image,this.texture(pose+(item.elite ? "-elite" : art.tint ? "-split" : "")),item.x,item.y,
+      art.size*(item.elite ? DATA.events.elite.scale : 1),fade,0,1+(1-fade)*(P.dissolveScale-1));
+  }
+
+  burst(image,item,index) {
+    const progress = 1-item.life/DATA.v4.burstLife;
+  number(text,item) {
+    const damage = Math.round(item.damage);
+    if (text.damage !== damage) {
+      text.damage = damage;
+      text.setText(`−${damage}`);
+    }
+    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life).setVisible(true);
+  }
+
+  resetNumberGroups() {
+    this.seenNumbers = new WeakMap();
+    for (const group of this.numberGroups) group.until = -Infinity;
+  }
+
+  drawNumbers(world) {
+    if (this.qualityLevel < 3 || !world.showNumbers) {
+      this.sync(this.numbers,world.numbers.items,this.number);
+      if (!world.showNumbers) this.resetNumberGroups();
+      return;
+    }
+    const hits = this.numberHits, groups = this.numberGroups;
+    const {life,speed} = DATA.feel.numbers;
+    hits.length = 0;
+    for (const hit of world.numbers.items) {
+      if (!hit.active || this.seenNumbers.get(hit) === hit.hitAt) continue;
+      this.seenNumbers.set(hit,hit.hitAt);
+      hits.push(hit);
+    }
+    hits.sort((a,b) => a.hitAt-b.hitAt);
+    for (const hit of hits) {
+      let group = groups.find(item => item.until > hit.hitAt && item.enemyId === hit.enemyId &&
+        hit.hitAt-item.hitAt <= numberWindow+1e-9);
+      if (group) {
+        group.damage += hit.damage;
+      } else {
+        group = groups.find(item => item.until <= world.time);
+        if (!group) continue;
+        group.enemyId = hit.enemyId;
+        group.hitAt = hit.hitAt;
+        group.damage = hit.damage;
+      }
+      group.until = world.time+hit.life;
+      group.x = hit.x;
+      group.originY = hit.y+(life-hit.life)*speed;
+    }
+    for (let i = 0; i < this.numbers.length; i++) {
+      const text = this.numbers[i], group = groups[i];
+      if (group && group.until > world.time) {
+        group.life = group.until-world.time;
+        group.y = group.originY-(life-group.life)*speed;
+        text.setActive(true);
+        this.number(text,group);
+      } else if (text.active) {
+        text.setActive(false).setVisible(false);
+      }
+    }
+  }
+    this.snowfall(world.time,!visual.reduced);
+    this.animEnabled = Hoshikuzu.presentationFlags?.anim !== false;
+    if (world.time > this.playerMotionTime) {
+      this.playerWalkTime = world.movingPlayer
+        ? this.playerWalkTime+world.time-this.playerMotionTime : 0;
+      this.playerMotionTime = world.time;
+    }
+    this.target.setPosition(x,y);
+    this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+    const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
+    if (bossFlash) this.camera.flash(350,255,239,183,true);
+    if (world.level > this.level && !visual.reduced) {
+      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+      this.emitParticles(this.particles,32,x,y-18);
+    }
+    if (world.shake > this.shake && !visual.reduced) {
+      this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+    }
+    this.boss = world.boss;
+    this.killedBoss = world.bossDefeated;
+    this.level = world.level;
+    this.shake = world.shake;
+    if (!visual.reduced) {
+function addEnemy(world, type, x, y, options) {
+  const elite = options?.elite ?? false, dummy = options?.dummy ?? false;
+  if (world.enemies.used+world.crowWarnings.used >= DATA.limits.enemies) return false;
+  const enemy = world.enemies.take();
+  if (!enemy) return false;
+  const {radius,hp} = DATA.enemies[type];
+  const index = world.enemies.items.indexOf(enemy);
+  for (const shot of world.shots.items) shot.hit[index] = 0;
+  const boss = DATA.enemies.boss;
+  const stats = DATA.events.elite;
+  const scaleAt = world.mode === "endless" ? endlessHpScaleAt : hpScaleAt;
+  const maxHp = isBoss(type) ? hp*(options?.hpScale ?? 1) :
+    hp*scaleAt(world.time)*(elite ? stats.hpMultiplier : 1);
+  const angle = Math.atan2(world.player.y-y,world.player.x-x);
+  enemy.type = type;
+  enemy.index = index;
+  enemy.order = ++world.enemyOrder;
+  enemy.radius = radius*(elite ? stats.scale : 1);
+  enemy.x = x;
+  enemy.y = y;
+  enemy.vx = enemy.vy = 0;
+  enemy.hp = enemy.maxHp = maxHp;
+  enemy.elite = elite;
+  enemy.dummy = dummy;
+  enemy.spriteName = enemySpriteNames[type];
+  enemy.spawnedAt = world.time;
+  enemy.moveX = enemy.moveY = 0;
+  enemy.detouring = false;
+  enemy.flightLeft = enemy.flightTop = 0;
+  enemy.flightRight = world.width;
+  enemy.flightBottom = world.height;
+  enemy.headingX = Math.cos(angle);
+  enemy.headingY = Math.sin(angle);
+  enemy.damage = enemy.lastDamage = enemy.flash = enemy.orbReady = enemy.okakiReady = 0;
+  enemy.hurtAt = -Infinity;
+  enemy.nextDash = world.time+boss.dashEvery;
+  enemy.nextSummon = world.time+boss.summonEvery;
+function hurtPlayer(world, damage, contact = true, fieldDamage = false) {
+  const {player,visual} = world;
+  if (!world.game || world.time < player.invulnerableUntil) return false;
+  if (contact && !fieldDamage && world.synergies.has("ironWall") && world.time >= world.guardReadyAt) {
+    world.guardFlashAt = world.time;
+    world.guardReadyAt = world.time+DATA.synergies.ironWall.guardInterval;
+    return false;
+  }
+  player.hp = Math.max(0,player.hp-applyArmor(world,damage,contact));
+  player.hurtAt = world.time;
+  visual.damage = presentation.faceDamage;
+  visual.hpFlash = presentation.hpFlash;
+  player.invulnerableUntil = world.time+DATA.player.invulnerability;
+  shakeWorld(world,DATA.feel.shake.amplitude);
+  world.soundEvents.add("hurt");
+  speak(world,"hit");
+  if (player.hp === 0) {
+    if (world.mods.revive && !world.reviveUsed) {
+      const {per,radius,invuln} = DATA.meta.nodes.revive;
+      player.hp = player.maxHp*per;
+      player.invulnerableUntil = world.time+invuln;
+      world.reviveUsed = true;
+      world.reviveAt = world.time;
+      world.enemyShots.clear();
+      for (const enemy of world.enemies.items) {
+        if (enemy.active && Math.hypot(enemy.x-player.x,enemy.y-player.y) <= radius) {
+          knockEnemy(enemy,player.x,player.y,DATA.feel.knockback,true);
+        }
+      }
+    } else {
+      setPhase(world,"defeat");
+    }
+  }
+  return true;
+}
+
+function shakeWorld(world, amplitude) {
+  world.shakeAmplitude = world.shake > 0 ? Math.max(world.shakeAmplitude,amplitude) : amplitude;
+  world.shake = DATA.feel.shake.life;
+}
+
+function updateMidbossBurst(world, enemy, stats) {
+  if (world.time >= enemy.nextBurst) {
+    enemy.burstWarnUntil = enemy.burstAt = enemy.nextBurst+stats.burstWarning;
+  }
+  if (world.time < enemy.burstAt) return;
+  enemy.burstAt = Infinity;
+  enemy.burstWarnUntil = 0;
+  const phase = world.random()*tau;
+  for (let i = 0; i < stats.burstCount; i++) {
+    const shot = world.enemyShots.take();
+    if (!shot) break;
+    const angle = phase+i*tau/stats.burstCount;
+    Object.assign(shot,{x:enemy.x,y:enemy.y,vx:Math.cos(angle)*stats.shotSpeed,
+      vy:Math.sin(angle)*stats.shotSpeed,radius:stats.shotRadius,
+      damage:stats.shotDamage,life:stats.shotLife});
+  }
+}
+
+function updateEnemyShots(world, dt) {
+  const {player,enemyShots} = world;
+  if (!enemyShots.used) return;
+  if (world.ult.casts.some(cast => cast.weapon === "okaki")) {
+    enemyShots.clear();
+    return;
+  }
+  const {satellites} = world.okaki;
+  let grid;
+  if (enemyShots.used*satellites.length >= satelliteGridMinPairs) {
+    grid = new CollisionGrid();
+    grid.build(satellites);
+  }
+  for (const shot of enemyShots.items) {
+    if (!shot.active) continue;
+    if (firstObstacle(world,shot.x,shot.y,shot.vx*dt,shot.vy*dt,shot.radius)) {
+      enemyShots.release(shot);
+      continue;
+    }
+    shot.x += shot.vx*dt;
+    shot.y += shot.vy*dt;
+    shot.life -= dt;
+    const margin = DATA.enemies.crow.exitMargin;
+    if (shot.life <= 0 || shot.x < -margin || shot.x > world.width+margin ||
+        shot.y < -margin || shot.y > world.height+margin) {
+      enemyShots.release(shot);
+    } else if ((grid?.query(shot.x,shot.y,shot.radius) ?? satellites)
+        .some(item => Math.hypot(item.x-shot.x,item.y-shot.y) <= item.size/2+shot.radius)) {
+      const dx = Math.cos(warning.angle), dy = Math.sin(warning.angle);
+      const x = dx > 0.5 ? 12 : dx < -0.5 ? W-12 : clamp(warning.x-warning.flightLeft,12,W-12);
+      const y = dy > 0.5 ? 12 : dy < -0.5 ? V-12 : clamp(warning.y-warning.flightTop,12,V-12);
+      arrow(warnings,x,y,dx,dy);
+    }
+    this.syncEventWarnings(world,warnings,status.rush);
+    this.syncRunPresentation(world,time,status.warning);
+    const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
+    this.vignette.setAlpha(low ? (1+Math.cos(world.time*tau/P.vignettePeriod))/2*P.vignetteAlpha : 0);
+    this.edge.clear();
+    if (!visual.reduced && visual.hpFlash > 0) this.edge.lineStyle(22,0xbd3148,
+      0.62*visual.hpFlash/P.hpFlash).strokeRect(0,0,W,V);
+    if (!visual.reduced && visual.levelFlash > 0) {
+      const fade = visual.levelFlash/P.levelLife;
+      this.edge.lineStyle(P.levelRingWidth*fade,0xfff3c2,fade*P.levelRingAlpha).strokeRect(0,0,W,V);
+    }
+    this.comment.setText(H.commentaryLine(world));
+    this.comment.setVisible(Boolean(this.comment.text) && !this.gameplay.demo && world.phase === "playing");
+    this.map(world,time);
+    this.mapBoss.setVisible(!this.gameplay.renderWorld.overview && Boolean(boss?.active && this.mappedBoss === boss)).setAlpha(dashWarning && !dashBright ? 0.25 : 1);
+    this.demoPanel?.sync(world,time);
+js/scenes/UIScene.js:736:    this.vignette.setAlpha(low ? (1+Math.cos(world.time*tau/P.vignettePeriod))/2*P.vignetteAlpha : 0);
+js/scenes/TitleScene.js:45:      const voice = H.button(this,root,"voice",485,969,224,58,caption(save.data.settings.voice),
+js/scenes/GameScene.js:31:      this.sound?.setVoiceEnabled(save.data.settings.voice);
+js/scenes/GameScene.js:110:    save.settings = {voice:!save.data.settings.voice};
+js/scenes/GameScene.js:111:    const {voice} = save.data.settings;
+js/simulation.js:153:    showNumbers:true, hitStopEnabled:true, hitStop:0, pausedTime:0,
+js/simulation.js:244:function enemyPose(world, enemy, phase = enemyBobPhase(world,enemy)) {
+js/simulation.js:347:  if (world.hitStopEnabled) {
+js/scenes/DemoPanel.js:191:        ["hit-stop","ヒットストップ","hitStopEnabled"],
+js/scenes/DemoPanel.js:209:          if (!on && key === "hitStopEnabled") world.hitStop = 0;
+js/scenes/DemoPanel.js:406:    const voice = add("demo-voice-toggle",180,965,288,voiceCaption(save.data.settings.voice),
+js/data.js:14:    lowHp:0.3, vignettePeriod:1.2, vignetteAlpha:0.25, vignetteInner:0.42,
+js/save.js:12:    settings:{voice:true}
+js/save.js:24:    typeof data.settings?.voice === "boolean";
+js/save.js:31:    Object.freeze(view.settings);
+js/save.js:55:    get settings() { return data.settings; },
+js/save.js:56:    set settings(value) {
+js/save.js:58:      data.settings = {voice:value.voice};
+js/scenes/WorkshopScene.js:102:    this.gameplay.sound?.setVoiceEnabled(save.data.settings.voice);
+| 突進 (dash) | 予告終了時点のプレイヤー位置へ方向を固定し 300px/s で 0.55秒 |
+| 突進の終了 | 時間切れ、または障害物のスライド解決で実変位がほぼ止まったとき → スタン 0.3秒 |
+| 反動 (rest) | 1.6秒。通常速度の 40% で追尾 |
+- 突進中も接触ダメージと被弾は通常規則。障害物・ワールド端で
+  止まるのは移動解決の結果であり、すり抜けはしない。
+
+### spitter の行動 (enemies.spitter)
+| 項目 | 値 |
+|---|---|
+| 距離維持 | プレイヤーとの距離 < 220 で離れ、> 300 で詰め、その間は横移動（方向はスポーン順の偶奇で固定） |
+| 発射間隔 | 2.4秒（初回は出現から 1.2秒後） |
+| 発射条件 | プレイヤーとの距離 ≤ 460px |
+| 醤油弾 | 速度 175px/s、半径 7、ダメージ 9、寿命 3.0秒。敵弾プール (limits.enemyShots = 96) を共用し、障害物に当たると消滅する（v11 の敵弾遮蔽規則） |
+- 弾の向きは発射時点のプレイヤー位置への直線。誘導なし。
+
+### splitgolem / minigolem (enemies.splitgolem)
+- splitgolem は撃破時に minigolem を 3体、撃破位置から半径 16px の
+  等角度に出現させる（敵プールに空きがない場合は出現しない）。
+  minigolem は分裂しない。撃破クレジット・星屑は通常経路を通す。
+
+### 不変条件 (v12 で追加 — テストで守る)
+
+exec
+/bin/bash -lc "cat js/save.js | head -110
+sed -n '178,218p' js/scenes/DemoPanel.js
+sed -n '115,155p;234,254p' js/simulation.js
+rg -n 'tone\\(|playSource\\(|const presentation|spawnEnemy\\(|function advanceWorld|commands' js/audio.js js/simulation.js
+rg -n 'camera.shake|reset\\(' js/scenes/WorldView.js
+ls -a | head -35
+ls assets/enemy-{charger,spitter,splitgolem}.webp" in /home/hatch/workspace/hz-i11-ui
+ exited 2 in 0ms:
+"use strict";
+
+((root) => {
+  const {save: {key, version, recordsMax}, meta: {nodes}} = root.Hoshikuzu.DATA;
+  const migrations = new Map();
+  const nodeIds = Object.keys(nodes);
+  const defaults = () => ({
+    version, dust:0, totalDust:0,
+    nodes:Object.fromEntries(nodeIds.map(id => [id,0])),
+    stats:{runs:0, clears:0, deaths:0, bestTime:0},
+    endless:{unlocked:false, records:[]},
+    settings:{voice:true}
+  });
+  const nonnegative = value => Number.isFinite(value) && value >= 0;
+  const count = value => Number.isSafeInteger(value) && value >= 0;
+  const validRecord = rec => rec && count(rec.seconds) && count(rec.kills) &&
+    count(rec.level) && rec.level > 0 && typeof rec.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
+  const valid = data => data?.version === version && nonnegative(data.dust) && nonnegative(data.totalDust) &&
+    data.nodes && nodeIds.every(id => count(data.nodes[id]) && data.nodes[id] <= nodes[id].max) &&
+    data.stats && ["runs","clears","deaths"].every(id => count(data.stats[id])) &&
+    nonnegative(data.stats.bestTime) && typeof data.endless?.unlocked === "boolean" &&
+    Array.isArray(data.endless.records) && data.endless.records.length <= recordsMax &&
+    data.endless.records.every((rec,i,records) => validRecord(rec) && (!i || records[i-1].seconds >= rec.seconds)) &&
+    typeof data.settings?.voice === "boolean";
+
+  function readOnlyView(parsed) {
+    const view = valid({...parsed,version}) ? parsed : defaults();
+    for (const record of view.endless.records) Object.freeze(record);
+    Object.freeze(view.endless.records);
+    Object.freeze(view.endless);
+    Object.freeze(view.settings);
+    Object.freeze(view.nodes);
+    Object.freeze(view.stats);
+    return Object.freeze(view);
+  }
+
+  let data = defaults();
+  let readOnly = false;
+  const storage = () => api._storage ?? root.localStorage;
+
+  function insertRecord(rec) {
+    if (!rec) return false;
+    const record = {seconds:Math.floor(rec.seconds), kills:rec.kills, level:rec.level, date:rec.date};
+    if (!validRecord(record)) return false;
+    const records = data.endless.records;
+    records.push(record);
+    records.sort((a,b) => b.seconds-a.seconds);
+    records.length = Math.min(records.length,recordsMax);
+    return true;
+  }
+
+  const api = {
+    _storage:undefined,
+    get data() { return data; },
+    get settings() { return data.settings; },
+    set settings(value) {
+      if (readOnly || typeof value?.voice !== "boolean") return;
+      data.settings = {voice:value.voice};
+      api.save();
+    },
+    load() {
+      let raw;
+      try { raw = storage()?.getItem(key); }
+      catch { return data; }
+      readOnly = false;
+      if (raw == null) return data = defaults();
+      try {
+        let parsed = JSON.parse(raw);
+        if (count(parsed?.version) && parsed.version > version) {
+          readOnly = true;
+          return data = readOnlyView(parsed);
+        }
+        while (migrations.has(parsed?.version) && parsed.version < version) {
+          const before = parsed.version;
+          parsed = migrations.get(before)(parsed);
+          if (parsed?.version !== before+1) throw new Error("Invalid save migration");
+        }
+        if (!valid(parsed)) throw new Error("Invalid save data");
+        return data = parsed;
+      } catch {
+        data = defaults();
+        try {
+          const target = storage();
+          const suffix = String(Math.floor(Math.random()*10000)).padStart(4,"0");
+          target.setItem(`${key}-corrupt-${Date.now()}-${suffix}`,raw);
+          api.save();
+        } catch {
+          // Keep the original if the backup cannot be written.
+          readOnly = true;
+        }
+        return data;
+      }
+    },
+    save() {
+      if (readOnly) return false;
+      try {
+        const target = storage();
+        if (!target) return false;
+        let storedVersion;
+        try { storedVersion = JSON.parse(target.getItem(key))?.version; }
+        catch { /* A failed read or parse still permits a write attempt. */ }
+        if (typeof storedVersion === "number" && storedVersion > version) {
+          readOnly = true;
+          return false;
+        }
+        target.setItem(key,JSON.stringify(data));
+        return true;
+      } catch { return false; }
+    },
+    earn(result) {
+          world.rushEnd = 0;
+        });
+      });
+      this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");
+    } else if (tab === "v9") {
+      this.openV9(add);
+    } else if (tab === "field") {
+      this.openField(add,group);
+    } else if (tab === "build") {
+      this.openBuild(add);
+    } else {
+      const toggles = [
+        ["damage-numbers","ダメージ数字","showNumbers"],
+        ["hit-stop","ヒットストップ","hitStopEnabled"],
+        ["show-combo","コンボ表示","showCombo"],
+        ["slow-motion","スローモーション","slowEnabled"],
+        ["effects","エフェクト","reduced"]
+      ];
+      toggles.forEach(([id,words,key],i) => {
+        const world = this.world;
+        const state = key in world.visual ? world.visual : world;
+        const caption = () => `${words} ${key === "reduced" ? (state[key] ? "控えめ" : "通常") : (state[key] ? "ON" : "OFF")}`;
+        const control = add(id,180+i%2*340,721+Math.floor(i/2)*63,288,caption(),() => {
+          const on = state[key] = !state[key];
+          if (!on && key === "slowEnabled") world.visual.slowRemaining = 0;
+          if (on && key === "reduced") {
+            world.visual.trails.clear();
+            this.gameplay.renderWorld.particles.killAll();
+            for (const shot of world.shots.items) shot.ghostCount = 0;
+          }
+          if (!on && key === "showNumbers") world.numbers.clear();
+          if (!on && key === "hitStopEnabled") world.hitStop = 0;
+          control.name.setText(caption());
+        });
+      });
+      const animation = add("demo-anim",520,847,288,`アニメーション ${H.presentationFlags.anim ? "ON" : "OFF"}`,() => {
+        const on = H.presentationFlags.anim = !H.presentationFlags.anim;
+        animation.name.setText(`アニメーション ${on ? "ON" : "OFF"}`);
+      });
+      const sound = this.gameplay.sound;
+      const layers = sound?.layerState?.();
+    mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
+    passives:new Map(), kiwami:new Map(), kiwamiCursor:0, resonanceSteps:0,
+    synergies:new Set(), synergyEvents:[], fxEvents:[], guardReadyAt:0, guardFlashAt:-Infinity,
+    okaki:{satellites:[],damage:0,evolution:null},
+    ult:{charge:0,max:DATA.ultimates.gauge.max,firedCount:0,lastFired:null,active:null,
+      robin:0,capUsed:0,pendingNotes:0,noteTimer:0,starfalls:[],casts:[]},
+    endless:{bossCycle:0,midbossCycle:0}, endlessPassed300:false, draftPending:0,
+    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[], enemyOrder:0,
+    player:{x:width/2, y:height/2, angle:0, hp, maxHp:hp, speed:DATA.player.speed*mods.speedMul, magnet:DATA.player.magnet+mods.magnetAdd, hurtAt:-Infinity, invulnerableUntil:0},
+    visual:{
+      combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
+      bombLife:0, bombX:0, bombY:0, slowRemaining:0, attackAt:-Infinity, tilt:0, trailAt:0, laserCharge:0,
+      levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:hp, displayXp:0,
+      bossHistory:new Float64Array(Math.round(presentation.bossGhostDelay/DATA.simulation.step)+1),
+      bossHistoryIndex:0, bossGhost:DATA.enemies.boss.hp,
+      dissolves:new Pool(DATA.limits.enemies), trails:new Pool(presentation.trailCapacity),
+      notes:new Pool(presentation.noteCapacity), levelStars:new Pool(presentation.levelStars)
+    },
+    boss:null, bossSpawnedAt:null, bossDefeated:false, eliteSpawnedAt:null,
+    midboss:null, midbossSpawnedAt:null, midbossDefeated:false,
+    linesWarnAt:null, linesStartedAt:null, linesSide:null, linesNextWave:Infinity, linesWavesLeft:0,
+    ringWarnAt:null, ringStartedAt:null,
+    enemyShots:new Pool(DATA.limits.enemyShots), bombs:new Pool(DATA.items.bomb.capacity),
+    rushStartedAt:null, rushNext:Infinity, rushEnd:0, dustOrder:0, xp:0,
+    lineCounts:{}, line:"", rushLine:"", healEffect:0,
+    crowWarnings:new Pool(DATA.limits.enemies),
+    bursts:new Pool(DATA.v4.burstCapacity),
+    levelup:{life:0,x:0,y:0},
+    secondWaves:new Pool(DATA.limits.shots),
+    heals:new Pool(DATA.limits.enemies),
+    enemies:new Pool(DATA.limits.enemies),
+    shots:new Pool(DATA.limits.shots, () => ({
+      hit:new Uint8Array(DATA.limits.enemies),
+      ghosts:Array.from({length:presentation.senbeiGhosts},() => ({x:0,y:0,angle:0}))
+    })),
+    dust:new Pool(DATA.limits.dust),
+    stars:new Pool(DATA.feel.stars.capacity),
+    numbers:new Pool(DATA.feel.numbers.capacity),
+    showNumbers:true, hitStopEnabled:true, hitStop:0, pausedTime:0,
+    shake:0, shakeAmplitude:DATA.feel.shake.amplitude, fireFlash:0, soundEvents:new Set()
+  };
+}
+
+function enemyBobPhase(world, enemy) {
+  const {minHz,maxHz} = DATA.animation;
+  const speed = DATA.enemies[enemy.type].speed;
+  const hz = minHz+(maxHz-minHz)*(speed-DATA.enemies.golem.speed)/
+    (DATA.enemies.crow.speed-DATA.enemies.golem.speed);
+  return world.time*hz*tau+enemy.index;
+}
+
+function enemyPose(world, enemy, phase = enemyBobPhase(world,enemy)) {
+  return enemy.type === "slime" && (enemy.moveX || enemy.moveY) && Math.sin(phase) < 0
+    ? "enemy-slime-pose2" : enemy.spriteName;
+}
+
+function knockEnemy(enemy, x, y, impulse, force = false, fullImpulse = false) {
+  const dx = enemy.x-x, dy = enemy.y-y;
+  const distance = Math.hypot(dx,dy);
+  if (enemy.type === "boss" && !fullImpulse) impulse *= DATA.enemies.boss.knockbackScale;
+  if (enemy.type === "crow" && !force) impulse = 0;
+  enemy.vx = distance ? dx/distance*impulse : impulse;
+js/simulation.js:29:const presentation = DATA.presentation;
+js/simulation.js:122:    width, height, random, time:0, hits:0, damage:0, moving:false, commands:[], enemyOrder:0,
+js/simulation.js:413:function advanceWorld(world, elapsed, accumulator, move, enabled, accelerated = false) {
+js/simulation.js:1450:    if (world.time >= world.nextSpawn && spawnEnemy(world)) {
+js/simulation.js:1614:  for (const command of world.commands) command();
+js/simulation.js:1615:  world.commands.length = 0;
+js/simulation.js:1804:function spawnEnemy(world, type) {
+js/simulation.js:1944:  spawnEnemy(world,"rice");
+js/audio.js:66:  function playSource(source, bus, active, time, life, volume, attack = 0.008, filter) {
+js/audio.js:85:  function tone(bus, active, wave, from, to, time, life, volume) {
+js/audio.js:91:    playSource(oscillator,bus,active,time,life,volume);
+js/audio.js:110:    playSource(source,layers.percussion.node,notes,time,HAT_LIFE,0.15,0.002);
+js/audio.js:149:        tone(layers.melody.node,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
+js/audio.js:151:        tone(layers.bass.node,notes,"sine",frequency/4,frequency/4,nextNote,interval*3.6,0.55);
+js/audio.js:154:          tone(layers.percussion.node,notes,"sine",120,40,nextNote,0.16,0.19);
+js/audio.js:158:        tone(layers.sparkle.node,notes,"sine",frequency*8,frequency*8,nextNote,0.12,0.55);
+js/audio.js:302:    playSource(source,master,voices,time,layer.life,volume,0.008,filter);
+js/audio.js:308:      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
+js/audio.js:311:      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time+effect.repeatAt,effect.life,volume);
+js/audio.js:316:      tone(master,voices,"sine",from*pitch,to*pitch,time,life,volume);
+js/audio.js:322:      playSource(source,master,voices,time,bombBuffer.duration/pitch,volume);
+197:    this.reset(world);
+296:  reset(world) {
+762:      this.camera.shake(DATA.feel.shake.life*1000,world.shakeAmplitude/DATA.WORLD.viewWidth,true);
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+ls: cannot access 'assets/enemy-charger.webp': No such file or directory
+ls: cannot access 'assets/enemy-spitter.webp': No such file or directory
+ls: cannot access 'assets/enemy-splitgolem.webp': No such file or directory
+
+exec
+/bin/bash -lc "sed -n '65,96p;270,288p' js/audio.js
+sed -n '214,253p' js/scenes/DemoPanel.js
+sed -n '290,316p' js/scenes/WorldView.js
+sed -n '1605,1643p' js/simulation.js
+rg -n 'shakeEffect.reset|const fixed|simulation:' js lib -g '"'!*.min.js'"'
+cat AGENTS.md" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 0ms:
+
+  function playSource(source, bus, active, time, life, volume, attack = 0.008, filter) {
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(0.001,time);
+    gain.gain.exponentialRampToValueAtTime(volume,time+attack);
+    gain.gain.exponentialRampToValueAtTime(0.001,time+life);
+    source.connect(filter ?? gain);
+    if (filter) filter.connect(gain);
+    gain.connect(bus);
+    active.add(source);
+    source.onended = () => {
+      active.delete(source);
+      source.disconnect();
+      filter?.disconnect();
+      gain.disconnect();
+    };
+    source.start(time);
+    source.stop(time+life);
+  }
+
+  function tone(bus, active, wave, from, to, time, life, volume) {
+    if (!roomForVoice(bus === layers.melody?.node)) return false;
+    const oscillator = audio.createOscillator();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(from,time);
+    oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+    playSource(oscillator,bus,active,time,life,volume);
+    return true;
+  }
+
+  function hat(time) {
+    // The oscillator-only analyzer does not implement buffer sources.
+    }
+  }
+
+  function toggle() {
+    muted = !muted;
+    if (master) master.gain.value = muted ? 0 : 1;
+    if (muted) {
+      latestVoice = voiceRequest;
+      stopVoice();
+      for (const voice of voices) voice.stop();
+      stopPlayback();
+    } else {
+      schedulePlayback();
+    }
+    return muted;
+  }
+
+  function effectRoom(count = 1) {
+    return voices.size+count <= MAX_EFFECT_VOICES && roomForVoice(false,count);
+        const on = H.presentationFlags.anim = !H.presentationFlags.anim;
+        animation.name.setText(`アニメーション ${on ? "ON" : "OFF"}`);
+      });
+      const sound = this.gameplay.sound;
+      const layers = sound?.layerState?.();
+      for (const [i,name] of ["percussion","bass","melody","sparkle"].entries()) {
+        const available = typeof layers?.[name] === "boolean" && typeof sound?.setLayer === "function";
+        const caption = on => `${name} ${on ? "ON" : "OFF"}`;
+        const control = add(`demo-layer-${name}`,180+i%2*340,910+Math.floor(i/2)*63,288,
+          available ? caption(layers[name]) : `${name} —`,() => {
+            const on = !sound.layerState()[name];
+            sound.setLayer(name,on);
+            control.name.setText(caption(sound.layerState()[name]));
+          });
+        if (!available) {
+          control.enabled = false;
+          control.background.disableInteractive();
+          control.group.setAlpha(0.5);
+        }
+      }
+      const musicCaption = () => this.musicPlaying ? "音楽を停止" : "音楽を再生";
+      const music = add("demo-music",180,1036,288,musicCaption(),() => {
+        if (this.musicPlaying) sound.stopMusic();
+        else sound.start(true);
+        this.musicPlaying = !this.musicPlaying;
+        music.name.setText(musicCaption());
+      });
+      for (const [i,phase,caption] of [
+        [0,"normal","音楽:通常"],[1,"tension","音楽:後半"],[2,"boss","音楽:ボス"],[3,null,"音楽:自動"]
+      ]) {
+        const phaseButton = add(`demo-music-${phase ?? "auto"}`,105+i*170,1116,154,caption,() => {
+          sound.setPhase(phase);
+          if (!this.musicPlaying) {
+            sound.start(true);
+            this.musicPlaying = true;
+            music.name.setText(musicCaption());
+          }
+        });
+        if (!sound) {
+          phaseButton.enabled = false;
+        .startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
+    }
+    this.camera.preRender();
+    return enabled;
+  }
+
+  reset(world) {
+    this.playerMotionTime = world.time;
+    this.playerWalkTime = 0;
+    this.target.setPosition(world.player.x,world.player.y);
+    if (this.overview) this.toggleOverview(world,false);
+    for (const view of this.obstacles) {
+      view.phase = undefined;
+      view.eruptAt = -Infinity;
+    }
+    this.camera.resetFX().centerOn(world.player.x,world.player.y);
+    this.camera.preRender();
+    this.particles.killAll();
+    this.fountain.killAll();
+    this.fountainCursor = 0;
+    this.resetNumberGroups();
+    this.qualityLevel = 0;
+    this.frameEma = undefined;
+    this.lastFrameAt = undefined;
+    this.slowMs = this.fastMs = 0;
+    if (this.perfSplit) this.perfSplit.qualityLevel = this.qualityLevel;
+    this.burstIds.fill(0);
+    enemy.vx *= friction;
+    enemy.vy *= friction;
+    enemy.flash = Math.max(0,enemy.flash-dt);
+  }
+  updateField(world,dt);
+  if (world.phase === "defeat") return;
+  positionSatellites(world,dt);
+  updateEnemyShots(world,dt);
+  if (world.phase === "defeat") return;
+  for (const command of world.commands) command();
+  world.commands.length = 0;
+  enabled.forEach(fireDueWeapon,world);
+  const laser = enabled.get("laser");
+  visual.laserCharge = laser
+    ? clamp(1-(laser.next-world.time)/presentation.laserCharge,0,1) : 0;
+  for (const wave of world.secondWaves.items) {
+    if (!wave.active || world.time+1e-9 < wave.at) continue;
+    const evolution = DATA.evolutions.vacuum;
+    drumWave(world,wave.x,wave.y,wave.damage,evolution.range,evolution);
+    world.secondWaves.release(wave);
+  }
+  updateShots(world,dt);
+  updateSatellites(world);
+  updateUltimates(world,dt);
+  if (world.boss) {
+    const history = visual.bossHistory;
+    history[visual.bossHistoryIndex] = world.boss.hp;
+    visual.bossHistoryIndex = (visual.bossHistoryIndex+1)%history.length;
+    visual.bossGhost = history[visual.bossHistoryIndex];
+  }
+  collectHeals(world);
+  collectBombs(world);
+  collectDust(world,dt);
+  fireUltimate(world);
+  if (world.game) checkLevel(world);
+}
+
+function hurtPlayer(world, damage, contact = true, fieldDamage = false) {
+  const {player,visual} = world;
+js/data.js:153:  simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, attractedSpeed:520, pickupRadius:12},
+# AGENTS.md — このリポジトリで働くエージェントへのルール
+
+- 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
+- 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
+- 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+  index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
+  増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
+- sim と render を混ぜない。固定タイムステップを崩さない。
+- 「動くはず」で報告しない。?demo と ?selftest と実ブラウザ確認の結果を証拠に報告する。
+- コミットは指示された時だけ。author は ueda-misaki であることを push 後に API で確認する。
+
+codex
+現行の `data.js` と `simulation.js` には v12 の契約がまだなく、セーブのセッターもボイス専用です。描画と音声には SCHEMA の値をフォールバックとして使い、新敵ボタンは対応データが入るまで案内を表示します。
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/BootScene.js')
+s=p.read_text().replace('\"enemy-rice\",\"enemy-crow\"', '\"enemy-charger\",\"enemy-spitter\",\"enemy-splitgolem\",\"enemy-rice\",\"enemy-crow\"').replace('const colors = {slime:', 'const colors = {charger:0xb76b40,spitter:0x794b39,splitgolem:0xa86d4e,slime:').replace('type === \"golem\" || type === \"boss\"', 'type === \"golem\" || type === \"boss\" || type === \"splitgolem\"')
+p.write_text(s)
+p=Path('js/scenes/WorldView.js')
+s=p.read_text().replace('const enemyArt = {','''const numberStyle = DATA.juice?.numbers ?? {popFrom:0.6,popTime:0.08,bigDamage:40,bigColor:\"#d9a441\",bigFontSize:17};
+const invulnBlink = DATA.juice?.invulnBlink ?? {};
+const enemyArt = {''').replace('  rice:{size:32},','''  charger:{size:46,pose:\"enemy-charger\"},
+  spitter:{size:50,pose:\"enemy-spitter\"},
+  splitgolem:{size:66,pose:\"enemy-splitgolem\"},
+  minigolem:{size:84*(DATA.enemies.minigolem?.radius ?? 12)/DATA.enemies.golem.radius,
+    pose:\"enemy-golem\",tint:\"rgba(75,36,20,0.25)\"},
+  rice:{size:32},''').replace('function bakeSplitTint(textures,pose)', 'function bakeSplitTint(textures,pose,tint)').replace('ctx.fillStyle = enemyArt.split.tint;', 'ctx.fillStyle = tint;').replace('bakeSplitTint(scene.textures,\"enemy-slime\");','bakeSplitTint(scene.textures,\"enemy-slime\",enemyArt.split.tint);').replace('bakeSplitTint(scene.textures,\"enemy-slime-walk\");','bakeSplitTint(scene.textures,\"enemy-slime-walk\",enemyArt.split.tint);\\n    bakeSplitTint(scene.textures,\"enemy-golem\",enemyArt.minigolem.tint);')
+s=s.replace('    const flash = enemy.flash > 0 || ((dashWarning || burstWarning) && bright);','''    const charge = enemy.type === \"charger\" ? enemy.charge : null;
+    const chargeBright = charge?.phase === \"windup\" &&
+      Math.floor(world.time*(data.blinkHz ?? 8)*2)%2 === 0;
+    if (charge?.phase === \"dash\") angle = clamp(charge.dx,-1,1)*animation.tilt;
+    const flash = enemy.flash > 0 || chargeBright || ((dashWarning || burstWarning) && bright);''')
+s=s.replace('    let pose = walk?.key;\\n    if ("'!walk) {'"','    let pose = walk?.key ?? art.pose;\\n    if ("'!pose) {'"')
+s=s.replace('    display(image,this.texture(key),enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0),\\n      enemy.y+bob,', '''    let x = enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0);
+    let y = enemy.y+bob;
+    if (enemy.type === \"spitter\") {
+      // The enemy-shot pool exposes velocity and life, so reconstruct the launch point.
+      const shotLife = data.shotLife ?? 3;
+      const shotSpeed = data.shotSpeed ?? 175;
+      for (const shot of world.enemyShots.items) {
+        if ("'!shot.active || shot.radius !== (data.shotRadius ?? 7)) continue;
+        const age = shotLife-shot.life;
+        if (age < 0 || age >= 0.08 || Math.abs(Math.hypot(shot.vx,shot.vy)-shotSpeed) > 0.01) continue;
+        const originX = shot.x-shot.vx*age, originY = shot.y-shot.vy*age;
+        if (Math.hypot(enemy.x-originX,enemy.y-originY) > enemy.radius) continue;
+        const recoil = 2*(1-age/0.08)/shotSpeed;
+        x -= shot.vx*recoil;
+        y -= shot.vy*recoil;
+        break;
+      }
+    }
+    display(image,this.texture(key),x,y,'"''')
+s=s.replace('const pose = this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type];','const pose = art.pose ?? (this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type]);')
+s=s.replace('    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life).setVisible(true);','''    const big = item.damage >= numberStyle.bigDamage;
+    if (text.bigDamage "'!== big) {
+      text.bigDamage = big;
+      text.setColor(big ? numberStyle.bigColor : "#3a2f2a");
+      text.setFontSize(big ? numberStyle.bigFontSize : DATA.feel.numbers.fontSize);
+    }
+    const age = Number.isFinite(item.hitAt) ? this.world.time-item.hitAt : DATA.feel.numbers.life-item.life;
+    const pop = clamp(age/numberStyle.popTime,0,1);
+    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life)
+      .setScale(numberStyle.popFrom+(1-numberStyle.popFrom)*pop).setVisible(true);'"''')
+s=s.replace('if (world.shake > this.shake && "'!visual.reduced)'"', 'if (world.shakeEnabled "'!== false && world.shake > this.shake && !visual.reduced)'"')
+s=s.replace('    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*20)%2 ? 0.45 : 1;', '''    const blinkHz = invulnBlink.hz ?? 12;
+    const alpha = world.time < player.invulnerableUntil && Math.floor(world.time*blinkHz*2)%2
+      ? invulnBlink.minAlpha ?? invulnBlink.alphaMin ?? 0.35 : 1;''')
+p.write_text(s)
+PY
+rg -n 'class Shake|shakeEffect' lib --files-with-matches" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 63ms:
+lib/phaser.min.js
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/GameScene.js')
+s=p.read_text().replace('const size = DATA.WORLD;', '''const size = DATA.WORLD;
+const vibrationPatterns = DATA.juice?.vibrate ?? {hurt:[30],boss:[50,30,50]};''')
+s=s.replace('  finishRun(world) {','''  toggleVibration() {
+    save.settings = {vibrate:"'!save.settings.vibrate};
+    return save.settings.vibrate === true;
+  }
+
+  consumeHaptics(events) {
+    if (!events?.size) return;
+    try {
+      if (save.settings.vibrate !== true || typeof navigator.vibrate !== "function" ||
+          document.visibilityState !== "visible") return;
+      for (const event of events) {
+        const pattern = vibrationPatterns[event];
+        if (!pattern) continue;
+        try { navigator.vibrate(pattern); }
+        catch (error) { H.recordError("vibrate",error); }
+      }
+    } finally {
+      events.clear();
+    }
+  }
+
+  finishRun(world) {'"''')
+s=s.replace('      this.syncView();\\n      H.updateVisualFrame', '''      const previousHurtAt = world.player.hurtAt, previousBossDefeated = world.bossDefeated;
+      this.syncView();
+      H.updateVisualFrame''')
+s=s.replace('      if (this.sound) {\\n        try {', '''      let haptics = world.haptics;
+      if ("'!haptics && (previousHurtAt !== world.player.hurtAt || previousBossDefeated !== world.bossDefeated)) {
+        haptics = new Set();
+        if (previousHurtAt !== world.player.hurtAt) haptics.add("hurt");
+        if (world.bossDefeated && !previousBossDefeated) haptics.add("boss");
+      }
+      this.consumeHaptics(haptics);
+      if (this.sound) {
+        try {
+          this.sound.setLowHp((world.phase === "playing" || world.phase === "upgrade") &&
+            world.heartbeatEnabled !== false && world.player.hp/world.player.maxHp < DATA.presentation.lowHp,world.time);'"''')
+s=s.replace('    this.sound?.stopVoice();','    this.sound?.setLowHp(false);\\n    this.sound?.stopVoice();',1)
+p.write_text(s)
+p=Path('js/audio.js')
+s=p.read_text().replace('  const voiceConfig', '''  const pickupConfig = Hoshikuzu.DATA?.juice?.pickup ?? {ladderWindow:1,ladderMaxStep:8};
+  const vignettePeriod = Hoshikuzu.DATA?.presentation?.vignettePeriod ?? 1.2;
+  let pickupStep = 0, heartbeatCycle;
+  let heartbeatVoices = [];
+  const voiceConfig''',1)
+s=s.replace('    return true;\\n  }\\n\\n  function hat','    return oscillator;\\n  }\\n\\n  function hat',1)
+s=s.replace('      for (const voice of voices) voice.stop();','      for (const voice of voices) voice.stop();\\n      heartbeatVoices = [];\\n      heartbeatCycle = undefined;')
+s=s.replace('    const pitch = jitter(SE_PITCH_JITTER), volume = effect.volume*jitter(SE_VOLUME_JITTER);','''    let pitch = jitter(SE_PITCH_JITTER);
+    const volume = effect.volume*jitter(SE_VOLUME_JITTER);
+    if (effect === SOUND_EFFECTS.pickup) {
+      const previous = lastEffect.get(\"pickup\") ?? -Infinity;
+      pickupStep = time-previous <= pickupConfig.ladderWindow
+        ? Math.min(pickupStep+1,pickupConfig.ladderMaxStep) : 0;
+      pitch *= 2**(pickupStep/12);
+    }''')
+s=s.replace('    stopMusic,\\n    toggle,','''    setLowHp(active,worldTime) {
+      if ("'!active || muted || audio?.state !== "running") {
+        for (const source of heartbeatVoices) {
+          if (source && voices.has(source)) source.stop();
+        }
+        heartbeatVoices = [];
+        heartbeatCycle = undefined;
+        return;
+      }
+      const cycle = Math.floor(worldTime/vignettePeriod);
+      const previous = heartbeatCycle;
+      heartbeatCycle = cycle;
+      if (previous === undefined || cycle <= previous || !effectRoom(2)) return;
+      const now = audio.currentTime;
+      heartbeatVoices = [
+        tone(master,voices,"sine",55,55,now,0.11,0.045),
+        tone(master,voices,"sine",55,55,now+0.17,0.09,0.032)
+      ];
+    },
+    stopMusic,
+    toggle,'"''')
+p.write_text(s)
+p=Path('js/scenes/TitleScene.js')
+s=p.read_text().replace('\"workshop\",235,969,224','\"workshop\",172,969,164').replace('\"voice\",485,969,224','\"voice\",360,969,176')
+s=s.replace('      H.button(this,root,\"demo-link\"', '''      const vibrationCaption = on => "'`バイブ ${on ? "ON" : "OFF"}`;
+      const vibration = H.button(this,root,"vibration",548,969,164,58,vibrationCaption(save.settings.vibrate === true),
+        () => vibration.name.setText(vibrationCaption(gameplay.toggleVibration())),{size:22});
+      H.button(this,root,"demo-link"'"''')
+p.write_text(s)
+PY
+rg -n 'function applyArmor' js/simulation.js
+rg -n 'shakeEffect\\.reset' lib/phaser.min.js -o | head" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 61ms:
+1:shakeEffect.reset
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/DemoPanel.js')
+s=p.read_text().replace('    group.add(scene.add.rectangle(360,910,685,490,0xfff6e6,0.98).setStrokeStyle(2,0x987452));','''    const eventPanel = tab === \"events\";
+    group.add(scene.add.rectangle(360,eventPanel ? 850 : 910,685,eventPanel ? 610 : 490,0xfff6e6,0.98)
+      .setStrokeStyle(2,0x987452));''')
+s=s.replace('      this.feedback.setText(\"フィールドをクリック／タップするとダミーを置けます。\");','''      const newEnemies = [
+        [\"charger\",\"堅焼きダッシュ\"],[\"spitter\",\"醤油だれ壺\"],
+        [\"splitgolem\",\"三つ割りゴーレム\"],[\"minigolem\",\"小ゴーレム\"]
+      ];
+      newEnemies.forEach(([id,caption],i) => add("'`demo-${id}`,111+i*166,1090,158,caption,() => {
+        if (!DATA.enemies[id]) {
+          this.feedback.setText(`${caption}は統合待ちです。`);
+          return;
+        }
+        const world = this.world;
+        this.gameplay.sound?.start(false);
+        world.commands.push(() => {
+          const {player} = world;
+          const offset = id === "spitter" ? 260 : 180;
+          const x = player.x+(player.x < world.width/2 ? offset : -offset);
+          const spawned = H.addEnemy(world,id,x,player.y);
+          this.eventFeedback(spawned ? `${caption}が出現しました。` : "敵の出現上限です。");
+        });
+      },{size:16}));
+      this.addFeelControls(add);
+      this.feedback.setY(1120).setFontSize(17);
+      this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");'"''')
+s=s.replace('  openV9(add) {','''  eventFeedback(message) {
+    if (this.selected === \"events\" && "'!this.logOpen) this.feedback.setText(message);
+  }
+
+  addFeelControls(add) {
+    const {gameplay} = this;
+    add("demo-hurt",180,558,288,"被弾シミュレーション",() => {
+      const world = this.world;
+      gameplay.sound?.start(false);
+      world.commands.push(() => {
+        const {player,visual} = world;
+        const damage = DATA.enemies.slime.contact;
+        if (world.game) {
+          if (!H.hurtPlayer(world,damage)) this.eventFeedback("被弾が無効になりました。");
+          else this.eventFeedback("接触ダメージが発生しました。");
+          return;
+        }
+        // Sandbox worlds do not accept gameplay damage or enter defeat.
+        if (world.time < player.invulnerableUntil) {
+          this.eventFeedback("無敵時間中です。");
+          return;
+        }
+        player.hp = Math.max(1,player.hp-damage);
+        player.hurtAt = world.time;
+        player.invulnerableUntil = world.time+DATA.player.invulnerability;
+        visual.damage = DATA.presentation.faceDamage;
+        visual.hpFlash = DATA.presentation.hpFlash;
+        world.shakeAmplitude = world.shake > 0 ? Math.max(world.shakeAmplitude,DATA.feel.shake.amplitude)
+          : DATA.feel.shake.amplitude;
+        world.shake = DATA.feel.shake.life;
+        world.soundEvents.add("hurt");
+        world.haptics?.add("hurt");
+        this.eventFeedback("接触ダメージが発生しました。");
+      });
+    });
+    add("demo-low-hp",520,558,288,"低HP化",() => {
+      const world = this.world;
+      gameplay.sound?.start(false);
+      world.commands.push(() => {
+        world.player.hp = world.player.maxHp*0.2;
+        this.eventFeedback("HP を最大の 20% にしました。");
+      });
+    });
+    const toggles = [
+      ["shake","シェイク",() => this.world.shakeEnabled !== false,() => {
+        this.world.shakeEnabled = this.world.shakeEnabled === false;
+        if (!this.world.shakeEnabled) gameplay.camera.shakeEffect.reset();
+      }],
+      ["heartbeat","心拍 SE",() => this.world.heartbeatEnabled !== false,() => {
+        this.world.heartbeatEnabled = this.world.heartbeatEnabled === false;
+      }],
+      ["vibration","バイブ",() => save.settings.vibrate === true,() => gameplay.toggleVibration()]
+    ];
+    toggles.forEach(([id,title,enabled,toggle],i) => {
+      const caption = () => `${title} ${enabled() ? "ON" : "OFF"}`;
+      const control = add(`demo-${id}`,137+i*223,614,208,caption(),() => {
+        toggle();
+        control.name.setText(caption());
+        if (id === "vibration" && typeof save.settings.vibrate !== "boolean") {
+          this.eventFeedback("バイブ設定は統合待ちです。");
+        }
+      });
+    });
+  }
+
+  openV9(add) {'"''')
+assert '  addFeelControls(add) {' in s
+p.write_text(s)
+PY
+rg -n 'slime:\\{' js/data.js
+git diff --stat
+git diff --check
+for path in "'$(git diff --name-only -- '"'*.js'); do node --check \""'$path" || exit; done' in /home/hatch/workspace/hz-i11-ui
+ succeeded in 1356ms:
+ js/audio.js             | 36 ++++++++++++++++++--
+ js/scenes/BootScene.js  |  6 ++--
+ js/scenes/DemoPanel.js  | 90 ++++++++++++++++++++++++++++++++++++++++++++++++-
+ js/scenes/GameScene.js  | 33 ++++++++++++++++++
+ js/scenes/TitleScene.js |  7 ++--
+ js/scenes/WorldView.js  | 66 +++++++++++++++++++++++++++++-------
+ 6 files changed, 217 insertions(+), 21 deletions(-)
+
+exec
+/bin/bash -lc "rg -n -A16 '"'^  enemies:'"' js/data.js
+rg -n 'world\\.moving|hpFlash|function recordError|hitAt:' js/{simulation,*.js} | head -55
+git diff -- js/scenes/GameScene.js js/audio.js
+git status --short
+rg -n '("'^|[''^[:alnum:]_])juice'"\\s*:|\\bworld\\.haptics\\b|\\benemy\\.charge\\b|\\b(charger|spitter|splitgolem|minigolem)\\b|\\bvibrate\\b' js/data.js js/simulation.js js/save.js
+for name in charger spitter splitgolem; do test -f \"assets/enemy-"'$name.webp" && printf '"'%s present\\n' \""'$name" || printf '"'%s missing\\n' \""'$name"; done' in /home/hatch/workspace/hz-i11-ui
+ succeeded in 154ms:
+115:  enemies: {
+116-    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},
+117-    golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},
+118-    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10},
+119-    crow: {name:"焼き海苔カラス", hp:12, speed:190, contact:7, dust:2, unlock:150,
+120-      radius:13, size:52, chance:0.2, exitMargin:52},
+121-    split:{name:"二つ割りスライム", hp:26, speed:50, contact:8, dust:2,
+122-      unlock:100, chance:0.18, radius:15*1.3, miniOffset:14, miniCount:2},
+123-    mini:{name:"ミニスライム", hp:6, speed:78, contact:4, dust:0, radius:15*0.55},
+124-    midboss:{name:"窯番ゴーレム", hp:1000, speed:30, contact:18, dust:25, unlock:150,
+125-      size:120, radius:46, entry:1, burstEvery:7, burstWarning:0.8, burstCount:10,
+126-      shotSpeed:130, shotRadius:8, shotDamage:10, shotLife:2.8},
+127-    boss: {name:"大焦げゴーレム王", hp:2400, speed:34, contact:20, dust:40, unlock:240,
+128-      radius:55, size:150, dashEvery:6, warning:0.7, dashSpeed:260, dashLife:0.8,
+129-      warningShake:2, blinkHz:8, summonEvery:12, minMinions:4, maxMinions:6,
+130-      summonRadius:90, knockbackScale:0.15, gems:8, gemSpread:34}
+131-  },
+rg: js/simulation: No such file or directory (os error 2)
+js/diagnostics.js:5:  function recordError(type, reason, fatal = false) {
+js/data.js:19:    hpFollow:0.08, hpFlash:0.12, xpFollow:0.18, xpGlow:0.9,
+js/simulation.js:127:      levelFlash:0, happy:0, damage:0, hpFlash:0, displayHp:hp, displayXp:0,
+js/simulation.js:453:  visual.hpFlash = Math.max(0,visual.hpFlash-elapsed);
+js/simulation.js:1468:  world.movingPlayer = length > 0;
+js/simulation.js:1506:    let speed = !enemy.dummy || (world.moving && distance > enemy.radius + radius) ? type.speed : 0;
+js/simulation.js:1653:  visual.hpFlash = presentation.hpFlash;
+js/selftest.js:283:    world.moving = true;
+js/selftest.js:556:    assert(!shot.active && player.hp === 90 && world.visual.hpFlash > 0 && world.soundEvents.has("hurt"),"被弾経路が不一致");
+diff --git a/js/audio.js b/js/audio.js
+index 529f9aa..a354be8 100644
+--- a/js/audio.js
++++ b/js/audio.js
+@@ -49,6 +49,10 @@ function setupSound(recordError) {
+   let mix = MIX.calm, automaticMix = MIX.calm, hatBuffer, noiseBuffer;
+   let musicRequested = false, fileLoad, fileBuffers, bombLoad, bombBuffer;
+   let automaticPhase = "normal", forcedPhase = null;
++  const pickupConfig = Hoshikuzu.DATA?.juice?.pickup ?? {ladderWindow:1,ladderMaxStep:8};
++  const vignettePeriod = Hoshikuzu.DATA?.presentation?.vignettePeriod ?? 1.2;
++  let pickupStep = 0, heartbeatCycle;
++  let heartbeatVoices = [];
+   const voiceConfig = Hoshikuzu.DATA?.voice;
+   const voiceIds = Object.keys(voiceConfig?.lines ?? {});
+   const voiceBuffers = new Map(), voiceLoads = new Map(), lastVoice = new Map();
+@@ -89,7 +93,7 @@ function setupSound(recordError) {
+     oscillator.frequency.setValueAtTime(from,time);
+     oscillator.frequency.exponentialRampToValueAtTime(to,time+life);
+     playSource(oscillator,bus,active,time,life,volume);
+-    return true;
++    return oscillator;
+   }
+ 
+   function hat(time) {
+@@ -277,6 +281,8 @@ function setupSound(recordError) {
+       latestVoice = voiceRequest;
+       stopVoice();
+       for (const voice of voices) voice.stop();
++      heartbeatVoices = [];
++      heartbeatCycle = undefined;
+       stopPlayback();
+     } else {
+       schedulePlayback();
+@@ -303,7 +309,14 @@ function setupSound(recordError) {
+   }
+ 
+   function playEffect(effect,time) {
+-    const pitch = jitter(SE_PITCH_JITTER), volume = effect.volume*jitter(SE_VOLUME_JITTER);
++    let pitch = jitter(SE_PITCH_JITTER);
++    const volume = effect.volume*jitter(SE_VOLUME_JITTER);
++    if (effect === SOUND_EFFECTS.pickup) {
++      const previous = lastEffect.get("pickup") ?? -Infinity;
++      pickupStep = time-previous <= pickupConfig.ladderWindow
++        ? Math.min(pickupStep+1,pickupConfig.ladderMaxStep) : 0;
++      pitch *= 2**(pickupStep/12);
++    }
+     if (effect.wave) {
+       tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
+     }
+@@ -422,6 +435,25 @@ function setupSound(recordError) {
+       updateMix();
+     },
+     layerState() { return {...enabled}; },
++    setLowHp(active,worldTime) {
++      if (!active || muted || audio?.state !== "running") {
++        for (const source of heartbeatVoices) {
++          if (source && voices.has(source)) source.stop();
++        }
++        heartbeatVoices = [];
++        heartbeatCycle = undefined;
++        return;
++      }
++      const cycle = Math.floor(worldTime/vignettePeriod);
++      const previous = heartbeatCycle;
++      heartbeatCycle = cycle;
++      if (previous === undefined || cycle <= previous || !effectRoom(2)) return;
++      const now = audio.currentTime;
++      heartbeatVoices = [
++        tone(master,voices,"sine",55,55,now,0.11,0.045),
++        tone(master,voices,"sine",55,55,now+0.17,0.09,0.032)
++      ];
++    },
+     stopMusic,
+     toggle,
+     playVoice,
+diff --git a/js/scenes/GameScene.js b/js/scenes/GameScene.js
+index e527d01..15f2a9e 100644
+--- a/js/scenes/GameScene.js
++++ b/js/scenes/GameScene.js
+@@ -4,6 +4,7 @@
+ const H = Hoshikuzu;
+ const {DATA, clamp} = H;
+ const size = DATA.WORLD;
++const vibrationPatterns = DATA.juice?.vibrate ?? {hurt:[30],boss:[50,30,50]};
+ const save = window.HoshikuzuSave;
+ 
+ function localDate() {
+@@ -92,6 +93,7 @@ class GameScene extends Phaser.Scene {
+     this.renderWorld.reset(this.world);
+     this.syncView();
+     this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
++    this.sound?.setLowHp(false);
+     this.sound?.stopVoice();
+     this.sound?.start(true);
+     if (this.world.phase === "upgrade") this.sound?.playVoice("levelup");
+@@ -113,6 +115,27 @@ class GameScene extends Phaser.Scene {
+     return voice;
+   }
+ 
++  toggleVibration() {
++    save.settings = {vibrate:!save.settings.vibrate};
++    return save.settings.vibrate === true;
++  }
++
++  consumeHaptics(events) {
++    if (!events?.size) return;
++    try {
++      if (save.settings.vibrate !== true || typeof navigator.vibrate !== "function" ||
++          document.visibilityState !== "visible") return;
++      for (const event of events) {
++        const pattern = vibrationPatterns[event];
++        if (!pattern) continue;
++        try { navigator.vibrate(pattern); }
++        catch (error) { H.recordError("vibrate",error); }
++      }
++    } finally {
++      events.clear();
++    }
++  }
++
+   finishRun(world) {
+     const cleared = world.phase === "clear", died = world.phase === "defeat";
+     if (this.runRecorded || !world.game || (!cleared && !died)) return;
+@@ -263,6 +286,7 @@ class GameScene extends Phaser.Scene {
+       const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+       this.previousTime = time;
+       const world = this.world;
++      const previousHurtAt = world.player.hurtAt, previousBossDefeated = world.bossDefeated;
+       this.syncView();
+       H.updateVisualFrame(world,elapsed);
+       if (world.phase === "playing" && !this.buildDetails) {
+@@ -279,8 +303,17 @@ class GameScene extends Phaser.Scene {
+         if (world.level !== level) this.sound?.playVoice("levelup");
+         if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
+       }
++      let haptics = world.haptics;
++      if (!haptics && (previousHurtAt !== world.player.hurtAt || previousBossDefeated !== world.bossDefeated)) {
++        haptics = new Set();
++        if (previousHurtAt !== world.player.hurtAt) haptics.add("hurt");
++        if (world.bossDefeated && !previousBossDefeated) haptics.add("boss");
++      }
++      this.consumeHaptics(haptics);
+       if (this.sound) {
+         try {
++          this.sound.setLowHp((world.phase === "playing" || world.phase === "upgrade") &&
++            world.heartbeatEnabled !== false && world.player.hp/world.player.maxHp < DATA.presentation.lowHp,world.time);
+           if (world.soundEvents.delete("synergy")) world.soundEvents.add("level");
+           this.sound.play(world.soundEvents);
+         } catch (error) {
+ M js/audio.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/TitleScene.js
+ M js/scenes/WorldView.js
+charger missing
+spitter missing
+splitgolem missing
+
+exec
+/bin/bash -lc "ls tests
+rg -n 'runGameAssertions|ALL PASS' tests/*.mjs | head -20
+sed -n '330,395p' js/audio.js
+rg -n 'function displayNumber|displayNumber =|hitAt' js/simulation.js | head -20
+rg -n 'tone\\(' js/audio.js" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 130ms:
+data-baseline-v4.json
+data-baseline-v7.json
+regression.mjs
+152:  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
+    }
+    if (effect.sample && bombBuffer && effectRoom()) {
+      const source = audio.createBufferSource();
+      source.buffer = bombBuffer;
+      source.playbackRate.value = pitch;
+      playSource(source,master,voices,time,bombBuffer.duration/pitch,volume);
+    }
+  }
+
+  return {
+    start(withMusic) {
+      if (unavailable) return;
+      try {
+        if (!audio) {
+          const Context = window.AudioContext || window.webkitAudioContext;
+          if (!Context) {
+            unavailable = true;
+            recordError("audio.start","Web Audio を利用できません。");
+            return;
+          }
+          audio = new Context();
+          master = audio.createGain();
+          master.gain.value = muted ? 0 : 1;
+          master.connect(audio.destination);
+          music = audio.createGain();
+          music.gain.value = MUSIC.volume;
+          music.connect(master);
+          if (voiceConfig) {
+            voiceBus = audio.createGain();
+            voiceBus.gain.value = voiceConfig.gain;
+            voiceBus.connect(master);
+          }
+          for (const name of LAYERS) {
+            const node = audio.createGain(), target = layerTarget(name);
+            node.label = name;
+            node.gain.value = target;
+            node.connect(music);
+            layers[name] = {node,from:target,target,start:audio.currentTime};
+          }
+        }
+        if (!voiceLoads.size && typeof fetch === "function" && audio.decodeAudioData) {
+          for (const id of voiceIds) {
+            voiceLoads.set(id,loadBuffer("voice-"+id).then(buffer => {
+              voiceBuffers.set(id,buffer);
+              return buffer;
+            },error => { recordError("audio.voice."+id,error); }));
+          }
+        }
+        if (!bombLoad && typeof fetch === "function" && audio.decodeAudioData) {
+          bombLoad = loadBuffer("sfx-bomb").then(buffer => { bombBuffer = buffer; },
+            error => recordError("audio.sample",error));
+        }
+        if ((audio.state === "suspended" || audio.state === "interrupted") && !resumePending) {
+          resumePending = true;
+          resume = audio.resume().then(
+            () => { resumePending = false; },
+            error => { resumePending = false; recordError("audio.resume",error); }
+          );
+        }
+        if (withMusic && musicTimer === undefined) {
+          musicRequested = true;
+          if (!fileLoad && typeof fetch === "function" && audio.decodeAudioData) {
+            fileLoad = Promise.all(PHASES.map(async phase => [phase,await loadBuffer("bgm-"+phase)]))
+              .then(entries => {
+                stopSynthMusic();
+                fileBuffers = Object.fromEntries(entries);
+283:      number.hitAt = world.time;
+2324:const displayNumber = value => String(Number(value.toFixed(2)));
+89:  function tone(bus, active, wave, from, to, time, life, volume) {
+153:        tone(layers.melody.node,notes,"triangle",frequency,frequency,nextNote,interval*0.88,0.55);
+155:        tone(layers.bass.node,notes,"sine",frequency/4,frequency/4,nextNote,interval*3.6,0.55);
+158:          tone(layers.percussion.node,notes,"sine",120,40,nextNote,0.16,0.19);
+162:        tone(layers.sparkle.node,notes,"sine",frequency*8,frequency*8,nextNote,0.12,0.55);
+321:      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time,effect.life,volume);
+324:      tone(master,voices,effect.wave,effect.from*pitch,effect.to*pitch,time+effect.repeatAt,effect.life,volume);
+329:      tone(master,voices,"sine",from*pitch,to*pitch,time,life,volume);
+453:        tone(master,voices,"sine",55,55,now,0.11,0.045),
+454:        tone(master,voices,"sine",55,55,now+0.17,0.09,0.032)
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/audio.js')
+s=p.read_text().replace('  let heartbeatVoices = [];','  const heartbeatVoices = [];').replace('heartbeatVoices = [];','heartbeatVoices.length = 0;')
+s=s.replace('      heartbeatVoices = [\\n','      heartbeatVoices.splice(0,heartbeatVoices.length,\\n').replace('now+0.17,0.09,0.032)\\n      ];','now+0.17,0.09,0.032)\\n      );')
+p.write_text(s)
+PY
+node tests/regression.mjs" in /home/hatch/workspace/hz-i11-ui
+ exited 1 in 532ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+node:internal/modules/package_json_reader:331
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+        ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'puppeteer-core' imported from /home/hatch/workspace/hz-i11-ui/tests/regression.mjs
+    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)
+    at packageResolve (node:internal/modules/esm/resolve:784:25)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+    at #resolve (node:internal/modules/esm/loader:687:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+    at node:internal/modules/esm/loader:636:32 {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "head -65 tests/regression.mjs
+tail -10 js/audio.js
+rg -n 'regression|puppeteer' README.md tests/regression.mjs | head -20" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 627ms:
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+// v10 and v11 additions. Keep all pre-v10 weapon and evolution data in the v7 comparison.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+assert.equal(passives.slots,4);
+assert.equal(passives.offerWeight,2);
+assert.deepStrictEqual(Object.entries(passives).filter(([,passive]) => passive.max)
+  .map(([id,{max,per}]) => [id,max,per]),[
+  ['might',5,0.08],['speed',5,0.04],['armor',5,0.93],['magnet',5,18],['hp',5,20],['xp',5,0.06]
+]);
+assert.deepStrictEqual(Object.values(kiwami).map(card => card.per),[1.03,1.02,15,10,1.03,1.06]);
+assert.deepStrictEqual(endlessGrowth,{dustPerStep:50,mightPerStep:0.01});
+assert.deepStrictEqual(Object.entries(synergies).map(([id,{weapon,passive,level}]) => [id,weapon,passive,level]),[
+  ['drillFlame','senbei','might',5],['bigSuction','vacuum','magnet',5],['noteEye','marimba','xp',5],
+  ['ironWall','okaki','armor',5],['sonicArare','arare','speed',5]
+]);
+assert.deepStrictEqual(fountains,{
+  elite:{total:40,gems:[[5,4],[1,20]]},
+  midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+  boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
+});
+assert.deepStrictEqual(presentation.fountain,{life:0.7,rise:260});
+console.log('PASS v10 schema snapshot');
+
+assert.deepEqual(field.obstacles.map(({id,type,x,y,w,h,decorative}) =>
+  decorative ? [id,type,x,y] : [id,type,x,y,w,h]),[
+  ['kiln1','kiln',680,660,110,110],['kiln2','kiln',1960,720,110,110],['kiln3','kiln',1720,1980,110,110],
+  ['table1','table',1020,1010,150,80],['table4','table',1620,1620,150,80],
+  ['sack1','sack',420,1250,100,90],['sack2','sack',2180,1280,100,90],
+  ['sack3','sack',1250,420,100,90],['sack4','sack',1330,2180,100,90],
+  ['crateW1','crate',560,1560,64,64],['crateW2','crate',632,1560,64,64],['crateW3','crate',596,1492,64,64],
+  ['crateE1','crate',1956,1532,64,64],['crateE2','crate',2028,1532,64,64],['crateE3','crate',1992,1464,64,64],
+  ['crateN1','crate',1330,760,64,64],['crateN2','crate',1402,760,64,64],['crateN3','crate',1366,692,64,64],
+  ['sign1','sign',1150,1180],['sign2','sign',1480,1470]
+]);
+assert.deepEqual(field.crate,{hp:30,gems:3,gemValue:1,onigiriChance:0.10});
+assert.deepEqual(field.kilnGimmick,{period:40,offsetPerIndex:13,telegraph:2,radius:160,
+  enemyBaseDamage:85,playerDamage:25,knockback:260,crateDamage:150});
+assert.deepEqual(field.vents,[{id:'vent1',x:1830,y:1830},{id:'vent2',x:700,y:1420},{id:'vent3',x:900,y:2050}]);
+assert.deepEqual(field.ventGimmick,{period:56,offsetPerIndex:16,telegraph:1.5,eruptDuration:1.2,
+  gemCount:8,spreadRadius:100});
+const eastCrates = field.obstacles.filter(item => item.id.startsWith('crateE'));
+const boxGap = (a,b) => Math.hypot(
+          lastEffect.set(name,now);
+        }
+      }
+      events.clear();
+    }
+  };
+}
+
+Hoshikuzu.setupSound = setupSound;
+}
+tests/regression.mjs:1:// node tests/regression.mjs [file-or-http-url]
+tests/regression.mjs:2:// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+tests/regression.mjs:355:const {default:puppeteer} = await import('puppeteer-core');
+tests/regression.mjs:356:const browser = await puppeteer.launch({
+tests/regression.mjs:1220:console.log(`${passed}/${passed+failed} regression checks passed`);
+
+exec
+/bin/bash -lc 'node tests/regression.mjs --simulation' in /home/hatch/workspace/hz-i11-ui
+exec
+/bin/bash -lc "node <<'JS'
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+let audio;
+const oscillators = [];
+const node = () => ({connect(){},disconnect(){}});
+const param = () => ({setValueAtTime(){},exponentialRampToValueAtTime(){}});
+class Audio {
+  constructor(){ audio = this; this.state = \"running\"; this.currentTime = 0; }
+  createGain(){ return {...node(),gain:param()}; }
+  createOscillator(){
+    const source = {...node(),frequency:{...param(),setValueAtTime(f){source.hz = f;}},
+      start(t){ source.at = t; oscillators.push(source); },
+      stop(t){ if (t === undefined) source.cancelled = true; }};
+    return source;
+  }
+}
+const haptics = [], errors = [];
+const save = {settings:{vibrate:true}};
+const ctx = {Hoshikuzu:{DATA:{WORLD:{},presentation:{vignettePeriod:1.2}},recordError:(...args)=>errors.push(args)},
+  Phaser:{Scene:class {}}, navigator:{vibrate:pattern=>haptics.push([...pattern])},
+  document:{visibilityState:'visible'},window:{HoshikuzuSave:save,AudioContext:Audio}};
+vm.createContext(ctx);
+vm.runInContext('Math.random = () => 0.5',ctx);
+for (const name of ['js/audio.js','js/scenes/GameScene.js']) vm.runInContext(fs.readFileSync(name,'utf8'),ctx);
+const sound = ctx.Hoshikuzu.setupSound((...args)=>errors.push(args));
+sound.start(false);
+for (const t of [0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,2]) {
+  audio.currentTime = t;
+  sound.play(new Set(['pickup']));
+}
+assert.equal(oscillators.length,11);
+for (let n = 0; n < 10; n++) assert.equal(oscillators[n].hz,880*2**(Math.min(n,8)/12));
+assert.equal(oscillators[10].hz,880);
+sound.setLowHp(true,0.5);
+sound.setLowHp(true,1.2);
+assert.deepEqual(oscillators.slice(-2).map(s=>s.hz),[55,55]);
+assert.ok(Math.abs(oscillators[12].at-oscillators[11].at-0.17)<1e-9);
+sound.setLowHp(false);
+assert.ok(oscillators[11].cancelled && oscillators[12].cancelled);
+sound.toggle();
+sound.setLowHp(true,1.2); sound.setLowHp(true,2.4);
+assert.equal(oscillators.length,13);
+const game = new ctx.Hoshikuzu.GameScene();
+const events = new Set(['hurt','boss']);
+game.consumeHaptics(events);
+assert.deepEqual(haptics,[[30],[50,30,50]]);
+assert.equal(events.size,0);
+for (const blocked of ['hidden','disabled','unsupported','exception']) {
+  ctx.document.visibilityState = blocked === 'hidden' ? 'hidden':'visible';
+  save.settings.vibrate = blocked "'!== '"'disabled';
+  if (blocked === 'unsupported') delete ctx.navigator.vibrate;
+  if (blocked === 'exception') ctx.navigator.vibrate = () => { throw Error('test'); };
+  game.consumeHaptics(events.add('hurt'));
+  assert.equal(events.size,0);
+}
+assert.equal(haptics.length,2);
+assert.equal(errors.length,1);
+console.log('PASS pickup ladder, heartbeat timing/mute/cancellation, haptic guards and consumption');
+JS
+git diff --check
+for path in "'$(git diff --name-only -- '"'*.js'); do node --check \""'$path" || exit; done
+git status --short' in /home/hatch/workspace/hz-i11-ui
+ exited 1 in 3599ms:
+evalmachine.<anonymous>:55
+  const heartbeatVoices.length = 0;
+        ^^^^^^^^^^^^^^^
+
+SyntaxError: Missing initializer in const declaration
+    at new Script (node:vm:117:7)
+    at createScript (node:vm:269:10)
+    at Object.runInContext (node:vm:300:10)
+    at [stdin]:23:65
+    at runScriptInThisContext (node:internal/vm:219:10)
+    at node:internal/process/execution:451:12
+    at [stdin]-wrapper:6:24
+    at runScriptInContext (node:internal/process/execution:449:60)
+    at evalFunction (node:internal/process/execution:283:30)
+    at evalTypeScript (node:internal/process/execution:295:3)
+
+Node.js v24.22.1
+/home/hatch/workspace/hz-i11-ui/js/audio.js:55
+  const heartbeatVoices.length = 0;
+        ^^^^^^^^^^^^^^^
+
+SyntaxError: Missing initializer in const declaration
+    at wrapSafe (node:internal/modules/cjs/loader:1861:18)
+    at checkSyntax (node:internal/main/check_syntax:88:3)
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "sed -i 's/const heartbeatVoices.length = 0;/const heartbeatVoices = [];/' js/audio.js
+set -e
+git diff --check
+for path in "'$(git diff --name-only -- '"'*.js'); do node --check \""'$path"; done
+git status --short
+node <<'"'JS'
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
+const tones = [], calls = [], errors = [];
+let audio;
+const node = () => ({connect(){},disconnect(){}});
+class Audio {
+  constructor(){ audio = this; this.state = 'running'; this.currentTime = 0; }
+  createGain(){ return {...node(),gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}}; }
+  createOscillator(){
+    return {...node(),frequency:{setValueAtTime(f){this.hz=f;},exponentialRampToValueAtTime(){}},
+      start(t){ this.at=t; tones.push(this); },stop(t){ if (t===undefined) this.cancelled=true; }};
+  }
+}
+const save = {settings:{vibrate:true}}, ctx = vm.createContext({Hoshikuzu:{DATA:{WORLD:{}},recordError:(...a)=>errors.push(a)},
+  window:{HoshikuzuSave:save,AudioContext:Audio},Phaser:{Scene:class {}},document:{visibilityState:'visible'},
+  navigator:{vibrate:pattern=>calls.push([...pattern])}});
+vm.runInContext('Math.random = () => 0.5',ctx);
+for (const file of ['js/audio.js','js/scenes/GameScene.js']) vm.runInContext(fs.readFileSync(file,'utf8'),ctx);
+const sound = ctx.Hoshikuzu.setupSound((...a)=>errors.push(a));
+sound.start(false);
+for (let i=0; i<=10; i++){
+  audio.currentTime = i===10 ? 2 : i/10;
+  sound.play(new Set(['pickup']));
+  assert.equal(tones[i].frequency.hz,880*2**((i===10 ? 0 : Math.min(i,8))/12));
+}
+sound.setLowHp(true,0.5);
+sound.setLowHp(true,1.2);
+assert.deepEqual(tones.slice(11).map(t=>t.frequency.hz),[55,55]);
+assert.ok(Math.abs(tones[12].at-tones[11].at-0.17)<1e-9);
+sound.setLowHp(false);
+assert.ok(tones[11].cancelled && tones[12].cancelled);
+sound.toggle();
+sound.setLowHp(true,1.2); sound.setLowHp(true,2.4);
+assert.equal(tones.length,13);
+const game = new ctx.Hoshikuzu.GameScene();
+const events = new Set(['hurt','boss']);
+game.consumeHaptics(events);
+assert.deepEqual(calls,[[30],[50,30,50]]); assert.equal(events.size,0);
+for (const mode of ['hidden','disabled','unsupported','exception']){
+  ctx.document.visibilityState = mode==='hidden' ? 'hidden':'visible';
+  save.settings.vibrate = mode"'!=='"'disabled';
+  if (mode==='unsupported') delete ctx.navigator.vibrate;
+  if (mode==='exception') ctx.navigator.vibrate = () => { throw Error('test'); };
+  game.consumeHaptics(events.add('hurt'));
+  assert.equal(events.size,0);
+}
+assert.equal(calls.length,2); assert.equal(errors.length,1);
+console.log('PASS pickup, heartbeat, haptics');
+JS" in /home/hatch/workspace/hz-i11-ui
+ exited 1 in 10600ms:
+ M js/audio.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/TitleScene.js
+ M js/scenes/WorldView.js
+[stdin]:23
+  assert.equal(tones[i].frequency.hz,880*2**((i===10 ? 0 : Math.min(i,8))/12));
+                        ^
+
+TypeError: Cannot read properties of undefined (reading 'frequency')
+    at [stdin]:23:25
+    at runScriptInThisContext (node:internal/vm:219:10)
+    at node:internal/process/execution:451:12
+    at [stdin]-wrapper:6:24
+    at runScriptInContext (node:internal/process/execution:449:60)
+    at evalFunction (node:internal/process/execution:283:30)
+    at evalTypeScript (node:internal/process/execution:295:3)
+    at node:internal/main/eval_stdin:51:5
+    at Socket.<anonymous> (node:internal/process/execution:205:5)
+    at Socket.emit (node:events:526:24)
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc "node <<'JS'
+const a=require('node:assert/strict'), fs=require('node:fs'),vm=require('node:vm');
+let audio; const tones=[],calls=[],errors=[],node=()=>({connect(){},disconnect(){}});
+class Audio {
+  constructor(){audio=this;this.state='running';this.currentTime=0;}
+  createGain(){return {...node(),gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}};}
+  createOscillator(){return {...node(),frequency:{setValueAtTime(f){this.hz=f;},exponentialRampToValueAtTime(){}},
+    start(t){this.at=t;tones.push(this);},stop(t){this.until=t;this.cancelled=t===undefined;}};}
+  advance(time){this.currentTime=time;for(const tone of tones)if(tone.until<=time && tone.onended){tone.onended();tone.onended=null;}}
+}
+const save={settings:{vibrate:true}},ctx=vm.createContext({Hoshikuzu:{DATA:{WORLD:{}},recordError:(...v)=>errors.push(v)},
+  window:{HoshikuzuSave:save,AudioContext:Audio},Phaser:{Scene:class{}},document:{visibilityState:'visible'},
+  navigator:{vibrate:p=>calls.push([...p])}});
+vm.runInContext('Math.random=()=>0.5',ctx);
+for(const p of ['js/audio.js','js/scenes/GameScene.js'])vm.runInContext(fs.readFileSync(p,'utf8'),ctx);
+const sound=ctx.Hoshikuzu.setupSound((...v)=>errors.push(v));sound.start(false);
+for(let i=0;i<=10;i++){
+  audio.advance(i===10 ? 2 : i/10);sound.play(new Set(['pickup']));
+  a.equal(tones[i]?.frequency.hz,880*2**((i===10 ? 0 : Math.min(i,8))/12));
+}
+sound.setLowHp(true,0.5);sound.setLowHp(true,1.2);
+a.deepEqual(tones.slice(11).map(t=>t.frequency.hz),[55,55]);a.ok(Math.abs(tones[12].at-tones[11].at-0.17)<1e-9);
+sound.setLowHp(false);a.ok(tones[11].cancelled&&tones[12].cancelled);
+sound.toggle();sound.setLowHp(true,1.2);sound.setLowHp(true,2.4);a.equal(tones.length,13);
+const game=new ctx.Hoshikuzu.GameScene(),events=new Set(['hurt','boss']);
+game.consumeHaptics(events);a.deepEqual(calls,[[30],[50,30,50]]);a.equal(events.size,0);
+for(const mode of ['hidden','disabled','unsupported','exception']){
+  ctx.document.visibilityState=mode==='hidden'?'hidden':'visible';save.settings.vibrate=mode"'!=='"'disabled';
+  if(mode==='unsupported')delete ctx.navigator.vibrate;
+  if(mode==='exception')ctx.navigator.vibrate=()=>{throw Error('test');};
+  game.consumeHaptics(events.add('hurt'));a.equal(events.size,0);
+}
+a.equal(calls.length,2);a.equal(errors.length,1);console.log('PASS pickup, heartbeat, haptics');
+JS" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 1326ms:
+PASS pickup, heartbeat, haptics
+
+codex
+指定範囲の6ファイルに実装し、`node --check` と `git diff --check` は通過しました。音声と振動はモック環境で確認中です。実ブラウザでの `?demo` 確認は指定どおり統合フェーズに残します。
+exec
+/bin/bash -lc "sed -n '300,359p' tests/regression.mjs
+sed -n '125,155p;356,425p' js/scenes/WorldView.js
+sed -n '52,64p' js/save.js
+git diff --name-only" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 809ms:
+  assert.ok(landingBoss.entryLanded);
+  assert.ok(landingBoss.y-landingWorld.view.y-H.DATA.enemies.boss.size/2 > 203);
+  console.log('PASS boss lands below the HP bar while the camera follows downward movement');
+
+  const drillWorld = H.createWorld(720,510);
+  const drillTarget = H.addDummy(drillWorld,'golem',drillWorld.player.x+64,drillWorld.player.y);
+  H.fire(drillWorld,'senbei',5,true);
+  const drill = drillWorld.shots.items.find(shot => shot.active && shot.angle === 0);
+  assert.ok(drill?.evolution);
+  for (const shot of drillWorld.shots.items) if (shot !== drill) drillWorld.shots.release(shot);
+  for (let i = 0; i < 18; i++) tick(drillWorld);
+  assert.equal(drillTarget.damage,34);
+  for (let i = 0; i < 40 && drill.active; i++) tick(drillWorld);
+  assert.equal(drill.active,false);
+  assert.equal(drillTarget.damage,68);
+
+  const waveWorld = H.createWorld(720,510);
+  H.fire(waveWorld,'vacuum',5,true);
+  const waveTarget = H.addDummy(waveWorld,'golem',waveWorld.player.x+140,waveWorld.player.y);
+  for (let i = 0; i < 14; i++) tick(waveWorld);
+  assert.equal(waveTarget.damage,0);
+  tick(waveWorld);
+  assert.equal(waveTarget.damage,16);
+
+  const comboWorld = H.createWorld(720,510);
+  const comboTarget = H.addDummy(comboWorld,'rice',100,100);
+  H.strike(comboWorld,comboTarget,comboTarget.hp);
+  for (let i = 0; i < Math.round(2/step)-1; i++) tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  comboWorld.time = 2-step;
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,1);
+  tick(comboWorld);
+  assert.equal(comboWorld.visual.combo,0);
+  console.log('PASS drill return hit, delayed vacuum wave, and combo expiry');
+
+  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+  world.view = {x:(WORLD.width-WORLD.viewWidth)/2,y:(WORLD.height-WORLD.viewHeight)/2,
+    width:WORLD.viewWidth,height:WORLD.viewHeight};
+  const move = H.createAutopilot(H.selftestRandom());
+  let accumulator = 0;
+  H.setPhase(world,'playing');
+  for (let i = 0; i < 1200 && world.phase === 'playing'; i++) {
+    const {player,view} = world;
+    view.x = H.clamp(view.x+(player.x-view.width/2-view.x)*WORLD.cameraLerp,0,world.width-view.width);
+    view.y = H.clamp(view.y+(player.y-view.height/2-view.y)*WORLD.cameraLerp,0,world.height-view.height);
+    accumulator = H.advanceWorld(world,1/60,accumulator,move,world.enabled,true);
+  }
+  assert.equal(world.phase,'clear');
+  assert.equal(world.time,300);
+  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+});
+  constructor(scene,world) {
+    const params = new URLSearchParams(location.search);
+    if (params.has("perf")) this.measurePerformance();
+    else if (params.has("demo")) window.__perfSplit ??= {};
+    this.perfSplit = params.has("perf") || params.has("demo") ? window.__perfSplit : null;
+    this.qualityLocked = this.perfSplit !== null && params.has("lockQualityLevel0");
+    this.scene = scene;
+    this.camera = scene.cameras.main;
+    this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
+    this.bg = scene.add.tileSprite(0,0,world.width,world.height,
+      scene.textures.exists("bg-pattern") ? "bg-pattern" : "__WHITE").setOrigin(0).setAlpha(0.18).setDepth(-10);
+    this.bg.setTileScale(320/this.bg.frame.width,320/this.bg.frame.height);
+    bakeTable(scene);
+    this.g = scene.add.graphics().setDepth(1);
+    this.midbossGlow = scene.add.graphics().setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
+    this.over = scene.add.graphics().setDepth(9);
+    this.bombFlash = scene.add.graphics().setDepth(12).setScrollFactor(0);
+    this.target = scene.add.zone(world.player.x,world.player.y,1,1);
+    this.camera.startFollow(this.target,false,DATA.WORLD.cameraLerp,DATA.WORLD.cameraLerp);
+    this.player = scene.add.image(0,0,"__WHITE").setDepth(8);
+    this.bossWalk = scene.anims.get("enemy-boss-walk");
+    this.playerWalk = scene.anims.get("player-walk");
+    this.enemyWalk = {
+      slime:scene.anims.get("enemy-slime-walk"),
+      golem:scene.anims.get("enemy-golem-walk")
+    };
+    bakeSplitTint(scene.textures,"enemy-slime",enemyArt.split.tint);
+    bakeSplitTint(scene.textures,"enemy-slime-walk",enemyArt.split.tint);
+    bakeSplitTint(scene.textures,"enemy-golem",enemyArt.minigolem.tint);
+    this.levelup = scene.add.image(0,0,"__WHITE").setDepth(10);
+    this.enemies = pool(scene,DATA.limits.enemies,4);
+    const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
+    const moving = enemy.moveX || enemy.moveY;
+    const walk = this.animEnabled && moving ? this.enemyWalk[art.walk] : null;
+    let bob = 0, angle = 0, sx = 1, sy = 1;
+    let phase;
+    if (!this.densityLod) {
+      phase = enemyBobPhase(world,enemy);
+      const stride = Math.hypot(enemy.moveX,enemy.moveY);
+      bob = stride ? Math.sin(phase)*animation.bob : 0;
+      angle = stride ? enemy.moveX/stride*animation.tilt : 0;
+      const pop = P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1);
+      const hit = Math.max(0,1-(world.time-enemy.hurtAt)/animation.squashLife);
+      const breath = enemy.type === "boss" && !(this.animEnabled && this.bossWalk) ? 1+Math.sin(world.time*tau/animation.breathPeriod)*animation.breath : 1;
+      sx = pop*breath*(1+(animation.squashX-1)*hit);
+      sy = pop*breath*(1+(animation.squashY-1)*hit);
+      if (this.qualityLevel === 0 && enemy.type === "crow") g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+    }
+    const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+    const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+    const blinkHz = DATA.enemies.boss.blinkHz;
+    const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+    const charge = enemy.type === "charger" ? enemy.charge : null;
+    const chargeBright = charge?.phase === "windup" &&
+      Math.floor(world.time*(data.blinkHz ?? 8)*2)%2 === 0;
+    if (charge?.phase === "dash") angle = clamp(charge.dx,-1,1)*animation.tilt;
+    const flash = enemy.flash > 0 || chargeBright || ((dashWarning || burstWarning) && bright);
+    let pose = walk?.key ?? art.pose;
+    if (!pose) {
+      const preferred = enemyPose(world,enemy,phase);
+      pose = this.scene.textures.exists(preferred) ? preferred : enemy.spriteName;
+    }
+    let frame = walk ? animationFrame(walk,world.time-enemy.spawnedAt) : undefined;
+    if (enemy.type === "boss" && this.animEnabled && this.bossWalk) {
+      pose = this.bossWalk.key;
+      const dashing = world.time >= enemy.dashStart && world.time < enemy.dashEnd;
+      frame = dashWarning ? 2 : dashing ? 3 : moving ? animationFrame(this.bossWalk,world.time-enemy.spawnedAt) : 0;
+    }
+    const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+    if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
+      .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
+    let x = enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0);
+    let y = enemy.y+bob;
+    if (enemy.type === "spitter") {
+      // The enemy-shot pool exposes velocity and life, so reconstruct the launch point.
+      const shotLife = data.shotLife ?? 3;
+      const shotSpeed = data.shotSpeed ?? 175;
+      for (const shot of world.enemyShots.items) {
+        if (!shot.active || shot.radius !== (data.shotRadius ?? 7)) continue;
+        const age = shotLife-shot.life;
+        if (age < 0 || age >= 0.08 || Math.abs(Math.hypot(shot.vx,shot.vy)-shotSpeed) > 0.01) continue;
+        const originX = shot.x-shot.vx*age, originY = shot.y-shot.vy*age;
+        if (Math.hypot(enemy.x-originX,enemy.y-originY) > enemy.radius) continue;
+        const recoil = 2*(1-age/0.08)/shotSpeed;
+        x -= shot.vx*recoil;
+        y -= shot.vy*recoil;
+        break;
+      }
+    }
+    display(image,this.texture(key),x,y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,sx,sy,frame);
+    if (this.whiteout && !flash && this.scene.textures.exists(pose+"-flash")) {
+      const overlay = this.frost[this.frostUsed++];
+      display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
+        0.28,angle,sx,sy,frame);
+    }
+  }
+
+  dissolve(image,item) {
+    const fade = item.life/P.dissolveLife;
+    const art = enemyArt[item.type];
+    const pose = art.pose ?? (this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type]);
+  const api = {
+    _storage:undefined,
+    get data() { return data; },
+    get settings() { return data.settings; },
+    set settings(value) {
+      if (readOnly || typeof value?.voice !== "boolean") return;
+      data.settings = {voice:value.voice};
+      api.save();
+    },
+    load() {
+      let raw;
+      try { raw = storage()?.getItem(key); }
+      catch { return data; }
+js/audio.js
+js/scenes/BootScene.js
+js/scenes/DemoPanel.js
+js/scenes/GameScene.js
+js/scenes/TitleScene.js
+js/scenes/WorldView.js
+
+exec
+/bin/bash -lc "node <<'JS'
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const ctx=vm.createContext({window:{}});
+ctx.window=ctx;
+for(const file of ['js/data.js','js/simulation.js','js/scenes/WorldView.js'])vm.runInContext(fs.readFileSync(file,'utf8'),ctx);
+const H=ctx.Hoshikuzu, view=Object.create(H.WorldView.prototype);
+const target={};
+for(const key of ['setText','setColor','setFontSize','setPosition','setAlpha','setScale','setVisible']){
+  target[key]=function(value){this[key.slice(3)]=value;return this;};
+}
+view.world={time:1};
+view.number(target,{damage:40,hitAt:1,life:H.DATA.feel.numbers.life});
+assert.equal(target.Scale,0.6);
+assert.equal(target.Color,'#d9a441');
+assert.equal(target.FontSize,17);
+view.world.time=1.09;
+view.number(target,{damage:39,hitAt:1,life:H.DATA.feel.numbers.life-0.09});
+assert.equal(target.Scale,1);
+assert.equal(target.Color,'#3a2f2a');
+assert.equal(target.FontSize,12);
+console.log('PASS pooled damage number style and pop');
+JS
+git diff --check" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 1607ms:
+PASS pooled damage number style and pop
+
+exec
+/bin/bash -lc "ps -eo pid,etime,time,args | rg 'regression.mjs --simulation'" in /home/hatch/workspace/hz-i11-ui
+ exited 1 in 422ms:
+fatal library error, lookup self
+
+exec
+/bin/bash -lc "sed -n '56,92p' js/scenes/WorldView.js
+rg -n 'function display|function addDummy|function addEnemy|function button' js/scenes/WorldView.js js/simulation.js js/scenes/UIScene.js
+git status --porcelain" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 1302ms:
+  graphics.fillStyle(color,alpha).beginPath().moveTo(x,y);
+  graphics.arc(x,y,r,angle-spread/2,angle+spread/2).closePath().fillPath();
+  if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
+}
+function ring(graphics,x,y,r,color,alpha,width) {
+  if (r > 0) graphics.lineStyle(width,color,alpha).strokeCircle(x,y,r);
+}
+
+function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx,frame) {
+  if (image.texture.key !== key) image.setTexture(key,frame);
+  else if (frame !== undefined && image.frame.name !== frame) image.setFrame(frame);
+  const scale = size/Math.max(image.width,image.height);
+  image.setPosition(x,y).setScale(scale*sx,scale*sy).setAlpha(alpha).setRotation(angle).setVisible(true);
+}
+
+// Sample Phaser's frames on the simulation clock so pauses and slow motion also hold the pose.
+function animationFrame(animation,time) {
+  const index = Math.floor(time*animation.frameRate)%animation.frames.length;
+  return animation.frames[index].textureFrame;
+}
+
+function pool(scene,count,depth,number = false) {
+  const group = scene.add.group({maxSize:count});
+  const children = group.getChildren();
+  for (let i = 0; i < count; i++) {
+    const object = number ? scene.add.text(0,0,"",{
+      fontFamily:"sans-serif",fontStyle:"bold",fontSize:DATA.feel.numbers.fontSize,color:"#3a2f2a",
+      stroke:"#fff",strokeThickness:3
+    }).setOrigin(0.5,1) : scene.add.image(0,0,"__WHITE");
+    group.add(object.setDepth(depth).setVisible(false).setActive(false));
+  }
+  return children;
+}
+
+// Stable visual variations do not consume the simulation's random stream.
+function sample(seed) {
+  return (Math.imul(seed ^ (seed >>> 16),0x45d9f3b) >>> 0)/0x100000000;
+js/scenes/WorldView.js:64:function display(image,key,x,y,size,alpha = 1,angle = 0,sx = 1,sy = sx,frame) {
+js/scenes/UIScene.js:26:function button(scene,parent,id,x,y,w,h,words,action,options = {}) {
+js/simulation.js:158:function addEnemy(world, type, x, y, options) {
+js/simulation.js:205:function addDummy(world, type, x, y) {
+ M js/audio.js
+ M js/scenes/BootScene.js
+ M js/scenes/DemoPanel.js
+ M js/scenes/GameScene.js
+ M js/scenes/TitleScene.js
+ M js/scenes/WorldView.js
+
+exec
+/bin/bash -lc "node <<'JS'
+const a=require('node:assert/strict'), vm=require('node:vm'), fs=require('node:fs');
+const c=vm.createContext({});c.window=c;
+vm.runInContext(fs.readFileSync('js/data.js','utf8'),c);
+const H=c.Hoshikuzu;
+H.DATA={...H.DATA,enemies:{...H.DATA.enemies,charger:{},spitter:{},splitgolem:{},minigolem:{radius:12}}};
+vm.runInContext(fs.readFileSync('js/simulation.js','utf8'),c);
+vm.runInContext(fs.readFileSync('js/scenes/WorldView.js','utf8'),c);
+const view=Object.assign(Object.create(H.WorldView.prototype),{world:{time:0,enemyShots:{items:[]}},densityLod:true,texture:key=>key,animEnabled:false});
+const image={texture:{},width:100,height:100,setTexture(key){this.texture.key=key;return this;}};
+for(const name of ['Position','Scale','Alpha','Rotation','Visible']) image['set'+name]=function(...v){this[name]=v;return this;};
+const enemy={type:'charger',x:100,y:100,radius:14,charge:{phase:'windup',dx:-1,dy:0}};
+view.enemy(image,enemy);a.equal(image.texture.key,'enemy-charger-flash');
+view.world.time=1/16;view.enemy(image,enemy);a.equal(image.texture.key,'enemy-charger');
+enemy.charge.phase='dash';view.enemy(image,enemy);a.equal(image.Rotation[0],-H.DATA.animation.tilt);
+enemy.type='spitter';enemy.radius=16;
+view.world.enemyShots.items=[{active:true,life:3,radius:7,vx:175,vy:0,x:100,y:100}];
+view.enemy(image,enemy);a.equal(image.texture.key,'enemy-spitter');a.equal(image.Position[0],98);
+enemy.type='minigolem';view.enemy(image,enemy);a.equal(image.texture.key,'enemy-golem-split');a.equal(image.Scale[0],84*12/H.DATA.enemies.golem.radius/100);
+enemy.type='splitgolem';view.enemy(image,enemy);a.equal(image.texture.key,'enemy-splitgolem');a.equal(image.Scale[0],0.66);
+console.log('PASS new enemy windup, dash lean, recoil and golem rendering');
+JS" in /home/hatch/workspace/hz-i11-ui
+ succeeded in 1724ms:
+PASS new enemy windup, dash lean, recoil and golem rendering
+
+ succeeded in 154812ms:
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 104 simulation assertions, weapon checks and evolutions; world clamp
+PASS v11 inline startup banner policy
+PASS v11 demo callbacks: kiln warning and eruption; configured gems per vent
+PASS v11 player collision, enemy detour and crate drops
+PASS head-on table1 detour for rice
+PASS head-on table1 detour for boss
+PASS evolved vacuum DPS includes the rounded second pulse and firepower multiplier
+PASS sugar ultimate damages a visible crate and respects cover
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240
+
+codex
+Issue #17 の WS-UI を実装しました。変更は許可された6ファイル内で、コミットは作成していません。
+
+| 変更ファイル | 実装と SCHEMA v12 の対応 |
+|---|---|
+| `js/scenes/BootScene.js` | 新敵3種のテクスチャを登録し、画像が欠けていても代替描画と白フラッシュを生成します。 |
+| `js/scenes/WorldView.js` | charger は予告中に8Hzで点滅し、突進方向に傾きます。spitter は既存の敵弾を共用し、弾の発射位置を逆算して最大2px反動します。splitgolem は専用絵を66pxで描き、minigolem は `enemy-golem` を半径比で縮小し、既存の色調生成処理で薄い焦げ色を付けました。無敵中は12Hz・最低不透明度0.35、ダメージ数字は0.6倍から0.08秒で拡大し、40以上は金色 `#d9a441`・17pxです。 |
+| `js/scenes/GameScene.js` | 振動イベントを毎フレーム消費します。設定が有効でページが可視、かつ API が利用できるときに、被弾は `[30]`、ボス撃破は `[50,30,50]` を渡します。心拍もここから配線し、HPが30%未満の間、ビネットと同じワールド時刻を音声側へ渡します。 |
+| `js/audio.js` | 回収SEは直前の再生から1秒以内なら半音ずつ上がり、最大8段です。心拍はビネットの1.2秒周期に合わせた55Hzの2連音で、マスターミュート時は停止します。 |
+| `js/scenes/DemoPanel.js` | `addEnemy` 経由の新敵4種のボタン、接触ダメージ相当の被弾、HP20%化、シェイク・心拍・振動のトグルを追加しました。 |
+| `js/scenes/TitleScene.js` | ボイスの隣にバイブ設定を追加し、デモと同じセーブ設定を参照します。 |
+
+**統合待ち**は `DATA.juice`、`world.haptics`、`enemy.charge`、新敵4種のデータとスプライト対応、`save.settings.vibrate` の部分更新、新規 WebP 3点です。現行コードでは手触り定数に SCHEMA 値を使い、振動イベントは被弾・ボス撃破の状態変化から補います。新敵ボタンは統合待ちを表示し、振動の切り替えと発火はセーブ対応後に有効になります。
+
+**検証**では、変更した全JSの `node --check`、`git diff --check`、`node tests/regression.mjs --simulation` が通過しました。モックで新敵描画、ダメージ数字のプール再利用、回収ピッチ、心拍、振動の発火条件とイベント消費も確認しました。ブラウザ回帰は `puppeteer-core` が未導入のため実行できず、`?demo` と `?selftest` の実ブラウザ確認は統合フェーズに残っています。
+tokens used
+66,095
+Issue #17 の WS-UI を実装しました。変更は許可された6ファイル内で、コミットは作成していません。
+
+| 変更ファイル | 実装と SCHEMA v12 の対応 |
+|---|---|
+| `js/scenes/BootScene.js` | 新敵3種のテクスチャを登録し、画像が欠けていても代替描画と白フラッシュを生成します。 |
+| `js/scenes/WorldView.js` | charger は予告中に8Hzで点滅し、突進方向に傾きます。spitter は既存の敵弾を共用し、弾の発射位置を逆算して最大2px反動します。splitgolem は専用絵を66pxで描き、minigolem は `enemy-golem` を半径比で縮小し、既存の色調生成処理で薄い焦げ色を付けました。無敵中は12Hz・最低不透明度0.35、ダメージ数字は0.6倍から0.08秒で拡大し、40以上は金色 `#d9a441`・17pxです。 |
+| `js/scenes/GameScene.js` | 振動イベントを毎フレーム消費します。設定が有効でページが可視、かつ API が利用できるときに、被弾は `[30]`、ボス撃破は `[50,30,50]` を渡します。心拍もここから配線し、HPが30%未満の間、ビネットと同じワールド時刻を音声側へ渡します。 |
+| `js/audio.js` | 回収SEは直前の再生から1秒以内なら半音ずつ上がり、最大8段です。心拍はビネットの1.2秒周期に合わせた55Hzの2連音で、マスターミュート時は停止します。 |
+| `js/scenes/DemoPanel.js` | `addEnemy` 経由の新敵4種のボタン、接触ダメージ相当の被弾、HP20%化、シェイク・心拍・振動のトグルを追加しました。 |
+| `js/scenes/TitleScene.js` | ボイスの隣にバイブ設定を追加し、デモと同じセーブ設定を参照します。 |
+
+**統合待ち**は `DATA.juice`、`world.haptics`、`enemy.charge`、新敵4種のデータとスプライト対応、`save.settings.vibrate` の部分更新、新規 WebP 3点です。現行コードでは手触り定数に SCHEMA 値を使い、振動イベントは被弾・ボス撃破の状態変化から補います。新敵ボタンは統合待ちを表示し、振動の切り替えと発火はセーブ対応後に有効になります。
+
+**検証**では、変更した全JSの `node --check`、`git diff --check`、`node tests/regression.mjs --simulation` が通過しました。モックで新敵描画、ダメージ数字のプール再利用、回収ピッチ、心拍、振動の発火条件とイベント消費も確認しました。ブラウザ回帰は `puppeteer-core` が未導入のため実行できず、`?demo` と `?selftest` の実ブラウザ確認は統合フェーズに残っています。

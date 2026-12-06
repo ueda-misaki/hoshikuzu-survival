@@ -1,0 +1,1092 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i11-assets
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24a1e-eff0-7560-b7aa-dfbe2efb9660
+--------
+user
+# Codex 指示書 77 — 新規敵スプライト3種 (Issue #17、品質ループ第11回・WS-ASSETS)
+
+あなたはこのリポジトリの実装者です。`PLAN.md` の **v12 節** と `SCHEMA.md` の
+**「敵 (v12)」** を読んでから始めてください。この指示の範囲は「画像生成と
+assets/ への配置」だけです。**コードは一切変更しないこと。コミットしないこと。**
+
+## 生成ルール（従来パイプラインの継承）
+- 画像生成は Codex の image generation 機能で1枚ずつ行う。失敗したら同じ指示で
+  1回だけ再試行し、それでも駄目なら正確なエラー文を報告に残す（代替生成器への切替禁止）。
+- 生成された原画は Codex セッションフォルダに残し、コピーを `assets/src/` に
+  下記のファイル名で置く（原画を加工・再生成で置き換えない）。
+- 背景は完全な一色 #FF00FF（マゼンタ）で生成する。
+
+## 共通スタイルアンカー（全プロンプトに毎回含める）
+"Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a),
+soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441.
+Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark."
+既存の敵（assets/src/enemy-slime.png / enemy-golem.png）と並べても作風が
+揃うこと。既存スプライトを参照できる場合は作風アンカーとして使うこと。
+
+## 生成リスト（3点）
+1. `assets/src/enemy-charger.png` — 堅焼きダッシュ: 丸くて硬そうな堅焼き煎餅の
+   キャラクター。焦げ茶色の円盤状の体、決意の怒り顔、横向きのスピード感のある
+   ポーズ（少し前傾）、頭にセージ色のハチマキ。中央に全身、#FF00FF 背景。
+2. `assets/src/enemy-spitter.png` — 醤油だれ壺: 濃い茶色の醤油だれが入った
+   丸い陶器の壺のキャラクター。口を大きく開けて弾を吐く直前の顔、
+   壺の口から醤油色の弾が少し見える。小さな手足つき。中央に全身、#FF00FF 背景。
+3. `assets/src/enemy-splitgolem.png` — 三つ割りゴーレム: 四角い煎餅ゴーレムの
+   体に大きく3本の割れ目（ひび）が入り、今にも3つに割れそうな姿。
+   既存の煎餅ゴーレムと同系統だが、ひび割れと少し小柄なシルエットで区別できる
+   こと。中央に全身、#FF00FF 背景。
+
+## キーイングと出荷ファイル
+原画を従来方式（Python PIL + numpy + scipy のマゼンタキーイング:
+マゼンタ [250,7,249] からの距離で主体を抽出し、縁のマゼンタ汚染を
+最近傍の内側色で置換、alpha を作る）で透過 PNG 化し、bbox で切り抜いて
+長辺 256px 以下に縮小し、WebP (quality 85) で下記へ出すこと:
+- `assets/enemy-charger.webp`
+- `assets/enemy-spitter.webp`
+- `assets/enemy-splitgolem.webp`
+キーイングのスクリプトは作業用に書いてよいが、リポジトリには残さない
+（/tmp に置く）。寸法とバイト数を報告すること。
+
+## 簡易チェック（単枚スプライト用）
+- 各出荷 webp について: 透過が効いている（四隅 alpha=0）、主体の alpha
+  被覆率が極端でない、寸法が報告通り — を機械的に確認して数値を報告する。
+
+## 報告に含めること
+- 各ファイルの生成元パス（セッション側の原画パス）と配置先、寸法、バイト数。
+- 失敗した生成があれば、その正確なエラー。
+- コードは一切変更していないことの明言。
+
+codex
+imagegen スキルを使います。まず PLAN.md と SCHEMA.md の v12、および既存の敵スプライトを確認します。
+exec
+/bin/bash -lc "rg -n 'v12|敵 \\(v12\\)' PLAN.md SCHEMA.md; git status --short; ls -la assets/src .prompts; cat /home/hatch/.codex/skills/.system/imagegen/SKILL.md" in /home/hatch/workspace/hz-i11-assets
+ succeeded in 229ms:
+SCHEMA.md:770:## 手触り (v12) — 品質ループ第11回で追加（この節が juice の正本）
+SCHEMA.md:772:前提: v12 の手触り定数は新名前空間 `DATA.juice` に置く。v1 の
+SCHEMA.md:773:DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
+SCHEMA.md:774:スナップショット整合のため残置。PLAN v12 の設計判断を参照）。
+SCHEMA.md:848:## 敵 (v12) — 品質ループ第11回で追加（この節が新規敵の正本）
+SCHEMA.md:892:### 不変条件 (v12 で追加 — テストで守る)
+SCHEMA.md:893:- (v12) charger は windup を経ずに dash 速度にならない。dash 中の
+SCHEMA.md:896:- (v12) splitgolem の撃破で生まれる minigolem は最大3体。
+SCHEMA.md:898:- (v12) spitter は静止したプレイヤーに対して、距離 200〜320px の
+SCHEMA.md:900:- (v12) ヒットストップは feel.maxStop を超えない。通常敵の撃破では
+SCHEMA.md:902:- (v12) settings.vibrate が欠けた v1 セーブは vibrate=true で
+PLAN.md:1066:## v12 変更 (2026-12-06、品質ループ第11回 — 手触り＋敵の種類 Ver 2.3.0)
+PLAN.md:1073:  フィールド）は凍結。v12 の追加は新名前空間 `juice`（手触り定数）と
+PLAN.md:1083:### スコープ (v12) — 数値の正本は SCHEMA「(v12)」各節
+PLAN.md:1086:      （DATA.feel.killStop/golemStop）は **v12 で置き換える設計判断**として
+PLAN.md:1119:B. 敵の種類（数値の正本は SCHEMA「敵 (v12)」）:
+PLAN.md:1155:### 事前登録する数値目標 (v12 — 結果を見る前に固定)
+PLAN.md:1177:### ファイル所有マップ (v12 — 逐次統合)
+PLAN.md:1183:| 統合 | `tests/regression.mjs`（v12 節の追加＋ガード除外の明示）, `CHANGELOG.md` | 統合ランが全体を通す |
+PLAN.md:1196:### Definition of Done (v12)
+PLAN.md:1197:- [ ] PLAN v12 / SCHEMA v12 がコードに先行している
+PLAN.md:1220:### リスク登録簿 (v12)
+.prompts:
+total 536
+drwxrws--- 1 root nogroup  3932 Dec  6 06:48 .
+drwxrws--- 1 root nogroup   304 Dec  6 06:51 ..
+-rw-rw---- 1 root nogroup   180 Dec  6 06:48 01-initial-instruction.md
+-rw-rw---- 1 root nogroup   533 Dec  6 06:48 02-demo-harness.md
+-rw-rw---- 1 root nogroup   980 Dec  6 06:48 03-main-game.md
+-rw-rw---- 1 root nogroup  4836 Dec  6 06:48 04-fix-notfound-pointer-capture.md
+-rw-rw---- 1 root nogroup  2565 Dec  6 06:48 05-fix-stale-pointer-fallback.md
+-rw-rw---- 1 root nogroup  4703 Dec  6 06:48 06-assets-imagegen-run.md
+-rw-rw---- 1 root nogroup  2945 Dec  6 06:48 06-assets-imagegen.md
+-rw-rw---- 1 root nogroup  1552 Dec  6 06:48 07-implementation-feel-sound-run.md
+-rw-rw---- 1 root nogroup  4528 Dec  6 06:48 07-implementation-feel-sound.md
+-rw-rw---- 1 root nogroup   738 Dec  6 06:48 08-gpt-review-fixes-q1-run.md
+-rw-rw---- 1 root nogroup  2198 Dec  6 06:48 08-gpt-review-fixes-q1.md
+-rw-rw---- 1 root nogroup  1222 Dec  6 06:48 09-regression-banner-assertion.md
+-rw-rw---- 1 root nogroup  1293 Dec  6 06:48 10-regression-banner-assertion-file.md
+-rw-rw---- 1 root nogroup  5144 Dec  6 06:48 11-assets-content-run.md
+-rw-rw---- 1 root nogroup  3333 Dec  6 06:48 11-assets-content.md
+-rw-rw---- 1 root nogroup  1296 Dec  6 06:48 12-implementation-content-run.md
+-rw-rw---- 1 root nogroup  4925 Dec  6 06:48 12-implementation-content.md
+-rw-rw---- 1 root nogroup   914 Dec  6 06:48 13-gpt-review-fixes-q2-run.md
+-rw-rw---- 1 root nogroup  3514 Dec  6 06:48 13-gpt-review-fixes-q2.md
+-rw-rw---- 1 root nogroup  2536 Dec  6 06:48 14-assets-effects-run.md
+-rw-rw---- 1 root nogroup  2721 Dec  6 06:48 14-assets-effects.md
+-rw-rw---- 1 root nogroup   767 Dec  6 06:48 15-implementation-v4-run.md
+-rw-rw---- 1 root nogroup  7567 Dec  6 06:48 15-implementation-v4.md
+-rw-rw---- 1 root nogroup  2257 Dec  6 06:48 16-assets-effects-rekey.md
+-rw-rw---- 1 root nogroup  1683 Dec  6 06:48 17-fix-demo-rush-test-race.md
+-rw-rw---- 1 root nogroup   617 Dec  6 06:48 18-gpt-review-fixes-q3-run.md
+-rw-rw---- 1 root nogroup  4131 Dec  6 06:48 18-gpt-review-fixes-q3.md
+-rw-rw---- 1 root nogroup   620 Dec  6 06:48 19-fix-q3-test-failures-run.md
+-rw-rw---- 1 root nogroup  2872 Dec  6 06:48 19-fix-q3-test-failures.md
+-rw-rw---- 1 root nogroup  6676 Dec  6 06:48 20-assets-presentation-run.md
+-rw-rw---- 1 root nogroup  3886 Dec  6 06:48 20-assets-presentation.md
+-rw-rw---- 1 root nogroup   976 Dec  6 06:48 21-implementation-v5-run.md
+-rw-rw---- 1 root nogroup 12250 Dec  6 06:48 21-implementation-v5.md
+-rw-rw---- 1 root nogroup   589 Dec  6 06:48 22-gpt-review-fixes-q4-run.md
+-rw-rw---- 1 root nogroup  7049 Dec  6 06:48 22-gpt-review-fixes-q4.md
+-rw-rw---- 1 root nogroup  7280 Dec  6 06:48 23-phaser-migration.md
+-rw-rw---- 1 root nogroup  2819 Dec  6 06:48 24-fix-rejection-log.md
+-rw-rw---- 1 root nogroup  5101 Dec  6 06:48 25-gpt-review-fixes-q5.md
+-rw-rw---- 1 root nogroup  9863 Dec  6 06:48 26-instruments-q6.md
+-rw-rw---- 1 root nogroup  6744 Dec  6 06:48 27-ws1-audio-q6.md
+-rw-rw---- 1 root nogroup  1248 Dec  6 06:48 28-ws2-animation-q6.md
+-rw-rw---- 1 root nogroup  2798 Dec  6 06:48 29-fix-perf-profile.md
+-rw-rw---- 1 root nogroup  7250 Dec  6 06:48 30-ws3-polish-q6.md
+-rw-rw---- 1 root nogroup  6073 Dec  6 06:48 31-fix-tools-q6.md
+-rw-rw---- 1 root nogroup  3851 Dec  6 06:48 32-fix-game-q6.md
+-rw-rw---- 1 root nogroup  3453 Dec  6 06:48 33-playbot-telemetry-v8.md
+-rw-rw---- 1 root nogroup  9762 Dec  6 06:48 34-sim-escalation-v8.md
+-rw-rw---- 1 root nogroup  5808 Dec  6 06:48 35-render-v8.md
+-rw-rw---- 1 root nogroup  6625 Dec  6 06:48 36-audio-v8.md
+-rw-rw---- 1 root nogroup  1218 Dec  6 06:48 37-tuning-round1-v8.md
+-rw-rw---- 1 root nogroup   926 Dec  6 06:48 38-tuning-round2-v8.md
+-rw-rw---- 1 root nogroup   897 Dec  6 06:48 39-tuning-round3-v8.md
+-rw-rw---- 1 root nogroup  1604 Dec  6 06:48 40-perf-density-v8.md
+-rw-rw---- 1 root nogroup  1757 Dec  6 06:48 41-perf-file-protocol-v8.md
+-rw-rw---- 1 root nogroup  2009 Dec  6 06:48 42-density-lod-v8.md
+-rw-rw---- 1 root nogroup   896 Dec  6 06:48 43-review-fixes-v8-notes.md
+-rw-rw---- 1 root nogroup  5267 Dec  6 06:48 43-review-fixes-v8.md
+-rw-rw---- 1 root nogroup  4760 Dec  6 06:48 46-assets-v9.md
+-rw-rw---- 1 root nogroup 16098 Dec  6 06:48 47-core-v9.md
+-rw-rw---- 1 root nogroup  5989 Dec  6 06:48 48-fx-v9.md
+-rw-rw---- 1 root nogroup  9018 Dec  6 06:48 49-ui-v9.md
+-rw-rw---- 1 root nogroup  5591 Dec  6 06:48 50-integration-v9.md
+-rw-rw---- 1 root nogroup  5095 Dec  6 06:48 51-fixes-v9.md
+-rw-rw---- 1 root nogroup  4670 Dec  6 06:48 52-fixes2-v9.md
+-rw-rw---- 1 root nogroup  1518 Dec  6 06:48 53-perf-voice-allowlist.md
+-rw-rw---- 1 root nogroup  1729 Dec  6 06:48 54-perf-ult-guard.md
+-rw-rw---- 1 root nogroup  2044 Dec  6 06:48 55-save-guards.md
+-rw-rw---- 1 root nogroup   634 Dec  6 06:48 56-selftest-count.md
+-rw-rw---- 1 root nogroup  4777 Dec  6 06:48 57-assets-v10.md
+-rw-rw---- 1 root nogroup  9352 Dec  6 06:48 58-core-v10.md
+-rw-rw---- 1 root nogroup  4874 Dec  6 06:48 59-perf-v10.md
+-rw-rw---- 1 root nogroup  4562 Dec  6 06:48 59b-perf2-v10.md
+-rw-rw---- 1 root nogroup  5146 Dec  6 06:48 60-ui-v10.md
+-rw-rw---- 1 root nogroup  3846 Dec  6 06:48 61-fix1-v10.md
+-rw-rw---- 1 root nogroup  5789 Dec  6 06:48 62-fix2-v10.md
+-rw-rw---- 1 root nogroup  1006 Dec  6 06:48 63-fix3-v10.md
+-rw-rw---- 1 root nogroup  8094 Dec  6 06:48 64-core-v11.md
+-rw-rw---- 1 root nogroup  5593 Dec  6 06:48 65-ui-v11.md
+-rw-rw---- 1 root nogroup  3478 Dec  6 06:48 66-hotfix-script-error.md
+-rw-rw---- 1 root nogroup  4531 Dec  6 06:48 67-integration-v11.md
+-rw-rw---- 1 root nogroup  2605 Dec  6 06:48 68-tuning-v11.md
+-rw-rw---- 1 root nogroup  1509 Dec  6 06:48 69-tuning2-v11.md
+-rw-rw---- 1 root nogroup  1847 Dec  6 06:48 70-tuning3-v11.md
+-rw-rw---- 1 root nogroup  1519 Dec  6 06:48 71-tuning4-v11.md
+-rw-rw---- 1 root nogroup  1407 Dec  6 06:48 72-tuning5-v11.md
+-rw-rw---- 1 root nogroup  1980 Dec  6 06:48 73-tuning6-v11.md
+-rw-rw---- 1 root nogroup  1810 Dec  6 06:48 74-economy-rescale-v11.md
+-rw-rw---- 1 root nogroup  2682 Dec  6 06:48 75-fix-demo-drag-v11.md
+-rw-rw---- 1 root nogroup  6351 Dec  6 06:48 76-gpt-review-fixes-v11.md
+-rw-rw---- 1 root nogroup  2246 Dec  6 06:48 77-voice-swap-v221.md
+
+assets/src:
+total 38168
+drwxrws--- 1 root nogroup     942 Dec  6 06:48 .
+drwxrws--- 1 root nogroup    1436 Dec  6 06:48 ..
+drwxrws--- 1 root nogroup     172 Dec  6 06:48 audio
+-rw-rw---- 1 root nogroup 1244970 Dec  6 06:48 bg-pattern.png
+-rw-rw---- 1 root nogroup 1471444 Dec  6 06:48 cutin-attack.png
+-rw-rw---- 1 root nogroup 1416883 Dec  6 06:48 cutin-triumph.png
+-rw-rw---- 1 root nogroup  376586 Dec  6 06:48 enemy-boss-walk.png
+-rw-rw---- 1 root nogroup 1585442 Dec  6 06:48 enemy-boss.png
+-rw-rw---- 1 root nogroup 1457840 Dec  6 06:48 enemy-crow.png
+-rw-rw---- 1 root nogroup 1594632 Dec  6 06:48 enemy-golem-walk.png
+-rw-rw---- 1 root nogroup 1506290 Dec  6 06:48 enemy-golem.png
+-rw-rw---- 1 root nogroup 1689666 Dec  6 06:48 enemy-midboss.png
+-rw-rw---- 1 root nogroup 1395152 Dec  6 06:48 enemy-rice.png
+-rw-rw---- 1 root nogroup 1324002 Dec  6 06:48 enemy-slime-pose2.png
+-rw-rw---- 1 root nogroup 1452328 Dec  6 06:48 enemy-slime-walk.png
+-rw-rw---- 1 root nogroup 1331647 Dec  6 06:48 enemy-slime.png
+-rw-rw---- 1 root nogroup 1393096 Dec  6 06:48 face-damage.png
+-rw-rw---- 1 root nogroup 1392201 Dec  6 06:48 face-happy.png
+-rw-rw---- 1 root nogroup 1392903 Dec  6 06:48 face-normal.png
+-rw-rw---- 1 root nogroup 1324716 Dec  6 06:48 fx-burst.png
+-rw-rw---- 1 root nogroup 1320410 Dec  6 06:48 fx-levelup.png
+-rw-rw---- 1 root nogroup 1221369 Dec  6 06:48 fx-note.png
+-rw-rw---- 1 root nogroup 1348827 Dec  6 06:48 gem.png
+-rw-rw---- 1 root nogroup 1725310 Dec  6 06:48 icon-sheet.png
+-rw-rw---- 1 root nogroup  227240 Dec  6 06:48 icon-strip.png
+-rw-rw---- 1 root nogroup 1242415 Dec  6 06:48 item-bomb.png
+-rw-rw---- 1 root nogroup 1272053 Dec  6 06:48 item-onigiri.png
+-rw-rw---- 1 root nogroup 1378094 Dec  6 06:48 player-pose2.png
+-rw-rw---- 1 root nogroup 1537516 Dec  6 06:48 player-walk.png
+-rw-rw---- 1 root nogroup 1392577 Dec  6 06:48 player.png
+-rw-rw---- 1 root nogroup  270145 Dec  6 06:48 prop-crates.png
+-rw-rw---- 1 root nogroup  232483 Dec  6 06:48 prop-kiln.png
+-rw-rw---- 1 root nogroup  303011 Dec  6 06:48 prop-sacks.png
+-rw-rw---- 1 root nogroup  284664 Dec  6 06:48 prop-sign.png
+-rw-rw---- 1 root nogroup 1914116 Dec  6 06:48 title.png
+---
+name: "imagegen"
+description: "Generate or edit raster images when the task benefits from AI-created bitmap visuals such as photos, illustrations, textures, sprites, mockups, or transparent-background cutouts. Use when Codex should create a brand-new image, transform an existing image, or derive visual variants from references, and the output should be a bitmap asset rather than repo-native code or vector. Do not use when the task is better handled by editing existing SVG/vector/code-native assets, extending an established icon or logo system, or building the visual directly in HTML/CSS/canvas."
+---
+
+# Image Generation Skill
+
+Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
+
+## Top-level modes and rules
+
+This skill has exactly two top-level modes:
+
+- **Default built-in tool mode (preferred):** built-in `image_gen` tool for image generation, editing, and transparent-image requests. Does not require `OPENAI_API_KEY`.
+- **Fallback CLI mode:** `scripts/image_gen.py` CLI. Use when the user explicitly asks for or confirms the CLI/API/model path. Requires `OPENAI_API_KEY`.
+
+Within CLI fallback, the CLI exposes three subcommands:
+
+- `generate`
+- `edit`
+- `generate-batch`
+
+Rules:
+- Use the built-in `image_gen` tool by default for normal image generation and editing requests.
+- Do not switch to CLI fallback for ordinary quality, size, or file-path control.
+- For transparent images, ask built-in `image_gen` for a transparent background and preserve the generated alpha.
+- Never silently switch from built-in `image_gen` or CLI `gpt-image-2` to CLI `gpt-image-1.5`; ask the user first unless they explicitly requested `gpt-image-1.5`.
+- The word `batch` by itself does not mean CLI fallback. If the user asks for many assets or says to batch-generate assets without explicitly asking for CLI/API/model controls, stay on the built-in path and issue one built-in call per requested asset or variant.
+- If the built-in tool fails or is unavailable, tell the user the CLI fallback exists and that it requires `OPENAI_API_KEY`. Proceed only if the user explicitly asks for that fallback.
+- If the user explicitly asks for CLI mode, use the bundled `scripts/image_gen.py` workflow. Do not create one-off SDK runners.
+- Never modify `scripts/image_gen.py`. If something is missing, ask the user before doing anything else.
+
+Built-in save-path policy:
+- In built-in tool mode, Codex saves generated images under `$CODEX_HOME/*` by default.
+- Do not describe or rely on OS temp as the default built-in destination.
+- Do not describe or rely on a destination-path argument (if any) on the built-in `image_gen` tool. If a specific location is needed, generate first and then move or copy the selected output from `$CODEX_HOME/generated_images/...`.
+- Save-path precedence in built-in mode:
+  1. If the user names a destination, move or copy the selected output there.
+  2. If the image is meant for the current project, move or copy the final selected image into the workspace before finishing.
+  3. If the image is only for preview or brainstorming, render it inline; the underlying file can remain at the default `$CODEX_HOME/*` path.
+- Never leave a project-referenced asset only at the default `$CODEX_HOME/*` path.
+- Do not overwrite an existing asset unless the user explicitly asked for replacement; otherwise create a sibling versioned filename such as `hero-v2.png` or `item-icon-edited.png`.
+
+Shared prompt guidance for both modes lives in `references/prompting.md` and `references/sample-prompts.md`.
+
+Fallback-only docs/resources for CLI mode:
+- `references/cli.md`
+- `references/image-api.md`
+- `references/codex-network.md`
+- `scripts/image_gen.py`
+
+## When to use
+- Generate a new image (concept art, product shot, cover, website hero)
+- Generate a new image using one or more reference images for style, composition, or mood
+- Edit an existing image (inpainting, lighting or weather transformations, background replacement, object removal, compositing, transparent background)
+- Produce many assets or variants for one task
+
+## When not to use
+- Extending or matching an existing SVG/vector icon set, logo system, or illustration library inside the repo
+- Creating simple shapes, diagrams, wireframes, or icons that are better produced directly in SVG, HTML/CSS, or canvas
+- Making a small project-local asset edit when the source file already exists in an editable native format
+- Any task where the user clearly wants deterministic code-native output instead of a generated bitmap
+
+## Decision tree
+
+Think about two separate questions:
+
+1. **Intent:** is this a new image or an edit of an existing image?
+2. **Execution strategy:** is this one asset or many assets/variants?
+
+Intent:
+- If the user wants to modify an existing image while preserving parts of it, treat the request as **edit**.
+- If the user provides images only as references for style, composition, mood, or subject guidance, treat the request as **generate**.
+- If the user provides no images, treat the request as **generate**.
+
+Built-in edit semantics:
+- Built-in edit mode is for images already visible in the conversation context, such as attached images or images generated earlier in the thread.
+- If the user wants to edit a local image file with the built-in tool, first load it with built-in `view_image` tool so the image is visible in the conversation context, then proceed with the built-in edit flow.
+- Do not promise arbitrary filesystem-path editing through the built-in tool.
+- If a local file still needs direct file-path control, masks, or other explicit CLI-only parameters, use the explicit CLI fallback only when the user asks for it.
+- For edits, preserve invariants aggressively and save non-destructively by default.
+
+Execution strategy:
+- In the built-in default path, produce many assets or variants by issuing one `image_gen` call per requested asset or variant.
+- In the CLI fallback path, use the CLI `generate-batch` subcommand only when the user explicitly chose CLI mode and needs many prompts/assets.
+- For many distinct assets, do not use `n` as a substitute for separate prompts. `n` is for variants of one prompt; distinct assets need distinct built-in calls or distinct CLI `generate-batch` jobs.
+
+Assume the user wants a new image unless they clearly ask to change an existing one.
+
+## Workflow
+1. Decide the top-level mode: built-in by default, including transparent-output requests; fallback CLI only if explicitly requested or confirmed.
+2. Decide the intent: `generate` or `edit`.
+3. Decide whether the output is preview-only or meant to be consumed by the current project.
+4. Decide the execution strategy: single asset vs repeated built-in calls vs CLI `generate-batch`.
+5. Collect inputs up front: prompt(s), exact text (verbatim), constraints/avoid list, and any input images.
+6. For every input image, label its role explicitly:
+   - reference image
+   - edit target
+   - supporting insert/style/compositing input
+7. If the edit target is only on the local filesystem and you are staying on the built-in path, inspect it with `view_image` first so the image is available in conversation context.
+8. If the user asked for a photo, illustration, sprite, product image, banner, or other explicitly raster-style asset, use `image_gen` rather than substituting SVG/HTML/CSS placeholders. If the request is for an icon, logo, or UI graphic that should match existing repo-native SVG/vector/code assets, prefer editing those directly instead.
+9. Augment the prompt based on specificity:
+   - If the user's prompt is already specific and detailed, normalize it into a clear spec without adding creative requirements.
+   - If the user's prompt is generic, add tasteful augmentation only when it materially improves output quality.
+10. Use the built-in `image_gen` tool by default.
+11. For transparent-output requests, ask built-in `image_gen` for a transparent background and preserve the generated alpha channel.
+12. Inspect outputs and validate: subject, style, composition, text accuracy, and invariants/avoid items.
+13. Iterate with a single targeted change, then re-check.
+14. For preview-only work, render the image inline; the underlying file may remain at the default `$CODEX_HOME/generated_images/...` path.
+15. For project-bound work, move or copy the selected artifact into the workspace and update any consuming code or references. Never leave a project-referenced asset only at the default `$CODEX_HOME/generated_images/...` path.
+16. For batches or multi-asset requests, persist every requested deliverable final in the workspace unless the user explicitly asked to keep outputs preview-only. Discarded variants do not need to be kept unless requested.
+17. If the user explicitly chooses or confirms the CLI fallback, then use the fallback-only docs for model, quality, size, `input_fidelity`, masks, output format, output paths, and network setup.
+18. Always report the final saved path(s) for any workspace-bound asset(s), plus the final prompt or prompt set and whether the built-in tool or fallback CLI mode was used.
+
+## Transparent image requests
+
+Ask built-in `image_gen` for a genuinely transparent background and preserve its alpha.
+
+## Prompt augmentation
+
+Reformat user prompts into a structured, production-oriented spec. Make the user's goal clearer and more actionable, but do not blindly add detail.
+
+Treat this as prompt-shaping guidance, not a closed schema. Use only the lines that help, and add a short extra labeled line when it materially improves clarity.
+
+### Specificity policy
+
+Use the user's prompt specificity to decide how much augmentation is appropriate:
+
+- If the prompt is already specific and detailed, preserve that specificity and only normalize/structure it.
+- If the prompt is generic, you may add tasteful augmentation when it will materially improve the result.
+
+Allowed augmentations:
+- composition or framing hints
+- polish level or intended-use hints
+- practical layout guidance
+- reasonable scene concreteness that supports the stated request
+
+Not allowed augmentations:
+- extra characters or objects that are not implied by the request
+- brand names, slogans, palettes, or narrative beats that are not implied
+- arbitrary side-specific placement unless the surrounding layout supports it
+
+## Use-case taxonomy (exact slugs)
+
+Classify each request into one of these buckets and keep the slug consistent across prompts and references.
+
+Generate:
+- photorealistic-natural — candid/editorial lifestyle scenes with real texture and natural lighting.
+- product-mockup — product/packaging shots, catalog imagery, merch concepts.
+- ui-mockup — app/web interface mockups and wireframes; specify the desired fidelity.
+- infographic-diagram — diagrams/infographics with structured layout and text.
+- scientific-educational — classroom explainers, scientific diagrams, and learning visuals with required labels and accuracy constraints.
+- ads-marketing — campaign concepts and ad creatives with audience, brand position, scene, and exact tagline/copy.
+- productivity-visual — slide, chart, workflow, and data-heavy business visuals.
+- logo-brand — logo/mark exploration, vector-friendly.
+- illustration-story — comics, children’s book art, narrative scenes.
+- stylized-concept — style-driven concept art, 3D/stylized renders.
+- historical-scene — period-accurate/world-knowledge scenes.
+
+Edit:
+- text-localization — translate/replace in-image text, preserve layout.
+- identity-preserve — try-on, person-in-scene; lock face/body/pose.
+- precise-object-edit — remove/replace a specific element (including interior swaps).
+- lighting-weather — time-of-day/season/atmosphere changes only.
+- background-extraction — transparent background / clean cutout. Ask built-in `image_gen` for actual transparency.
+- style-transfer — apply reference style while changing subject/scene.
+- compositing — multi-image insert/merge with matched lighting/perspective.
+- sketch-to-render — drawing/line art to photoreal render.
+
+## Shared prompt schema
+
+Use the following labeled spec as shared prompt scaffolding for both top-level modes:
+
+```text
+Use case: <taxonomy slug>
+Asset type: <where the asset will be used>
+Primary request: <user's main prompt>
+Input images: <Image 1: role; Image 2: role> (optional)
+Scene/backdrop: <environment>
+Subject: <main subject>
+Style/medium: <photo/illustration/3D/etc>
+Composition/framing: <wide/close/top-down; placement>
+Lighting/mood: <lighting + mood>
+Color palette: <palette notes>
+Materials/textures: <surface details>
+Text (verbatim): "<exact text>"
+Constraints: <must keep/must avoid>
+Avoid: <negative constraints>
+```
+
+Notes:
+- `Asset type` and `Input images` are prompt scaffolding, not dedicated CLI flags.
+- `Scene/backdrop` refers to the visual setting. It is not the same as the fallback CLI `background` parameter, which controls output transparency behavior.
+- Fallback-only execution notes such as `Quality:`, `Input fidelity:`, masks, output format, and output paths belong in the CLI path only. Do not treat them as built-in `image_gen` tool arguments.
+
+Augmentation rules:
+- Keep it short.
+- Add only the details needed to improve the prompt materially.
+- For edits, explicitly list invariants (`change only X; keep Y unchanged`).
+- If any critical detail is missing and blocks success, ask a question; otherwise proceed.
+
+## Examples
+
+### Generation example (hero image)
+```text
+Use case: product-mockup
+Asset type: landing page hero
+Primary request: a minimal hero image of a ceramic coffee mug
+Style/medium: clean product photography
+Composition/framing: wide composition with usable negative space for page copy if needed
+Lighting/mood: soft studio lighting
+Constraints: no logos, no text, no watermark
+```
+
+### Edit example (invariants)
+```text
+Use case: precise-object-edit
+Asset type: product photo background replacement
+Primary request: replace only the background with a warm sunset gradient
+Constraints: change only the background; keep the product and its edges unchanged; no text; no watermark
+```
+
+## Prompting best practices
+- Structure prompt as scene/backdrop -> subject -> details -> constraints.
+- Include intended use (ad, UI mock, infographic) to set the mode and polish level.
+- Use camera/composition language for photorealism.
+- Only use SVG/vector stand-ins when the user explicitly asked for vector output or a non-image placeholder.
+- Quote exact text and specify typography + placement.
+- For tricky words, spell them letter-by-letter and require verbatim rendering.
+- For multi-image inputs, reference images by index and describe how they should be used.
+- For edits, repeat invariants every iteration to reduce drift.
+- Iterate with single-change follow-ups.
+- If the prompt is generic, add only the extra detail that will materially help.
+- If the prompt is already detailed, normalize it instead of expanding it.
+- For CLI fallback only, see `references/cli.md` and `references/image-api.md` for model, `quality`, `input_fidelity`, masks, output format, and output-path guidance.
+- For transparent images, ask built-in `image_gen` for actual transparency and preserve its alpha.
+
+More principles shared by both modes: `references/prompting.md`.
+Copy/paste specs shared by both modes: `references/sample-prompts.md`.
+
+## Guidance by asset type
+Asset-type templates (website assets, game assets, wireframes, logo) are consolidated in `references/sample-prompts.md`.
+
+## gpt-image-2 guidance for CLI fallback
+
+The fallback CLI defaults to `gpt-image-2`.
+
+- Use `gpt-image-2` for new CLI/API workflows unless the user confirms a different model.
+- CLI `gpt-image-2` does not support `background=transparent`; ask before using `gpt-image-1.5` unless the user explicitly requested that model.
+- `gpt-image-2` always uses high fidelity for image inputs; do not set `input_fidelity` with this model.
+- `gpt-image-2` supports `quality` values `low`, `medium`, `high`, and `auto`.
+- Use `quality low` for fast drafts, thumbnails, and quick iterations. Use `medium`, `high`, or `auto` for final assets, dense text, diagrams, identity-sensitive edits, or high-resolution outputs.
+- Square images are typically fastest to generate. Use `1024x1024` for fast square drafts.
+- If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.
+- `gpt-image-2` size may be `auto` or `WIDTHxHEIGHT` if all constraints hold: max edge `<= 3840px`, both edges multiples of `16px`, long-to-short ratio `<= 3:1`, total pixels between `655,360` and `8,294,400`.
+
+Popular `gpt-image-2` sizes:
+- `1024x1024` square
+- `1536x1024` landscape
+- `1024x1536` portrait
+- `2048x2048` 2K square
+- `2048x1152` 2K landscape
+- `3840x2160` 4K landscape
+- `2160x3840` 4K portrait
+- `auto`
+
+## Fallback CLI mode only
+
+### Temp and output conventions
+These conventions apply only to the CLI fallback. They do not describe built-in `image_gen` output behavior.
+- Use `tmp/imagegen/` for intermediate files (for example JSONL batches); delete them when done.
+- Write final artifacts under `output/imagegen/`.
+- Use `--out` or `--out-dir` to control output paths; keep filenames stable and descriptive.
+
+### Dependencies
+Prefer `uv` for dependency management in this repo.
+
+Required Python package:
+```bash
+uv pip install openai
+```
+
+Optional for image inspection and downscaling:
+```bash
+uv pip install pillow
+```
+
+Portability note:
+- If you are using the installed skill outside this repo, install dependencies into that environment with its package manager.
+- In uv-managed environments, `uv pip install ...` remains the preferred path.
+
+### Environment
+- `OPENAI_API_KEY` must be set for live API calls.
+- Do not ask the user for `OPENAI_API_KEY` when using the built-in `image_gen` tool.
+- Never ask the user to paste the full key in chat. Ask them to set it locally and confirm when ready.
+
+If the key is missing, give the user these steps:
+1. Create an API key in the OpenAI platform UI: https://platform.openai.com/api-keys
+2. Set `OPENAI_API_KEY` as an environment variable in their system.
+3. Offer to guide them through setting the environment variable for their OS/shell if needed.
+
+If installation is not possible in this environment, tell the user which dependency is missing and how to install it into their active environment.
+
+### Script-mode notes
+- CLI commands + examples: `references/cli.md`
+- API parameter quick reference: `references/image-api.md`
+- Network approvals / sandbox settings for CLI mode: `references/codex-network.md`
+
+## Reference map
+- `references/prompting.md`: shared prompting principles for both modes.
+- `references/sample-prompts.md`: shared copy/paste prompt recipes for both modes.
+- `references/cli.md`: fallback-only CLI usage via `scripts/image_gen.py`.
+- `references/image-api.md`: fallback-only API/CLI parameter reference.
+- `references/codex-network.md`: fallback-only network/sandbox troubleshooting for CLI mode.
+- `scripts/image_gen.py`: fallback-only CLI implementation. Use only when the user explicitly chooses or confirms CLI mode.
+
+exec
+/bin/bash -lc "sed -n '1066,1250p' PLAN.md; sed -n '848,905p' SCHEMA.md; ls -ld /mnt/data; python -c 'import PIL,numpy,scipy'" in /home/hatch/workspace/hz-i11-assets
+ exited 127 in 0ms:
+## v12 変更 (2026-12-06、品質ループ第11回 — 手触り＋敵の種類 Ver 2.3.0)
+
+- 一次入力は小浜の選択（2026-12-06、Issue #17）: 「手触り＋敵の種類でいく」。
+  第10回終了時点の正直スコアは約86で、最低軸は手触り78（暫定）と
+  コンテンツ84。本回はこの2軸を直接上げる。
+- 土台の扱い: Ver 2.2.1（ボイス差し替え）の上に積む。v11 までの全名前空間
+  （曲線/武器/パッシブ/シナジー/噴水/極み/共鳴/奥義/メタ/セーブ v1/
+  フィールド）は凍結。v12 の追加は新名前空間 `juice`（手触り定数）と
+  `enemies` への新規4種の追加に限る。data-baseline-v7 の差分ガードは
+  v10/v11 と同じ方式で、新規分（juice と新規敵キー）を除外リストに
+  明示追加してから旧分ゼロドリフトを維持する。
+- バランスガード: 通常0メタのテレメトリ帯は v10/v11 の T0 帯をそのまま
+  維持する。調整レバーは **スポーン組成（置換ロールの確率）と新規敵の
+  数値のみ**。既存の武器/パッシブ/敵/曲線/ギミックの数値は触らない。
+- 設計柱との対応: 手触り→柱1（薙ぎ倒す爽快感の質そのもの）、
+  敵の種類→柱1+3（動きの文法を増やし、工房の地形と絡ませる）。
+
+### スコープ (v12) — 数値の正本は SCHEMA「(v12)」各節
+A. 手触り (juice):
+   1. ヒットストップの階層化: v1 の「全撃破 40ms・ゴーレム/ボス 80ms」
+      （DATA.feel.killStop/golemStop）は **v12 で置き換える設計判断**として
+      廃止し、エリート撃破 50ms / 奥義発動 40ms のみにする。通常敵の
+      撃破では止めない（テンポ優先、柱1）。ボス/中ボス撃破は既存の
+      スローモーションが担う。DATA.feel の値自体は v7 スナップショット
+      整合のため残置し、参照を juice.hitStop へ移すことをここに記録する
+      （maxStop のクランプは feel.maxStop を継続使用）。
+   2. 画面シェイクのイベント別振幅: 被弾 4px（既存 feel.shake）/
+      エリート撃破 3px / ボス撃破 10px / 窯噴火 6px（プレイヤーが
+      半径 340px 以内のとき）/ 奥義発動 3px。shakeWorld の既存経路を使う。
+   3. 撃破バーストのサイズ別スケール: 敵半径で 小/中/大 に分け、
+      星の数と初速を juice.burstScale で変える。プール上限は不変。
+   4. ダメージ数字: 出現時にスケールイン（0.6→1.0、0.08秒）。
+      ダメージ ≥40 は「大ヒット」として金色＋拡大フォントで表示する
+      （クリティカルという仕組みは追加しない。表示のみ）。
+   5. 拾い心地: 吸引範囲内のジェムに加速カーブ（中心に近いほど速い、
+      dustSpeed→attractedSpeed を距離で補間）。回収 SE は 1.0秒窓内の
+      連続回収でピッチが半音ずつ上がるラダー（最大8段、窓を過ぎたら
+      リセット）。ラダーは audio.js 側の状態で持ち、sim に影響しない。
+   6. 低HP: 既存ビネットのパルス周期に同期する心拍 SE を追加する
+      （HP が presentation.lowHp 未満の間だけ、2連の低音サンプ）。
+      ミュート/ボイス設定とは独立にマスターミュートで止まる。
+   7. 被弾フィードバック: 既存の赤フラッシュに加え、無敵時間中の
+      プレイヤー点滅（juice.invulnBlink）を明瞭化する。
+   8. 奥義パンチ: 発動時に既存スロー機構で 0.25秒・0.3倍の
+      スローモーションを重ねる（カットインと併用。ボス撃破スローと
+      重なったら長い方を優先）。
+   9. バイブレーション: navigator.vibrate を被弾 [30] / ボス撃破
+      [50,30,50] で使う。ガード条件: save.settings.vibrate が true、
+      navigator.vibrate が存在する、ページが可視。設定はセーブ形式
+      v1 のまま settings に vibrate を追加する後方互換拡張とし、
+      キーが欠けた旧セーブは既定 true で読み込む（移行・検証・
+      セッターは voice と対称に扱う）。トグルは ?demo とタイトルの
+      設定並びに置く（タイトルはボイスボタンの隣に小さく追加）。
+B. 敵の種類（数値の正本は SCHEMA「敵 (v12)」）:
+   1. **charger 堅焼きダッシュ**: 通常追尾→射程 340px で予告 0.6秒
+      （点滅＋減速停止）→ 予告終了時点のプレイヤー位置へ 300px/s で
+      0.55秒直進→反動 1.6秒。ダッシュは障害物のスライド解決で
+      止まり、当たったら 0.3秒スタンする（地形が盾になる v11 の
+      世界観を敵の文法にも広げる）。
+   2. **spitter 醤油だれ壺**: プレイヤーとの距離を 220〜300px に
+      保ち（近いと下がり、遠いと詰め、中間は横移動）、2.4秒ごとに
+      醤油弾（敵弾プール共用、障害物に遮られる）を吐く。
+   3. **splitgolem 三つ割りゴーレム**: 遅くて硬い。撃破で小ゴーレム
+      (minigolem) 3体に分裂する。既存 split（スライム→速いミニ）とは
+      「子が遅くて硬い」点で文法を分ける。minigolem は分裂しない。
+      minigolem の見た目は enemy-golem の縮小＋色調で流用する
+      （v8 の split/mini 流用方式の継承。新規生成は3種のみ）。
+   4. 盾型（正面軽減）は **任意枠** とする: 上記3種の統合とテレメトリ
+      調整が3ラウンド以内に収まった場合のみ追加を検討し、入れない
+      判断も記録してよい（スコープ保護のための事前決定）。
+   - スポーン統合: 既存の置換ロール方式を継承する。slime ロール→
+     charger 12% を先に判定し、外れたら既存 split 18%。golem ロール→
+     splitgolem 18%、外れたら spitter 22%。enemyIds の均等抽選には
+     入れない（組成を確率だけで調整できるようにするため）。
+   - エリートイベント（180秒）は従来通りゴーレム固定とする
+     （新種のエリート化は本回やらない。判断として記録）。
+   - 新規スプライト3種は Codex GPT 生成（既存のマゼンタキーイング
+     パイプライン、原画は assets/src/）。単枚スプライトのため
+     sheet-check の対象は歩行シートのみとし、単枚は寸法/alpha の
+     簡易チェック＋スクショ目視で担保する。
+C. ?demo 追加: 新敵4種のスポーンボタン、手触り検証（被弾シミュレーション/
+   低HP化/シェイク・ヒットストップ・心拍・バイブレーションのトグル、
+   バイブレーションは設定にも書く）。
+D. feel チェックリスト（スクショ/デモで評価し .logs に残す）:
+   charger 予告の点滅が電話幅で読める / ダッシュが障害物で止まる /
+   spitter の弾が木箱に遮られる / 分裂の瞬間が分かる / 低HP の
+   ビネット＋心拍 / 奥義スローの重なりが煩くない / 大ヒット数字が
+   読める / 敵が密集しても演出過多で見えなくならない。
+
+### 事前登録する数値目標 (v12 — 結果を見る前に固定)
+**テレメトリ**（play-bot 30ラン、シード固定。ボット方針は変更しない）:
+- T0（0メタ・通常）: v10/v11 の帯をそのまま再現 — クリア率 68〜92%、
+  死亡時刻中央値 ≥265秒、240秒敵数中央値 68〜95、ボス撃破率 64〜90%、
+  ボス撃破時間中央値 34〜58秒、Lv10 到達中央値 112〜150秒、
+  初進化中央値 148〜198秒。帯を出たら組成確率と新規敵数値のみで
+  調整する（最大3ラウンド）。
+- Tendless12（0メタ・エンドレス）: 生存中央値 ≥800秒、
+  DPS 中央値 @600 ≥ 4,976、DPS @900 > DPS @600。
+- Tmax（フルメタ・通常）: クリア率 ≤97%（構造的に未達が続く項目だが
+  目標は書き換えない）、ボス撃破時間中央値 ≥20秒（床）。
+- Teconomy12: 星屑中央値 M''' を実測して報告。工房ツリー総額 18,286 が
+  [12M''', 20M'''] に入ること。帯外なら単一係数で1回だけ再スケール。
+
+**性能**（perf-profile、同一セッション・単独・逐次 A/B。
+pristine = Ver 2.2.1 の worktree）:
+- 代表 p95 ≤ pristine の同セッション p95（非悪化）。
+- 最大密度 p95 ≤ pristine の同セッション p95（非悪化）。
+- 敵の同時上限（400）とシナリオのダミー数は減らさない。
+- 絶対値は参考として併記する（VM スロットルの分散が支配的なため、
+  合否は同一セッション相対比較を正とする。第10回と同じ扱い）。
+
+### ファイル所有マップ (v12 — 逐次統合)
+| WS | 所有ファイル | 備考 |
+|---|---|---|
+| WS-CORE | `js/data.js`（juice 追加＋enemies 新規4種のみ。旧分は凍結）, `js/simulation.js`, `js/selftest.js`, `js/save.js`（settings.vibrate の後方互換追加のみ） | 新敵の行動状態は enemy オブジェクトに持ち、固定ステップで進める |
+| WS-FX/UI | `js/scenes/WorldView.js`, `js/scenes/UIScene.js`, `js/scenes/GameScene.js`（ハプティクス消費）, `js/scenes/DemoPanel.js`, `js/scenes/BootScene.js`（新規テクスチャ登録）, `js/audio.js`（ピッチラダー/心拍 SE）, `js/scenes/TitleScene.js`（バイブレーション設定トグル） | sim の公開状態を読むだけ |
+| WS-ASSETS | `assets/`（新規: enemy-charger/spitter/splitgolem の原画 `assets/src/` と出荷 webp） | imagegen は公式 Codex |
+| 統合 | `tests/regression.mjs`（v12 節の追加＋ガード除外の明示）, `CHANGELOG.md` | 統合ランが全体を通す |
+| 凍結 | `tests/data-baseline-v7.json`, `lib/`, `tools/play-bot.mjs`（方針変更なし） | |
+
+インターフェース契約:
+- sim が公開する手触りイベント: `world.haptics`（Set。"hurt" / "boss" を
+  sim が積み、GameScene が消費して navigator.vibrate を呼ぶ。
+  soundEvents とは分ける）。シェイクは既存 world.shake/shakeAmplitude。
+- 新敵の行動状態: enemy.charge = {phase, timer, dx, dy} 等を種別ごとに
+  持ち、render は enemy.type と位相を読んで点滅等を描く（新規の
+  render→sim 書き込みはしない）。
+- セーブ: settings の正規化は load 時に行い、vibrate が欠けた旧データは
+  {voice, vibrate:true} に揃える。version は 1 のまま変えない。
+
+### Definition of Done (v12)
+- [ ] PLAN v12 / SCHEMA v12 がコードに先行している
+- [ ] テレメトリ T0 / Tendless12 / Tmax / Teconomy12 の達成可否が数値で示される
+- [ ] 回帰テスト ALL PASS（ヒットストップ階層/シェイク発火回数/
+      バイブレーションのガード/charger の予告→突進→障害物停止/
+      splitgolem の分裂数/spitter の距離維持と弾の遮蔽/
+      ジェム加速/2.2.x セーブ互換を追加し、v7 差分ガードは
+      新規分を明示除外してゼロドリフト）
+- [ ] ?selftest 不変条件 ALL PASS（新敵の出現時刻/障害物非侵入/
+      ヒットストップ上限を追加）
+- [ ] ?demo に新敵スポーンと手触り検証の操作がある
+- [ ] perf-profile: 代表/最大密度が同一セッション A/B で照合される
+- [ ] GPT 独立レビュー（演出過多の監査＋新規敵の公平性＋セーブ互換を含む）
+      通過、実在指摘は修正
+- [ ] QA チェックリスト（第9回の集合＋旧セーブ移行＋バイブレーション
+      非対応環境）を実施し .logs に残す
+- [ ] スクショ: charger 予告/突進、spitter と遮蔽、分裂の瞬間、
+      低HP、奥義パンチを確認（feel チェックリスト）
+- [ ] CHANGELOG に Ver 2.3.0、タイトル画面のバージョン表記を 2.3.0 に
+- [ ] Pages 公開＋ライブバイト照合、コミット author の API 確認
+- [ ] 開発ログ投稿パッケージ（Mastodon 文＋X スレッド文＋ベスト
+      スクショ）を報告に含める
+- [ ] 手触り軸のスコアは小浜の iPhone 実プレイまで暫定と明記する
+
+### リスク登録簿 (v12)
+| リスク | 緩和 | フォールバック（事前決定） |
+|---|---|---|
+| ヒットストップ削減で爽快感がむしろ落ちる | エリート/奥義に絞って残し、feel チェックリストで確認 | juice.hitStop に golem 撃破 30ms を足す判断を記録して実施 |
+| 新敵の突進/敵弾で T0 帯が崩れる | 調整レバーは組成確率と新敵数値のみ。事前登録帯で検証 | 確率を下げて再測（最大3R）。それでも帯外なら正直に報告 |
+| charger が障害物に挟まって詰まる | ダッシュ終了条件（変位なし検出）＋スタン明けは通常追尾。selftest で非侵入を守る | 予告中に方向を再ロックしない仕様を維持し、詰まりはボット側でなく sim 側で解消 |
+| spitter の弾で敵弾プールが枯渇する | 発射間隔と同時存在はプール上限 96 の既存規則に従う | 発射間隔を延ばす（新敵数値の範囲で調整可） |
+| 演出過多で画面が見えなくなる | GPT レビューに演出過多の監査を明示的に入れる。密度 LOD/ガバナーは既存 | 個別エフェクトの juice 定数を弱める（記録する） |
+| settings 拡張で旧セーブが壊れる | load 時正規化＋回帰で旧形式 JSON の往復を検証。version は上げない | 正規化で救えない形式は従来の破損退避フローに乗せる |
+| ジェム加速で回収ペースが変わり帯が動く | 平均速度が従来と大きく変わらない補間式にする。T0 で検証 | 補間を弱める（juice 側の定数で調整し記録） |
+## 敵 (v12) — 品質ループ第11回で追加（この節が新規敵の正本）
+
+### 新規敵一覧 (enemies.<id>)
+| id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 半径 | 出現 |
+|---|---|---|---|---|---|---|---|
+| charger | 堅焼きダッシュ | 26 | 64 | 10 | 2 | 14 | 70秒〜 (slime 置換) |
+| spitter | 醤油だれ壺 | 34 | 42 | 8 | 3 | 16 | 160秒〜 (golem 置換) |
+| splitgolem | 三つ割りゴーレム | 95 | 30 | 14 | 4 | 20 | 130秒〜 (golem 置換) |
+| minigolem | 小ゴーレム | 24 | 36 | 10 | 1 | 12 | 分裂からのみ |
+
+- 表示サイズ: charger 46px / spitter 50px / splitgolem 66px /
+  minigolem は enemy-golem テクスチャを半径比で縮小表示する。
+- スポーン置換ロール（通常スポーンの抽選で、enemyIds の均等抽選の後）:
+  - type が slime なら: charger.chance = 0.12 で charger に置換。
+    外れた場合のみ既存の split 置換 (0.18) を判定する。
+  - type が golem なら: splitgolem.chance = 0.18 で splitgolem に置換。
+    外れた場合のみ spitter.chance = 0.22 で spitter に置換する。
+  - 置換は通常スポーンのみ。イベント/ボス系の直接スポーンには適用しない。
+
+### charger の行動 (enemies.charger)
+| 項目 | 値 |
+|---|---|
+| 予告入り | プレイヤーとの距離 ≤ 340px かつ反動が明けているとき |
+| 予告 (windup) | 0.6秒。その間は移動しない。本体が点滅する (8Hz、白フラッシュ変種) |
+| 突進 (dash) | 予告終了時点のプレイヤー位置へ方向を固定し 300px/s で 0.55秒 |
+| 突進の終了 | 時間切れ、または障害物のスライド解決で実変位がほぼ止まったとき → スタン 0.3秒 |
+| 反動 (rest) | 1.6秒。通常速度の 40% で追尾 |
+- 突進中も接触ダメージと被弾は通常規則。障害物・ワールド端で
+  止まるのは移動解決の結果であり、すり抜けはしない。
+
+### spitter の行動 (enemies.spitter)
+| 項目 | 値 |
+|---|---|
+| 距離維持 | プレイヤーとの距離 < 220 で離れ、> 300 で詰め、その間は横移動（方向はスポーン順の偶奇で固定） |
+| 発射間隔 | 2.4秒（初回は出現から 1.2秒後） |
+| 発射条件 | プレイヤーとの距離 ≤ 460px |
+| 醤油弾 | 速度 175px/s、半径 7、ダメージ 9、寿命 3.0秒。敵弾プール (limits.enemyShots = 96) を共用し、障害物に当たると消滅する（v11 の敵弾遮蔽規則） |
+- 弾の向きは発射時点のプレイヤー位置への直線。誘導なし。
+
+### splitgolem / minigolem (enemies.splitgolem)
+- splitgolem は撃破時に minigolem を 3体、撃破位置から半径 16px の
+  等角度に出現させる（敵プールに空きがない場合は出現しない）。
+  minigolem は分裂しない。撃破クレジット・星屑は通常経路を通す。
+
+### 不変条件 (v12 で追加 — テストで守る)
+- (v12) charger は windup を経ずに dash 速度にならない。dash 中の
+  方向は変わらない。いかなるフレームでも charger は固体障害物の
+  AABB 内部に入らない。
+- (v12) splitgolem の撃破で生まれる minigolem は最大3体。
+  minigolem からは何も生まれない。
+- (v12) spitter は静止したプレイヤーに対して、距離 200〜320px の
+  帯から長時間 (5秒) 逸脱しない。spitter の弾は障害物と交差しない。
+- (v12) ヒットストップは feel.maxStop を超えない。通常敵の撃破では
+  hitStop が増えない。
+- (v12) settings.vibrate が欠けた v1 セーブは vibrate=true で
+  読み込まれ、保存往復で他のフィールドが欠落しない。
+ls: cannot access '/mnt/data': No such file or directory
+/bin/bash: line 1: python: command not found
+
+codex
+堅焼きダッシュと醤油だれ壺の原画が生成できました。三つ割りゴーレムの生成後、3枚を透過処理して出荷ファイルを検査します。
+exec
+/bin/bash -lc "ls -l /home/hatch/.codex/generated_images/01a24a1e-eff0-7560-b7aa-dfbe2efb9660; python3 -c 'import PIL,numpy,scipy'; rg -n '250|distance_transform' .prompts tools | head -35; command -v chromium; ls -a" in /home/hatch/workspace/hz-i11-assets
+ succeeded in 733ms:
+total 4128
+-rw-rw---- 1 root nogroup 1394437 Dec  6 06:52 exec-2393a210-6888-4aa0-b31b-2461c37d1978.png
+-rw-rw---- 1 root nogroup 1391506 Dec  6 06:52 exec-abcf577f-bd99-49ae-8ed8-46e57ac1eaee.png
+-rw-rw---- 1 root nogroup 1435529 Dec  6 06:52 exec-f7c1ad93-4b31-443e-b39a-5c0a5b43f7a5.png
+tools/loop-process.mjs:72:export const bandEdges = [20, 250, 2000, 8000, SAMPLE_RATE / 2];
+tools/audio-analyze.mjs:181:    const band = meanHz < 250 ? 'bass' : meanHz < 2000 ? 'mid' : meanHz <= 8000 ? 'high' : 'sparkle';
+.prompts/11-assets-content-run.md:41:    distance = np.linalg.norm(rgb - [250, 7, 249], axis=2)
+.prompts/11-assets-content-run.md:57:    y, x = ndimage.distance_transform_edt(~core, return_distances=False, return_indices=True)
+.prompts/27-ws1-audio-q6.md:61:- 250ms 間引きで、プレイヤー近傍（半径 320px）の生存敵数を数え、
+.prompts/26-instruments-q6.md:38:    ランプの時間平均で代表させ、帯域 bass <250 / mid 250–2000 / high 2k–8k /
+.prompts/47-core-v9.md:29:  armor:{name:"工房エプロン", max:4, per:0.94, costs:[250,500,800,1150]},
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+
+exec
+/bin/bash -lc "sed -n '30,85p' .prompts/11-assets-content-run.md; ls /opt; ls -d /tmp/*chrom* ~/.cache/ms-playwright/* 2>/dev/null; node -v" in /home/hatch/workspace/hz-i11-assets
+ succeeded in 51ms:
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+for name, source in zip(("enemy-boss", "enemy-crow", "item-onigiri"), argv[1:], strict=True):
+    original = Path("assets/src") / f"{name}.png"
+    copyfile(source, original)
+    with Image.open(original) as image:
+        print(original, image.size, original.stat().st_size, flush=True)
+        rgb = np.array(image.convert("RGB"), dtype=np.float32)
+
+    distance = np.linalg.norm(rgb - [250, 7, 249], axis=2)
+    labels, _ = ndimage.label(distance > 52)
+    counts = np.bincount(labels.ravel())
+    counts[0] = 0
+    main = counts.argmax()
+    subject = labels == main
+    if name == "item-onigiri":
+        # The steam is a separate shape above the rice ball.
+        counts[main] = 0
+        subject |= labels == counts.argmax()
+    core = ndimage.binary_erosion(subject, iterations=2)
+    edge = ndimage.binary_dilation(subject, iterations=2) & ~core & (distance > 28)
+    alpha = core.astype(float)
+    alpha[edge] = np.clip((distance[edge] - 28) / 100, 0, 1)
+
+    # Replace magenta-contaminated edges with the nearest clean interior color.
+    y, x = ndimage.distance_transform_edt(~core, return_distances=False, return_indices=True)
+    rgb[edge] = rgb[y[edge], x[edge]]
+    rgba = Image.fromarray(np.dstack([rgb, alpha * 255]).astype("uint8"))
+    rgba = rgba.crop(rgba.getbbox())
+    rgba.thumbnail((256, 256), Image.Resampling.LANCZOS)
+    png = Path("/tmp") / f"hoshikuzu-v3-{name}.png"
+    rgba.save(png)
+    output = Path("assets") / f"{name}.webp"
+    with Image.open(png) as transparent:
+        transparent.save(output, quality=85, method=6)
+    print(output, rgba.size, output.stat().st_size, flush=True)
+```
+hatch
+hatch-image
+hatch-private
+meta-chromium
+muse
+/tmp/org.chromium.Chromium.7GoYlb
+/tmp/org.chromium.Chromium.VI2K2u
+v24.22.1
+
+exec
+/bin/bash -lc 'work=$(mktemp -d /tmp/hz-v12-assets.XXXXXX)
+sed -n '"'/"'^import numpy as np$/,/''^'"\\x60\\x60\\x60"'$/p'"' .prompts/11-assets-content-run.md | head -n -1 | sed 's/\"enemy-boss\", \"enemy-crow\", \"item-onigiri\"/\"enemy-charger\", \"enemy-spitter\", \"enemy-splitgolem\"/; /    if name == \"item-onigiri\":/,+3d; s/hoshikuzu-v3/hoshikuzu-v12/' > \""'$work/body.py"
+{ printf '"'from pathlib import Path\\nfrom shutil import copyfile\\nfrom sys import argv\\n'; cat \""'$work/body.py"; } > "$work/key.py"
+session=/home/hatch/.codex/generated_images/01a24a1e-eff0-7560-b7aa-dfbe2efb9660
+python3 "$work/key.py" "$session/exec-2393a210-6888-4aa0-b31b-2461c37d1978.png" "$session/exec-f7c1ad93-4b31-443e-b39a-5c0a5b43f7a5.png" "$session/exec-abcf577f-bd99-49ae-8ed8-46e57ac1eaee.png"
+ls /opt/meta-chromium
+git status --short' in /home/hatch/workspace/hz-i11-assets
+ succeeded in 8735ms:
+assets/src/enemy-charger.png (1254, 1254) 1394437
+assets/enemy-charger.webp (256, 181) 13394
+assets/src/enemy-spitter.png (1254, 1254) 1435529
+assets/enemy-spitter.webp (256, 226) 14622
+assets/src/enemy-splitgolem.png (1254, 1254) 1391506
+assets/enemy-splitgolem.webp (256, 193) 14540
+MANIFEST.json
+README.md
+chrome
+chrome_100_percent.pak
+chrome_200_percent.pak
+chrome_crashpad_handler
+icudtl.dat
+libEGL.so
+libGLESv2.so
+libGLESv2_test.so
+libvk_swiftshader.so
+libvulkan.so.1
+locales
+resources.pak
+snapshot_blob.bin
+v8_context_snapshot.bin
+vk_swiftshader_icd.json
+?? assets/enemy-charger.webp
+?? assets/enemy-spitter.webp
+?? assets/enemy-splitgolem.webp
+?? assets/src/enemy-charger.png
+?? assets/src/enemy-spitter.png
+?? assets/src/enemy-splitgolem.png
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from PIL import Image
+import numpy as np
+from pathlib import Path
+from scipy import ndimage
+names=['charger','spitter','splitgolem']
+for name,size in zip(names,[(256,181),(256,226),(256,193)]):
+    path=Path(f'assets/enemy-{name}.webp')
+    im=Image.open(path)
+    a=np.array(im.getchannel('A'))
+    c=a[np.ix_([0,-1],[0,-1])].ravel()
+    assert im.size==size and not c.any() and .25<(a>0).mean()<.9
+    raw=np.array(Image.open(f'assets/src/enemy-{name}.png').convert('RGB'))
+    bg=raw[:60,:,:].reshape(-1,3)
+    print(name, im.size, path.stat().st_size, c.tolist(), *(round(x*100,2) for x in [(a>0).mean(),(a==255).mean(),a.mean()/255]), 'raw top RGB median', np.median(bg,axis=0), 'exact chroma', (bg==[255,0,255]).all(axis=1).mean())
+    assert len(np.unique(ndimage.label(a>=128)[0]))==2
+PY
+rg -n 'selftest|demo' index.html | head -25
+ls -l /opt/meta-chromium/chrome
+find /tmp -maxdepth 3 -iname '*playwright*' | head
+git diff --stat" in /home/hatch/workspace/hz-i11-assets
+ succeeded in 912ms:
+charger (256, 181) 13394 [0, 0, 0, 0] 63.19 55.94 59.66 raw top RGB median [252.   4. 250.] exact chroma 0.0
+spitter (256, 226) 14622 [0, 0, 0, 0] 66.73 62.03 64.53 raw top RGB median [251.   5. 251.] exact chroma 0.0
+splitgolem (256, 193) 14540 [0, 0, 0, 0] 74.42 68.78 71.92 raw top RGB median [252.   7. 249.] exact chroma 0.0
+67:<script src="js/selftest.js"></script>
+-rwxr-xr-x 1 nobody nogroup 309247200 Jan  1  1970 /opt/meta-chromium/chrome
+find: ‘/tmp/codex-daemon-0’: Permission denied
+
+exec
+/bin/bash -lc "rg -n 'selftest|DEMO' js/main.js js/selftest.js | tail -20; /opt/meta-chromium/chrome --headless --no-sandbox --disable-dev-shm-usage --user-data-dir="'$(mktemp -d) --allow-file-access-from-files --enable-logging=stderr --virtual-time-budget=4000 --dump-dom "file://$PWD/index.html?selftest" >/tmp/hz-v12-selftest.dom 2>/tmp/hz-v12-selftest.log' in /home/hatch/workspace/hz-i11-assets
+ exited 13 in 738ms:
+js/main.js:37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/selftest.js:119:    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+js/selftest.js:615:    const world = fixture(selftestRandom());
+js/selftest.js:1085:    const world = createGame(width,height,H.selftestRandom(),{},options);
+
+exec
+/bin/bash -lc '/opt/meta-chromium/chrome --headless --no-sandbox --disable-dev-shm-usage --user-data-dir=$(mktemp -d) --allow-file-access-from-files --enable-logging=stderr --virtual-time-budget=4000 --dump-dom "file://$PWD/index.html?demo" >/tmp/hz-v12-demo.dom 2>/tmp/hz-v12-demo.log
+rg -n '"'ALL PASS|FAIL|Uncaught|CONSOLE|canvas' /tmp/hz-v12-{selftest,demo}.{log,dom} | cut -c1-275" in /home/hatch/workspace/hz-i11-assets
+ succeeded in 188ms:
+exec
+/bin/bash -lc "head -c 1200 /tmp/hz-v12-selftest.log; command -v google-chrome; ls /opt/hatch; rg -n '__|selftest' js/main.js | head -30" in /home/hatch/workspace/hz-i11-assets
+ succeeded in 347ms:
+[1206/065328.510835:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+assets
+bin
+connectors
+prompts
+runtime-cell
+skills
+workflow-skills
+14:window.__hoshikuzuDebug = Object.freeze({
+37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+
+codex
+WebP 3枚の四隅はすべて alpha 0 でした。原画の背景は生成時に指定した #FF00FF からわずかにずれていたため、原画はそのまま保存し、従来の色距離で透過処理しました。実ブラウザ確認には cloud-desktop スキルを使います。
+exec
+/bin/bash -lc 'cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md' in /home/hatch/workspace/hz-i11-assets
+ succeeded in 1024ms:
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+apply patch
+patch: completed
+/home/hatch/workspace/hz-i11-assets/.prompts/77-assets-v12-run.md
+diff --git a/.prompts/77-assets-v12-run.md b/.prompts/77-assets-v12-run.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..3241bf36b0bd94e09da19222660bcf31b1f8b4cd
+--- /dev/null
++++ b/.prompts/77-assets-v12-run.md
+@@ -0,0 +1,17 @@
++# 指示書 77 — v12 新規敵スプライト生成記録
++
++Codex 内蔵 imagegen で各1回生成。共通参照は `assets/src/enemy-slime.png` と `assets/src/enemy-golem.png`。
++
++## 堅焼きダッシュ
++
++> Use case: stylized-concept. Create one new single-frame Japanese game enemy sprite. Use both attached sprites as style references only, including their bold outlines and compact proportions. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark. Center the full character with clear margin on every edge. Entire background must be one perfectly flat solid RGB #FF00FF, with no shadows, gradient, texture or scenery. Subject: Katayaki Dash, an anthropomorphic hard round Japanese rice cracker with a dark toasted-brown disk-shaped body, a determined angry face, a sage-green hachimaki, and tiny limbs in a side-facing running pose with a slight forward lean. Show momentum through its stance and trailing headband ends. No separate speed marks.
++
++## 醤油だれ壺
++
++> Use case: stylized-concept. Create one new single-frame Japanese game enemy sprite. Use both attached sprites as style references only, including their bold outlines and compact proportions. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark. Center the full character with clear margin on every edge. Entire background must be one perfectly flat solid RGB #FF00FF, with no shadows, gradient, texture or scenery. Subject: Soy Sauce Jar, a round ceramic jar character filled with deep brown soy glaze. Its broad open mouth doubles as the jar opening, expressive squint and about to spit, with a small glossy dark soy-sauce projectile visibly peeking out from the mouth and attached to the silhouette. Tiny hands and feet. Simple warm cream and brown glazed pottery with restrained sage accents.
++
++## 三つ割りゴーレム
++
++> Use case: stylized-concept. Create one new single-frame Japanese game enemy sprite. Use both attached sprites as style references only, including their bold outlines and compact proportions. Cute flat Japanese game illustration, thick clean outlines in dark ink brown (#3a2f2a), soft palette: cream #f7f0e1, muted pink #d98a9e, sage green #9caf88, star gold #d9a441. Simple bold shapes, readable when shrunk to 48 pixels. No text, no letters, no watermark. Center the full character with clear margin on every edge. Entire background must be one perfectly flat solid RGB #FF00FF, with no shadows, gradient, texture or scenery. Subject: Three-Split Golem, a small square golden toasted rice-cracker golem from the same family as reference image 2, with a more compact squat silhouette, short stubby arms and legs, and a small sage sash. Three large distinct jagged dark cracks cut into its square body and make the body look about to split into three chunks. Keep the whole character intact and its simple frowning face legible. No scattered fragments.
++
++太い茶色の輪郭とセージ色の装飾が3枚に反映された。ハチマキと走る姿勢、口元の弾、胴の3方向の亀裂を目視確認した。完全な一色 #FF00FF の指定は原画に厳密には反映されず、上端60行の RGB 中央値は順に (252, 4, 250)、(251, 5, 251)、(252, 7, 249) だった。原画はそのままコピーし、既存の距離ベースのキーイングで透過した。
+
+exec
+/bin/bash -lc "git status --short; git diff HEAD --exit-code -- '*.js' '*.mjs' '*.html'; ls -Ld /usr/local/bin/cloud-agent-browser-runtime /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json" in /home/hatch/workspace/hz-i11-assets
+ exited 2 in 1792ms:
+?? .prompts/77-assets-v12-run.md
+?? assets/enemy-charger.webp
+?? assets/enemy-spitter.webp
+?? assets/enemy-splitgolem.webp
+?? assets/src/enemy-charger.png
+?? assets/src/enemy-spitter.png
+?? assets/src/enemy-splitgolem.png
+ls: cannot access '/usr/local/bin/cloud-agent-browser-runtime': No such file or directory
+ls: cannot access '/opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json': No such file or directory
+
+codex
+Issue #17 の敵スプライト3種を `assets/` に配置しました。コードは一切変更していません。コミットもしていません。
+
+| 敵 | 原画のコピー先 | 原画の寸法・容量 | 出荷 WebP | WebP の寸法・容量 | alpha 被覆率 |
+|---|---|---:|---|---:|---:|
+| 堅焼きダッシュ | `assets/src/enemy-charger.png` | 1254×1254 px・1,394,437 B | `assets/enemy-charger.webp` | 256×181 px・13,394 B | 63.19% |
+| 醤油だれ壺 | `assets/src/enemy-spitter.png` | 1254×1254 px・1,435,529 B | `assets/enemy-spitter.webp` | 256×226 px・14,622 B | 66.73% |
+| 三つ割りゴーレム | `assets/src/enemy-splitgolem.png` | 1254×1254 px・1,391,506 B | `assets/enemy-splitgolem.webp` | 256×193 px・14,540 B | 74.42% |
+
+WebP は従来のマゼンタキーイングで処理し、quality 85 で書き出しました。3枚とも四隅の alpha は `[0, 0, 0, 0]` で、被覆率は alpha > 0 の画素の割合です。透過後の3枚を目視でも確認しました。
+
+**セッション側の原画**
+
+- [堅焼きダッシュ](/home/hatch/.codex/generated_images/01a24a1e-eff0-7560-b7aa-dfbe2efb9660/exec-2393a210-6888-4aa0-b31b-2461c37d1978.png)
+- [醤油だれ壺](/home/hatch/.codex/generated_images/01a24a1e-eff0-7560-b7aa-dfbe2efb9660/exec-f7c1ad93-4b31-443e-b39a-5c0a5b43f7a5.png)
+- [三つ割りゴーレム](/home/hatch/.codex/generated_images/01a24a1e-eff0-7560-b7aa-dfbe2efb9660/exec-abcf577f-bd99-49ae-8ed8-46e57ac1eaee.png)
+
+Codex 内蔵 imagegen は各1回で画像を返し、生成エラーはありませんでした。原画の背景は指定の完全な一色 `#FF00FF` からわずかにずれています。原画は無加工で保存し、WebP 側で透過処理しました。使用した指示と結果は [生成記録](/home/hatch/workspace/hz-i11-assets/.prompts/77-assets-v12-run.md) に残しました。
+
+`?demo` と `?selftest` の実ブラウザ確認は、Chromium が `Hatch WebGL domain policy is required for browser startup` で起動できず、未確認です。
+tokens used
+34,142
+Issue #17 の敵スプライト3種を `assets/` に配置しました。コードは一切変更していません。コミットもしていません。
+
+| 敵 | 原画のコピー先 | 原画の寸法・容量 | 出荷 WebP | WebP の寸法・容量 | alpha 被覆率 |
+|---|---|---:|---|---:|---:|
+| 堅焼きダッシュ | `assets/src/enemy-charger.png` | 1254×1254 px・1,394,437 B | `assets/enemy-charger.webp` | 256×181 px・13,394 B | 63.19% |
+| 醤油だれ壺 | `assets/src/enemy-spitter.png` | 1254×1254 px・1,435,529 B | `assets/enemy-spitter.webp` | 256×226 px・14,622 B | 66.73% |
+| 三つ割りゴーレム | `assets/src/enemy-splitgolem.png` | 1254×1254 px・1,391,506 B | `assets/enemy-splitgolem.webp` | 256×193 px・14,540 B | 74.42% |
+
+WebP は従来のマゼンタキーイングで処理し、quality 85 で書き出しました。3枚とも四隅の alpha は `[0, 0, 0, 0]` で、被覆率は alpha > 0 の画素の割合です。透過後の3枚を目視でも確認しました。
+
+**セッション側の原画**
+
+- [堅焼きダッシュ](/home/hatch/.codex/generated_images/01a24a1e-eff0-7560-b7aa-dfbe2efb9660/exec-2393a210-6888-4aa0-b31b-2461c37d1978.png)
+- [醤油だれ壺](/home/hatch/.codex/generated_images/01a24a1e-eff0-7560-b7aa-dfbe2efb9660/exec-f7c1ad93-4b31-443e-b39a-5c0a5b43f7a5.png)
+- [三つ割りゴーレム](/home/hatch/.codex/generated_images/01a24a1e-eff0-7560-b7aa-dfbe2efb9660/exec-abcf577f-bd99-49ae-8ed8-46e57ac1eaee.png)
+
+Codex 内蔵 imagegen は各1回で画像を返し、生成エラーはありませんでした。原画の背景は指定の完全な一色 `#FF00FF` からわずかにずれています。原画は無加工で保存し、WebP 側で透過処理しました。使用した指示と結果は [生成記録](/home/hatch/workspace/hz-i11-assets/.prompts/77-assets-v12-run.md) に残しました。
+
+`?demo` と `?selftest` の実ブラウザ確認は、Chromium が `Hatch WebGL domain policy is required for browser startup` で起動できず、未確認です。

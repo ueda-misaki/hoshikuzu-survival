@@ -1,0 +1,1600 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i11-integ
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a24a7c-4c93-7a42-b248-97576ac9d4ab
+--------
+user
+# Codex 指示書 85 — 経済の単一係数再スケール (Issue #17、品質ループ第11回)
+
+あなたはこのリポジトリの実装者です。統合済みツリーで作業します。
+**コミットしないこと。**
+
+## 背景（Teconomy12 の事前登録ルール）
+最終 T0（通常0メタ30ラン）の星屑中央値 M‴ = 1,597。工房ツリー総額は
+現行 18,286 で、帯 [12×M‴, 20×M‴] = [19,164, 31,940] を下回るため、
+PLAN v12 の規則どおり「単一係数で1回だけ再スケール」を行う。
+
+## 実施内容
+- 工房 (growth) の全ノード価格に単一係数を掛け、各価格は従来の
+  丸め規則（既存の価格生成/表記に合わせる）で整数化する。
+- 係数は 1.05 から 0.01 刻みで試し、丸め後のツリー総額が
+  [12.2×M‴, 13.0×M‴] = [19,483, 20,761] に入る最初の係数を使う。
+  採用した係数と、丸め前後の総額を報告すること。
+- 価格以外の数値（効果量・上限・解放条件）は一切変更しない。
+
+## 同期
+1. 価格の定義ファイル（js/data.js の growth 節と思われる。実際の
+   定義場所を確認して変更する）。
+2. `SCHEMA.md` — growth/経済の該当節の価格表と総額。
+3. `tests/regression.mjs` — 価格や総額を照合しているリテラルがあれば
+   追随させる。
+
+## 検証（実施して報告すること）
+- `node tests/regression.mjs --simulation` が全て PASS すること。
+- 新総額と M‴ 比（総額 / 1,597）を小数2桁で報告すること。
+- git diff のファイル一覧。
+
+## 報告に含めること
+- 採用係数、変更した価格の対応（旧→新の要約でよい）、新総額と比率、
+  検証結果。
+
+codex
+価格の定義と PLAN の再スケール規則を確認し、同期対象を特定します。実ブラウザ検証には cloud-desktop スキルを使います。
+exec
+/bin/bash -lc "git status --short; rg -n '18,286|18286|Teconomy12|19,483' PLAN.md SCHEMA.md tests js; ls -a; cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 0ms:
+SCHEMA.md:649:各価格に係数 1.02 を1回適用し、整数に四捨五入した。全31価格の合計は 18,286。
+PLAN.md:992:  - 調整6の実測 M'' = 1,495.5 に対する帯 [17,946, 29,910] の下限を17下回ったため、全31価格に係数 1.02 を1回適用し、星屑1単位で四捨五入した。新総額 18,286 は帯内。
+PLAN.md:1166:- Teconomy12: 星屑中央値 M''' を実測して報告。工房ツリー総額 18,286 が
+PLAN.md:1198:- [ ] テレメトリ T0 / Tendless12 / Tmax / Teconomy12 の達成可否が数値で示される
+.
+..
+.agents
+.aws
+.codex
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+node_modules
+tests
+tools
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+exec
+/bin/bash -lc "sed -n '1160,1180p' PLAN.md; sed -n '597,660p' SCHEMA.md; rg -n 'growth|price|selftest|demo' js/data.js tests/regression.mjs | tail -75; ls -a .logs .prompts; ls node_modules; ls tools; which chromium google-chrome" in /home/hatch/workspace/hz-i11-integ
+ exited 1 in 0ms:
+  初進化中央値 148〜198秒。帯を出たら組成確率と新規敵数値のみで
+  調整する（最大3ラウンド）。
+- Tendless12（0メタ・エンドレス）: 生存中央値 ≥800秒、
+  DPS 中央値 @600 ≥ 4,976、DPS @900 > DPS @600。
+- Tmax（フルメタ・通常）: クリア率 ≤97%（構造的に未達が続く項目だが
+  目標は書き換えない）、ボス撃破時間中央値 ≥20秒（床）。
+- Teconomy12: 星屑中央値 M''' を実測して報告。工房ツリー総額 18,286 が
+  [12M''', 20M'''] に入ること。帯外なら単一係数で1回だけ再スケール。
+
+**性能**（perf-profile、同一セッション・単独・逐次 A/B。
+pristine = Ver 2.2.1 の worktree）:
+- 代表 p95 ≤ pristine の同セッション p95（非悪化）。
+- 最大密度 p95 ≤ pristine の同セッション p95（非悪化）。
+- 敵の同時上限（400）とシナリオのダミー数は減らさない。
+- 絶対値は参考として併記する（VM スロットルの分散が支配的なため、
+  合否は同一セッション相対比較を正とする。第10回と同じ扱い）。
+
+### ファイル所有マップ (v12 — 逐次統合)
+| WS | 所有ファイル | 備考 |
+|---|---|---|
+| WS-CORE | `js/data.js`（juice 追加＋enemies 新規4種のみ。旧分は凍結）, `js/simulation.js`, `js/selftest.js`, `js/save.js`（settings.vibrate の後方互換追加のみ） | 新敵の行動状態は enemy オブジェクトに持ち、固定ステップで進める |
+
+エリート/中ボス/ボスの撃破時、その敵の星屑は「噴水」として出す:
+ジェムが上向きに噴き上がってから落ちる演出（presentation のみ）で、
+合計値が下表になるよう複数のジェムに分けて落とす。
+
+| 対象 | 噴水の合計星屑値 | 内訳の目安 | 追加ドロップ |
+|---|---|---|---|
+| エリート | 40 | 値5×4 + 値1×20 | なし |
+| 中ボス | 150 | 値25×2 + 値5×10 + 値1×50 | なし |
+| ボス | 400 | 値25×4 + 値5×20 + 値1×200 | ボム（所持が上限未満なら）— 上限なら回復おにぎり |
+
+- 噴水ジェムの XP は **1個につき1** と数える（星屑値＝通貨としては
+  全額を dustCollected に数える）。通常ジェムは従来通り XP = 星屑値。
+  これにより報酬の通貨価値だけが増え、XP カーブ（検証済み帯）は壊れない。
+- ジェム総数の上限（limits.dust = 500）は維持する。上限に達している
+  場合は既存ジェムへ値を合算する既存方式に従う。
+- ボスの従来ドロップ（dust 40 + gems 8）は噴水に置き換える。
+  エリート/中ボスの従来 dust 値も噴水の合計に置き換える。
+- 演出: 噴水は presentation.fountain = {life: 0.7, rise: 260}。
+  撃破時に UIScene が合計値を「+400」のポップで表示し、星屑カウンタが
+  一度だけ脈動する。
+
+## ビルドパネル (v10) — 演出/UI（sim に影響しない）
+- 配置: ゲーム画面の左下に2行のパネル（上段=武器、下段=パッシブ）。
+  アイコン 36px、間隔 6px。レベルはアイコン右下のバッジ（武器は
+  Lv 数値、進化済みは金縁、パッシブは Lv 数値）。
+- 極み合計と星屑共鳴（エンドレス時）はパネル右端のチップで表示する。
+- レベルアップ画面の上部に現在のビルド帯（同じアイコン列）を表示し、
+  シナジーの説明文（SCHEMA の表の効果文）を所持シナジー分だけ
+  小さく併記する。シナジー発動中のアイコンは金枠＋微発光。
+- アイコン素材: GPT 生成シート1枚（4×4=16セル: 武器8＋パッシブ6＋
+  極み1＋共鳴1）を assets/src/icon-sheet.png に置き、セルを切り出して
+  assets/icon-<id>.webp として出荷する。シートは tools/sheet-check.mjs
+  のグリッド検査を通すこと。
+
+## 性能ガバナー (v10) — 演出のみ（sim の結果は変えない）
+- WorldView が描画フレーム時間の EMA（30フレーム）を監視し、
+  品質レベル 0〜3 を持つ。降格は EMA が 19ms を 0.5秒超えたら1段、
+  昇格は EMA が 12ms 未満を 3秒保ったら1段（ヒステリシス）。
+- レベル別の削減（全て演出のみ）:
+  - Lv1: 敵の影を描かない
+  - Lv2: Lv1 + パーティクル上限を半分、移動トレイルを止める
+  - Lv3: Lv2 + ジェムのグローを止め、ダメージ数字の同時表示上限を
+    60 → 24 に下げ、同一敵の数字は 0.1秒で合算する
+- 衝突判定の空間グリッド（セル 96px）は sim 内部の最適化であり、
+  判定結果と処理順序（エンティティ id 順）を変えないこと。
+  selftest の不変条件で同一シードの結果一致を守る。
+
+## 工房価格 (v11)
+
+Teconomy11 の確定価格は「ノード (meta.nodes.<id>) — 効果と費用」の表を参照。
+M'' = 1,495.5 に対し旧総額 17,929 が帯 [17,946, 29,910] を下回ったため、
+各価格に係数 1.02 を1回適用し、整数に四捨五入した。全31価格の合計は 18,286。
+
+## フィールド (v11) — 品質ループ第10回で追加（この節が障害物とギミックの正本）
+
+前提: フィールドは DATA.field 名前空間に置く。レイアウトは手置き
+（ランダム配置は廃止）。座標はワールド座標（2600×2600）の中心点、
+w/h は AABB の幅/高さ。プレイヤー半径 18、ボス半径 55 のため、
+主要動線の障害物間隔は **150px 以上** を保証する。スポーン中心
+(1300,1300) から半径 240px 以内には障害物を置かない。
+
+### 障害物レイアウト (field.obstacles)
+| id | 種別 | x | y | w | h | 備考 |
+tests/regression.mjs:537:  assert.equal(dummy.damage,field.kilnGimmick.enemyBaseDamage*H.hpScaleAt(demo.time));
+tests/regression.mjs:538:  actions.get('demo-vents')();
+tests/regression.mjs:539:  tick(demo);
+tests/regression.mjs:540:  assert.equal(demo.field.vents.vent1.phase,'telegraph');
+tests/regression.mjs:541:  assert.equal(demo.field.vents.vent1.timer,1.5);
+tests/regression.mjs:542:  assert.ok(demo.soundEvents.delete('fieldWarn'));
+tests/regression.mjs:543:  for (let i = 0; i < 90; i++) tick(demo);
+tests/regression.mjs:544:  assert.equal(demo.field.vents.vent1.phase,'erupt');
+tests/regression.mjs:545:  for (let i = 0; i < 72; i++) tick(demo);
+tests/regression.mjs:546:  assert.equal(demo.dust.used,field.vents.length*field.ventGimmick.gemCount);
+tests/regression.mjs:547:  for (const vent of Object.values(demo.field.vents)) {
+tests/regression.mjs:551:  console.log('PASS v11 demo callbacks: kiln warning and eruption; configured gems per vent');
+tests/regression.mjs:665:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+tests/regression.mjs:668:  const move = H.createAutopilot(H.selftestRandom());
+tests/regression.mjs:729:    return hud.demoPanel.selected === tab &&
+tests/regression.mjs:905:  await check('demo fires every weapon and evolution and shows control/log states',async () => {
+tests/regression.mjs:906:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:921:    await tap(page,'demo-log');
+tests/regression.mjs:922:    await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error',{message:'demo log probe'})));
+tests/regression.mjs:923:    await wait(page,() => Hoshikuzu.gameplay.hud.demoPanel.logText.text.includes('demo log probe'));
+tests/regression.mjs:929:  await check('demo encounters: boss warning/descent/bar, rush, elite, crow and pickup',async () => {
+tests/regression.mjs:930:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:932:    await tap(page,'demo-boss',true);
+tests/regression.mjs:954:    await tap(page,'demo-rush');
+tests/regression.mjs:956:    await tap(page,'demo-elite');
+tests/regression.mjs:958:    await tap(page,'demo-crow');
+tests/regression.mjs:961:    await tap(page,'demo-heal');
+tests/regression.mjs:971:  await check('v8 demo buttons reach the simulation and bomb pickup detonates',async () => {
+tests/regression.mjs:972:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:974:    await tap(page,'demo-midboss',true);
+tests/regression.mjs:976:    await tap(page,'demo-lines',true);
+tests/regression.mjs:978:    await tap(page,'demo-ring',true);
+tests/regression.mjs:980:    await tap(page,'demo-bomb',true);
+tests/regression.mjs:996:    const {page,errors} = await pageFor('demo&lockQualityLevel0');
+tests/regression.mjs:1089:  await check('v12 demo spawns the new enemies and previews damage feedback',async () => {
+tests/regression.mjs:1090:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:1093:      await waitForDemoTab(page,'events',[...enemyIdsV12.map(id => 'demo-'+id),'demo-hurt']);
+tests/regression.mjs:1095:        await tap(page,'demo-'+type);
+tests/regression.mjs:1100:      await tap(page,'demo-hurt');
+tests/regression.mjs:1235:  await check('v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles',async () => {
+tests/regression.mjs:1236:    const {page,errors} = await pageFor('demo&diagnostics');
+tests/regression.mjs:1238:    await waitForDemoTab(page,'v9',['demo-dust','demo-meta-max','demo-meta-zero',
+tests/regression.mjs:1239:      'demo-ult-vacuum','demo-cutin','demo-ult-laser','demo-voice-ult','demo-voice-toggle','demo-endless']);
+tests/regression.mjs:1240:    await tap(page,'demo-dust');
+tests/regression.mjs:1241:    await tap(page,'demo-meta-max');
+tests/regression.mjs:1242:    const demoMeta = await page.evaluate(() => HoshikuzuSave.load());
+tests/regression.mjs:1243:    assert.ok(demoMeta.dust >= 10000);
+tests/regression.mjs:1244:    for (const [id,node] of Object.entries(meta.nodes)) assert.equal(demoMeta.nodes[id],node.max);
+tests/regression.mjs:1245:    await tap(page,'demo-meta-zero');
+tests/regression.mjs:1255:    await tap(page,'demo-ult-vacuum');
+tests/regression.mjs:1260:    await tap(page,'demo-cutin');
+tests/regression.mjs:1261:    await tap(page,'demo-ult-laser');
+tests/regression.mjs:1265:    await tap(page,'demo-voice-ult');
+tests/regression.mjs:1282:    await tap(page,'demo-voice-toggle');
+tests/regression.mjs:1289:    await tap(page,'demo-endless');
+tests/regression.mjs:1322:    const {page,errors} = await pageFor('demo&diagnostics');
+tests/regression.mjs:1388:  await check('v11 demo touch drag from canvas center moves the player',async () => {
+tests/regression.mjs:1389:    const {page,errors} = await pageFor('demo');
+tests/regression.mjs:1412:    const {page,errors} = await pageFor('demo&diagnostics');
+tests/regression.mjs:1450:  await check('v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent',async () => {
+tests/regression.mjs:1451:    const {page,errors} = await pageFor('demo&diagnostics');
+tests/regression.mjs:1464:      await waitForDemoTab(page,'field',['demo-kilns','demo-vents','demo-overview']);
+tests/regression.mjs:1465:      await tap(page,'demo-overview');
+tests/regression.mjs:1468:      await tap(page,'demo-overview');
+tests/regression.mjs:1470:      await waitForDemoTab(page,'field',['demo-kilns','demo-vents']);
+tests/regression.mjs:1488:      await tap(page,'demo-kilns');
+tests/regression.mjs:1500:      await tap(page,'demo-vents');
+tests/regression.mjs:1552:  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+tests/regression.mjs:1553:    const {page,errors} = await pageFor('selftest');
+tests/regression.mjs:1559:    assert.equal(s.selftest.length,112);
+tests/regression.mjs:1560:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+tests/regression.mjs:1564:    await capture(page,'selftest-390x844');
+js/data.js:147:    heal:{amount:30, life:20, radius:11, size:36, effectLife:0.6, demoMissingHp:45, demoOffset:78}
+js/data.js:159:  growth: {xpStart:4, xpPerLevel:2, focusWeights:{3:3,4:4}, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},
+js/data.js:163:  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+.logs:
+.
+..
+23-phaser-migration.log
+25-gpt-review-fixes-q5.log
+75-fix-demo-drag-v11.md
+76-gpt-review-fixes-v11.md
+after-demo.png
+after-ingame6s.png
+after-levelup.png
+after-title.png
+audio-engine-harness-v8.mjs
+base-ingame6s.png
+base-title.png
+codex-run10.log
+codex-run11.log
+codex-run12.log
+codex-run13.log
+codex-run14.log
+codex-run15.log
+codex-run16.log
+codex-run17.log
+codex-run18.log
+codex-run19.log
+codex-run2.log
+codex-run20.log
+codex-run21.log
+codex-run22.log
+codex-run23.log
+codex-run24.log
+codex-run25.log
+codex-run26.log
+codex-run27.log
+codex-run28.log
+codex-run29.log
+codex-run3.log
+codex-run30-ws1.log
+codex-run31-ws2.log
+codex-run32-ws3.log
+codex-run33-fixtools.log
+codex-run34-fixgame.log
+codex-run35-playbot-telemetry.log
+codex-run36-sim-v8.log
+codex-run37-tuning1.log
+codex-run38-tuning2.log
+codex-run39-tuning3.log
+codex-run4.log
+codex-run40-render-v8.log
+codex-run41-audio-v8.log
+codex-run42-perf-density.log
+codex-run43-perf-fix.log
+codex-run44-density-lod.log
+codex-run45-review-fixes.log
+codex-run46-assets.log
+codex-run47-core.log
+codex-run48-fx.log
+codex-run49-ui.log
+codex-run5.log
+codex-run50-integration.log
+codex-run51-fixes.log
+codex-run52-fixes2.log
+codex-run53-perf.log
+codex-run54-perfguard.log
+codex-run55-saveguards.log
+codex-run56-count.log
+codex-run6.log
+codex-run7.log
+codex-run8.log
+codex-run9.log
+codex-runs.md
+dbg-bomb-retry.mjs
+dbg-buttons.mjs
+diag-entries.mjs
+gpt-review-2026-12-05.md
+gpt-review-fix-2026-12-05.md
+gpt-review-q1-2026-12-05.md
+gpt-review-q2-2026-12-05.md
+gpt-review-q2-2026-12-05.usage
+gpt-review-q3-2026-12-05.md
+gpt-review-q3-run.py
+gpt-review-q4-2026-12-05.txt
+gpt-review-q4-run.py
+gpt-review-q5-2026-12-05.txt
+gpt-review-q5-run.py
+gpt-review-q6-2026-12-05.txt
+gpt-review-q6-run.py
+gpt-review-q7-2026-12-05.txt
+gpt-review-q7-run.py
+gpt-review-v9-code.txt
+gpt-review-v9-full.txt
+gpt-review-v9-prompt.txt
+gpt-review-v9-result.txt
+http-server.log
+i10
+i10-integration.md
+i10-tuning.md
+i11
+i11-voice
+i9
+instruments-audio-after.json
+instruments-audio-baseline.json
+instruments-perf-after.json
+instruments-perf-after2.json
+instruments-perf-baseline.json
+instruments-perf-v8-density-final.json
+instruments-perf-v8-density-lod.json
+instruments-perf-v8-density-lod2.json
+instruments-perf-v8-density.json
+instruments-perf-v8-rep-final.json
+instruments-perf-v8-rep.json
+instruments-perf-v8-rep2.json
+instruments-perf-v9-density.json
+instruments-perf-v9-rep.json
+instruments-playbot-baseline.json
+instruments-playbot-v8-after-a.json
+instruments-playbot-v8-baseline.json
+instruments-playbot-v8-final.json
+instruments-playbot-v8-tune1.json
+instruments-playbot-v8-tune2.json
+instruments-playbot-v8-tune3.json
+measure-ult-perf.mjs
+perf-ab-v8.mjs
+perf-sim-probe-v8.mjs
+perf-v9-density.log
+perf-v9-rep.log
+perf-v9-rep2.log
+perf-v9-ult-measure.log
+perf-v9-ult-measure2.log
+perf-v9-ult.log
+perf-v9-ult2.log
+perf-v9-ult3.log
+playbot-v9-endless-max-tuned.json
+q3-review-fixes.md
+q4-review-fixes.md
+qa-http-save.mjs
+qa-live.mjs
+qa-repro-upgrade.mjs
+qa-save-corrupt.mjs
+qa-save-migration.mjs
+qa-upgrade-pause.mjs
+qa-v7.mjs
+qa-v8.mjs
+quality-loop-1.md
+quality-loop-10.md
+quality-loop-11-voice.md
+quality-loop-2.md
+quality-loop-3.md
+quality-loop-4-verification.md
+quality-loop-4.md
+quality-loop-5-plan.md
+quality-loop-5.md
+quality-loop-6.md
+quality-loop-7.md
+quality-loop-8.md
+quality-loop-9.md
+regression-v9-final.log
+regression-v9-final2.log
+regression-v9-run.log
+regression-v9-run2.log
+regression-v9-run3.log
+regression-v9-run4.log
+regression-v9-run5.log
+regression-v9-run52-evidence.log
+review-fixes-v8.md
+sheetcheck-enemy-golem-walk.webp.json
+sheetcheck-enemy-slime-walk.webp.json
+sheetcheck-player-walk.webp.json
+shots-v6
+shots-v7
+shots-v7.mjs
+shots-v8
+shots-v9
+suno
+v3-demo-boss.png
+v3-demo-crow-elite.png
+v3-demo-rush.png
+v4-before-boss-spawn.png
+v4-demo-boss-intro.png
+v4-demo-boss-landed.png
+v4-demo-crow-warning.png
+v4-demo-evolved-orb.png
+v4-ingame-burst.png
+v4-ingame-levelup.png
+v5-demo-boss.png
+v5-ingame.png
+v5-levelup.png
+v5-lowhp.png
+v5-result.png
+v5-title.png
+verification-2026-12-05.md
+verification-fix-2026-12-05.md
+ws-core-v9.md
+
+.prompts:
+.
+..
+01-initial-instruction.md
+02-demo-harness.md
+03-main-game.md
+04-fix-notfound-pointer-capture.md
+05-fix-stale-pointer-fallback.md
+06-assets-imagegen-run.md
+06-assets-imagegen.md
+07-implementation-feel-sound-run.md
+07-implementation-feel-sound.md
+08-gpt-review-fixes-q1-run.md
+08-gpt-review-fixes-q1.md
+09-regression-banner-assertion.md
+10-regression-banner-assertion-file.md
+11-assets-content-run.md
+11-assets-content.md
+12-implementation-content-run.md
+12-implementation-content.md
+13-gpt-review-fixes-q2-run.md
+13-gpt-review-fixes-q2.md
+14-assets-effects-run.md
+14-assets-effects.md
+15-implementation-v4-run.md
+15-implementation-v4.md
+16-assets-effects-rekey.md
+17-fix-demo-rush-test-race.md
+18-gpt-review-fixes-q3-run.md
+18-gpt-review-fixes-q3.md
+19-fix-q3-test-failures-run.md
+19-fix-q3-test-failures.md
+20-assets-presentation-run.md
+20-assets-presentation.md
+21-implementation-v5-run.md
+21-implementation-v5.md
+22-gpt-review-fixes-q4-run.md
+22-gpt-review-fixes-q4.md
+23-phaser-migration.md
+24-fix-rejection-log.md
+25-gpt-review-fixes-q5.md
+26-instruments-q6.md
+27-ws1-audio-q6.md
+28-ws2-animation-q6.md
+29-fix-perf-profile.md
+30-ws3-polish-q6.md
+31-fix-tools-q6.md
+32-fix-game-q6.md
+33-playbot-telemetry-v8.md
+34-sim-escalation-v8.md
+35-render-v8.md
+36-audio-v8.md
+37-tuning-round1-v8.md
+38-tuning-round2-v8.md
+39-tuning-round3-v8.md
+40-perf-density-v8.md
+41-perf-file-protocol-v8.md
+42-density-lod-v8.md
+43-review-fixes-v8-notes.md
+43-review-fixes-v8.md
+46-assets-v9.md
+47-core-v9.md
+48-fx-v9.md
+49-ui-v9.md
+50-integration-v9.md
+51-fixes-v9.md
+52-fixes2-v9.md
+53-perf-voice-allowlist.md
+54-perf-ult-guard.md
+55-save-guards.md
+56-selftest-count.md
+57-assets-v10.md
+58-core-v10.md
+59-perf-v10.md
+59b-perf2-v10.md
+60-ui-v10.md
+61-fix1-v10.md
+62-fix2-v10.md
+63-fix3-v10.md
+64-core-v11.md
+65-ui-v11.md
+66-hotfix-script-error.md
+67-integration-v11.md
+68-tuning-v11.md
+69-tuning2-v11.md
+70-tuning3-v11.md
+71-tuning4-v11.md
+72-tuning5-v11.md
+73-tuning6-v11.md
+74-economy-rescale-v11.md
+75-fix-demo-drag-v11.md
+76-gpt-review-fixes-v11.md
+77-assets-v12-run.md
+77-voice-swap-v221.md
+@puppeteer
+ansi-regex
+ansi-styles
+chromium-bidi
+cliui
+devtools-protocol
+emoji-regex
+escalade
+get-caller-file
+get-east-asian-width
+mitt
+modern-tar
+puppeteer-core
+string-width
+strip-ansi
+typed-query-selector
+webdriver-bidi-protocol
+wrap-ansi
+ws
+y18n
+yargs
+yargs-parser
+zod
+audio-analyze.mjs
+icon-slice.mjs
+loop-process.mjs
+perf-profile.mjs
+play-bot.mjs
+sheet-check.mjs
+
+exec
+/bin/bash -lc "rg -n 'costs|cost:|[0-9],.*[0-9]|executablePath' js/data.js | tail -55; rg -n 'ノード \\(meta|costs|18.?286|18286|工房|CHROME|executablePath' tests/regression.mjs SCHEMA.md | tail -45; ls -a /tmp | head -50; cat .prompts/74-economy-rescale-v11.md" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 0ms:
+154:  difficulty: {duration:300, spawnMin:0.24,
+155:    spawnPoints:[[0,1.35],[30,1.26],[60,1.14],[90,1.00],[120,0.86],[150,0.74],
+156:      [180,0.62],[210,0.45],[240,0.35],[270,0.29],[300,0.25]],
+157:    hpPoints:[[0,1.00],[30,1.18],[60,1.38],[90,1.60],[120,1.85],[150,2.10],
+158:      [180,2.40],[210,2.72],[240,3.15],[270,3.60],[300,4.05]]},
+159:  growth: {xpStart:4, xpPerLevel:2, focusWeights:{3:3,4:4}, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},
+160:  maxLevel:5, damageMultiplier:1.25,
+161:  limits: {enemies:400, enemyShots:96, shots:256, dust:500},
+162:  simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, attractedSpeed:520, pickupRadius:12},
+163:  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+165:    hitStop:{elite:0.05, ult:0.04},
+166:    shake:{eliteKill:3, bossKill:10, kiln:6, kilnRange:340, ult:3},
+167:    burstScale:{mediumRadius:20, largeRadius:40, small:1, medium:1.5, large:2},
+168:    numbers:{bigDamage:40, bigFontSize:17, bigColor:"#d9a441", popFrom:0.6, popTime:0.08},
+169:    pickup:{ladderWindow:1.0, ladderMaxStep:8},
+170:    heartbeat:{freq:55, firstLife:0.11, firstVolume:0.045, secondDelay:0.17, secondLife:0.09, secondVolume:0.032},
+171:    ultPunch:{slowLife:0.25, slowRate:0.3},
+172:    invulnBlink:{hz:12, minAlpha:0.35},
+173:    vibrate:{hurt:[30], boss:[50,30,50]}
+176:    killStop:0.04, golemStop:0.08, maxStop:0.09, hitFlash:0.08,
+177:    knockback:140, drumKnockback:320, knockbackTau:0.12,
+178:    stars:{capacity:400,min:8,max:14,lifeMin:0.35,lifeMax:0.6},
+179:    numbers:{capacity:60,speed:40,life:0.6,fontSize:12},
+180:    shake:{amplitude:4,life:0.15}, fireFlash:0.06
+182:  tuning: { senbeiSpeed:360, turnAfter:0.44,
+183:    senbeiFan:0.28, noteSpeed:260, noteLife:1.3, orbHitInterval:0.35,
+184:    orbSize:10, drumVisibleFor:0.32,
+185:    laserWidth:7, dragThreshold:5
+189:      {id:"kiln1",type:"kiln",x:680,y:660,w:110,h:110},
+190:      {id:"kiln2",type:"kiln",x:1960,y:720,w:110,h:110},
+191:      {id:"kiln3",type:"kiln",x:1720,y:1980,w:110,h:110},
+192:      {id:"table1",type:"table",x:1020,y:1010,w:150,h:80},
+193:      {id:"table4",type:"table",x:1620,y:1620,w:150,h:80},
+194:      {id:"sack1",type:"sack",x:420,y:1250,w:100,h:90},
+195:      {id:"sack2",type:"sack",x:2180,y:1280,w:100,h:90},
+196:      {id:"sack3",type:"sack",x:1250,y:420,w:100,h:90},
+197:      {id:"sack4",type:"sack",x:1330,y:2180,w:100,h:90},
+198:      {id:"crateW1",type:"crate",x:560,y:1560,w:64,h:64},
+199:      {id:"crateW2",type:"crate",x:632,y:1560,w:64,h:64},
+200:      {id:"crateW3",type:"crate",x:596,y:1492,w:64,h:64},
+201:      {id:"crateE1",type:"crate",x:1956,y:1532,w:64,h:64},
+202:      {id:"crateE2",type:"crate",x:2028,y:1532,w:64,h:64},
+203:      {id:"crateE3",type:"crate",x:1992,y:1464,w:64,h:64},
+204:      {id:"crateN1",type:"crate",x:1330,y:760,w:64,h:64},
+205:      {id:"crateN2",type:"crate",x:1402,y:760,w:64,h:64},
+206:      {id:"crateN3",type:"crate",x:1366,y:692,w:64,h:64},
+207:      {id:"sign1",type:"sign",x:1150,y:1180,decorative:true},
+208:      {id:"sign2",type:"sign",x:1480,y:1470,decorative:true}
+210:    crate:{hp:30,gems:3,gemValue:1,onigiriChance:0.10},
+211:    kilnGimmick:{period:40,offsetPerIndex:13,telegraph:2.0,radius:160,
+212:      enemyBaseDamage:85,playerDamage:25,knockback:260,crateDamage:150},
+214:      {id:"vent1",x:1830,y:1830},
+215:      {id:"vent2",x:700,y:1420},
+216:      {id:"vent3",x:900,y:2050}
+218:    ventGimmick:{period:56,offsetPerIndex:16,telegraph:1.5,eruptDuration:1.2,gemCount:8,spreadRadius:100}
+SCHEMA.md:193:| 結果画面 | 星（撃破数等）のカウントアップ表示、ランクスタンプ（ボス撃破=「工房防衛成功！」/ 生存=「守りきった！」/ 早期死亡=「次は守る！」相当）、結果別の美咲セリフ各1行以上 |
+SCHEMA.md:395:### ノード (meta.nodes.<id>) — 効果と費用
+SCHEMA.md:406:| armor | 工房エプロン | 4 | 被ダメージ ×0.94^Lv | 264 / 527 / 844 / 1213 |
+SCHEMA.md:469:| clear | やったぁ！工房を守りきったね、先輩！ | 通常モードのクリア結果表示 | — |
+SCHEMA.md:645:## 工房価格 (v11)
+SCHEMA.md:647:Teconomy11 の確定価格は「ノード (meta.nodes.<id>) — 効果と費用」の表を参照。
+SCHEMA.md:649:各価格に係数 1.02 を1回適用し、整数に四捨五入した。全31価格の合計は 18,286。
+tests/regression.mjs:687:  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+tests/regression.mjs:1131:      const {costs,max} = meta.nodes.speed;
+tests/regression.mjs:1132:      const dust = costs.reduce((sum,cost) => sum+cost,0)+costs[0];
+tests/regression.mjs:1152:        remaining:costs[0]+1,recovered,backup,reset};
+.
+..
+.ICE-unix
+.X11-unix
+.XIM-unix
+.agents
+.aws
+.codex
+.font-unix
+.git
+codex-bwrap-synthetic-mount-targets-0
+codex-daemon-0
+perf-ab.sh
+# 74 — v11 経済の単一係数リスケール（PLAN v11 Teconomy11 の規定手順）
+
+作業場所: このワークツリー（hz-i10-integ）。コミットはしない。
+
+## 背景
+- T0 は全7項目帯内（調整6: 噴出口56秒/窯85/台2台）。
+- 星屑中央値 M''=1,495.5 に対し工房ツリー総額 17,929 が経済帯 [12M'', 20M''] = [17,946, 29,910] の下限を17だけ下回った。
+- PLAN v11 の規定: 帯外なら単一係数で1回だけ再スケールし記録する。
+
+## 変更
+- 工房（メタ進行）の全ノード価格に単一係数 ×1.02 を掛ける（端数は従来の価格粒度に合わせて丸め、総額が 17,946〜29,910 に入ることを確認する。目安総額 ≈18,288）。
+- 価格以外の数値（効果量・解放条件・セーブ形式）は一切変更しない。js/save.js は凍結ファイルなので触らない。
+
+## 同期する記録・テスト
+- SCHEMA.md v11 節の価格表を同値に更新。
+- PLAN.md v11 にリスケールの記録行を追記（係数・新総額・M''・帯）。
+- tests/regression.mjs に価格スナップショットがある場合は同値に更新。
+- .logs/i10-tuning.md に追記。
+
+## 検証
+- `node --check` 対象ファイル、`node tests/regression.mjs --simulation` 全 PASS。
+- ツリー総額の再計算値を報告する（全ノード全レベルの合計）。
+- git diff が価格と記録ファイルのみであること。
+
+## 実施結果
+
+- 係数 ×1.02 を全31価格に1回適用し、SCHEMA の従来手順どおり各価格を整数に四捨五入すると、総額18,286で目標帯を満たした。
+- 価格スナップショットがある場合だけ更新する指示に従い、価格を実データから読む回帰テストはそのまま使った。
+
+exec
+/bin/bash -lc "rg -n 'costs:' js/data.js; sed -n '395,414p' SCHEMA.md; sed -n '675,712p' tests/regression.mjs; tail -20 tests/regression.mjs; ls -l /opt/hatch/bin/hatch-chromium-sandbox; rg -n 'costs|purchase' js/save.js tests/regression.mjs" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 0ms:
+41:    speed:{name:"足腰強化",max:5,per:0.03,costs:[126,232,379,569,802]},
+42:    magnet:{name:"星屑マグネット",max:5,per:12,costs:[126,232,379,569,802]},
+43:    hp:{name:"体力増強",max:5,per:10,costs:[158,296,474,685,950]},
+44:    xp:{name:"星屑の目利き",max:5,per:0.04,costs:[158,296,474,685,950]},
+45:    armor:{name:"工房エプロン",max:4,per:0.94,costs:[264,527,844,1213]},
+46:    startLevel:{name:"見習い卒業",max:2,per:1,costs:[738,1477]},
+47:    revive:{name:"窯の加護",max:1,per:0.5,costs:[1898],radius:180,invuln:2},
+48:    ultRate:{name:"奥義の心得",max:4,per:0.12,costs:[190,369,580,844]}
+### ノード (meta.nodes.<id>) — 効果と費用
+費用は play-bot 実測の M（0メタ時の1ラン星屑中央値）で再スケールする対象。
+下表は v11 の確定価格。再スケールは全費用に同一係数を掛けて
+四捨五入し、総額が [12M, 20M] に入るようにする（係数と実測 M を .logs に記録）。
+
+| id | 名前 | 最大Lv | 効果/Lv | 費用（Lv1→最大） |
+|---|---|---|---|---|
+| speed | 足腰強化 | 5 | 移動速度 ×(1 + 0.03×Lv) | 126 / 232 / 379 / 569 / 802 |
+| magnet | 星屑マグネット | 5 | 吸引半径 +12px ×Lv | 126 / 232 / 379 / 569 / 802 |
+| hp | 体力増強 | 5 | 最大HP +10 ×Lv | 158 / 296 / 474 / 685 / 950 |
+| xp | 星屑の目利き | 5 | XP 獲得 ×(1 + 0.04×Lv) | 158 / 296 / 474 / 685 / 950 |
+| armor | 工房エプロン | 4 | 被ダメージ ×0.94^Lv | 264 / 527 / 844 / 1213 |
+| startLevel | 見習い卒業 | 2 | 開始レベル +1 ×Lv（開始前に3択をその回数引く） | 738 / 1477 |
+| revive | 窯の加護 | 1 | ラン中1回、HP 50% で復活（復活時に半径 180 の敵をノックバックし敵弾を消す、無敵 2秒） | 1898 |
+| ultRate | 奥義の心得 | 4 | 奥義ゲージ加算 ×(1 + 0.12×Lv) | 190 / 369 / 580 / 844 |
+
+- 費用の確定経緯（2026-12-05、品質ループ第8回）: play-bot 実測 M = 965.5
+  （0メタ30ラン中央値）。初期表（総額 17,340）に単一係数 1.034 を1回だけ
+  適用し、総額 17,929 = 18.57M で Teconomy の総額帯 [12M, 20M] を満たした。
+  ただし事前登録した「全ノード初回 ≤0.5M」「各レベル [0.3M, 2.5M]」の帯は、
+    accumulator = H.advanceWorld(world,1/60,accumulator,move,world.enabled,true);
+  }
+  assert.equal(world.phase,'clear');
+  assert.equal(world.time,300);
+  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
+  assert.deepEqual(results.filter(result => !result.passed),[]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+});
+
+let failed = 0, passed = 1;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+  assert.equal(await banner(page),false,(await page.$eval('#error',el => el.textContent)));
+  return {page,external,errors};
+  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:90000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,112);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/112\/112 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+console.log(`${passed}/${passed+failed} regression checks passed`);
+if (failed) process.exitCode = 1;
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+js/save.js:140:      const {max,costs} = nodes[id];
+js/save.js:141:      if (level >= max || data.dust < costs[level]) return false;
+js/save.js:142:      data.dust -= costs[level];
+tests/regression.mjs:1123:  await check('v9 save defaults, earn, purchase limits, corrupt backup and reset',async () => {
+tests/regression.mjs:1131:      const {costs,max} = meta.nodes.speed;
+tests/regression.mjs:1132:      const dust = costs.reduce((sum,cost) => sum+cost,0)+costs[0];
+tests/regression.mjs:1136:      const purchases = Array.from({length:max},() => save.buy('speed'));
+tests/regression.mjs:1151:      return {first,mods,version,insufficient,dust,earned,purchases,capped,bought,max,
+tests/regression.mjs:1152:        remaining:costs[0]+1,recovered,backup,reset};
+tests/regression.mjs:1167:    assert.ok(result.purchases.every(Boolean));
+
+exec
+/bin/bash -lc "node --input-type=module - <<'JS'
+import fs from 'node:fs';
+const rows = [...fs.readFileSync('js/data.js','utf8').matchAll(/(\\w+):\\{["'^'"\\n]*costs:\\[([\\d,]+)\\]/g)].map(([,id,list]) => [id,list.split(',').map(Number)]);
+for (let n=105; ; n++) {
+ const scaled=rows.map(([id,costs])=>[id,costs.map(cost=>Math.round(cost*n/100))]);
+ const sum=scaled.flatMap(([,costs])=>costs).reduce((a,b)=>a+b,0);
+ console.log(n,sum);
+ if (sum>=19483&&sum<=20761) {console.log(scaled,18286*n/100,(sum/1597).toFixed(2));break;}
+}
+JS
+head -35 tests/regression.mjs; rg -n 'target|check\\(' tests/regression.mjs | head -14; ls -ld /opt/google/chrome* /opt/hatch/bin/*chrom*" in /home/hatch/workspace/hz-i11-integ
+ exited 2 in 29ms:
+105 19201
+106 19384
+107 19568
+[
+  [ 'speed', [ 135, 248, 406, 609, 858 ] ],
+  [ 'magnet', [ 135, 248, 406, 609, 858 ] ],
+  [ 'hp', [ 169, 317, 507, 733, 1017 ] ],
+  [ 'xp', [ 169, 317, 507, 733, 1017 ] ],
+  [ 'armor', [ 282, 564, 903, 1298 ] ],
+  [ 'startLevel', [ 790, 1580 ] ],
+  [ 'revive', [ 2031 ] ],
+  [ 'ultRate', [ 203, 395, 621, 903 ] ]
+] 19566.02 12.25
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+// Exclude later additions explicitly so the v7 comparison still covers every original entry.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
+const enemyIdsV12 = ['charger','spitter','splitgolem','minigolem'];
+const enemiesV12 = Object.fromEntries(enemyIdsV12.map(id => [id,balance.enemies[id]]));
+for (const id of enemyIdsV12) delete balance.enemies[id];
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+assert.equal(passives.slots,4);
+assert.equal(passives.offerWeight,2);
+assert.deepStrictEqual(Object.entries(passives).filter(([,passive]) => passive.max)
+  .map(([id,{max,per}]) => [id,max,per]),[
+  ['might',5,0.08],['speed',5,0.04],['armor',5,0.93],['magnet',5,18],['hp',5,20],['xp',5,0.06]
+]);
+11:const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+498:    const event = missingPhaser ? {target:new boot.HTMLScriptElement()} :
+499:      {target:runInNewContext('window',boot),message:'Script error.',...detail};
+704:    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+707:  const url = new URL(target);
+726:  // The button map is populated before Phaser registers the hit targets.
+734:async function check(name,test) {
+746:  await check('startup banner appears when data.js returns 404',async () => {
+749:      const dataUrl = new URL('js/data.js',target).href;
+755:      await page.goto(target.href,{waitUntil:'load'});
+764:  await check('FIT, filled margins, scroll lock, zero external requests and mobile HUD',async () => {
+802:  await check('keyboard after mute, camera follow, touch drag, rotation and world clamp',async () => {
+839:  await check('pointer capture failures, selected text removal, pause and real touch choice',async () => {
+873:  await check('nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner',async () => {
+ls: cannot access '/opt/google/chrome*': No such file or directory
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p = Path('PLAN.md')
+s = p.read_text()
+old = \"\"\"- Teconomy12: 星屑中央値 M''' を実測して報告。工房ツリー総額 18,286 が
+  [12M''', 20M'''] に入ること。帯外なら単一係数で1回だけ再スケール。\"\"\"
+assert old in s
+p.write_text(s.replace(old, old + \"\"\"
+  - 最終 T0（通常0メタ30ラン）の M''' = 1,597 に対して旧総額 18,286 は
+    帯 [19,164, 31,940] の下限を下回った。Issue #17 の探索帯 [19,483, 20,761] に
+    入る最初の係数 1.07 を全31価格に1回適用し、各価格を星屑1単位で四捨五入した。
+    総額は丸め前 19,566.02、丸め後 19,568（12.25 × M'''）。\"\"\"))
+PY
+cat > .logs/85-economy-rescale-v12.md <<'EOF'
+Issue #17。最終 T0 の星屑中央値 1,597 に対して旧総額 18,286 が経済帯の下限 19,164 を下回ったため、PLAN v12 に従い全31価格を係数 1.07 で1回だけ再スケールする。
+EOF
+python3 - <<'PY'
+from pathlib import Path
+import re
+data = Path('js/data.js')
+schema = Path('SCHEMA.md')
+s = schema.read_text()
+new_total = 0
+def replace_costs(match):
+    global s, new_total
+    prefix, node, csv = match.groups()
+    old = list(map(int, csv.split(',')))
+    new = [(cost * 107 + 50) // 100 for cost in old]
+    new_total += sum(new)
+    old_cell = ' / '.join(map(str, old))
+    new_cell = ' / '.join(map(str, new))
+    s, count = re.subn(r'("'^'"\\| ' + node + r' \\|["'^'"\\n]+\\| )' + re.escape(old_cell) + r' \\|"'$'"', lambda m: m[1] + new_cell + ' |', s, flags=re.M)
+    assert count == 1, node
+    return prefix + ','.join(map(str, new)) + ']'
+d, count = re.subn(r'((\\w+):\\{["'^'"\\n]*costs:\\[)([\\d,]+)\\]', replace_costs, data.read_text())
+assert count == 8 and new_total == 19568
+s = s.replace('下表は v11 の確定価格。', '下表は v12 の確定価格。')
+s = s.replace('## 工房価格 (v11)', '## 工房価格 (v12)').replace('Teconomy11 の確定価格は', 'Teconomy12 の確定価格は').replace('全31価格の合計は 18,286。', '''全31価格の合計は 18,286 だった。
+
+Teconomy12 では、最終 T0（通常0メタ30ラン）の星屑中央値 1,597 に対し旧総額
+18,286 が帯 [19,164, 31,940] を下回った。係数 1.05、1.06、1.07 の丸め後総額は
+それぞれ 19,201、19,384、19,568。探索帯 [19,483, 20,761] に最初に入る
+1.07 を全31価格に1回適用し、整数に四捨五入した。丸め前総額は 19,566.02、
+確定総額は 19,568（星屑中央値の 12.25 倍）。''')
+data.write_text(d)
+schema.write_text(s)
+PY
+git diff --check
+git status --short
+node tests/regression.mjs --simulation" in /home/hatch/workspace/hz-i11-integ
+exec
+/bin/bash -lc 'node tests/regression.mjs > /tmp/hz85-browser.log 2>&1' in /home/hatch/workspace/hz-i11-integ
+ exited 1 in 2222ms:
+exec
+/bin/bash -lc "git diff --stat; git diff --name-only; tail -16 /tmp/hz85-browser.log; git check-ignore .prompts/85-economy-rescale-v12.md; rg -n 'meta\\.nodes|18286|18,286' tests/regression.mjs" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 103ms:
+ PLAN.md    |  4 ++++
+ SCHEMA.md  | 30 ++++++++++++++++++------------
+ js/data.js | 16 ++++++++--------
+ 3 files changed, 30 insertions(+), 20 deletions(-)
+PLAN.md
+SCHEMA.md
+js/data.js
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+1131:      const {costs,max} = meta.nodes.speed;
+1156:      nodes:Object.fromEntries(Object.keys(meta.nodes).map(id => [id,0])),
+1185:      save.data.nodes.startLevel = H.DATA.meta.nodes.startLevel.max;
+1200:    assert.deepEqual(upgraded,{hp:hp+meta.nodes.hp.per,maxHp:hp+meta.nodes.hp.per,
+1201:      speed:speed*(1+meta.nodes.speed.per),magnet:magnet+meta.nodes.magnet.per});
+1202:    for (let left = meta.nodes.startLevel.max; left > 0; left--) {
+1224:    assert.deepEqual(revived,{used:true,phase:'playing',hp:maxHp*meta.nodes.revive.per});
+1244:    for (const [id,node] of Object.entries(meta.nodes)) assert.equal(demoMeta.nodes[id],node.max);
+
+exec
+/bin/bash -lc "rg -n 'Error|FAIL|PASS' /tmp/hz85-browser.log | head -35; find /opt /usr/lib /home/hatch/.cache -iname '*chrom*' -type f 2>/dev/null | head -45; ls -l node_modules" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 1263ms:
+1:PASS v7 balance snapshot
+2:PASS v10 schema snapshot
+3:PASS v11 field schema snapshot and east crate clearance
+4:PASS v12 enemy schema and feedback constants
+5:PASS v12 hit-stop tiers, single-fire events and kill shakes
+6:PASS v12 charger windup, fixed dash heading, timeout and table stun
+7:PASS v12 splitgolem children are spaced 120 degrees apart
+8:PASS v12 splitgolem spawns three children and minigolem does not split
+9:PASS v12 spitter spacing and enemy projectile cover
+10:PASS v12 spitter second shot follows fireInterval within one step
+11:PASS v12 gem speed grows toward the center of the pickup radius
+12:PASS v12 three gems collected in one step advance the pickup pitch ladder
+13:PASS v12 v1 save compatibility, future version and corrupt backup
+14:PASS v12 vibration on damage follows settings and page visibility
+15:PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+16:PASS v12 title scene emits the Ver 2.3.0 label
+17:PASS v12 demo event callbacks spawn all four enemies and preview damage
+19:            this._reject(callback, new TargetCloseError('Target closed'));
+22:TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+28:  cause: ProtocolError
+/opt/hatch/bin/hatch-chromium-sandbox
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiChromium.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromium.js
+/opt/hatch/skills/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromiumSwitches.js
+/opt/meta-chromium/chrome
+/opt/meta-chromium/chrome_100_percent.pak
+/opt/meta-chromium/chrome_200_percent.pak
+/opt/meta-chromium/chrome_crashpad_handler
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_beta_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/bin/reinstall_chrome_stable_win.ps1
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/bidi/bidiChromium.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromium.js
+/opt/muse/assets/spaces/ts-runtime/dist/node_modules/playwright-core/lib/server/chromium/chromiumSwitches.js
+/usr/lib/udev/hwdb.d/60-autosuspend-chromiumos.hwdb
+/usr/lib/x86_64-linux-gnu/libchromaprint.so.1.5.1
+lrwxrwxrwx 1 root nogroup 53 Dec  6 07:28 node_modules -> /home/hatch/workspace/hoshikuzu-survival/node_modules
+
+exec
+/bin/bash -lc 'PUPPETEER_EXECUTABLE_PATH=/opt/meta-chromium/chrome node tests/regression.mjs > /tmp/hz85-browser-alt.log 2>&1' in /home/hatch/workspace/hz-i11-integ
+ exited 1 in 872ms:
+exec
+/bin/bash -lc "sed -n '17,45p' /tmp/hz85-browser-alt.log; /opt/meta-chromium/chrome --no-sandbox --headless --disable-dev-shm-usage --user-data-dir=/tmp/hz85-chrome --dump-dom about:blank" in /home/hatch/workspace/hz-i11-integ
+ exited 13 in 6ms:
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:97:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+[1206/083425.444942:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+
+exec
+/bin/bash -lc "rg -n -i 'chromium|puppeteer' README.md .logs/i11 .logs/i10-integration.md | head -35; /opt/hatch/bin/hatch-chromium-sandbox --headless --no-sandbox --dump-dom about:blank; git diff --check" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 22ms:
+hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)
+
+ succeeded in 30859ms:
+ M PLAN.md
+ M SCHEMA.md
+ M js/data.js
+?? .logs/85-economy-rescale-v12.md
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS v12 enemy schema and feedback constants
+PASS v12 hit-stop tiers, single-fire events and kill shakes
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS v12 title scene emits the Ver 2.3.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 109 simulation assertions, weapon checks and evolutions; world clamp
+PASS v11 inline startup banner policy
+PASS v11 demo callbacks: kiln warning and eruption; configured gems per vent
+PASS v11 player collision, enemy detour and crate drops
+PASS head-on table1 detour for rice
+PASS head-on table1 detour for boss
+PASS evolved vacuum DPS includes the rounded second pulse and firepower multiplier
+PASS sugar ultimate damages a visible crate and respects cover
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants
+
+codex
+1.05 と 1.06 は探索帯の下限を下回り、1.07 で 19,568 に達しました。回帰テストは価格を実データから参照しているため、更新対象のリテラルはありません。実ブラウザ検証は Chromium の起動時に環境の制約で止まり、シミュレーション回帰は続行中です。
+exec
+/bin/bash -lc "cat > .prompts/85-economy-rescale-v12.md <<'EOF'
+# 85 — Issue #17 工房価格の単一係数再スケール
+
+- 指示は最終 T0 の星屑中央値 1,597 を基準に、1.05 から 0.01 刻みで係数を試し、各価格の四捨五入後の総額が [19,483, 20,761] に入る最初の係数を1回だけ適用すること。価格以外の数値は変更せず、SCHEMA と既存テストの価格リテラルがあれば同期する。コミットはしない。
+- v11 の価格確定手順に従う指示で、31価格に適用する係数を 1.07 と確定した。回帰テストは実データを参照しており、追随が必要な価格リテラルはなかった。
+- 実ブラウザでの確認は起動環境の制約で実行できなかった。既定の Chromium ランチャーは名前空間の作成を拒否され、代替バイナリも起動に必要なポリシーを取得できなかった。
+EOF
+node --input-type=module - <<'JS'
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const load = source => {
+  const sandbox = {};
+  sandbox.window = sandbox;
+  runInNewContext(source, sandbox);
+  return JSON.parse(JSON.stringify(sandbox.Hoshikuzu.DATA));
+};
+const previous = load(execFileSync('git',['show','HEAD:js/data.js'],{encoding:'utf8'}));
+const current = load(readFileSync('js/data.js','utf8'));
+const schema = readFileSync('SCHEMA.md','utf8');
+let total = 0, count = 0;
+for (const [id,node] of Object.entries(previous.meta.nodes)) {
+  node.costs = node.costs.map(cost => Math.round(cost * 107 / 100));
+  const row = schema.split('\\n').find(line => line.startsWith('| '+id+' |') && line.endsWith('| '+node.costs.join(' / ')+' |'));
+  assert.ok(row,id);
+  for (const cost of node.costs) { total += cost; count++; }
+}
+assert.deepEqual(current,previous);
+assert.equal(total,19568);
+assert.equal(count,31);
+console.log('PASS: all 31 prices, SCHEMA rows and unchanged non-price DATA');
+JS
+git diff --check
+git diff --name-only
+git ls-files --others --exclude-standard" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 145ms:
+node:internal/child_process:1191
+    result.error = new ErrnoException(result.error, 'spawnSync ' + options.file);
+                   ^
+
+<ref *1> Error: spawnSync git EPERM
+    at Object.spawnSync (node:internal/child_process:1191:20)
+    at spawnSync (node:child_process:929:24)
+    at execFileSync (node:child_process:972:15)
+    at file:///home/hatch/workspace/hz-i11-integ/[eval1]:11:23
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async node:internal/modules/esm/loader:223:26
+    at async ModuleLoader.executeModuleJob (node:internal/modules/esm/loader:220:20)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  errno: -1,
+  code: 'EPERM',
+  syscall: 'spawnSync git',
+  path: 'git',
+  spawnargs: [ 'show', 'HEAD:js/data.js' ],
+  error: [Circular *1],
+  status: 0,
+  signal: null,
+  output: [
+    null,
+    '"use strict";\n' +
+      '\n' +
+      'window.Hoshikuzu = {};\n' +
+      'Hoshikuzu.DATA = {\n' +
+      '  WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},\n' +
+      '  presentation: {\n' +
+      '    lodThreshold:100, lodReleaseThreshold:90,\n' +
+      '    poseInterval:0.18, spawnLife:0.12, spawnScale:0.6,\n' +
+      '    dissolveLife:0.18, dissolveScale:1.3, dashTilt:0.12,\n' +
+      '    trailInterval:0.06, trailCapacity:120, trailLife:0.3, trailSize:4, footOffset:22,\n' +
+      '    comboWindow:2, comboMilestone:10, popLife:0.24, popScale:0.22,\n' +
+      '    levelLife:0.6, levelStars:12, levelStarSpeed:95, levelStarRadius:25,\n' +
+      '    levelRingWidth:8, levelRingAlpha:0.65,\n' +
+      '    lowHp:0.3, vignettePeriod:1.2, vignetteAlpha:0.25, vignetteInner:0.42,\n' +
+      '    bossGhostDelay:0.5, slowLife:0.3, slowRate:0.3,\n' +
+      '    senbeiGhosts:3, senbeiGhostInterval:0.035, senbeiGhostAlpha:0.23, senbeiSpin:15,\n' +
+      '    laserCharge:0.15, chargeRadius:40, chargeAlpha:0.75,\n' +
+      '    noteLife:0.5, noteCapacity:40, noteSize:24, noteRise:38,\n' +
+      '    hpFollow:0.08, hpFlash:0.12, xpFollow:0.18, xpGlow:0.9,\n' +
+      '    countdown:30, resultLife:0.8, faceDamage:0.6, faceHappy:1.2,\n' +
+      '    comboFx:{capCombo:60, fastCombo:30, fastScale:1.25},\n' +
+      '    tintPhases:[{until:90,color:0x000000,alpha:0}, {until:150,color:0xd9a441,alpha:0.05},\n' +
+      '      {until:210,color:0xb7503c,alpha:0.07}, {until:270,color:0x46284e,alpha:0.12},\n' +
+      '      {until:Number.MAX_VALUE,color:0x2a0f2e,alpha:0.16}],\n' +
+      '    finalPhaseFrom:270, cutin:{life:0.8,widthRatio:0.35},\n' +
+      '    fountain:{life:0.7,rise:260},\n' +
+      '    glow:{gemSize:34,ultSize:220,alpha:0.55}, bossAnim:{frameRate:5}\n' +
+      '  },\n' +
+      '  ultimates: {\n' +
+      '    gauge:{max:100,chargePerDust:0.7,bossDamageCap:700},\n' +
+      '    senbei:{name:"ドリル・ランページ",damage:90,trips:3,speedScale:1.6,radius:54},\n' +
+      '    vacuum:{name:"真空ドラム・フィナーレ",damage:150,bossDamage:500,range:950,duration:0.7,knockback:520},\n' +
+      '    marimba:{name:"ノートストーム",count:48,perSecond:30,damage:26,turnRate:4.5},\n' +
+      '    orb:{name:"フォールダウン",count:20,damage:110,radius:70,duration:1.2},\n' +
+      '    laser:{name:"ギガビーム",tickDamage:24,tickInterval:0.1,length:900,width:26,duration:1.4},\n' +
+      '    sugar:{name:"ホワイトアウト",dps:30,slowScale:0.35,duration:3.0,tickInterval:0.5},\n' +
+      '    arare:{name:"あられメテオ",duration:1.2,count:24,damage:30,blastRadius:40,blastScale:0.5},\n' +
+      '    okaki:{name:"衛星防衛ライン",duration:2.5,range:300,damage:40,hitInterval:0.35}\n' +
+      '  },\n' +
+      '  meta:{currency:"dust",nodes:{\n' +
+      '    speed:{name:"足腰強化",max:5,per:0.03,costs:[126,232,379,569,802]},\n' +
+      '    magnet:{name:"星屑マグネット",max:5,per:12,costs:[126,232,379,569,802]},\n' +
+      '    hp:{name:"体力増強",max:5,per:10,costs:[158,296,474,685,950]},\n' +
+      '    xp:{name:"星屑の目利き",max:5,per:0.04,costs:[158,296,474,685,950]},\n' +
+      '    armor:{name:"工房エプロン",max:4,per:0.94,costs:[264,527,844,1213]},\n' +
+      '    startLevel:{name:"見習い卒業",max:2,per:1,costs:[738,1477]},\n' +
+      '    revive:{name:"窯の加護",max:1,per:0.5,costs:[1898],radius:180,invuln:2},\n' +
+      '    ultRate:{name:"奥義の心得",max:4,per:0.12,costs:[190,369,580,844]}\n' +
+      '  }},\n' +
+      '  endless:{spawnDecay:0.97,spawnFloor:0.12,hpGrowth:1.06,per:10,\n' +
+      '    midbossEvery:240,midbossFirst:360,midbossHpScale:1.8,\n' +
+      '    bossEvery:240,bossFirst:480,bossHpScale:2},\n' +
+      '  save:{key:"hoshikuzu-survival-save",version:1,recordsMax:5},\n' +
+      '  voice:{gain:0.9,duck:0.6,lines:{\n' +
+      '    levelup:{cooldown:10},ult:{cooldown:0},bosswarn:{cooldown:0},midbosswarn:{cooldown:0},\n' +
+      '    clear:{cooldown:0},death:{cooldown:0},revive:{cooldown:0},endless:{cooldown:0}\n' +
+      '  }},\n' +
+      '  evolutions: {\n' +
+      '    senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},\n' +
+      '    vacuum:{name:"真空ドラム・改", damage:26, range:150, secondDelay:0.25, secondScale:0.6, color:"#698448"},\n' +
+      '    marimba:{name:"マリンバ・ラプソディ", damage:19, extraCount:2, turnRate:3.5, color:"#8656a0"},\n' +
+      '    orb:{name:"星屑コンステレーション", damage:25, count:6, range:84, color:"#445fa4"},\n' +
+      '    laser:{name:"ツイン・カリカリビーム", damage:48, count:2, color:"#b75066"},\n' +
+      '    sugar:{name:"粉糖ブリザード", damage:11, spread:Math.PI/2, range:120,\n' +
+      '      slowScale:0.7, slowLife:1, color:"#428580"},\n' +
+      '    arare:{name:"あられバラージ",extraCount:3,turnRate:4.2,blastRadius:46,blastScale:0.5,color:"#b97823"},\n' +
+      '    okaki:{name:"おかき大艦隊",count:5,range:92,size:32,knockback:120,color:"#445fa4"}\n' +
+      '  },\n' +
+      '  v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},\n' +
+      '  weapons: {\n' +
+      '    senbei: {name:"星煎餅ブーメラン", damage:12, interval:1.1, maxCount:3},\n' +
+      '    vacuum: {name:"真空ドラム", damage:10, interval:2.6, range:110},\n' +
+      '    marimba: {name:"液体金属マリンバ", damage:7, interval:0.45},\n' +
+      '    orb: {name:"星屑オーブ", damage:9, spin:2.4, range:64, maxCount:4},\n' +
+      '    laser: {name:"焼きたてレーザー", damage:22, interval:2.2, visibleFor:0.25},\n' +
+      '    sugar: {name:"粉糖スプレー", damage:4, interval:0.2, range:90, spread:Math.PI/3},\n' +
+      '    arare:{name:"あられミサイル",damage:14,interval:1.6,count:2,levelsPerExtra:2,speed:420,turnRate:3.2,life:2.2},\n' +
+      '    okaki:{name:"おかき衛星",damage:10,count:2,extraCountLevel:4,range:78,spin:2,size:26,hitInterval:0.35,knockback:60}\n' +
+      '  },\n' +
+      '  passives:{\n' +
+      '    slots:4, offerWeight:2,\n' +
+      '    might:{name:"窯の火力",max:5,per:0.08},\n' +
+      '    speed:{name:"軽い足取り",max:5,per:0.04},\n' +
+      '    armor:{name:"厚手エプロン",max:5,per:0.93},\n' +
+      '    magnet:{name:"星屑ポケット",max:5,per:18},\n' +
+      '    hp:{name:"丈夫な体",max:5,per:20},\n' +
+      '    xp:{name:"星屑の目利き",max:5,per:0.06}\n' +
+      '  },\n' +
+      '  kiwami:{\n' +
+      '    might:{name:"火力の極み",per:1.03},\n' +
+      '    speed:{name:"疾走の極み",per:1.02},\n' +
+      '    hp:{name:"頑健の極み",per:15},\n' +
+      '    magnet:{name:"吸引の極み",per:10},\n' +
+      '    xp:{name:"目利きの極み",per:1.03},\n' +
+      '    ult:{name:"奥義の極み",per:1.06}\n' +
+      '  },\n' +
+      '  endlessGrowth:{dustPerStep:50,mightPerStep:0.01},\n' +
+      '  synergies:{\n' +
+      '    drillFlame:{weapon:"senbei",passive:"might",level:5,name:"炎のドリル",\n' +
+      '      effect:"星煎餅ブーメランの投射数 +1、帰還ヒットのダメージ +50%",extraCount:1,returnDamageMul:1.5},\n' +
+      '    bigSuction:{weapon:"vacuum",passive:"magnet",level:5,name:"大吸引",\n' +
+      '      effect:"真空ドラムの範囲 +30、パルス時に星屑を自機へ最大120px引き寄せる",rangeAdd:30,dustPull:120},\n' +
+      '    noteEye:{weapon:"marimba",passive:"xp",level:5,name:"音色の目利き",\n' +
+      '      effect:"音符で撃破時、12%の確率で値1の星屑を追加",dropChance:0.12,dust:1},\n' +
+      '    ironWall:{weapon:"okaki",passive:"armor",level:5,name:"鉄壁の衛星",\n' +
+      '      effect:"衛星サイズ +25%、6秒に1回まで接触ダメージを無効化",sizeMul:1.25,guardInterval:6},\n' +
+      '    sonicArare:{weapon:"arare",passive:"speed",level:5,name:"音速あられ",\n' +
+      '      effect:"ミサイル速度 +35%、撃破時に50%ダメージの子弾が別の敵へ1回分裂",speedMul:1.35,childScale:0.5}\n' +
+      '  },\n' +
+      '  fountains:{\n' +
+      '    elite:{total:40,gems:[[5,4],[1,20]]},\n' +
+      '    midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},\n' +
+      '    boss:{total:400,gems:[[25,4],[5,20],[1,200]]}\n' +
+      '  },\n' +
+      '  enemies: {\n' +
+      '    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},\n' +
+      '    golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},\n' +
+      '    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10},\n' +
+      '    crow: {name:"焼き海苔カラス", hp:12, speed:190, contact:7, dust:2, unlock:150,\n' +
+      '      radius:13, size:52, chance:0.2, exitMargin:52},\n' +
+      '    split:{name:"二つ割りスライム", hp:26, speed:50, contact:8, dust:2,\n' +
+      '      unlock:100, chance:0.18, radius:15*1.3, miniOffset:14, miniCount:2},\n' +
+      '    mini:{name:"ミニスライム", hp:6, speed:78, contact:4, dust:0, radius:15*0.55},\n' +
+      '    charger:{name:"堅焼きダッシュ", hp:26, speed:64, contact:10, dust:2, radius:14, size:46,\n' +
+      '      unlock:70, chance:0.06, range:340, windup:0.7, windupHz:8, dashSpeed:280, dashLife:0.55,\n' +
+      '      stun:0.3, rest:1.6, restSpeed:0.4},\n' +
+      '    spitter:{name:"醤油だれ壺", hp:34, speed:42, contact:8, dust:3, radius:16, size:50,\n' +
+      '      unlock:160, chance:0.06, near:220, far:300, fireInitial:1.6, fireInterval:3.6, fireRange:460,\n' +
+      '      shotSpeed:160, shotRadius:7, shotDamage:7, shotLife:3},\n' +
+      '    splitgolem:{name:"三つ割りゴーレム", hp:95, speed:30, contact:14, dust:4, radius:20, size:66,\n' +
+      '      unlock:130, chance:0.12, childCount:3, childOffset:16},\n' +
+      '    minigolem:{name:"小ゴーレム", hp:24, speed:36, contact:10, dust:1, radius:12},\n' +
+      '    midboss:{name:"窯番ゴーレム", hp:1000, speed:30, contact:18, dust:25, unlock:150,\n' +
+      '      size:120, radius:46, entry:1, burstEvery:7, burstWarning:0.8, burstCount:10,\n' +
+      '      shotSpeed:130, shotRadius:8, shotDamage:10, shotLife:2.8},\n' +
+      '    boss: {name:"大焦げゴーレム王", hp:2400, speed:34, contact:20, dust:40, unlock:240,\n' +
+      '      radius:55, size:150, dashEvery:6, warning:0.7, dashSpeed:260, dashLife:0.8,\n' +
+      '      warningShake:2, blinkHz:8, summonEvery:12, minMinions:4, maxMinions:6,\n' +
+      '      summonRadius:90, knockbackScale:0.15, gems:8, gemSpread:34}\n' +
+      '  },\n' +
+      '  events: {\n' +
+      '    rush:{start:90, earliest:85, latest:95, duration:10, interval:0.25, dialogueTime:2},\n' +
+      '    elite:{start:180, scale:1.8, hpMultiplier:12, dust:15, gemSize:28,\n' +
+      '      tint:"rgba(70,37,21,0.58)"},\n' +
+      '    lines:{start:120, warning:2, perWave:8, spacing:64, waves:3, interval:2.5},\n' +
+      '    ring:{start:200, warning:1, radius:430, count:22, minDistance:120, pushRadius:300},\n' +
+      '    heal:{amount:30, life:20, radius:11, size:36, effectLife:0.6, demoMissingHp:45, demoOffset:78}\n' +
+      '  },\n' +
+      '  items:{bomb:{size:40, life:25, radius:560, bossDamage:300, dropOffset:60, dropChance:0.35,\n' +
+      '    shake:8, slowLife:0.4, effectLife:0.5, capacity:8}},\n' +
+      '  animation: {bob:2, minHz:6, maxHz:9, tilt:0.08, squashLife:0.12,\n' +
+      '    squashX:1.12, squashY:0.85, breath:0.03, breathPeriod:2.4},\n' +
+      '  player: {hp:100, speed:165, magnet:70, invulnerability:0.5},\n' +
+      '  difficulty: {duration:300, spawnMin:0.24,\n' +
+      '    spawnPoints:[[0,1.35],[30,1.26],[60,1.14],[90,1.00],[120,0.86],[150,0.74],\n' +
+      '      [180,0.62],[210,0.45],[240,0.35],[270,0.29],[300,0.25]],\n' +
+      '    hpPoints:[[0,1.00],[30,1.18],[60,1.38],[90,1.60],[120,1.85],[150,2.10],\n' +
+      '      [180,2.40],[210,2.72],[240,3.15],[270,3.60],[300,4.05]]},\n' +
+      '  growth: {xpStart:4, xpPerLevel:2, focusWeights:{3:3,4:4}, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},\n' +
+      '  maxLevel:5, damageMultiplier:1.25,\n' +
+      '  limits: {enemies:400, enemyShots:96, shots:256, dust:500},\n' +
+      '  simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, attractedSpeed:520, pickupRadius:12},\n' +
+      '  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},\n' +
+      '  juice: {\n' +
+      '    hitStop:{elite:0.05, ult:0.04},\n' +
+      '    shake:{eliteKill:3, bossKill:10, kiln:6, kilnRange:340, ult:3},\n' +
+      '    burstScale:{mediumRadius:20, largeRadius:40, small:1, medium:1.5, large:2},\n' +
+      '    numbers:{bigDamage:40, bigFontSize:17, bigColor:"#d9a441", popFrom:0.6, popTime:0.08},\n' +
+      '    pickup:{ladderWindow:1.0, ladderMaxStep:8},\n' +
+      '    heartbeat:{freq:55'... 2348 more characters,
+    ''
+  ],
+  pid: 12,
+  stdout: '"use strict";\n' +
+    '\n' +
+    'window.Hoshikuzu = {};\n' +
+    'Hoshikuzu.DATA = {\n' +
+    '  WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},\n' +
+    '  presentation: {\n' +
+    '    lodThreshold:100, lodReleaseThreshold:90,\n' +
+    '    poseInterval:0.18, spawnLife:0.12, spawnScale:0.6,\n' +
+    '    dissolveLife:0.18, dissolveScale:1.3, dashTilt:0.12,\n' +
+    '    trailInterval:0.06, trailCapacity:120, trailLife:0.3, trailSize:4, footOffset:22,\n' +
+    '    comboWindow:2, comboMilestone:10, popLife:0.24, popScale:0.22,\n' +
+    '    levelLife:0.6, levelStars:12, levelStarSpeed:95, levelStarRadius:25,\n' +
+    '    levelRingWidth:8, levelRingAlpha:0.65,\n' +
+    '    lowHp:0.3, vignettePeriod:1.2, vignetteAlpha:0.25, vignetteInner:0.42,\n' +
+    '    bossGhostDelay:0.5, slowLife:0.3, slowRate:0.3,\n' +
+    '    senbeiGhosts:3, senbeiGhostInterval:0.035, senbeiGhostAlpha:0.23, senbeiSpin:15,\n' +
+    '    laserCharge:0.15, chargeRadius:40, chargeAlpha:0.75,\n' +
+    '    noteLife:0.5, noteCapacity:40, noteSize:24, noteRise:38,\n' +
+    '    hpFollow:0.08, hpFlash:0.12, xpFollow:0.18, xpGlow:0.9,\n' +
+    '    countdown:30, resultLife:0.8, faceDamage:0.6, faceHappy:1.2,\n' +
+    '    comboFx:{capCombo:60, fastCombo:30, fastScale:1.25},\n' +
+    '    tintPhases:[{until:90,color:0x000000,alpha:0}, {until:150,color:0xd9a441,alpha:0.05},\n' +
+    '      {until:210,color:0xb7503c,alpha:0.07}, {until:270,color:0x46284e,alpha:0.12},\n' +
+    '      {until:Number.MAX_VALUE,color:0x2a0f2e,alpha:0.16}],\n' +
+    '    finalPhaseFrom:270, cutin:{life:0.8,widthRatio:0.35},\n' +
+    '    fountain:{life:0.7,rise:260},\n' +
+    '    glow:{gemSize:34,ultSize:220,alpha:0.55}, bossAnim:{frameRate:5}\n' +
+    '  },\n' +
+    '  ultimates: {\n' +
+    '    gauge:{max:100,chargePerDust:0.7,bossDamageCap:700},\n' +
+    '    senbei:{name:"ドリル・ランページ",damage:90,trips:3,speedScale:1.6,radius:54},\n' +
+    '    vacuum:{name:"真空ドラム・フィナーレ",damage:150,bossDamage:500,range:950,duration:0.7,knockback:520},\n' +
+    '    marimba:{name:"ノートストーム",count:48,perSecond:30,damage:26,turnRate:4.5},\n' +
+    '    orb:{name:"フォールダウン",count:20,damage:110,radius:70,duration:1.2},\n' +
+    '    laser:{name:"ギガビーム",tickDamage:24,tickInterval:0.1,length:900,width:26,duration:1.4},\n' +
+    '    sugar:{name:"ホワイトアウト",dps:30,slowScale:0.35,duration:3.0,tickInterval:0.5},\n' +
+    '    arare:{name:"あられメテオ",duration:1.2,count:24,damage:30,blastRadius:40,blastScale:0.5},\n' +
+    '    okaki:{name:"衛星防衛ライン",duration:2.5,range:300,damage:40,hitInterval:0.35}\n' +
+    '  },\n' +
+    '  meta:{currency:"dust",nodes:{\n' +
+    '    speed:{name:"足腰強化",max:5,per:0.03,costs:[126,232,379,569,802]},\n' +
+    '    magnet:{name:"星屑マグネット",max:5,per:12,costs:[126,232,379,569,802]},\n' +
+    '    hp:{name:"体力増強",max:5,per:10,costs:[158,296,474,685,950]},\n' +
+    '    xp:{name:"星屑の目利き",max:5,per:0.04,costs:[158,296,474,685,950]},\n' +
+    '    armor:{name:"工房エプロン",max:4,per:0.94,costs:[264,527,844,1213]},\n' +
+    '    startLevel:{name:"見習い卒業",max:2,per:1,costs:[738,1477]},\n' +
+    '    revive:{name:"窯の加護",max:1,per:0.5,costs:[1898],radius:180,invuln:2},\n' +
+    '    ultRate:{name:"奥義の心得",max:4,per:0.12,costs:[190,369,580,844]}\n' +
+    '  }},\n' +
+    '  endless:{spawnDecay:0.97,spawnFloor:0.12,hpGrowth:1.06,per:10,\n' +
+    '    midbossEvery:240,midbossFirst:360,midbossHpScale:1.8,\n' +
+    '    bossEvery:240,bossFirst:480,bossHpScale:2},\n' +
+    '  save:{key:"hoshikuzu-survival-save",version:1,recordsMax:5},\n' +
+    '  voice:{gain:0.9,duck:0.6,lines:{\n' +
+    '    levelup:{cooldown:10},ult:{cooldown:0},bosswarn:{cooldown:0},midbosswarn:{cooldown:0},\n' +
+    '    clear:{cooldown:0},death:{cooldown:0},revive:{cooldown:0},endless:{cooldown:0}\n' +
+    '  }},\n' +
+    '  evolutions: {\n' +
+    '    senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},\n' +
+    '    vacuum:{name:"真空ドラム・改", damage:26, range:150, secondDelay:0.25, secondScale:0.6, color:"#698448"},\n' +
+    '    marimba:{name:"マリンバ・ラプソディ", damage:19, extraCount:2, turnRate:3.5, color:"#8656a0"},\n' +
+    '    orb:{name:"星屑コンステレーション", damage:25, count:6, range:84, color:"#445fa4"},\n' +
+    '    laser:{name:"ツイン・カリカリビーム", damage:48, count:2, color:"#b75066"},\n' +
+    '    sugar:{name:"粉糖ブリザード", damage:11, spread:Math.PI/2, range:120,\n' +
+    '      slowScale:0.7, slowLife:1, color:"#428580"},\n' +
+    '    arare:{name:"あられバラージ",extraCount:3,turnRate:4.2,blastRadius:46,blastScale:0.5,color:"#b97823"},\n' +
+    '    okaki:{name:"おかき大艦隊",count:5,range:92,size:32,knockback:120,color:"#445fa4"}\n' +
+    '  },\n' +
+    '  v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},\n' +
+    '  weapons: {\n' +
+    '    senbei: {name:"星煎餅ブーメラン", damage:12, interval:1.1, maxCount:3},\n' +
+    '    vacuum: {name:"真空ドラム", damage:10, interval:2.6, range:110},\n' +
+    '    marimba: {name:"液体金属マリンバ", damage:7, interval:0.45},\n' +
+    '    orb: {name:"星屑オーブ", damage:9, spin:2.4, range:64, maxCount:4},\n' +
+    '    laser: {name:"焼きたてレーザー", damage:22, interval:2.2, visibleFor:0.25},\n' +
+    '    sugar: {name:"粉糖スプレー", damage:4, interval:0.2, range:90, spread:Math.PI/3},\n' +
+    '    arare:{name:"あられミサイル",damage:14,interval:1.6,count:2,levelsPerExtra:2,speed:420,turnRate:3.2,life:2.2},\n' +
+    '    okaki:{name:"おかき衛星",damage:10,count:2,extraCountLevel:4,range:78,spin:2,size:26,hitInterval:0.35,knockback:60}\n' +
+    '  },\n' +
+    '  passives:{\n' +
+    '    slots:4, offerWeight:2,\n' +
+    '    might:{name:"窯の火力",max:5,per:0.08},\n' +
+    '    speed:{name:"軽い足取り",max:5,per:0.04},\n' +
+    '    armor:{name:"厚手エプロン",max:5,per:0.93},\n' +
+    '    magnet:{name:"星屑ポケット",max:5,per:18},\n' +
+    '    hp:{name:"丈夫な体",max:5,per:20},\n' +
+    '    xp:{name:"星屑の目利き",max:5,per:0.06}\n' +
+    '  },\n' +
+    '  kiwami:{\n' +
+    '    might:{name:"火力の極み",per:1.03},\n' +
+    '    speed:{name:"疾走の極み",per:1.02},\n' +
+    '    hp:{name:"頑健の極み",per:15},\n' +
+    '    magnet:{name:"吸引の極み",per:10},\n' +
+    '    xp:{name:"目利きの極み",per:1.03},\n' +
+    '    ult:{name:"奥義の極み",per:1.06}\n' +
+    '  },\n' +
+    '  endlessGrowth:{dustPerStep:50,mightPerStep:0.01},\n' +
+    '  synergies:{\n' +
+    '    drillFlame:{weapon:"senbei",passive:"might",level:5,name:"炎のドリル",\n' +
+    '      effect:"星煎餅ブーメランの投射数 +1、帰還ヒットのダメージ +50%",extraCount:1,returnDamageMul:1.5},\n' +
+    '    bigSuction:{weapon:"vacuum",passive:"magnet",level:5,name:"大吸引",\n' +
+    '      effect:"真空ドラムの範囲 +30、パルス時に星屑を自機へ最大120px引き寄せる",rangeAdd:30,dustPull:120},\n' +
+    '    noteEye:{weapon:"marimba",passive:"xp",level:5,name:"音色の目利き",\n' +
+    '      effect:"音符で撃破時、12%の確率で値1の星屑を追加",dropChance:0.12,dust:1},\n' +
+    '    ironWall:{weapon:"okaki",passive:"armor",level:5,name:"鉄壁の衛星",\n' +
+    '      effect:"衛星サイズ +25%、6秒に1回まで接触ダメージを無効化",sizeMul:1.25,guardInterval:6},\n' +
+    '    sonicArare:{weapon:"arare",passive:"speed",level:5,name:"音速あられ",\n' +
+    '      effect:"ミサイル速度 +35%、撃破時に50%ダメージの子弾が別の敵へ1回分裂",speedMul:1.35,childScale:0.5}\n' +
+    '  },\n' +
+    '  fountains:{\n' +
+    '    elite:{total:40,gems:[[5,4],[1,20]]},\n' +
+    '    midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},\n' +
+    '    boss:{total:400,gems:[[25,4],[5,20],[1,200]]}\n' +
+    '  },\n' +
+    '  enemies: {\n' +
+    '    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},\n' +
+    '    golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},\n' +
+    '    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10},\n' +
+    '    crow: {name:"焼き海苔カラス", hp:12, speed:190, contact:7, dust:2, unlock:150,\n' +
+    '      radius:13, size:52, chance:0.2, exitMargin:52},\n' +
+    '    split:{name:"二つ割りスライム", hp:26, speed:50, contact:8, dust:2,\n' +
+    '      unlock:100, chance:0.18, radius:15*1.3, miniOffset:14, miniCount:2},\n' +
+    '    mini:{name:"ミニスライム", hp:6, speed:78, contact:4, dust:0, radius:15*0.55},\n' +
+    '    charger:{name:"堅焼きダッシュ", hp:26, speed:64, contact:10, dust:2, radius:14, size:46,\n' +
+    '      unlock:70, chance:0.06, range:340, windup:0.7, windupHz:8, dashSpeed:280, dashLife:0.55,\n' +
+    '      stun:0.3, rest:1.6, restSpeed:0.4},\n' +
+    '    spitter:{name:"醤油だれ壺", hp:34, speed:42, contact:8, dust:3, radius:16, size:50,\n' +
+    '      unlock:160, chance:0.06, near:220, far:300, fireInitial:1.6, fireInterval:3.6, fireRange:460,\n' +
+    '      shotSpeed:160, shotRadius:7, shotDamage:7, shotLife:3},\n' +
+    '    splitgolem:{name:"三つ割りゴーレム", hp:95, speed:30, contact:14, dust:4, radius:20, size:66,\n' +
+    '      unlock:130, chance:0.12, childCount:3, childOffset:16},\n' +
+    '    minigolem:{name:"小ゴーレム", hp:24, speed:36, contact:10, dust:1, radius:12},\n' +
+    '    midboss:{name:"窯番ゴーレム", hp:1000, speed:30, contact:18, dust:25, unlock:150,\n' +
+    '      size:120, radius:46, entry:1, burstEvery:7, burstWarning:0.8, burstCount:10,\n' +
+    '      shotSpeed:130, shotRadius:8, shotDamage:10, shotLife:2.8},\n' +
+    '    boss: {name:"大焦げゴーレム王", hp:2400, speed:34, contact:20, dust:40, unlock:240,\n' +
+    '      radius:55, size:150, dashEvery:6, warning:0.7, dashSpeed:260, dashLife:0.8,\n' +
+    '      warningShake:2, blinkHz:8, summonEvery:12, minMinions:4, maxMinions:6,\n' +
+    '      summonRadius:90, knockbackScale:0.15, gems:8, gemSpread:34}\n' +
+    '  },\n' +
+    '  events: {\n' +
+    '    rush:{start:90, earliest:85, latest:95, duration:10, interval:0.25, dialogueTime:2},\n' +
+    '    elite:{start:180, scale:1.8, hpMultiplier:12, dust:15, gemSize:28,\n' +
+    '      tint:"rgba(70,37,21,0.58)"},\n' +
+    '    lines:{start:120, warning:2, perWave:8, spacing:64, waves:3, interval:2.5},\n' +
+    '    ring:{start:200, warning:1, radius:430, count:22, minDistance:120, pushRadius:300},\n' +
+    '    heal:{amount:30, life:20, radius:11, size:36, effectLife:0.6, demoMissingHp:45, demoOffset:78}\n' +
+    '  },\n' +
+    '  items:{bomb:{size:40, life:25, radius:560, bossDamage:300, dropOffset:60, dropChance:0.35,\n' +
+    '    shake:8, slowLife:0.4, effectLife:0.5, capacity:8}},\n' +
+    '  animation: {bob:2, minHz:6, maxHz:9, tilt:0.08, squashLife:0.12,\n' +
+    '    squashX:1.12, squashY:0.85, breath:0.03, breathPeriod:2.4},\n' +
+    '  player: {hp:100, speed:165, magnet:70, invulnerability:0.5},\n' +
+    '  difficulty: {duration:300, spawnMin:0.24,\n' +
+    '    spawnPoints:[[0,1.35],[30,1.26],[60,1.14],[90,1.00],[120,0.86],[150,0.74],\n' +
+    '      [180,0.62],[210,0.45],[240,0.35],[270,0.29],[300,0.25]],\n' +
+    '    hpPoints:[[0,1.00],[30,1.18],[60,1.38],[90,1.60],[120,1.85],[150,2.10],\n' +
+    '      [180,2.40],[210,2.72],[240,3.15],[270,3.60],[300,4.05]]},\n' +
+    '  growth: {xpStart:4, xpPerLevel:2, focusWeights:{3:3,4:4}, speedBonus:0.08, hpBonus:20, heal:20, magnetBonus:25, choices:3},\n' +
+    '  maxLevel:5, damageMultiplier:1.25,\n' +
+    '  limits: {enemies:400, enemyShots:96, shots:256, dust:500},\n' +
+    '  simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, attractedSpeed:520, pickupRadius:12},\n' +
+    '  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},\n' +
+    '  juice: {\n' +
+    '    hitStop:{elite:0.05, ult:0.04},\n' +
+    '    shake:{eliteKill:3, bossKill:10, kiln:6, kilnRange:340, ult:3},\n' +
+    '    burstScale:{mediumRadius:20, largeRadius:40, small:1, medium:1.5, large:2},\n' +
+    '    numbers:{bigDamage:40, bigFontSize:17, bigColor:"#d9a441", popFrom:0.6, popTime:0.08},\n' +
+    '    pickup:{ladderWindow:1.0, ladderMaxStep:8},\n' +
+    '    heartbeat:{freq:55'... 2348 more characters,
+  stderr: ''
+}
+
+Node.js v24.22.1
+PLAN.md
+SCHEMA.md
+js/data.js
+.logs/85-economy-rescale-v12.md
+.prompts/85-economy-rescale-v12.md
+
+exec
+/bin/bash -lc "git show HEAD:js/data.js > /tmp/hz85-before-data.js
+python3 - <<'PY'
+import re
+from pathlib import Path
+before = Path('/tmp/hz85-before-data.js').read_text()
+current = Path('js/data.js').read_text()
+schema = Path('SCHEMA.md').read_text()
+pattern = r'(\\w+):\\{["'^'"\\n]*costs:\\[([\\d,]+)\\]'
+assert re.sub(r'costs:\\[[\\d,]+\\]', 'costs:[]', before) == re.sub(r'costs:\\[[\\d,]+\\]', 'costs:[]', current)
+old = dict(re.findall(pattern, before))
+new = dict(re.findall(pattern, current))
+assert old.keys() == new.keys()
+prices = []
+for node, csv in old.items():
+    scaled = [(int(cost)*107+50)//100 for cost in csv.split(',')]
+    assert ','.join(map(str, scaled)) == new[node]
+    assert any(row.startswith(f'| {node} |') and row.endswith('| ' + ' / '.join(map(str, scaled)) + ' |') for row in schema.splitlines())
+    prices.extend(scaled)
+assert len(prices) == 31 and sum(prices) == 19568
+print('PASS 31 prices, SCHEMA rows and non-price data comparison')
+PY
+git diff --check
+git status --short" in /home/hatch/workspace/hz-i11-integ
+ succeeded in 41ms:
+PASS 31 prices, SCHEMA rows and non-price data comparison
+ M PLAN.md
+ M SCHEMA.md
+ M js/data.js
+?? .logs/85-economy-rescale-v12.md
+?? .prompts/85-economy-rescale-v12.md
+
+codex
+Issue #17 の工房価格を **係数 1.07** で再スケールしました。全8ノード・31価格に1回だけ適用し、各価格を星屑1単位で四捨五入しました。
+
+旧総額 **18,286** → 丸め前 **19,566.02** → 確定総額 **19,568**。最終 T0 の星屑中央値 1,597 に対して **12.25 倍**です。係数 1.05 と 1.06 の丸め後総額はそれぞれ 19,201 と 19,384 で、1.07 が探索帯 [19,483, 20,761] に入る最初の係数でした。
+
+| ノード | 旧価格 → 新価格（Lv順） |
+|---|---|
+| `speed`、`magnet` | 126 / 232 / 379 / 569 / 802 → 135 / 248 / 406 / 609 / 858 |
+| `hp`、`xp` | 158 / 296 / 474 / 685 / 950 → 169 / 317 / 507 / 733 / 1,017 |
+| `armor` | 264 / 527 / 844 / 1,213 → 282 / 564 / 903 / 1,298 |
+| `startLevel` | 738 / 1,477 → 790 / 1,580 |
+| `revive` | 1,898 → 2,031 |
+| `ultRate` | 190 / 369 / 580 / 844 → 203 / 395 / 621 / 903 |
+
+`node tests/regression.mjs --simulation` は全項目 PASS しました。全31価格が `SCHEMA.md` と一致し、価格以外のデータに差分がないことも確認しました。`tests/regression.mjs` は実データを参照しており、更新対象の価格リテラルはありませんでした。実ブラウザでの `?demo` と `?selftest` は、環境が Chromium の起動に必要な名前空間の作成を拒否したため未確認です。
+
+`git diff --name-only` は `PLAN.md`、`SCHEMA.md`、`js/data.js` の3件です。未追跡の作業記録は `.logs/85-economy-rescale-v12.md` と `.prompts/85-economy-rescale-v12.md` です。コミットは行っていません。
+tokens used
+45,777
+Issue #17 の工房価格を **係数 1.07** で再スケールしました。全8ノード・31価格に1回だけ適用し、各価格を星屑1単位で四捨五入しました。
+
+旧総額 **18,286** → 丸め前 **19,566.02** → 確定総額 **19,568**。最終 T0 の星屑中央値 1,597 に対して **12.25 倍**です。係数 1.05 と 1.06 の丸め後総額はそれぞれ 19,201 と 19,384 で、1.07 が探索帯 [19,483, 20,761] に入る最初の係数でした。
+
+| ノード | 旧価格 → 新価格（Lv順） |
+|---|---|
+| `speed`、`magnet` | 126 / 232 / 379 / 569 / 802 → 135 / 248 / 406 / 609 / 858 |
+| `hp`、`xp` | 158 / 296 / 474 / 685 / 950 → 169 / 317 / 507 / 733 / 1,017 |
+| `armor` | 264 / 527 / 844 / 1,213 → 282 / 564 / 903 / 1,298 |
+| `startLevel` | 738 / 1,477 → 790 / 1,580 |
+| `revive` | 1,898 → 2,031 |
+| `ultRate` | 190 / 369 / 580 / 844 → 203 / 395 / 621 / 903 |
+
+`node tests/regression.mjs --simulation` は全項目 PASS しました。全31価格が `SCHEMA.md` と一致し、価格以外のデータに差分がないことも確認しました。`tests/regression.mjs` は実データを参照しており、更新対象の価格リテラルはありませんでした。実ブラウザでの `?demo` と `?selftest` は、環境が Chromium の起動に必要な名前空間の作成を拒否したため未確認です。
+
+`git diff --name-only` は `PLAN.md`、`SCHEMA.md`、`js/data.js` の3件です。未追跡の作業記録は `.logs/85-economy-rescale-v12.md` と `.prompts/85-economy-rescale-v12.md` です。コミットは行っていません。

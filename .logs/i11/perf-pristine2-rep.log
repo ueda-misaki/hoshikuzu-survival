@@ -1,0 +1,6 @@
+Scenario: trusted field tap, running AudioContext, two triangle melody starts observed; senbei Lv3, vacuum Lv3, laser Lv3, sugar Lv3; 48 moving slime dummies added via Events; then summon boss
+Audio file loading was replaced by fallback playback under file:// (10 debug entries)
+Nearby slime dummies: minimum 48 sampled (required 40)
+Boss warning + 45s, 390×844, CPU 4×: 755 frame intervals
+p50 50.10 ms, p95 83.40 ms, p99 100.00 ms
+>33.4 ms: 747 (98.94%), >50 ms: 407
