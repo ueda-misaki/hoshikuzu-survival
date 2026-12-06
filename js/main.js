@@ -38,6 +38,22 @@ window.__hoshikuzuDebug = Object.freeze({
       fatal:H.errors.fatal
     };
   },
+  get field() {
+    const field = H.gameplay?.world?.field;
+    return field ? structuredClone(field) : null;
+  },
+  describeOffer(offer) {
+    const world = H.gameplay?.world;
+    return world ? H.describeOffer(world,offer) : null;
+  },
+  describeWeapon(id) {
+    const world = H.gameplay?.world;
+    return world ? H.describeWeapon(world,id) : null;
+  },
+  effectiveStats() {
+    const world = H.gameplay?.world;
+    return world ? H.effectiveStats(world) : null;
+  },
   get count() { return H.errors.count; },
   get entries() { return H.errors.entries.map(entry => ({...entry})); },
   get data() { return JSON.parse(JSON.stringify(H.DATA)); },

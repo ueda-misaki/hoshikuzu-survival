@@ -69,6 +69,7 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
     checkV8(check,fixture,tick,assert);
     checkV9(check,fixture,tick,assert);
     checkV10(check,tick,assert);
+    checkV11(check,assert);
     return results;
   }
 
@@ -265,6 +266,7 @@ function runGameAssertions({contentOnly = false, injectError = false} = {}) {
   checkV8(check,fixture,tick,assert);
   checkV9(check,fixture,tick,assert);
   checkV10(check,tick,assert);
+  checkV11(check,assert);
   check("進化レーザーは近い2体を狙う", () => {
     const world = fixture();
     const {x,y} = world.player;
@@ -1073,6 +1075,138 @@ function checkV10(check, tick, assert) {
       "進化または奥義発動時の敵弾消去が不一致");
     for (let i = 0; i < 150; i++) tick(world);
     assert(remote.damage >= 40 && world.ult.active === null,"拡大リングの命中または終了が不一致");
+  });
+}
+
+function checkV11(check,assert) {
+  const H = Hoshikuzu;
+  const {width,height} = DATA.WORLD;
+  const fixture = (options = {}) => {
+    const world = createGame(width,height,H.selftestRandom(),{},options);
+    setPhase(world,"playing");
+    world.nextSpawn = Infinity;
+    world.enabled.clear();
+    return world;
+  };
+  const tick = (world,count = 1,move = {x:0,y:0}) => {
+    for (let i = 0; i < count; i++) simulate(world,DATA.simulation.step,move,world.enabled);
+  };
+  const obstacle = (world,id) => world.field.obstacles.find(item => item.id === id);
+  const clear = (body,radius,item) => Math.hypot(
+    Math.max(0,Math.abs(body.x-item.x)-item.w/2),
+    Math.max(0,Math.abs(body.y-item.y)-item.h/2)) >= radius-1e-7;
+  const near = (a,b) => Math.abs(a-b) < 1e-8;
+
+  check("v11: 固体と木箱はプレイヤー・地上敵をブロックする", () => {
+    for (const id of ["kiln1","table1","sack1","crateW1"]) {
+      const world = fixture();
+      const item = obstacle(world,id);
+      const radius = DATA.simulation.playerRadius;
+      Object.assign(world.player,{x:item.x-item.w/2-radius-4,y:item.y});
+      for (const type of ["slime","boss","midboss","golem"]) {
+        const enemy = addEnemy(world,type,item.x,item.y,type === "golem" ? eliteOptions : undefined);
+        assert(clear(enemy,enemy.radius,item),`${type} のスポーンが ${id} に重なった`);
+      }
+      const crow = addEnemy(world,"crow",item.x,item.y);
+      assert(crow.x === item.x && crow.y === item.y,"カラスがスポーン時に押し出された");
+      world.enemies.release(crow);
+      world.player.invulnerableUntil = Infinity;
+      for (let i = 0; i < 36; i++) {
+        tick(world,1,{x:1,y:0});
+        assert(clear(world.player,radius,item),`プレイヤーが ${id} に侵入した`);
+        for (const enemy of world.enemies.items) {
+          if (enemy.active) assert(clear(enemy,enemy.radius,item),`${enemy.type} が ${id} に侵入した`);
+        }
+      }
+      assert(world.player.x < item.x,"障害物を通過しました");
+    }
+  });
+
+  check("v11: 窯の予告・噴火範囲・HP曲線・装甲", () => {
+    const world = fixture({mods:{armorMul:0.8,mightMul:2}});
+    const kiln = obstacle(world,"kiln1");
+    const inside = addDummy(world,"boss",kiln.x+159,kiln.y);
+    const outside = addDummy(world,"boss",kiln.x+161,kiln.y);
+    for (const enemy of [inside,outside]) enemy.nextSummon = enemy.nextDash = Infinity;
+    world.passives.set("armor",2);
+    Object.assign(world.player,{x:kiln.x,y:kiln.y-159});
+    tick(world,38*60);
+    assert(world.field.kilns.kiln1.phase === "telegraph" && !inside.damage,"予告前に噴火しました");
+    tick(world,119);
+    assert(!inside.damage && world.player.hp === 100,"予告中にダメージが発生しました");
+    tick(world);
+    assert(world.field.kilns.kiln1.phase === "erupt","40秒で噴火しません");
+    assert(near(inside.damage,DATA.field.kilnGimmick.enemyBaseDamage*hpScaleAt(40)) && inside.vx === 260 && outside.damage === 0,
+      "噴火の半径・ダメージ・ノックバックが不一致");
+    assert(near(world.player.hp,100-25*0.8*0.93**2) && world.player.invulnerableUntil > 40,"被弾経路が不一致");
+    tick(world);
+    assert(world.field.kilns.kiln1.phase === "idle","窯が待機に戻りません");
+  });
+
+  check("v11: 噴出口は1回に値1のジェムを設定数生成する", () => {
+    const world = fixture();
+    const vent = DATA.field.vents[0];
+    const {period,gemCount} = DATA.field.ventGimmick;
+    tick(world,period*60);
+    assert(world.field.vents.vent1.phase === "erupt" && world.dust.used === 0,"噴出開始時刻が不一致");
+    tick(world,36);
+    assert(world.dust.used === Math.floor(gemCount/2),"噴出の中間点でジェム数が不一致");
+    tick(world,36);
+    assert(world.field.vents.vent1.phase === "idle" && world.field.vents.vent1.spawned === gemCount &&
+      world.dust.used === gemCount,"噴出1回のジェム数が不一致");
+    for (const gem of world.dust.items) {
+      if (gem.active) assert(gem.value === 1 && gem.xpValue === 1 &&
+        Math.hypot(gem.x-vent.x,gem.y-vent.y) <= 100,"ジェムの位置または値が不一致");
+    }
+  });
+
+  check("v11: 木箱は破壊までブロックし、値1のジェムを3個落とす", () => {
+    const world = fixture();
+    const item = obstacle(world,"crateE1");
+    Object.assign(world.player,{x:item.x-70,y:item.y,angle:0});
+    fire(world,"laser",1);
+    assert(item.alive && item.hp === 8,"レーザーの木箱ダメージが不一致");
+    tick(world,25,{x:1,y:0});
+    assert(clear(world.player,DATA.simulation.playerRadius,item) && world.player.x < item.x,"生存中の木箱を通過");
+    fire(world,"laser",1);
+    assert(!item.alive && item.hp === 0 && world.dust.used === 3 &&
+      world.dust.items.filter(gem => gem.active).every(gem => gem.value === 1),"破壊ドロップが不一致");
+    tick(world,24,{x:1,y:0});
+    assert(world.player.x > item.x,"破壊済みの木箱でブロックされた");
+  });
+
+  check("v11: カードと詳細表示が実効値・実ダメージと一致する", () => {
+    const world = fixture({mode:"endless",mods:{mightMul:1.1,speedMul:1.12,armorMul:0.8,magnetAdd:25,
+      hpAdd:12,xpMul:1.15,ultRateMul:1.12}});
+    for (const id of ["might","speed","armor","magnet","hp","xp","kiwami-might","kiwami-ult","laser"]) {
+      for (let i = 0; i < (id === "laser" ? 1 : 2); i++) {
+        world.choices = [id];
+        setPhase(world,"upgrade");
+        chooseUpgrade(world,id);
+      }
+    }
+    world.resonanceSteps = 3;
+    const might = 1.1*1.16*1.03**2*1.03;
+    const stats = H.effectiveStats(world);
+    const expected = {mightPct:might*100,speedPx:165*1.12*1.08,speedPct:1.12*1.08*100,
+      damageTakenPct:0.8*0.93**2*100,magnetPx:131,maxHp:152,xpPct:1.15*1.12*100,
+      ultRatePct:1.12*1.06**2*100,resonancePct:3};
+    assert(Object.entries(expected).every(([id,value]) => near(stats[id],value)),"実効ステータスの合成が不一致");
+    assert(near(stats.speedPx,world.player.speed) && stats.magnetPx === world.player.magnet &&
+      stats.maxHp === world.player.maxHp,"プレイヤーのステータスと不一致");
+    const offer = H.describeOffer(world,"magnet");
+    assert(offer.rows[0].now === "131 px" && offer.rows[0].next === "149 px（+18 px）" &&
+      world.player.magnet === 131,"パッシブの差分表示またはプレビューの副作用");
+    const weapon = H.describeWeapon(world,"laser");
+    const target = addDummy(world,"golem",world.player.x+120,world.player.y);
+    fire(world,"laser",1);
+    assert(near(weapon.damage,22*might) && near(weapon.damage,target.lastDamage) &&
+      near(weapon.dps,22*might/2.2) && near(stats.weapons[0].damage,weapon.damage),"武器の表示と実ダメージが不一致");
+    const upgrade = H.describeOffer(world,"laser");
+    assert(Number(upgrade.rows[0].next) === Number((28*might).toFixed(2)),"強化後ダメージ表示が不一致");
+    world.enabled.set("senbei",{level:5,evolved:true});
+    world.passives.set("might",4);
+    assert(H.describeOffer(world,"might").note.includes("シナジー発動: 炎のドリル"),"シナジー予告がありません");
   });
 }
 

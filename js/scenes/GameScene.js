@@ -37,6 +37,12 @@ class GameScene extends Phaser.Scene {
       this.syncView();
       this.setupControls();
       H.gameplay = this;
+      if (this.demo || H.query.has("diagnostics")) {
+        window.__hoshikuzuBuild = Object.freeze({
+          describeOffer: offer => H.describeOffer?.(this.world,offer),
+          effectiveStats: () => H.effectiveStats?.(this.world)
+        });
+      }
       this.scene.launch("UIScene",{gameplay:this});
       if (this.selftest) {
         this.assertions = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
@@ -63,6 +69,7 @@ class GameScene extends Phaser.Scene {
   }
 
   syncView() {
+    if (this.renderWorld.overview) return;
     const view = this.world.view;
     view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
     view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
@@ -72,6 +79,7 @@ class GameScene extends Phaser.Scene {
     if (this.world.phase === "playing" && !(this.demo && restartDemo)) return;
     if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
     this.resetDrag();
+    this.buildDetails = false;
     this.world = this.newWorld(mode);
     this.runRecorded = false;
     if (this.world.phase === "title") {
@@ -92,6 +100,7 @@ class GameScene extends Phaser.Scene {
 
   showTitle() {
     this.resetDrag();
+    this.buildDetails = false;
     this.world = this.newWorld();
     this.renderWorld.reset(this.world);
     this.syncView();
@@ -115,6 +124,13 @@ class GameScene extends Phaser.Scene {
       save.earn({dust:world.dustCollected,cleared,died,time:world.time,endlessRecord});
     }
     this.sound?.playVoice(cleared ? "clear" : "death");
+  }
+
+  setBuildDetails(open) {
+    if (open && (this.world.phase !== "playing" || !H.effectiveStats)) return;
+    this.resetDrag();
+    this.accumulator = 0;
+    this.buildDetails = open;
   }
 
   setupControls() {
@@ -162,7 +178,7 @@ class GameScene extends Phaser.Scene {
     listen(canvas,"pointerdown",event => {
       if (pointer || event.button !== 0) return;
       window.getSelection()?.removeAllRanges();
-      if (this.world.phase !== "playing") return;
+      if (this.world.phase !== "playing" || this.buildDetails) return;
       const rect = canvas.getBoundingClientRect();
       const x = (event.clientX-rect.left)*size.viewWidth/rect.width;
       const y = (event.clientY-rect.top)*size.viewHeight/rect.height;
@@ -181,8 +197,14 @@ class GameScene extends Phaser.Scene {
       if (pointer?.id !== event.pointerId) return;
       if (this.demo && !this.world.game && !pointer.dragged) {
         const rect = canvas.getBoundingClientRect(), {view} = this.world;
-        this.hud.demoPanel.addAt(view.x+(event.clientX-rect.left)*view.width/rect.width,
-          view.y+(event.clientY-rect.top)*view.height/rect.height);
+        const x = (event.clientX-rect.left)*view.width/rect.width;
+        const y = (event.clientY-rect.top)*view.height/rect.height;
+        if (this.renderWorld.overview) {
+          const point = this.camera.getWorldPoint(x,y);
+          if (point.x >= 0 && point.x <= this.world.width && point.y >= 0 && point.y <= this.world.height) {
+            this.hud.demoPanel.addAt(point.x,point.y);
+          }
+        } else this.hud.demoPanel.addAt(view.x+x,view.y+y);
       }
       pointer = null;
     });
@@ -243,15 +265,16 @@ class GameScene extends Phaser.Scene {
       const world = this.world;
       this.syncView();
       H.updateVisualFrame(world,elapsed);
-      if (world.phase === "playing") {
+      if (world.phase === "playing" && !this.buildDetails) {
         const {level,reviveAt} = world;
         const previousWarning = world.midboss?.burstWarnUntil;
         this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
           this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
         const warning = world.midboss?.burstWarnUntil;
-        // The audio cue is reserved for the midboss; visual warnings are independent.
+        // Keep the encounter cue tied to midboss timing and play field telegraphs too.
         world.soundEvents.delete("warn");
-        if (warning > world.time && warning !== previousWarning) world.soundEvents.add("warn");
+        const fieldWarning = world.soundEvents.delete("fieldWarn");
+        if (fieldWarning || (warning > world.time && warning !== previousWarning)) world.soundEvents.add("warn");
         this.updateSoundIntensity(time);
         if (world.level !== level) this.sound?.playVoice("levelup");
         if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
