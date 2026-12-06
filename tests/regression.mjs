@@ -47,8 +47,7 @@ console.log('PASS v10 schema snapshot');
 assert.deepEqual(field.obstacles.map(({id,type,x,y,w,h,decorative}) =>
   decorative ? [id,type,x,y] : [id,type,x,y,w,h]),[
   ['kiln1','kiln',680,660,110,110],['kiln2','kiln',1960,720,110,110],['kiln3','kiln',1720,1980,110,110],
-  ['table1','table',1020,1010,150,80],['table2','table',1580,1010,150,80],
-  ['table3','table',1010,1620,150,80],['table4','table',1620,1620,150,80],
+  ['table1','table',1020,1010,150,80],['table4','table',1620,1620,150,80],
   ['sack1','sack',420,1250,100,90],['sack2','sack',2180,1280,100,90],
   ['sack3','sack',1250,420,100,90],['sack4','sack',1330,2180,100,90],
   ['crateW1','crate',560,1560,64,64],['crateW2','crate',632,1560,64,64],['crateW3','crate',596,1492,64,64],
@@ -58,10 +57,10 @@ assert.deepEqual(field.obstacles.map(({id,type,x,y,w,h,decorative}) =>
 ]);
 assert.deepEqual(field.crate,{hp:30,gems:3,gemValue:1,onigiriChance:0.10});
 assert.deepEqual(field.kilnGimmick,{period:40,offsetPerIndex:13,telegraph:2,radius:160,
-  enemyBaseDamage:150,playerDamage:25,knockback:260,crateDamage:150});
+  enemyBaseDamage:85,playerDamage:25,knockback:260,crateDamage:150});
 assert.deepEqual(field.vents,[{id:'vent1',x:1830,y:1830},{id:'vent2',x:700,y:1420},{id:'vent3',x:900,y:2050}]);
-assert.deepEqual(field.ventGimmick,{period:34,offsetPerIndex:11,telegraph:1.5,eruptDuration:1.2,
-  gemCount:14,spreadRadius:100});
+assert.deepEqual(field.ventGimmick,{period:56,offsetPerIndex:16,telegraph:1.5,eruptDuration:1.2,
+  gemCount:8,spreadRadius:100});
 console.log('PASS v11 field schema snapshot');
 
 function fieldPhysics(H = globalThis.Hoshikuzu) {
@@ -184,7 +183,7 @@ if (simulationOnly) {
   assert.equal(dummy.damage,0);
   tick(demo);
   assert.equal(demo.field.kilns.kiln1.phase,'erupt');
-  assert.equal(dummy.damage,150*H.hpScaleAt(demo.time));
+  assert.equal(dummy.damage,field.kilnGimmick.enemyBaseDamage*H.hpScaleAt(demo.time));
   actions.get('demo-vents')();
   tick(demo);
   assert.equal(demo.field.vents.vent1.phase,'telegraph');
@@ -192,12 +191,12 @@ if (simulationOnly) {
   for (let i = 0; i < 90; i++) tick(demo);
   assert.equal(demo.field.vents.vent1.phase,'erupt');
   for (let i = 0; i < 72; i++) tick(demo);
-  assert.equal(demo.dust.used,42);
+  assert.equal(demo.dust.used,field.vents.length*field.ventGimmick.gemCount);
   for (const vent of Object.values(demo.field.vents)) {
     assert.equal(vent.phase,'idle');
-    assert.equal(vent.spawned,14);
+    assert.equal(vent.spawned,field.ventGimmick.gemCount);
   }
-  console.log('PASS v11 demo callbacks: kiln warning and eruption; 14 gems per vent');
+  console.log('PASS v11 demo callbacks: kiln warning and eruption; configured gems per vent');
 
   const waveLayout = H.createWorld(WORLD.width,WORLD.height,() => 0.25);
   waveLayout.view = {x:300,y:400,width:WORLD.viewWidth,height:WORLD.viewHeight};
@@ -976,7 +975,7 @@ try {
     }
   });
 
-  await check('v11 demo minimap and field buttons show obstacles, kiln eruption and 14 gems per vent',async () => {
+  await check('v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent',async () => {
     const {page,errors} = await pageFor('demo&diagnostics');
     try {
       await wait(page,() => __hoshikuzuDebug.state.hud.minimap);
@@ -1016,7 +1015,7 @@ try {
       assert.equal(warning.damage,0);
       // A kiln's erupt phase lasts only one fixed step. Damage to the dummy persists across frames.
       await wait(page,order => Hoshikuzu.gameplay.world.enemies.items.some(enemy =>
-        enemy.active && enemy.order === order && enemy.damage >= 150),before.order);
+        enemy.active && enemy.order === order && enemy.damage >= Hoshikuzu.DATA.field.kilnGimmick.enemyBaseDamage),before.order);
 
       await tap(page,'demo-vents');
       await wait(page,() => Object.values(__hoshikuzuDebug.field.vents).every(vent => vent.phase === 'telegraph'));
@@ -1028,8 +1027,8 @@ try {
         drops:Hoshikuzu.gameplay.world.dust.used,
         counts:Object.values(__hoshikuzuDebug.field.vents).map(vent => vent.spawned)
       }));
-      assert.deepEqual(vents.counts,[14,14,14]);
-      assert.equal(vents.drops-before.dust,42);
+      assert.deepEqual(vents.counts,field.vents.map(() => field.ventGimmick.gemCount));
+      assert.equal(vents.drops-before.dust,field.vents.length*field.ventGimmick.gemCount);
       assert.deepEqual(errors,[]);
       assert.equal(await banner(page),false);
     } finally {
@@ -1076,9 +1075,9 @@ try {
     assert.equal(s.phase,'clear',s.report);
     assert.equal(s.time,300);
     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
-    assert.equal(s.selftest.length,107);
+    assert.equal(s.selftest.length,109);
     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
-    assert.match(s.report,/107\/107 PASS/);
+    assert.match(s.report,/109\/109 PASS/);
     assert.deepEqual(errors,[]);
     assert.equal(await banner(page),false);
     await capture(page,'selftest-390x844');

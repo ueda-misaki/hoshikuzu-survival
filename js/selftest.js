@@ -1136,23 +1136,24 @@ function checkV11(check,assert) {
     assert(!inside.damage && world.player.hp === 100,"予告中にダメージが発生しました");
     tick(world);
     assert(world.field.kilns.kiln1.phase === "erupt","40秒で噴火しません");
-    assert(near(inside.damage,150*hpScaleAt(40)) && inside.vx === 260 && outside.damage === 0,
+    assert(near(inside.damage,DATA.field.kilnGimmick.enemyBaseDamage*hpScaleAt(40)) && inside.vx === 260 && outside.damage === 0,
       "噴火の半径・ダメージ・ノックバックが不一致");
     assert(near(world.player.hp,100-25*0.8*0.93**2) && world.player.invulnerableUntil > 40,"被弾経路が不一致");
     tick(world);
     assert(world.field.kilns.kiln1.phase === "idle","窯が待機に戻りません");
   });
 
-  check("v11: 噴出口は1回に値1のジェムを14個生成する", () => {
+  check("v11: 噴出口は1回に値1のジェムを設定数生成する", () => {
     const world = fixture();
     const vent = DATA.field.vents[0];
-    tick(world,34*60);
+    const {period,gemCount} = DATA.field.ventGimmick;
+    tick(world,period*60);
     assert(world.field.vents.vent1.phase === "erupt" && world.dust.used === 0,"噴出開始時刻が不一致");
     tick(world,36);
-    assert(world.dust.used === 7,"噴出の中間点で7個生成されません");
+    assert(world.dust.used === Math.floor(gemCount/2),"噴出の中間点でジェム数が不一致");
     tick(world,36);
-    assert(world.field.vents.vent1.phase === "idle" && world.field.vents.vent1.spawned === 14 &&
-      world.dust.used === 14,"噴出1回の合計が14個になりません");
+    assert(world.field.vents.vent1.phase === "idle" && world.field.vents.vent1.spawned === gemCount &&
+      world.dust.used === gemCount,"噴出1回のジェム数が不一致");
     for (const gem of world.dust.items) {
       if (gem.active) assert(gem.value === 1 && gem.xpValue === 1 &&
         Math.hypot(gem.x-vent.x,gem.y-vent.y) <= 100,"ジェムの位置または値が不一致");

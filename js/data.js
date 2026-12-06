@@ -38,14 +38,14 @@ Hoshikuzu.DATA = {
     okaki:{name:"衛星防衛ライン",duration:2.5,range:300,damage:40,hitInterval:0.35}
   },
   meta:{currency:"dust",nodes:{
-    speed:{name:"足腰強化",max:5,per:0.03,costs:[124,227,372,558,786]},
-    magnet:{name:"星屑マグネット",max:5,per:12,costs:[124,227,372,558,786]},
-    hp:{name:"体力増強",max:5,per:10,costs:[155,290,465,672,931]},
-    xp:{name:"星屑の目利き",max:5,per:0.04,costs:[155,290,465,672,931]},
-    armor:{name:"工房エプロン",max:4,per:0.94,costs:[259,517,827,1189]},
-    startLevel:{name:"見習い卒業",max:2,per:1,costs:[724,1448]},
-    revive:{name:"窯の加護",max:1,per:0.5,costs:[1861],radius:180,invuln:2},
-    ultRate:{name:"奥義の心得",max:4,per:0.12,costs:[186,362,569,827]}
+    speed:{name:"足腰強化",max:5,per:0.03,costs:[126,232,379,569,802]},
+    magnet:{name:"星屑マグネット",max:5,per:12,costs:[126,232,379,569,802]},
+    hp:{name:"体力増強",max:5,per:10,costs:[158,296,474,685,950]},
+    xp:{name:"星屑の目利き",max:5,per:0.04,costs:[158,296,474,685,950]},
+    armor:{name:"工房エプロン",max:4,per:0.94,costs:[264,527,844,1213]},
+    startLevel:{name:"見習い卒業",max:2,per:1,costs:[738,1477]},
+    revive:{name:"窯の加護",max:1,per:0.5,costs:[1898],radius:180,invuln:2},
+    ultRate:{name:"奥義の心得",max:4,per:0.12,costs:[190,369,580,844]}
   }},
   endless:{spawnDecay:0.97,spawnFloor:0.12,hpGrowth:1.06,per:10,
     midbossEvery:240,midbossFirst:360,midbossHpScale:1.8,
@@ -170,8 +170,6 @@ Hoshikuzu.DATA = {
       {id:"kiln2",type:"kiln",x:1960,y:720,w:110,h:110},
       {id:"kiln3",type:"kiln",x:1720,y:1980,w:110,h:110},
       {id:"table1",type:"table",x:1020,y:1010,w:150,h:80},
-      {id:"table2",type:"table",x:1580,y:1010,w:150,h:80},
-      {id:"table3",type:"table",x:1010,y:1620,w:150,h:80},
       {id:"table4",type:"table",x:1620,y:1620,w:150,h:80},
       {id:"sack1",type:"sack",x:420,y:1250,w:100,h:90},
       {id:"sack2",type:"sack",x:2180,y:1280,w:100,h:90},
@@ -191,12 +189,12 @@ Hoshikuzu.DATA = {
     ],
     crate:{hp:30,gems:3,gemValue:1,onigiriChance:0.10},
     kilnGimmick:{period:40,offsetPerIndex:13,telegraph:2.0,radius:160,
-      enemyBaseDamage:150,playerDamage:25,knockback:260,crateDamage:150},
+      enemyBaseDamage:85,playerDamage:25,knockback:260,crateDamage:150},
     vents:[
       {id:"vent1",x:1830,y:1830},
       {id:"vent2",x:700,y:1420},
       {id:"vent3",x:900,y:2050}
     ],
-    ventGimmick:{period:34,offsetPerIndex:11,telegraph:1.5,eruptDuration:1.2,gemCount:14,spreadRadius:100}
+    ventGimmick:{period:56,offsetPerIndex:16,telegraph:1.5,eruptDuration:1.2,gemCount:8,spreadRadius:100}
   }
 };
