@@ -14,7 +14,7 @@ const context = {};
 context.window = context;
 runInNewContext(load('js/data.js'),context);
 // Exclude later additions explicitly so the v7 comparison still covers every original entry.
-const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,
   ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
 assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
 for (const table of [balance.weapons,balance.evolutions]) {
@@ -26,6 +26,36 @@ const enemiesV12 = Object.fromEntries(enemyIdsV12.map(id => [id,balance.enemies[
 for (const id of enemyIdsV12) delete balance.enemies[id];
 assert.deepStrictEqual(balance,baseline);
 console.log('PASS v7 balance snapshot');
+
+// v13 presentation constants (SCHEMA.md).
+assert.deepEqual(show.intro,{
+  bannerLife:1.5,bannerFadeIn:0.2,bannerFadeOut:0.3,bannerFontSize:54,bannerSubFontSize:22,
+  letterboxRatio:0.085,landShake:6,landRingStars:14,landRingSpeed:190,
+  endlessBannerLife:0.9,endlessLetterbox:false,endlessBannerScale:0.8,hpBarSlideSeconds:0.35,
+  subtitles:{midboss:'工房の窯を守る番人',boss:'焦げの王、工房に迫る'}
+});
+assert.deepEqual(show.palette,{blendSeconds:8});
+assert.deepEqual(show.props,{
+  smokeInterval:0.9,smokeLife:2.4,smokeCap:24,smokeRise:46,
+  motes:26,moteSize:[3,6],moteDrift:7,moteParallax:0.5,
+  lanternSway:0.07,lanternPeriod:3.4,lanternGlowMax:0.5,
+  lanternPositions:[{x:460,y:460},{x:2140,y:460},{x:460,y:2140},{x:2140,y:2140}]
+});
+assert.deepEqual(show.bookend,{
+  titleBobAmplitude:6,titleBobPeriod:3.2,titleSparkles:10,sceneFadeSeconds:0.25,
+  clearBeatLife:1.6,clearStars:42,clearBrightenAlpha:0.32,clearBanner:'クリア！',
+  gameoverBeatLife:1.4,gameoverDimAlpha:0.55,countUpSeconds:0.9,
+  levelEdgeLife:0.45,levelEdgeAlpha:0.45
+});
+const tintPhasesV13 = structuredClone(context.Hoshikuzu.DATA.presentation.tintPhases);
+assert.deepEqual(tintPhasesV13,[
+  {until:60,name:'morning',color:0x000000,alpha:0},
+  {until:120,name:'golden',color:0xd9a441,alpha:0.05},
+  {until:200,name:'amber',color:0xc96a2e,alpha:0.08},
+  {until:260,name:'dusk',color:0x6a3560,alpha:0.12},
+  {until:Infinity,name:'night',color:0x1d1440,alpha:0.17}
+]);
+console.log('PASS v13 show constants and five named tint phases');
 
 assert.equal(passives.slots,4);
 assert.equal(passives.offerWeight,2);
@@ -408,8 +438,10 @@ function checkV12() {
   console.log('PASS v12 simultaneous boss and hurt vibrate once with the boss pattern');
 
   const labels = [], actions = new Map();
+  Object.assign(context,{AbortController,addEventListener() {}});
+  H.recordError = (type,error) => { throw error; };
   const label = {setOrigin() { return this; },setAlign() { return this; },
-    setWordWrapWidth() { return this; },setY() { return this; },setFontSize() { return this; },setText() {}};
+    setWordWrapWidth() { return this; },setScale() { return this; },setY() { return this; },setFontSize() { return this; },setText() {}};
   H.label = (scene,x,y,text) => { labels.push(text); return label; };
   H.button = (scene,group,id,x,y,w,h,caption,action) => {
     actions.set(id,action);
@@ -417,11 +449,12 @@ function checkV12() {
   };
   const title = new H.TitleScene();
   title.events = {once() {}};
+  title.tweens = {add() {}};
   title.add = {container:() => ({add() {}}),rectangle:() => ({setStrokeStyle() {}})};
   title.textures = {exists:() => false};
   title.create({gameplay:{world:{phase:'title'}}});
-  assert.ok(labels.includes('Ver 2.3.0'));
-  console.log('PASS v12 title scene emits the Ver 2.3.0 label');
+  assert.ok(labels.includes('Ver 2.4.0'));
+  console.log('PASS v12 title scene emits the Ver 2.4.0 label');
 
   runInNewContext(load('js/scenes/DemoPanel.js'),context,{filename:'DemoPanel.js'});
   const panel = Object.assign(Object.create(H.DemoPanel.prototype),{
@@ -439,6 +472,7 @@ function checkV12() {
   assert.equal(panel.world.player.hp,hp-H.DATA.enemies.slime.contact);
   assert.equal(panel.world.haptics.has('hurt'),true);
   console.log('PASS v12 demo event callbacks spawn all four enemies and preview damage');
+  delete H.recordError;
   delete H.label;
   delete H.button;
 }
@@ -1113,11 +1147,197 @@ try {
       renderer:__hoshikuzuDebug.state.renderer,
       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
       version:Hoshikuzu.gameplay.title.children.list.some(group =>
-        group.list?.some(child => child.text === 'Ver 2.3.0'))
+        group.list?.some(child => child.text === 'Ver 2.4.0'))
     }));
     assert.equal(display.renderer,display.expected);
     assert.equal(display.version,true);
     await page.close();
+  });
+
+  // v13 presentation through the live Phaser scenes.
+  await check('v13 normal boss intros show the correct names and fire once per spawn',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      await tap(page,'tab-events');
+      await waitForDemoTab(page,'events',['demo-midboss','demo-boss']);
+      await page.evaluate(() => {
+        const {hud,world} = Hoshikuzu.gameplay;
+        world.enabled.clear();
+        const start = hud.startBossIntro.bind(hud);
+        hud.testIntroStarts = [];
+        hud.startBossIntro = (world,id,time) => {
+          hud.testIntroStarts.push(id);
+          start(world,id,time);
+        };
+      });
+      for (const [id,name] of [['midboss','窯番ゴーレム'],['boss','大焦げゴーレム王']]) {
+        await tap(page,'demo-'+id);
+        await wait(page,id => {
+          const {hud} = Hoshikuzu.gameplay;
+          return hud.bossIntro?.id === id && hud.introBanner.visible && hud.introBands.visible;
+        },id);
+        assert.deepEqual(await page.evaluate(() => {
+          const {hud,world} = Hoshikuzu.gameplay;
+          return {name:hud.introName.text,light:hud.bossIntro.light,mode:world.mode};
+        }),{name,light:false,mode:'normal'});
+        const startedAt = await page.evaluate(() => Hoshikuzu.gameplay.hud.bossIntro.startedAt);
+        const expired = await wait(page,() => {
+          const {hud} = Hoshikuzu.gameplay;
+          return hud.bossIntro === null && !hud.introBanner.visible && !hud.introBands.visible && hud.frameTime;
+        });
+        assert.ok((await expired.jsonValue())-startedAt >= show.intro.bannerLife*1000);
+      }
+      assert.deepEqual(await page.evaluate(() => Hoshikuzu.gameplay.hud.testIntroStarts),['midboss','boss']);
+      assert.deepEqual(errors,[]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v13 touch dismisses and fades the intro while moving the player',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      await tap(page,'tab-events');
+      await waitForDemoTab(page,'events',['demo-midboss']);
+      await tap(page,'demo-midboss');
+      await wait(page,() => {
+        const {hud} = Hoshikuzu.gameplay;
+        return hud.bossIntro?.id === 'midboss' && hud.introBanner.alpha === 1 && hud.introBands.alpha === 1;
+      });
+      const before = (await state(page)).player;
+      const {x,y} = await page.$eval('canvas',canvas => {
+        const rect = canvas.getBoundingClientRect();
+        return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+      });
+      await page.touchscreen.touchStart(x,y);
+      try {
+        await page.touchscreen.touchMove(x-90,y);
+        await wait(page,() => {
+          const {hud} = Hoshikuzu.gameplay;
+          return hud.bossIntro?.dismissed && hud.introBanner.alpha > 0 &&
+            hud.introBanner.alpha < 1 && hud.introBanner.alpha === hud.introBands.alpha;
+        });
+        await wait(page,startX => __hoshikuzuDebug.state.player.x <= startX-10,before.x);
+      } finally {
+        await page.touchscreen.touchEnd();
+      }
+      await wait(page,() => {
+        const {hud} = Hoshikuzu.gameplay;
+        return hud.bossIntro === null && !hud.introBanner.visible && !hud.introBands.visible;
+      });
+      assert.deepEqual(errors,[]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v13 endless second cycle uses the lightweight boss intro',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      await tap(page,'tab-v9');
+      await waitForDemoTab(page,'v9',['demo-endless']);
+      await tap(page,'demo-endless');
+      await wait(page,() => __hoshikuzuDebug.state.mode === 'endless');
+      await page.evaluate(() => {
+        const {DATA,gameplay:{world}} = Hoshikuzu;
+        world.nextSpawn = Infinity;
+        world.enabled.clear();
+        // Seed the completed cycle, then let the fixed-step sim schedule the second spawn.
+        world.endless.bossCycle = 1;
+        world.endless.midbossCycle = 2;
+        world.midbossSpawnedAt ??= DATA.enemies.midboss.unlock;
+        const seconds = DATA.endless.bossFirst+DATA.endless.bossEvery;
+        world.ticks = Math.round(seconds/DATA.simulation.step)-1;
+      });
+      await wait(page,() => {
+        const {world,hud} = Hoshikuzu.gameplay;
+        return world.endless.bossCycle === 2 && hud.bossIntro?.id === 'boss' && hud.introBanner.visible;
+      });
+      assert.deepEqual(await page.evaluate(() => {
+        const {hud} = Hoshikuzu.gameplay;
+        return {light:hud.bossIntro.light,bands:hud.introBands.visible,scale:hud.introBanner.scaleX};
+      }),{light:true,bands:false,scale:show.intro.endlessBannerScale});
+      assert.deepEqual(errors,[]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v13 demo palette jumps, auto mode and boundary interpolation',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      const phases = tintPhasesV13.map(({name,color,alpha}) => ({name,color,alpha}));
+      const ids = phases.map(({name}) => 'demo-palette-'+name);
+      await tap(page,'tab-show');
+      await waitForDemoTab(page,'show',[...ids,'demo-palette-auto']);
+      for (const [index,phase] of phases.entries()) {
+        await tap(page,ids[index]);
+        await wait(page,name => {
+          const {hud,presentationOverride} = Hoshikuzu.gameplay;
+          return presentationOverride?.palette === name && hud.phaseTintInfo?.name === name;
+        },phase.name);
+        assert.deepEqual(await page.evaluate(() => Hoshikuzu.gameplay.hud.phaseTintInfo),phase);
+      }
+      assert.ok((await state(page)).time < tintPhasesV13[0].until);
+      await tap(page,'demo-palette-auto');
+      await wait(page,() => Hoshikuzu.gameplay.hud.phaseTintInfo?.name === 'morning');
+      const samples = await page.evaluate(() => {
+        const {DATA,gameplay:{hud,world}} = Hoshikuzu;
+        const original = world.time;
+        const sample = time => {
+          world.time = time;
+          hud.syncPhaseTint(world);
+          return hud.phaseTintInfo;
+        };
+        try {
+          return DATA.presentation.tintPhases.slice(0,-1).map(({until}) =>
+            [sample(until-0.1),sample(until+DATA.show.palette.blendSeconds/2),
+              sample(until+DATA.show.palette.blendSeconds)]);
+        } finally {
+          world.time = original;
+        }
+      });
+      for (const [index,[before,during,after]] of samples.entries()) {
+        assert.deepEqual(before,phases[index]);
+        assert.deepEqual(after,phases[index+1]);
+        assert.equal(during.name,after.name);
+        assert.ok(during.alpha > before.alpha && during.alpha < after.alpha);
+        assert.notEqual(during.color,before.color);
+        assert.notEqual(during.color,after.color);
+      }
+      assert.deepEqual(errors,[]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v13 result count-up settles and awards master and shokunin stamps',async () => {
+    for (const [phase,bossDefeated,id,label,record] of [
+      ['clear',true,'master','窯元マイスター','生存 300.0秒 ／ 撃破 87体 ／ Lv 11'],
+      ['defeat',false,'shokunin','工房職人','生存 176.5秒 ／ 撃破 87体 ／ Lv 11']
+    ]) {
+      const {page,errors} = await pageFor('demo');
+      try {
+        await wait(page,() => Hoshikuzu.gameplay.world.phase === 'playing');
+        await page.evaluate((phase,bossDefeated) => {
+          const {gameplay:{world},setPhase} = Hoshikuzu;
+          Object.assign(world,{time:phase === 'clear' ? 300 : 176.56,kills:87,level:11,
+            bossDefeated,midbossDefeated:true});
+          setPhase(world,phase);
+        },phase,bossDefeated);
+        await wait(page,() => {
+          const {DATA,gameplay:{hud}} = Hoshikuzu;
+          return hud.resultText && hud.resultAge >= DATA.show.bookend.countUpSeconds;
+        });
+        assert.deepEqual(await page.evaluate(() => {
+          const {hud} = Hoshikuzu.gameplay;
+          return {text:hud.resultText.text,stamp:hud.resultStamp};
+        }),{text:record,stamp:{id,label}});
+        assert.deepEqual(errors,[]);
+      } finally {
+        await page.close();
+      }
+    }
   });
 
   await check('v9 save defaults, earn, purchase limits, corrupt backup and reset',async () => {
@@ -1549,7 +1769,7 @@ try {
     }
   });
 
-  await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
+  await check('?selftest autopilot finishes and reports 112/112 PASS',async () => {
     const {page,errors} = await pageFor('selftest');
     await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:90000});
     const s = await state(page);

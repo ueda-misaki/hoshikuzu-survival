@@ -23,7 +23,7 @@ Hoshikuzu.DATA = {
       {until:120,name:"golden",color:0xd9a441,alpha:0.05},
       {until:200,name:"amber",color:0xc96a2e,alpha:0.08},
       {until:260,name:"dusk",color:0x6a3560,alpha:0.12},
-      {until:Number.MAX_VALUE,name:"night",color:0x1d1440,alpha:0.17}],
+      {until:Infinity,name:"night",color:0x1d1440,alpha:0.17}],
     finalPhaseFrom:270, cutin:{life:0.8,widthRatio:0.35},
     fountain:{life:0.7,rise:260},
     glow:{gemSize:34,ultSize:220,alpha:0.55}, bossAnim:{frameRate:5}
