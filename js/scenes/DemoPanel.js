@@ -265,8 +265,8 @@ class DemoPanel {
 
   openField(add,group) {
     for (const [id,words,collection,duration] of [
-      ["kilns","窯を噴火させる","kilns",DATA.field?.kilnGimmick?.telegraph ?? 2],
-      ["vents","噴出口を噴出させる","vents",1.5]
+      ["kilns","窯を噴火させる","kilns",DATA.field.kilnGimmick.telegraph],
+      ["vents","噴出口を噴出させる","vents",DATA.field.ventGimmick.telegraph]
     ]) {
       add(`demo-${id}`,id === "kilns" ? 180 : 520,703,288,words,() => {
         const world = this.world, states = world.field?.[collection];
@@ -278,9 +278,7 @@ class DemoPanel {
         world.commands.push(() => {
           for (const state of states instanceof Map ? states.values() : Object.values(states)) {
             state.phase = "telegraph";
-            // PLAN calls the remaining time timer; the WS-UI brief calls it t.
-            if ("timer" in state) state.timer = duration;
-            if ("t" in state) state.t = duration;
+            state.timer = duration;
           }
         });
         this.feedback.setText(words+"！");

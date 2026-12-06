@@ -13,8 +13,8 @@ const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
 const context = {};
 context.window = context;
 runInNewContext(load('js/data.js'),context);
-// v10 additions. Keep all pre-v10 weapon and evolution data in the v7 comparison.
-const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,
+// v10 and v11 additions. Keep all pre-v10 weapon and evolution data in the v7 comparison.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,
   ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
 assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
 for (const table of [balance.weapons,balance.evolutions]) {
@@ -43,6 +43,67 @@ assert.deepStrictEqual(fountains,{
 });
 assert.deepStrictEqual(presentation.fountain,{life:0.7,rise:260});
 console.log('PASS v10 schema snapshot');
+
+assert.deepEqual(field.obstacles.map(({id,type,x,y,w,h,decorative}) =>
+  decorative ? [id,type,x,y] : [id,type,x,y,w,h]),[
+  ['kiln1','kiln',680,660,110,110],['kiln2','kiln',1960,720,110,110],['kiln3','kiln',1720,1980,110,110],
+  ['table1','table',1020,1010,150,80],['table2','table',1580,1010,150,80],
+  ['table3','table',1010,1620,150,80],['table4','table',1620,1620,150,80],
+  ['sack1','sack',420,1250,100,90],['sack2','sack',2180,1280,100,90],
+  ['sack3','sack',1250,420,100,90],['sack4','sack',1330,2180,100,90],
+  ['crateW1','crate',560,1560,64,64],['crateW2','crate',632,1560,64,64],['crateW3','crate',596,1492,64,64],
+  ['crateE1','crate',1980,1520,64,64],['crateE2','crate',2052,1520,64,64],['crateE3','crate',2016,1452,64,64],
+  ['crateN1','crate',1330,760,64,64],['crateN2','crate',1402,760,64,64],['crateN3','crate',1366,692,64,64],
+  ['sign1','sign',1150,1180],['sign2','sign',1480,1470]
+]);
+assert.deepEqual(field.crate,{hp:30,gems:3,gemValue:1,onigiriChance:0.10});
+assert.deepEqual(field.kilnGimmick,{period:40,offsetPerIndex:13,telegraph:2,radius:160,
+  enemyBaseDamage:150,playerDamage:25,knockback:260,crateDamage:150});
+assert.deepEqual(field.vents,[{id:'vent1',x:1830,y:1830},{id:'vent2',x:700,y:1420},{id:'vent3',x:900,y:2050}]);
+assert.deepEqual(field.ventGimmick,{period:34,offsetPerIndex:11,telegraph:1.5,eruptDuration:1.2,
+  gemCount:14,spreadRadius:100});
+console.log('PASS v11 field schema snapshot');
+
+function fieldPhysics(H = globalThis.Hoshikuzu) {
+  const {DATA} = H, {width,height} = DATA.WORLD;
+  const world = H.createWorld(width,height,() => 0.5);
+  const obstacle = id => world.field.obstacles.find(item => item.id === id);
+  const enabled = new Map();
+  const tick = (move = {x:0,y:0}) => H.simulate(world,DATA.simulation.step,move,enabled);
+  const inside = (body,box) => Math.abs(body.x-box.x) < box.w/2 && Math.abs(body.y-box.y) < box.h/2;
+  const table = obstacle('table1'), {player} = world;
+  const startX = table.x-table.w/2-50;
+  Object.assign(player,{x:startX,y:table.y});
+  let playerEntered = false;
+  for (let i = 0; i < 120; i++) {
+    tick({x:1,y:0});
+    playerEntered ||= inside(player,table);
+  }
+  const playerStopped = player.x > startX && player.x <= table.x-table.w/2;
+
+  // The direct path intersects the table near its right edge, leaving room to slide around it.
+  Object.assign(player,{x:table.x+90,y:table.y+95});
+  const enemy = H.addEnemy(world,'rice',table.x+55,table.y-95);
+  let enemyEntered = false;
+  for (let i = 0; i < 240 && Math.hypot(enemy.x-player.x,enemy.y-player.y) > 35; i++) {
+    tick();
+    enemyEntered ||= inside(enemy,table);
+  }
+  const enemyReached = Math.hypot(enemy.x-player.x,enemy.y-player.y) <= 35;
+  world.enemies.release(enemy);
+
+  const crate = obstacle('crateE1');
+  Object.assign(player,{x:crate.x-70,y:crate.y,angle:0});
+  const before = world.dust.used;
+  H.fire(world,'laser',1);
+  const chipped = crate.alive && crate.hp === 8 && world.dust.used === before;
+  H.fire(world,'laser',1);
+  return {playerEntered,playerStopped,enemyEntered,enemyReached,chipped,broken:!crate.alive && crate.hp === 0,
+    drops:world.dust.used-before,values:[...world.dust.items].filter(gem => gem.active).map(gem => gem.value)};
+}
+
+const expectedFieldPhysics = {playerEntered:false,playerStopped:true,enemyEntered:false,enemyReached:true,
+  chipped:true,broken:true,drops:3,values:[1,1,1]};
 
 if (simulationOnly) {
   for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {
@@ -81,6 +142,25 @@ if (simulationOnly) {
   assert.ok(H.checkWorldClamp());
   console.log('PASS '+results.length+' simulation assertions, weapon checks and evolutions; world clamp');
 
+  const preboot = load('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+  for (const missingPhaser of [false,true]) {
+    const listeners = new Map(), startupBanner = {hidden:true};
+    const boot = {
+      HTMLScriptElement:class { getAttribute() { return 'lib/phaser.min.js'; } },
+      document:{getElementById:() => startupBanner},
+      addEventListener:(type,callback) => listeners.set(type,callback)
+    };
+    boot.window = boot;
+    runInNewContext(preboot,boot,{filename:'index.html'});
+    const event = missingPhaser ? {target:new boot.HTMLScriptElement()} :
+      {target:runInNewContext('window',boot),message:'Script error.',filename:''};
+    listeners.get('error')(event);
+    assert.equal(startupBanner.hidden,!missingPhaser);
+    if (missingPhaser) assert.match(startupBanner.textContent,/lib\/phaser\.min\.js/);
+    else assert.equal(boot.__prebootErrors[0]?.opaque,true);
+  }
+  console.log('PASS v11 inline startup banner policy');
+
   const step = H.DATA.simulation.step;
   const stationary = {x:0,y:0}, enabled = new Map();
   const tick = world => H.simulate(world,step,stationary,enabled);
@@ -88,6 +168,37 @@ if (simulationOnly) {
     assert.ok(H.spawnIntervalAt(t) <= H.spawnIntervalAt(t-step));
     assert.ok(H.hpScaleAt(t) >= H.hpScaleAt(t-step));
   }
+  runInNewContext(load('js/scenes/DemoPanel.js'),context,{filename:'DemoPanel.js'});
+  const demo = H.createWorld(WORLD.width,WORLD.height,() => 0.5);
+  const actions = new Map();
+  H.DemoPanel.prototype.openField.call({
+    world:demo,gameplay:{renderWorld:{}},feedback:{setText() {}}
+  },(id,x,y,w,label,action) => actions.set(id,action),{});
+  const kiln = demo.field.obstacles.find(item => item.id === 'kiln1');
+  const dummy = H.addDummy(demo,'golem',kiln.x-130,kiln.y);
+  actions.get('demo-kilns')();
+  tick(demo);
+  assert.equal(demo.field.kilns.kiln1.phase,'telegraph');
+  assert.equal(demo.field.kilns.kiln1.timer,2);
+  for (let i = 0; i < 119; i++) tick(demo);
+  assert.equal(dummy.damage,0);
+  tick(demo);
+  assert.equal(demo.field.kilns.kiln1.phase,'erupt');
+  assert.equal(dummy.damage,150*H.hpScaleAt(demo.time));
+  actions.get('demo-vents')();
+  tick(demo);
+  assert.equal(demo.field.vents.vent1.phase,'telegraph');
+  assert.equal(demo.field.vents.vent1.timer,1.5);
+  for (let i = 0; i < 90; i++) tick(demo);
+  assert.equal(demo.field.vents.vent1.phase,'erupt');
+  for (let i = 0; i < 72; i++) tick(demo);
+  assert.equal(demo.dust.used,42);
+  for (const vent of Object.values(demo.field.vents)) {
+    assert.equal(vent.phase,'idle');
+    assert.equal(vent.spawned,14);
+  }
+  console.log('PASS v11 demo callbacks: kiln warning and eruption; 14 gems per vent');
+
   const waveLayout = H.createWorld(WORLD.width,WORLD.height,() => 0.25);
   waveLayout.view = {x:300,y:400,width:WORLD.viewWidth,height:WORLD.viewHeight};
   assert.ok(H.startLines(waveLayout));
@@ -96,10 +207,18 @@ if (simulationOnly) {
   assert.equal(rice.length,8);
   assert.equal(waveLayout.linesSide,1);
   assert.ok(rice.every(enemy => enemy.x > waveLayout.view.x+waveLayout.view.width));
+  const {spacing,perWave} = H.DATA.events.lines;
+  const table = field.obstacles.find(item => item.id === 'table1');
+  const expectedY = Array.from({length:perWave},(_,i) =>
+    waveLayout.view.y+waveLayout.view.height/2+(i-(perWave-1)/2)*spacing);
+  // The fourth slot spawns inside table1 and is pushed to its top edge before the first move.
+  expectedY[3] = table.y-table.h/2-H.DATA.enemies.rice.radius;
   for (let i = 1; i < rice.length; i++) {
-    // The first fixed step can shift adjacent enemies by at most one step of motion each.
-    assert.ok(Math.abs(rice[i].y-rice[i-1].y-64) <= 2*H.DATA.enemies.rice.speed*step);
+    const expectedSpacing = expectedY[i]-expectedY[i-1];
+    assert.ok(Math.abs(rice[i].y-rice[i-1].y-expectedSpacing) <= 2*H.DATA.enemies.rice.speed*step);
   }
+  assert.deepEqual(fieldPhysics(H),expectedFieldPhysics);
+  console.log('PASS v11 player collision, enemy detour and crate drops');
   const corner = H.createWorld(WORLD.width,WORLD.height);
   corner.player.x = corner.player.y = H.DATA.simulation.playerRadius;
   assert.ok(H.startRing(corner));
@@ -585,7 +704,7 @@ try {
       renderer:__hoshikuzuDebug.state.renderer,
       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
       version:Hoshikuzu.gameplay.title.children.list.some(group =>
-        group.list?.some(child => child.text === 'Ver 2.1.0'))
+        group.list?.some(child => child.text === 'Ver 2.2.0'))
     }));
     assert.equal(display.renderer,display.expected);
     assert.equal(display.version,true);
@@ -790,6 +909,166 @@ try {
     await page.close();
   });
 
+  await check('v11 diagnostic stats, upgrade card text and practice dummy damage agree',async () => {
+    const {page,errors} = await pageFor('demo&diagnostics');
+    try {
+      const result = await page.evaluate(() => {
+        const H = Hoshikuzu, {world} = H.gameplay, debug = __hoshikuzuDebug;
+        Object.assign(world.mods,{mightMul:1.1,speedMul:1.12,armorMul:0.8,magnetAdd:25,
+          hpAdd:12,xpMul:1.15,ultRateMul:1.12});
+        world.enabled.clear();
+        world.enabled.set('laser',{level:2,evolved:false});
+        for (const id of ['might','speed','armor','magnet','hp','xp']) world.passives.set(id,2);
+        for (const enemy of world.enemies.items) if (enemy.active) world.enemies.release(enemy);
+        const target = H.addDummy(world,'golem',world.player.x+120,world.player.y);
+        H.fire(world,'laser',2);
+        world.choices = ['laser','might'];
+        H.setPhase(world,'upgrade');
+        return {stats:debug.effectiveStats(),laser:debug.describeOffer('laser'),
+          might:debug.describeOffer('might'),damage:target.lastDamage};
+      });
+      const {laser} = baseline.weapons;
+      const multiplier = 1.1*(1+2*passives.might.per);
+      const power = level => Math.round(laser.damage*baseline.damageMultiplier**(level-1))*multiplier;
+      const expected = {
+        mightPct:multiplier*100,
+        speedPx:baseline.player.speed*1.12*(1+2*passives.speed.per),
+        speedPct:1.12*(1+2*passives.speed.per)*100,
+        damageTakenPct:0.8*passives.armor.per**2*100,
+        magnetPx:baseline.player.magnet+25+2*passives.magnet.per,
+        maxHp:baseline.player.hp+12+2*passives.hp.per,
+        xpPct:1.15*(1+2*passives.xp.per)*100,ultRatePct:112,resonancePct:0
+      };
+      for (const [key,value] of Object.entries(expected)) {
+        assert.ok(Math.abs(result.stats[key]-value) < 1e-8,key);
+      }
+      assert.deepEqual(result.stats.weapons,[{id:'laser',level:2,evolved:false,
+        damage:power(2),dps:power(2)*(1/laser.interval)}]);
+      assert.ok(Math.abs(result.damage-power(2)) < 1e-8,'actual laser hit');
+      const format = n => String(Number(n.toFixed(2)));
+      const laserRows = [
+        {label:'ダメージ',now:format(power(2)),next:format(power(3))},
+        {label:'DPS 約',now:format(power(2)/laser.interval),next:format(power(3)/laser.interval)}
+      ];
+      const mightRows = [{label:'火力合計',now:format(multiplier*100)+'%',
+        next:format(1.1*(1+3*passives.might.per)*100)+'%（+'+format(110*passives.might.per)+'%）'}];
+      assert.deepEqual(result.laser.rows,laserRows);
+      assert.deepEqual(result.might.rows,mightRows);
+      await wait(page,() => __hoshikuzuDebug.button('choice-1'));
+      const texts = await page.evaluate(() => ['choice-0','choice-1'].map(id =>
+        Hoshikuzu.gameplay.hud.buttons.get(id).group.list.map(child => child.text).filter(Boolean)));
+      for (const [index,rows] of [laserRows,mightRows].entries()) {
+        assert.ok(texts[index].includes(rows.map(({label,now,next}) => `${label} ${now} → ${next}`).join('\n')));
+      }
+      assert.deepEqual(errors,[]);
+      await capture(page,'v11-upgrade-numbers');
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v11 obstacle collision, enemy detour and three-gem crate drop in Chromium',async () => {
+    const {page} = await pageFor('diagnostics');
+    try {
+      assert.deepEqual(await page.evaluate(fieldPhysics),expectedFieldPhysics);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v11 demo minimap and field buttons show obstacles, kiln eruption and 14 gems per vent',async () => {
+    const {page,errors} = await pageFor('demo&diagnostics');
+    try {
+      await wait(page,() => __hoshikuzuDebug.state.hud.minimap);
+      const blocks = await page.evaluate(() => {
+        const {mapField} = Hoshikuzu.gameplay.hud;
+        return mapField.visible ? mapField.list.map(({visible,x,y,width,height,fillColor}) =>
+          ({visible,x,y,width,height,fillColor})) : [];
+      });
+      const scale = 148/WORLD.width;
+      assert.deepEqual(blocks,field.obstacles.filter(item => !item.decorative).map(({x,y,w,h,type}) =>
+        ({visible:true,x:x*scale,y:y*scale,width:w*scale,height:h*scale,fillColor:type === 'crate' ? 0x9b6b49 : 0x503528})));
+
+      await tap(page,'tab-field');
+      await waitForDemoTab(page,'field',['demo-kilns','demo-vents','demo-overview']);
+      await tap(page,'demo-overview');
+      await wait(page,() => Hoshikuzu.gameplay.renderWorld.overview && !__hoshikuzuDebug.state.hud.minimap);
+      await capture(page,'v11-field-overview');
+      await tap(page,'demo-overview');
+      await wait(page,() => !Hoshikuzu.gameplay.renderWorld.overview && __hoshikuzuDebug.state.hud.minimap);
+      await waitForDemoTab(page,'field',['demo-kilns','demo-vents']);
+
+      const before = await page.evaluate(() => {
+        const H = Hoshikuzu, {world} = H.gameplay;
+        world.enabled.clear();
+        for (const enemy of world.enemies.items) if (enemy.active) world.enemies.release(enemy);
+        const {x,y} = world.field.obstacles.find(item => item.id === 'kiln1');
+        const target = H.addDummy(world,'golem',x-130,y);
+        return {order:target.order,dust:world.dust.used};
+      });
+      await tap(page,'demo-kilns');
+      await wait(page,() => __hoshikuzuDebug.field.kilns.kiln1.phase === 'telegraph');
+      const warning = await page.evaluate(order => ({
+        timer:__hoshikuzuDebug.field.kilns.kiln1.timer,
+        damage:Hoshikuzu.gameplay.world.enemies.items.find(enemy => enemy.order === order).damage
+      }),before.order);
+      assert.ok(warning.timer > 0 && warning.timer <= field.kilnGimmick.telegraph);
+      assert.equal(warning.damage,0);
+      // A kiln's erupt phase lasts only one fixed step. Damage to the dummy persists across frames.
+      await wait(page,order => Hoshikuzu.gameplay.world.enemies.items.some(enemy =>
+        enemy.active && enemy.order === order && enemy.damage >= 150),before.order);
+
+      await tap(page,'demo-vents');
+      await wait(page,() => Object.values(__hoshikuzuDebug.field.vents).every(vent => vent.phase === 'telegraph'));
+      const ventWarning = await page.evaluate(() => __hoshikuzuDebug.field.vents.vent1);
+      assert.ok(ventWarning.timer > 0 && ventWarning.timer <= field.ventGimmick.telegraph);
+      await wait(page,() => __hoshikuzuDebug.field.vents.vent1.phase === 'erupt');
+      await wait(page,() => Object.values(__hoshikuzuDebug.field.vents).every(vent => vent.phase === 'idle'));
+      const vents = await page.evaluate(() => ({
+        drops:Hoshikuzu.gameplay.world.dust.used,
+        counts:Object.values(__hoshikuzuDebug.field.vents).map(vent => vent.spawned)
+      }));
+      assert.deepEqual(vents.counts,[14,14,14]);
+      assert.equal(vents.drops-before.dust,42);
+      assert.deepEqual(errors,[]);
+      assert.equal(await banner(page),false);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v11 startup banner ignores opaque preboot errors and reports missing Phaser',async () => {
+    for (const missingPhaser of [false,true]) {
+      const page = await browser.newPage();
+      try {
+        const dataUrl = new URL('js/data.js',target).href;
+        const phaserUrl = new URL('lib/phaser.min.js',target).href;
+        await page.setRequestInterception(true);
+        page.on('request',request => {
+          if (missingPhaser && request.url() === phaserUrl) return request.abort('failed');
+          if (!missingPhaser && request.url() === dataUrl) {
+            // data.js runs after the inline boot listener and before diagnostics drains the queue.
+            return request.respond({contentType:'application/javascript',body:
+              "window.dispatchEvent(new ErrorEvent('error',{message:'Script error.'}));\n"+load('js/data.js')});
+          }
+          return request.continue();
+        });
+        await page.goto(target.href,{waitUntil:'load'});
+        if (missingPhaser) {
+          assert.equal(await banner(page),true);
+          assert.match(await page.$eval('#error',el => el.textContent),/lib\/phaser\.min\.js/);
+        } else {
+          await wait(page,() => __hoshikuzuDebug.state?.phase === 'title');
+          const entries = await page.evaluate(() => __hoshikuzuDebug.entries);
+          assert.ok(entries.some(entry => entry.type === 'preboot' && entry.message === 'Script error.'));
+          assert.equal(await banner(page),false);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
   await check('selftest autopilot finishes and all browser/simulation invariants pass',async () => {
     const {page,errors} = await pageFor('selftest');
     await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:45000});
@@ -797,9 +1076,9 @@ try {
     assert.equal(s.phase,'clear',s.report);
     assert.equal(s.time,300);
     assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
-    assert.equal(s.selftest.length,104);
+    assert.equal(s.selftest.length,107);
     assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
-    assert.match(s.report,/104\/104 PASS/);
+    assert.match(s.report,/107\/107 PASS/);
     assert.deepEqual(errors,[]);
     assert.equal(await banner(page),false);
     await capture(page,'selftest-390x844');

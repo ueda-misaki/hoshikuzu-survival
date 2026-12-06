@@ -777,10 +777,7 @@ function createField(width,height) {
   const insideWorld = item => item.x >= 0 && item.y >= 0 && item.x <= width && item.y <= height;
   const kilns = copies.filter(item => item.type === "kiln");
   const phases = (items,config,vent = false) => Object.fromEntries(items.map(({id},index) => [id,{
-    phase:"idle",t:config.period+index*config.offsetPerIndex-config.telegraph,
-    // Both the simulation and render contracts expose remaining seconds.
-    get timer() { return this.t; },
-    set timer(value) { this.t = value; },
+    phase:"idle",timer:config.period+index*config.offsetPerIndex-config.telegraph,
     ...(vent ? {spawned:0} : {})
   }]));
   const field = {obstacles:copies,kilns:phases(kilns,kilnGimmick),vents:phases(vents,ventGimmick,true)};
@@ -938,13 +935,13 @@ function updateField(world,dt) {
     const state = field.kilns[kiln.id];
     if (state.phase === "erupt") {
       state.phase = "idle";
-      state.t += kilnGimmick.period-kilnGimmick.telegraph;
+      state.timer += kilnGimmick.period-kilnGimmick.telegraph;
     }
-    state.t -= dt;
-    if (state.t > 1e-9) continue;
+    state.timer -= dt;
+    if (state.timer > 1e-9) continue;
     if (state.phase === "idle") {
       state.phase = "telegraph";
-      state.t += kilnGimmick.telegraph;
+      state.timer += kilnGimmick.telegraph;
       world.soundEvents.add("warn");
     } else {
       state.phase = "erupt";
@@ -954,28 +951,28 @@ function updateField(world,dt) {
   for (const vent of vents) {
     const state = field.vents[vent.id];
     const {period,telegraph,eruptDuration,gemCount,spreadRadius} = ventGimmick;
-    state.t -= dt;
-    if (state.phase !== "erupt" && state.t <= 1e-9) {
+    state.timer -= dt;
+    if (state.phase !== "erupt" && state.timer <= 1e-9) {
       if (state.phase === "idle") {
         state.phase = "telegraph";
-        state.t += telegraph;
+        state.timer += telegraph;
         world.soundEvents.add("warn");
       } else {
         state.phase = "erupt";
-        state.t += eruptDuration;
+        state.timer += eruptDuration;
         state.spawned = 0;
       }
     }
     if (state.phase !== "erupt") continue;
-    const due = Math.min(gemCount,Math.floor((eruptDuration-state.t+1e-9)*gemCount/eruptDuration));
+    const due = Math.min(gemCount,Math.floor((eruptDuration-state.timer+1e-9)*gemCount/eruptDuration));
     while (state.spawned < due) {
       const angle = world.random()*tau, spread = Math.sqrt(world.random())*spreadRadius;
       dropDust(world,vent,1,vent.x+Math.cos(angle)*spread,vent.y+Math.sin(angle)*spread);
       state.spawned++;
     }
-    if (state.t <= 1e-9) {
+    if (state.timer <= 1e-9) {
       state.phase = "idle";
-      state.t += period-telegraph-eruptDuration;
+      state.timer += period-telegraph-eruptDuration;
     }
   }
 }
