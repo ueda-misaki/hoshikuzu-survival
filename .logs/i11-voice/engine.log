@@ -1,0 +1,195 @@
+[2026/12/06 06:11:33.239] INFO:     AivisSpeech Engine version 1.3.1
+[2026/12/06 06:11:33.240] INFO:     Engine root directory: /home/hatch/workspace/misaki-voice-casting/work/aivis/engine/Linux-x64
+[2026/12/06 06:11:33.240] INFO:     User data directory: /home/hatch/.local/share/AivisSpeech-Engine
+[2026/12/06 06:11:33.240] INFO:     Models directory: /home/hatch/.local/share/AivisSpeech-Engine/Models
+[2026/12/06 06:11:34.028] INFO:     Loaded 3 models from cache.
+[2026/12/06 06:11:35.032] INFO:     Scanning installed models ...
+[2026/12/06 06:11:38.102] INFO:     Scanned 3 installed models. (3.07s)
+[2026/12/06 06:11:39.517] INFO:     Updated latest version information.
+[2026/12/06 06:11:40.415] INFO:     Installed models:
+[2026/12/06 06:11:40.415] INFO:     - コハク (22e8ed77-94fe-4ef2-871f-a86f94e9a579) (default)
+[2026/12/06 06:11:40.415] INFO:     - まお (a59cb814-0083-4369-8542-f51a29e72af7) (default)
+[2026/12/06 06:11:40.416] INFO:     - AI Maid K1-3486 (01a7121c-a96f-4809-8925-f5f7359be09e)
+[2026/12/06 06:11:45.472] INFO:     Using CPU for inference.
+[2026/12/06 06:11:45.473] INFO:     Loading BERT model and tokenizer...
+[2026/12/06 06:11:50.084] INFO:     BERT model and tokenizer loaded. (4.61s)
+[2026/12/06 06:11:50.084] INFO:     Loading tsqyomi model...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Xet Storage is enabled for this repo, but the 'hf_xet' package is not installed. Falling back to regular HTTP download. For better performance, install the package with: `pip install huggingface_hub[hf_xet]` or `pip install hf_xet`
+[2026/12/06 06:12:21.994] INFO:     tsqyomi model loaded. (31.91s)
+[2026/12/06 06:12:22.151] INFO:     Current user dictionary (CSV format):
+[2026/12/06 06:12:22.152] INFO:     - 担々麺,1348,1348,8609,名詞,固有名詞,一般,*,*,*,担々麺,タンタンメン,タンタンメン,3/6,*
+reading /home/hatch/.local/share/AivisSpeech-Engine/user.dict_csv-6f7c251d-0074-4181-a124-05a9154317ff.tmp ... 1
+emitting double-array: 100% |###########################################| 
+[2026/12/06 06:12:22.564] INFO:     User dictionary applied. (0.41s)
+[2026/12/06 06:12:23.109] INFO:     Started server process [13191]
+[2026/12/06 06:12:23.110] INFO:     Waiting for application startup.
+[2026/12/06 06:12:23.120] INFO:     Application startup complete.
+[2026/12/06 06:12:23.126] INFO:     Uvicorn running on http://localhost:10101 (Press CTRL+C to quit)
+[2026/12/06 06:12:25.396] WARNING:  [AivisHubClient] Timeout while sending event to AivisHub.
+Traceback (most recent call last):
+  File "httpx2/_transports/default.py", line 95, in map_httpcore_exceptions
+  File "httpx2/_transports/default.py", line 242, in handle_request
+  File "httpcore2/_sync/connection_pool.py", line 243, in handle_request
+  File "httpcore2/_sync/connection_pool.py", line 225, in handle_request
+  File "httpcore2/_sync/http_proxy.py", line 326, in handle_request
+  File "httpcore2/_sync/http11.py", line 125, in handle_request
+  File "httpcore2/_sync/http11.py", line 97, in handle_request
+  File "httpcore2/_sync/http11.py", line 167, in _receive_response_headers
+  File "httpcore2/_sync/http11.py", line 200, in _receive_event
+  File "httpcore2/_backends/sync.py", line 126, in read
+  File "contextlib.py", line 162, in __exit__
+  File "httpcore2/_exceptions.py", line 16, in map_exceptions
+httpcore2.ReadTimeout: The read operation timed out
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "voicevox_engine/utility/aivishub_client.py", line 586, in send_event
+  File "voicevox_engine/utility/aivishub_client.py", line 289, in _request
+  File "httpx2/_api.py", line 108, in request
+  File "httpx2/_client.py", line 791, in request
+  File "sentry_sdk/utils.py", line 1930, in runner
+  File "sentry_sdk/integrations/httpx2.py", line 122, in send
+  File "httpx2/_client.py", line 974, in send
+  File "httpx2/_client.py", line 1002, in _send_handling_auth
+  File "httpx2/_client.py", line 1037, in _send_handling_redirects
+  File "httpx2/_client.py", line 1070, in _send_single_request
+  File "httpx2/_transports/default.py", line 241, in handle_request
+  File "contextlib.py", line 162, in __exit__
+  File "httpx2/_transports/default.py", line 112, in map_httpcore_exceptions
+httpx2.ReadTimeout: The read operation timed out
+[2026/12/06 06:12:29.225] INFO:     127.0.0.1:54000 - "GET /version HTTP/1.1" 200 OK
+[2026/12/06 06:12:29.244] INFO:     127.0.0.1:54016 - "GET /speakers HTTP/1.1" 200 OK
+[2026/12/06 06:12:45.564] INFO:     127.0.0.1:48856 - "POST /audio_query?text=%E3%83%AC%E3%83%99%E3%83%AB%E3%82%A2%E3%83%83%E3%83%97%EF%BC%81&speaker=888753762 HTTP/1.1" 200 OK
+[2026/12/06 06:12:47.415] INFO:     Loading まお (a59cb814-0083-4369-8542-f51a29e72af7) ...
+[2026/12/06 06:12:52.089] INFO:     まお (a59cb814-0083-4369-8542-f51a29e72af7) loaded. (4.67s)
+[2026/12/06 06:12:52.097] INFO:     Model: まお / Version 1.2.0
+[2026/12/06 06:12:52.097] INFO:     Speaker: まお / Style: あまあま
+[2026/12/06 06:12:52.097] INFO:     Running inference...
+[2026/12/06 06:12:52.097] INFO:     Text: レベルアップ！
+[2026/12/06 06:12:52.097] INFO:              Speed: 1.00 (Input: 1.00)
+[2026/12/06 06:12:52.097] INFO:       Style Weight: 1.00 (Input: 1.00)
+[2026/12/06 06:12:52.097] INFO:     Tempo Dynamics: 0.20 (Input: 1.00)
+[2026/12/06 06:12:52.097] INFO:              Pitch: 1.00 (Input: 0.00)
+[2026/12/06 06:12:52.098] INFO:             Volume: 1.00
+[2026/12/06 06:12:52.098] INFO:        Pre-Silence: 0.10
+[2026/12/06 06:12:52.098] INFO:       Post-Silence: 0.10
+[2026/12/06 06:13:02.767] INFO:     Inference done. Elapsed time: 10.67 sec.
+[2026/12/06 06:13:02.902] INFO:     127.0.0.1:48858 - "POST /synthesis?speaker=888753762 HTTP/1.1" 200 OK
+[2026/12/06 06:13:04.090] INFO:     127.0.0.1:41338 - "POST /audio_query?text=%E5%A5%A5%E7%BE%A9%E7%99%BA%E5%8B%95%EF%BC%81%E3%81%84%E3%81%8F%E3%82%88%EF%BC%81&speaker=888753764 HTTP/1.1" 200 OK
+[2026/12/06 06:13:04.107] INFO:     Model: まお / Version 1.2.0
+[2026/12/06 06:13:04.112] INFO:     Speaker: まお / Style: からかい
+[2026/12/06 06:13:04.112] INFO:     Running inference...
+[2026/12/06 06:13:04.112] INFO:     Text: 奥義発動！いくよ！
+[2026/12/06 06:13:04.112] INFO:              Speed: 1.00 (Input: 1.00)
+[2026/12/06 06:13:04.112] INFO:       Style Weight: 1.00 (Input: 1.00)
+[2026/12/06 06:13:04.112] INFO:     Tempo Dynamics: 0.20 (Input: 1.00)
+[2026/12/06 06:13:04.113] INFO:              Pitch: 1.00 (Input: 0.00)
+[2026/12/06 06:13:04.113] INFO:             Volume: 1.00
+[2026/12/06 06:13:04.113] INFO:        Pre-Silence: 0.10
+[2026/12/06 06:13:04.113] INFO:       Post-Silence: 0.10
+[2026/12/06 06:13:14.977] INFO:     Inference done. Elapsed time: 10.86 sec.
+[2026/12/06 06:13:15.070] INFO:     127.0.0.1:41348 - "POST /synthesis?speaker=888753764 HTTP/1.1" 200 OK
+[2026/12/06 06:13:16.061] INFO:     127.0.0.1:40992 - "POST /audio_query?text=%E5%A4%A7%E3%81%8D%E3%81%84%E3%81%AE%E3%81%8C%E6%9D%A5%E3%82%8B%E3%82%88&speaker=888753765 HTTP/1.1" 200 OK
+[2026/12/06 06:13:16.096] INFO:     Model: まお / Version 1.2.0
+[2026/12/06 06:13:16.101] INFO:     Speaker: まお / Style: せつなめ
+[2026/12/06 06:13:16.101] INFO:     Running inference...
+[2026/12/06 06:13:16.101] INFO:     Text: 大きいのが来るよ
+[2026/12/06 06:13:16.101] INFO:              Speed: 1.00 (Input: 1.00)
+[2026/12/06 06:13:16.102] INFO:       Style Weight: 1.00 (Input: 1.00)
+[2026/12/06 06:13:16.102] INFO:     Tempo Dynamics: 0.20 (Input: 1.00)
+[2026/12/06 06:13:16.102] INFO:              Pitch: 1.00 (Input: 0.00)
+[2026/12/06 06:13:16.102] INFO:             Volume: 1.00
+[2026/12/06 06:13:16.102] INFO:        Pre-Silence: 0.10
+[2026/12/06 06:13:16.102] INFO:       Post-Silence: 0.10
+[2026/12/06 06:13:22.590] INFO:     Inference done. Elapsed time: 6.49 sec.
+[2026/12/06 06:13:22.656] INFO:     127.0.0.1:40994 - "POST /synthesis?speaker=888753765 HTTP/1.1" 200 OK
+[2026/12/06 06:13:22.885] INFO:     127.0.0.1:40234 - "POST /audio_query?text=%E7%AA%AF%E7%95%AA%E3%82%B4%E3%83%BC%E3%83%AC%E3%83%A0%E3%81%A0%E3%80%81%E6%B0%97%E3%82%92%E3%81%A4%E3%81%91%E3%81%A6&speaker=888753765 HTTP/1.1" 200 OK
+[2026/12/06 06:13:22.890] INFO:     Model: まお / Version 1.2.0
+[2026/12/06 06:13:22.891] INFO:     Speaker: まお / Style: せつなめ
+[2026/12/06 06:13:22.891] INFO:     Running inference...
+[2026/12/06 06:13:22.891] INFO:     Text: 窯番ゴーレムだ、気をつけて
+[2026/12/06 06:13:22.891] INFO:              Speed: 1.00 (Input: 1.00)
+[2026/12/06 06:13:22.891] INFO:       Style Weight: 1.00 (Input: 1.00)
+[2026/12/06 06:13:22.891] INFO:     Tempo Dynamics: 0.20 (Input: 1.00)
+[2026/12/06 06:13:22.891] INFO:              Pitch: 1.00 (Input: 0.00)
+[2026/12/06 06:13:22.891] INFO:             Volume: 1.00
+[2026/12/06 06:13:22.891] INFO:        Pre-Silence: 0.10
+[2026/12/06 06:13:22.891] INFO:       Post-Silence: 0.10
+[2026/12/06 06:13:27.860] INFO:     Inference done. Elapsed time: 4.97 sec.
+[2026/12/06 06:13:27.863] INFO:     127.0.0.1:40238 - "POST /synthesis?speaker=888753765 HTTP/1.1" 200 OK
+[2026/12/06 06:13:28.185] INFO:     127.0.0.1:40248 - "POST /audio_query?text=%E3%82%84%E3%81%A3%E3%81%9F%E3%83%BC%EF%BC%81%E5%B7%A5%E6%88%BF%E3%82%92%E5%AE%88%E3%82%8A%E5%88%87%E3%81%A3%E3%81%9F%E3%81%AD%E3%80%81%E5%85%88%E8%BC%A9&speaker=888753762 HTTP/1.1" 200 OK
+[2026/12/06 06:13:28.189] INFO:     Model: まお / Version 1.2.0
+[2026/12/06 06:13:28.190] INFO:     Speaker: まお / Style: あまあま
+[2026/12/06 06:13:28.190] INFO:     Running inference...
+[2026/12/06 06:13:28.190] INFO:     Text: やったー！工房を守り切ったね、先輩
+[2026/12/06 06:13:28.190] INFO:              Speed: 1.00 (Input: 1.00)
+[2026/12/06 06:13:28.190] INFO:       Style Weight: 1.00 (Input: 1.00)
+[2026/12/06 06:13:28.190] INFO:     Tempo Dynamics: 0.20 (Input: 1.00)
+[2026/12/06 06:13:28.190] INFO:              Pitch: 1.00 (Input: 0.00)
+[2026/12/06 06:13:28.190] INFO:             Volume: 1.00
+[2026/12/06 06:13:28.190] INFO:        Pre-Silence: 0.10
+[2026/12/06 06:13:28.190] INFO:       Post-Silence: 0.10
+[2026/12/06 06:13:34.672] INFO:     Inference done. Elapsed time: 6.48 sec.
+[2026/12/06 06:13:34.675] INFO:     127.0.0.1:40260 - "POST /synthesis?speaker=888753762 HTTP/1.1" 200 OK
+[2026/12/06 06:13:34.756] INFO:     127.0.0.1:36360 - "POST /audio_query?text=%E3%81%94%E3%82%81%E3%82%93%E3%81%AD%E5%85%88%E8%BC%A9%E3%80%81%E6%AC%A1%E3%81%AF%E5%AE%88%E3%81%A3%E3%81%A6%E3%81%BF%E3%81%9B%E3%82%8B%E3%81%8B%E3%82%89&speaker=888753765 HTTP/1.1" 200 OK
+[2026/12/06 06:13:34.762] INFO:     Model: まお / Version 1.2.0
+[2026/12/06 06:13:34.762] INFO:     Speaker: まお / Style: せつなめ
+[2026/12/06 06:13:34.762] INFO:     Running inference...
+[2026/12/06 06:13:34.762] INFO:     Text: ごめんね先輩、次は守ってみせるから
+[2026/12/06 06:13:34.762] INFO:              Speed: 1.00 (Input: 1.00)
+[2026/12/06 06:13:34.762] INFO:       Style Weight: 1.00 (Input: 1.00)
+[2026/12/06 06:13:34.762] INFO:     Tempo Dynamics: 0.20 (Input: 1.00)
+[2026/12/06 06:13:34.762] INFO:              Pitch: 1.00 (Input: 0.00)
+[2026/12/06 06:13:34.762] INFO:             Volume: 1.00
+[2026/12/06 06:13:34.763] INFO:        Pre-Silence: 0.10
+[2026/12/06 06:13:34.763] INFO:       Post-Silence: 0.10
+[2026/12/06 06:13:41.570] INFO:     Inference done. Elapsed time: 6.81 sec.
+[2026/12/06 06:13:41.574] INFO:     127.0.0.1:36364 - "POST /synthesis?speaker=888753765 HTTP/1.1" 200 OK
+[2026/12/06 06:13:41.588] INFO:     127.0.0.1:53340 - "POST /audio_query?text=%E3%81%BE%E3%81%A0%E7%B5%82%E3%82%8F%E3%81%A3%E3%81%A6%E3%81%AA%E3%81%84%E3%82%88%EF%BC%81&speaker=888753761 HTTP/1.1" 200 OK
+[2026/12/06 06:13:41.596] INFO:     Model: まお / Version 1.2.0
+[2026/12/06 06:13:41.597] INFO:     Speaker: まお / Style: ふつー
+[2026/12/06 06:13:41.597] INFO:     Running inference...
+[2026/12/06 06:13:41.597] INFO:     Text: まだ終わってないよ！
+[2026/12/06 06:13:41.597] INFO:              Speed: 1.00 (Input: 1.00)
+[2026/12/06 06:13:41.597] INFO:       Style Weight: 1.00 (Input: 1.00)
+[2026/12/06 06:13:41.597] INFO:     Tempo Dynamics: 0.20 (Input: 1.00)
+[2026/12/06 06:13:41.597] INFO:              Pitch: 1.00 (Input: 0.00)
+[2026/12/06 06:13:41.597] INFO:             Volume: 1.00
+[2026/12/06 06:13:41.655] INFO:        Pre-Silence: 0.10
+[2026/12/06 06:13:41.655] INFO:       Post-Silence: 0.10
+[2026/12/06 06:13:45.859] INFO:     Inference done. Elapsed time: 4.20 sec.
+[2026/12/06 06:13:45.864] INFO:     127.0.0.1:53356 - "POST /synthesis?speaker=888753761 HTTP/1.1" 200 OK
+[2026/12/06 06:13:46.074] INFO:     127.0.0.1:53364 - "POST /audio_query?text=%E3%82%A8%E3%83%B3%E3%83%89%E3%83%AC%E3%82%B9%E3%80%81%E8%A1%8C%E3%81%91%E3%82%8B%E3%81%A8%E3%81%93%E3%81%BE%E3%81%A7%E8%A1%8C%E3%81%93%E3%81%86%E3%80%81%E5%85%88%E8%BC%A9&speaker=888753762 HTTP/1.1" 200 OK
+[2026/12/06 06:13:46.081] INFO:     Model: まお / Version 1.2.0
+[2026/12/06 06:13:46.081] INFO:     Speaker: まお / Style: あまあま
+[2026/12/06 06:13:46.081] INFO:     Running inference...
+[2026/12/06 06:13:46.082] INFO:     Text: エンドレス、行けるとこまで行こう、先輩
+[2026/12/06 06:13:46.082] INFO:              Speed: 1.00 (Input: 1.00)
+[2026/12/06 06:13:46.082] INFO:       Style Weight: 1.00 (Input: 1.00)
+[2026/12/06 06:13:46.082] INFO:     Tempo Dynamics: 0.20 (Input: 1.00)
+[2026/12/06 06:13:46.082] INFO:              Pitch: 1.00 (Input: 0.00)
+[2026/12/06 06:13:46.082] INFO:             Volume: 1.00
+[2026/12/06 06:13:46.082] INFO:        Pre-Silence: 0.10
+[2026/12/06 06:13:46.082] INFO:       Post-Silence: 0.10
+[2026/12/06 06:13:51.875] INFO:     Inference done. Elapsed time: 5.79 sec.
+[2026/12/06 06:13:51.878] INFO:     127.0.0.1:53372 - "POST /synthesis?speaker=888753762 HTTP/1.1" 200 OK
+[2026/12/06 06:15:02.665] INFO:     127.0.0.1:57368 - "POST /audio_query?text=%E3%82%AB%E3%83%9E%E3%83%90%E3%83%B3%E3%82%B4%E3%83%BC%E3%83%AC%E3%83%A0%E3%81%A0%E3%80%81%E6%B0%97%E3%82%92%E3%81%A4%E3%81%91%E3%81%A6&speaker=888753765 HTTP/1.1" 200 OK
+[2026/12/06 06:15:02.676] INFO:     Model: まお / Version 1.2.0
+[2026/12/06 06:15:02.713] INFO:     Speaker: まお / Style: せつなめ
+[2026/12/06 06:15:02.713] INFO:     Running inference...
+[2026/12/06 06:15:02.713] INFO:     Text: カマバンゴーレムだ、気をつけて
+[2026/12/06 06:15:02.713] INFO:              Speed: 1.00 (Input: 1.00)
+[2026/12/06 06:15:02.714] INFO:       Style Weight: 1.00 (Input: 1.00)
+[2026/12/06 06:15:02.714] INFO:     Tempo Dynamics: 0.20 (Input: 1.00)
+[2026/12/06 06:15:02.714] INFO:              Pitch: 1.00 (Input: 0.00)
+[2026/12/06 06:15:02.714] INFO:             Volume: 1.00
+[2026/12/06 06:15:02.714] INFO:        Pre-Silence: 0.10
+[2026/12/06 06:15:02.714] INFO:       Post-Silence: 0.10
+[2026/12/06 06:15:08.374] INFO:     Inference done. Elapsed time: 5.66 sec.
+[2026/12/06 06:15:08.458] INFO:     127.0.0.1:57378 - "POST /synthesis?speaker=888753765 HTTP/1.1" 200 OK
+[2026/12/06 06:31:17.440] INFO:     Shutting down
+[2026/12/06 06:31:17.603] INFO:     Waiting for application shutdown.
+[2026/12/06 06:31:18.469] INFO:     Application shutdown complete.
+[2026/12/06 06:31:18.471] INFO:     Finished server process [13191]

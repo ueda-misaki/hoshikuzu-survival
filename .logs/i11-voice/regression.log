@@ -1,0 +1,26 @@
+PASS v7 balance snapshot
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+PASS nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+PASS demo fires every weapon and evolution and shows control/log states
+PASS demo encounters: boss warning/descent/bar, rush, elite, crow and pickup
+PASS v8 demo buttons reach the simulation and bomb pickup detonates
+PASS enemy density LOD uses separate entry and release thresholds
+PASS defeat result and retry retain the Phaser pools
+PASS v9 title version and renderer
+PASS v9 save defaults, earn, purchase limits, corrupt backup and reset
+PASS v9 meta, workshop, draft pause, revive and one result per run
+PASS v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles
+PASS v11 diagnostic stats, upgrade card text and practice dummy damage agree
+PASS v11 obstacle collision, enemy detour and three-gem crate drop in Chromium
+PASS v11 demo touch drag from canvas center moves the player
+PASS v11 minimap hides a destroyed crate
+PASS v11 build details pause and resume simulation
+PASS v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent
+PASS v11 startup banner ignores opaque preboot errors and reports missing Phaser
+PASS selftest autopilot finishes and all browser/simulation invariants pass
+23/23 regression checks passed

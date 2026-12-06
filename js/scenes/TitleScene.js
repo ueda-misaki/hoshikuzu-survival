@@ -3,7 +3,7 @@
 {
 const H = Hoshikuzu;
 const {viewWidth,viewHeight} = H.DATA.WORLD;
-const version = "Ver 2.2.0";
+const version = "Ver 2.2.1";
 const save = window.HoshikuzuSave;
 
 H.TitleScene = class TitleScene extends Phaser.Scene {
@@ -45,6 +45,7 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
       const voice = H.button(this,root,"voice",485,969,224,58,caption(save.data.settings.voice),
         () => voice.name.setText(caption(gameplay.toggleVoice())),{size:22});
       H.button(this,root,"demo-link",360,1052,244,60,"武器調整デモ",() => { location.search = "?demo"; },{size:22});
+      root.add(H.label(this,viewWidth-30,viewHeight-56,"ボイス: AivisSpeech: まお",16,"#d8c7b5").setOrigin(1));
       root.add(H.label(this,viewWidth-30,viewHeight-28,version,22,"#fff6e6").setOrigin(1));
     } catch (error) {
       H.recordError("boot",error,true);

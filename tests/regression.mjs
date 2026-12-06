@@ -763,7 +763,7 @@ try {
       renderer:__hoshikuzuDebug.state.renderer,
       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
       version:Hoshikuzu.gameplay.title.children.list.some(group =>
-        group.list?.some(child => child.text === 'Ver 2.2.0'))
+        group.list?.some(child => child.text === 'Ver 2.2.1'))
     }));
     assert.equal(display.renderer,display.expected);
     assert.equal(display.version,true);
