@@ -855,18 +855,18 @@ DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
 ### 新規敵一覧 (enemies.<id>)
 | id | 名前 | HP | 速度(px/s) | 接触ダメージ | 星屑 | 半径 | 出現 |
 |---|---|---|---|---|---|---|---|
-| charger | 堅焼きダッシュ | 26 | 64 | 10 | 2 | 14 | 70秒〜 (slime 置換、chance 0.08) |
-| spitter | 醤油だれ壺 | 34 | 42 | 8 | 3 | 16 | 160秒〜 (golem 置換、chance 0.08) |
-| splitgolem | 三つ割りゴーレム | 95 | 30 | 14 | 4 | 20 | 130秒〜 (golem 置換、chance 0.14) |
+| charger | 堅焼きダッシュ | 26 | 64 | 10 | 2 | 14 | 70秒〜 (slime 置換、chance 0.06) |
+| spitter | 醤油だれ壺 | 34 | 42 | 8 | 3 | 16 | 160秒〜 (golem 置換、chance 0.06) |
+| splitgolem | 三つ割りゴーレム | 95 | 30 | 14 | 4 | 20 | 130秒〜 (golem 置換、chance 0.12) |
 | minigolem | 小ゴーレム | 24 | 36 | 10 | 1 | 12 | 分裂からのみ |
 
 - 表示サイズ: charger 46px / spitter 50px / splitgolem 66px /
   minigolem は enemy-golem テクスチャを半径比で縮小表示する。
 - スポーン置換ロール（通常スポーンの抽選で、enemyIds の均等抽選の後）:
-  - type が slime なら: charger.chance = 0.08 で charger に置換。
+  - type が slime なら: charger.chance = 0.06 で charger に置換。
     外れた場合のみ既存の split 置換 (0.18) を判定する。
-  - type が golem なら: splitgolem.chance = 0.14 で splitgolem に置換。
-    外れた場合のみ spitter.chance = 0.08 で spitter に置換する。
+  - type が golem なら: splitgolem.chance = 0.12 で splitgolem に置換。
+    外れた場合のみ spitter.chance = 0.06 で spitter に置換する。
   - 置換は通常スポーンのみ。イベント/ボス系の直接スポーンには適用しない。
 
 ### charger の行動 (enemies.charger)
@@ -885,7 +885,7 @@ DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
 | 項目 | 値 |
 |---|---|
 | 距離維持 | プレイヤーとの距離 < 220 で離れ、> 300 で詰め、その間は横移動（方向はスポーン順の偶奇で固定） |
-| 発射間隔 | 3.2秒（初回は出現から 1.6秒後） |
+| 発射間隔 | 3.6秒（初回は出現から 1.6秒後） |
 | 発射条件 | プレイヤーとの距離 ≤ 460px |
 | 醤油弾 | 速度 160px/s、半径 7、ダメージ 7、寿命 3.0秒。敵弾プール (limits.enemyShots = 96) を共用し、障害物に当たると消滅する（v11 の敵弾遮蔽規則） |
 - 弾の向きは発射時点のプレイヤー位置への直線。誘導なし。
