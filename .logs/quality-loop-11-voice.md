@@ -32,4 +32,6 @@ midbosswarn の「窯番」はカタカナ表記「カマバンゴーレムだ�
 - ライセンス: ACML 1.0（営利可・クレジット任意）。作法としてクレジット表記済み。
 
 ## 公開
-（公開後に追記）
+- コミット c325074（本記録の追記分は続く記録コミット）。GitHub API で author = ueda-misaki を確認。
+- GitHub Pages: builds/latest が built になるまで確認。
+- ライブバイトチェック: voice-*.ogg 8点 + TitleScene.js の MD5 がローカルと全一致。
