@@ -123,17 +123,17 @@ const expectedFieldPhysics = {playerEntered:false,playerStopped:true,enemyEntere
 function checkV12() {
   assert.deepEqual(enemiesV12.charger,{
     name:'堅焼きダッシュ',hp:26,speed:64,contact:10,dust:2,radius:14,size:46,
-    unlock:70,chance:0.10,range:340,windup:0.6,windupHz:8,dashSpeed:300,dashLife:0.55,
+    unlock:70,chance:0.08,range:340,windup:0.7,windupHz:8,dashSpeed:280,dashLife:0.55,
     stun:0.3,rest:1.6,restSpeed:0.4
   });
   assert.deepEqual(enemiesV12.spitter,{
     name:'醤油だれ壺',hp:34,speed:42,contact:8,dust:3,radius:16,size:50,
-    unlock:160,chance:0.12,near:220,far:300,fireInitial:1.6,fireInterval:3.2,fireRange:460,
-    shotSpeed:175,shotRadius:7,shotDamage:7,shotLife:3
+    unlock:160,chance:0.08,near:220,far:300,fireInitial:1.6,fireInterval:3.2,fireRange:460,
+    shotSpeed:160,shotRadius:7,shotDamage:7,shotLife:3
   });
   assert.deepEqual(enemiesV12.splitgolem,{
     name:'三つ割りゴーレム',hp:95,speed:30,contact:14,dust:4,radius:20,size:66,
-    unlock:130,chance:0.18,childCount:3,childOffset:16
+    unlock:130,chance:0.14,childCount:3,childOffset:16
   });
   assert.deepEqual(enemiesV12.minigolem,{
     name:'小ゴーレム',hp:24,speed:36,contact:10,dust:1,radius:12
