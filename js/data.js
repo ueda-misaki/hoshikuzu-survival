@@ -19,12 +19,42 @@ Hoshikuzu.DATA = {
     hpFollow:0.08, hpFlash:0.12, xpFollow:0.18, xpGlow:0.9,
     countdown:30, resultLife:0.8, faceDamage:0.6, faceHappy:1.2,
     comboFx:{capCombo:60, fastCombo:30, fastScale:1.25},
-    tintPhases:[{until:90,color:0x000000,alpha:0}, {until:150,color:0xd9a441,alpha:0.05},
-      {until:210,color:0xb7503c,alpha:0.07}, {until:270,color:0x46284e,alpha:0.12},
-      {until:Number.MAX_VALUE,color:0x2a0f2e,alpha:0.16}],
+    tintPhases:[{until:60,name:"morning",color:0x000000,alpha:0},
+      {until:120,name:"golden",color:0xd9a441,alpha:0.05},
+      {until:200,name:"amber",color:0xc96a2e,alpha:0.08},
+      {until:260,name:"dusk",color:0x6a3560,alpha:0.12},
+      {until:Number.MAX_VALUE,name:"night",color:0x1d1440,alpha:0.17}],
     finalPhaseFrom:270, cutin:{life:0.8,widthRatio:0.35},
     fountain:{life:0.7,rise:260},
     glow:{gemSize:34,ultSize:220,alpha:0.55}, bossAnim:{frameRate:5}
+  },
+  show: {
+    intro:{
+      bannerLife:1.5, bannerFadeIn:0.2, bannerFadeOut:0.3,
+      bannerFontSize:54, bannerSubFontSize:22, letterboxRatio:0.085,
+      landShake:6, landRingStars:14, landRingSpeed:190,
+      endlessBannerLife:0.9, endlessLetterbox:false, endlessBannerScale:0.8, hpBarSlideSeconds:0.35,
+      subtitles:{midboss:"工房の窯を守る番人",boss:"焦げの王、工房に迫る"}
+    },
+    palette:{blendSeconds:8},
+    props:{
+      smokeInterval:0.9, smokeLife:2.4, smokeCap:24, smokeRise:46,
+      motes:26, moteSize:[3,6], moteDrift:7, moteParallax:0.5,
+      lanternSway:0.07, lanternPeriod:3.4, lanternGlowMax:0.5,
+      lanternPositions:[{x:460,y:460},{x:2140,y:460},{x:460,y:2140},{x:2140,y:2140}]
+    },
+    bookend:{
+      titleBobAmplitude:6, titleBobPeriod:3.2, titleSparkles:10, sceneFadeSeconds:0.25,
+      clearBeatLife:1.6, clearStars:42, clearBrightenAlpha:0.32, clearBanner:"クリア！",
+      gameoverBeatLife:1.4, gameoverDimAlpha:0.55, countUpSeconds:0.9,
+      levelEdgeLife:0.45, levelEdgeAlpha:0.45
+    },
+    stamps:[
+      {id:"master",label:"窯元マイスター"},
+      {id:"keeper",label:"窯守り"},
+      {id:"shokunin",label:"工房職人",minLevel:12},
+      {id:"minarai",label:"新人見習い"}
+    ]
   },
   ultimates: {
     gauge:{max:100,chargePerDust:0.7,bossDamageCap:700},

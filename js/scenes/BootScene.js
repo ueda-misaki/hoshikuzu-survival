@@ -10,7 +10,7 @@ Hoshikuzu.BootScene = class BootScene extends Phaser.Scene {
     const names = ["player","player-pose2","enemy-slime","enemy-slime-pose2","enemy-golem",
       "enemy-charger","enemy-spitter","enemy-splitgolem","enemy-rice","enemy-crow","enemy-boss","enemy-midboss","item-onigiri","item-bomb","gem","bg-pattern","fx-burst",
       "fx-levelup","fx-note","face-normal","face-damage","face-happy","title",...icons.map(id => `icon-${id}`)];
-    const optional = ["cutin-attack","cutin-triumph","prop-crates","prop-sacks","prop-kiln","prop-sign"];
+    const optional = ["cutin-attack","cutin-triumph","prop-crates","prop-sacks","prop-kiln","prop-sign","prop-lantern"];
     const sheets = {
       "player-walk": {count:4,frameRate:8},
       "enemy-slime-walk": {count:4,frameRate:6},
