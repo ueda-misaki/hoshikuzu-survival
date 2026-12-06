@@ -38,15 +38,15 @@ class DemoPanel {
       }
       scene.buttons.get("demo-toggle").name.setText(this.expanded ? "操作を隠す" : "操作を表示");
     },{size:18});
-    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","演出"],[3,"v9","奥義"],[4,"build","ビルド"],[5,"field","地形"]]) {
-      button(scene,this.tabs,`tab-${id}`,197+i*70,1166,68,56,title,() => this.open(id),{size:17});
+    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","演出"],[3,"v9","奥義"],[4,"build","ビルド"],[5,"field","地形"],[6,"show","時間帯"]]) {
+      button(scene,this.tabs,`tab-${id}`,189+i*62,1166,60,56,title,() => this.open(id),{size:17});
     }
-    button(scene,this.tabs,"demo-log",639,1166,114,56,"デバッグログ",() => {
+    button(scene,this.tabs,"demo-log",669,1166,94,56,"デバッグログ",() => {
       this.logOpen = !this.logOpen;
       this.log.setVisible(this.logOpen);
       this.open(this.selected);
       if (this.scene.report) this.scene.report.setVisible(false);
-    },{size:17});
+    },{size:15});
     this.log.add(scene.add.rectangle(360,728,680,822,0x403028,0.98).setStrokeStyle(2,0xd9a441));
     this.logText = label(scene,32,330,"",17,"#fff6e6").setLineSpacing(6);
     this.log.add(this.logText);
@@ -202,6 +202,18 @@ class DemoPanel {
       this.addFeelControls(add);
       this.feedback.setY(1120).setFontSize(17);
       this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");
+    } else if (tab === "show") {
+      const palettes = [
+        ["morning","朝"],["golden","金色"],["amber","琥珀"],["dusk","宵"],["night","夜工房"],[null,"自動に戻す"]
+      ];
+      for (const [i,[phase,caption]] of palettes.entries()) {
+        add(`demo-palette-${phase ?? "auto"}`,130+i%3*230,714+Math.floor(i/3)*62,208,caption,() => {
+          (this.gameplay.presentationOverride ??= {}).palette = phase;
+          this.feedback.setText(caption);
+        });
+      }
+      add("demo-clear-beat",180,860,288,"クリア演出",() => scene.playRunBeat("clear"));
+      add("demo-gameover-beat",520,860,288,"ゲームオーバー演出",() => scene.playRunBeat("defeat"));
     } else if (tab === "v9") {
       this.openV9(add);
     } else if (tab === "field") {

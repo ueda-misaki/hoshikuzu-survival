@@ -3,7 +3,9 @@
 {
 const H = Hoshikuzu;
 const {viewWidth,viewHeight} = H.DATA.WORLD;
-const version = "Ver 2.3.0";
+const version = "Ver 2.4.0";
+const {titleBobAmplitude = 6,titleBobPeriod = 3.2,titleSparkles = 10,sceneFadeSeconds = 0.25} =
+  H.DATA.show?.bookend ?? {};
 const save = window.HoshikuzuSave;
 
 H.TitleScene = class TitleScene extends Phaser.Scene {
@@ -17,21 +19,63 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
       }
       gameplay.title = this;
       this.buttons = new Map();
-      this.events.once("shutdown",() => { gameplay.title = null; });
+      const listeners = new AbortController();
+      this.events.once("shutdown",() => {
+        listeners.abort();
+        gameplay.title = null;
+      });
+      let leaving = false;
+      const transition = action => {
+        if (leaving) return;
+        leaving = true;
+        for (const info of this.buttons.values()) info.background.disableInteractive();
+        const camera = this.cameras.main;
+        camera.once("camerafadeoutcomplete",action);
+        camera.fadeOut(sceneFadeSeconds*1000,58,47,42);
+      };
+      const begin = mode => {
+        if (leaving) return;
+        gameplay.sound?.start(false);
+        transition(() => gameplay.begin(mode));
+      };
+      window.addEventListener("keydown",event => {
+        if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || gameplay.world.phase !== "title") return;
+        if (event.key.length !== 1 && event.key !== "Enter" && !event.key.startsWith("Arrow")) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        begin(gameplay.world.mode);
+      },{capture:true,signal:listeners.signal});
       const root = this.add.container(0,0);
       root.add(this.add.rectangle(viewWidth/2,viewHeight/2,viewWidth,viewHeight,0x3a2f2a,0.61));
       root.add(this.add.rectangle(360,654,654,925,0xfff6e6,0.98).setStrokeStyle(3,0xb88857));
-      const text = (y,words,size,bold = false) => root.add(
-        H.label(this,360,y,words,size,"#513326",bold).setOrigin(0.5).setAlign("center").setWordWrapWidth(600)
-      );
-      text(240,"星屑サバイバル",52,true);
+      const text = (y,words,size,bold = false) => {
+        const item = H.label(this,360,y,words,size,"#513326",bold).setOrigin(0.5).setAlign("center").setWordWrapWidth(600);
+        root.add(item);
+        return item;
+      };
+      const heading = text(240,"星屑サバイバル",52,true).setScale(0.9);
+      this.tweens.add({targets:heading,scale:1,duration:340,ease:"Cubic.Out"});
       text(294,"星煎餅工房を守ろう！",21);
-      if (this.textures.exists("title")) root.add(this.add.image(360,490,"title").setDisplaySize(602,338.625));
+      if (this.textures.exists("title")) {
+        const art = this.add.container(360,490,[this.add.image(0,0,"title").setDisplaySize(602,338.625)]);
+        root.add(art);
+        this.tweens.add({targets:art,y:490+titleBobAmplitude,duration:titleBobPeriod*250,ease:"Sine.Out",
+          onComplete:() => this.tweens.add({targets:art,y:490-titleBobAmplitude,duration:titleBobPeriod*500,
+            ease:"Sine.InOut",yoyo:true,repeat:-1})});
+        for (let i = 0; i < titleSparkles; i++) {
+          const angle = i*H.tau/titleSparkles;
+          const star = H.label(this,Math.cos(angle)*284,Math.sin(angle)*155,"✦",12+i%3*3,"#fff4cd")
+            .setOrigin(0.5).setAlpha(0);
+          art.add(star);
+          this.tweens.add({targets:star,alpha:0.65,duration:520+i%3*90,delay:i*163,
+            hold:80,yoyo:true,repeat:-1,repeatDelay:420+i%4*240,ease:"Sine.InOut"});
+        }
+      }
       text(688,"WASD・矢印キー・ドラッグで移動。攻撃はおまかせ！",22);
-      H.button(this,root,"start",360,768,418,68,"ゲーム開始",() => gameplay.begin("normal"));
+      H.button(this,root,"start",360,768,418,68,"ゲーム開始",() => begin("normal"));
       const {unlocked,records} = save.data.endless;
       const endless = H.button(this,root,"endless",360,848,418,65,"エンドレス",
-        () => gameplay.begin("endless"),{color:unlocked ? 0xe9c675 : 0xc8c0b6});
+        () => begin("endless"),{color:unlocked ? 0xe9c675 : 0xc8c0b6});
       if (!unlocked) {
         endless.enabled = false;
         endless.background.disableInteractive();
@@ -39,7 +83,7 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
       }
       text(903,unlocked ? (records.length ? `ベスト ${records[0].seconds}秒` : "ベスト 未記録") : "クリアで解放",21);
       H.button(this,root,"workshop",172,969,164,58,"工房",() => {
-        this.scene.start("WorkshopScene",{gameplay});
+        transition(() => this.scene.start("WorkshopScene",{gameplay}));
       });
       const caption = on => `ボイス ${on ? "ON" : "OFF"}`;
       const voice = H.button(this,root,"voice",360,969,176,58,caption(save.data.settings.voice),
