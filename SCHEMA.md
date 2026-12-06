@@ -858,10 +858,10 @@ DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
 - 表示サイズ: charger 46px / spitter 50px / splitgolem 66px /
   minigolem は enemy-golem テクスチャを半径比で縮小表示する。
 - スポーン置換ロール（通常スポーンの抽選で、enemyIds の均等抽選の後）:
-  - type が slime なら: charger.chance = 0.12 で charger に置換。
+  - type が slime なら: charger.chance = 0.10 で charger に置換。
     外れた場合のみ既存の split 置換 (0.18) を判定する。
   - type が golem なら: splitgolem.chance = 0.18 で splitgolem に置換。
-    外れた場合のみ spitter.chance = 0.22 で spitter に置換する。
+    外れた場合のみ spitter.chance = 0.12 で spitter に置換する。
   - 置換は通常スポーンのみ。イベント/ボス系の直接スポーンには適用しない。
 
 ### charger の行動 (enemies.charger)
@@ -880,9 +880,9 @@ DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
 | 項目 | 値 |
 |---|---|
 | 距離維持 | プレイヤーとの距離 < 220 で離れ、> 300 で詰め、その間は横移動（方向はスポーン順の偶奇で固定） |
-| 発射間隔 | 2.4秒（初回は出現から 1.2秒後） |
+| 発射間隔 | 3.2秒（初回は出現から 1.6秒後） |
 | 発射条件 | プレイヤーとの距離 ≤ 460px |
-| 醤油弾 | 速度 175px/s、半径 7、ダメージ 9、寿命 3.0秒。敵弾プール (limits.enemyShots = 96) を共用し、障害物に当たると消滅する（v11 の敵弾遮蔽規則） |
+| 醤油弾 | 速度 175px/s、半径 7、ダメージ 7、寿命 3.0秒。敵弾プール (limits.enemyShots = 96) を共用し、障害物に当たると消滅する（v11 の敵弾遮蔽規則） |
 - 弾の向きは発射時点のプレイヤー位置への直線。誘導なし。
 
 ### splitgolem / minigolem (enemies.splitgolem)
