@@ -120,7 +120,7 @@ function syncBuild(scene,build,world) {
           .setTint(0xffd478).setAlpha(0.65).setVisible(false);
         const image = scene.add.image(x,0,`icon-${id}`).setDisplaySize(size,size);
         const border = scene.add.rectangle(x,0,size,size,0,0);
-        const badge = label(scene,x+size/2,size/2,"",size === 36 ? 15 : 12,"#fff6e6",true)
+        const badge = label(scene,x+size/2,size/2,"",size === 54 ? 18 : 12,"#fff6e6",true)
           .setOrigin(1,1).setBackgroundColor("#49362e").setPadding(2,0);
         rows[index].add([glow,frame,image,border,badge]);
         return {id,border,glow,badge};
@@ -195,21 +195,38 @@ class UIScene extends Phaser.Scene {
         .setOrigin(0.5).setAlign("center").setWordWrapWidth(W*P.cutin.widthRatio-22)
         .setBackgroundColor("#6e3944").setPadding(9,5);
       this.cutin.add([this.cutinImage,this.cutinLabel]);
+      this.mapBackground = this.add.graphics();
+      this.mapField = this.add.container(532,1000);
+      this.mapKilns = [];
+      const mapScale = 148/DATA.WORLD.width;
+      for (const obstacle of DATA.field?.obstacles ?? []) {
+        const {id,x,y,w,h} = obstacle;
+        const type = H.fieldObstacleType(obstacle);
+        if (type === "sign") continue;
+        const block = this.add.rectangle(x*mapScale,y*mapScale,w*mapScale,h*mapScale,
+          type === "crate" ? 0x9b6b49 : 0x503528);
+        this.mapField.add(block);
+        if (type === "kiln") this.mapKilns.push({id,block,index:this.mapKilns.length});
+      }
       this.minimap = this.add.graphics();
       this.mapLabel = label(this,532,0,"マップ",20,"#fff6e6",true);
       this.mapBoss = this.add.circle(0,0,5,0xfa5464).setVisible(false);
       this.nextMap = 0;
-      this.comment = label(this,33,1234,"",22,"#fff6e6",true)
+      this.comment = label(this,33,1093,"",22,"#fff6e6",true)
         .setBackgroundColor("#533b30").setPadding(10,6).setWordWrapWidth(640);
-      this.build = makeBuild(this,24,1110,36);
-      this.kiwamiChip = label(this,507,0,"",19,"#ffe3a6",true).setOrigin(1,0.5)
+      const buildHud = this.add.container();
+      this.buildButton = button(this,buildHud,"build-details",261,1199,474,114,"",
+        () => this.gameplay.setBuildDetails(true),{color:ink});
+      this.buildButton.background.setFillStyle(ink,0.36);
+      this.build = makeBuild(this,24,1169,54);
+      this.kiwamiChip = label(this,498,60,"",19,"#ffe3a6",true).setOrigin(1,0.5)
         .setBackgroundColor("#49362e").setPadding(8,4);
-      this.resonanceChip = this.add.container(507,42);
+      this.resonanceChip = this.add.container(498,29);
       this.resonanceLabel = label(this,0,0,"",19,"#ffe3a6",true).setOrigin(1,0.5)
         .setBackgroundColor("#49362e").setPadding(33,4,8,4);
       this.resonanceIcon = this.add.image(0,0,"icon-resonance").setDisplaySize(24,24);
       this.resonanceChip.add([this.resonanceLabel,this.resonanceIcon]);
-      this.buildChips = this.add.container(0,1110,[this.kiwamiChip,this.resonanceChip]);
+      this.buildChips = this.add.container(0,1169,[this.kiwamiChip,this.resonanceChip]);
       this.synergyBanner = this.eventBanner("").setY(223).setDepth(22);
       this.fountainPop = label(this,0,0,"",26,"#ffdf88",true).setStroke("#49362e",5)
         .setOrigin(0,0.5).setDepth(22).setVisible(false);
@@ -301,7 +318,7 @@ class UIScene extends Phaser.Scene {
   }
 
   blocksPointer(x,y) {
-    if (this.demoPanel?.expanded && y >= 674) return true;
+    if (this.demoPanel?.expanded && !this.gameplay.renderWorld.overview && y >= 674) return true;
     if (this.demoPanel?.logOpen && y >= 300) return true;
     for (const info of this.buttons.values()) {
       if (!info.enabled || !info.group.visible || !info.group.parentContainer?.visible) continue;
@@ -346,41 +363,66 @@ class UIScene extends Phaser.Scene {
     this.rank = null;
     this.resultAge = 0;
     this.selectedChoice = 0;
-    const phase = world.phase;
+    const phase = this.gameplay.buildDetails ? "build-details" : world.phase;
     this.overlay.setVisible(phase !== "title" && phase !== "playing" && !(this.gameplay.selftest && phase === "upgrade"));
     if (phase === "title") {
       this.scene.launch("TitleScene",{gameplay:this.gameplay});
     } else if (phase === "upgrade" && !this.gameplay.selftest) {
-      this.panel(654,860);
-      this.centered(280,`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
-      this.centered(333,world.line,24);
-      const build = makeBuild(this,67,381,28);
+      this.panel(640,1136);
+      this.centered(117,`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
+      this.centered(165,world.line,24);
+      const build = makeBuild(this,67,216,28);
       this.overlay.add(build.root);
       syncBuild(this,build,world);
-      let descriptionY = 436;
+      let descriptionY = 271;
       for (const key of world.synergies) {
         const {name,effect} = DATA.synergies[key];
         const description = label(this,67,descriptionY,`${name}: ${effect}`,18).setWordWrapWidth(586);
         this.overlay.add(description);
         descriptionY += description.height+5;
       }
-      world.choices.forEach((id,i) => {
+      const offers = world.choices.map(id => {
         const evolved = id.startsWith("evolve-"), kiwami = id.startsWith("kiwami-");
         const key = evolved || kiwami ? id.slice(7) : id;
         const config = evolved ? DATA.evolutions[key] : kiwami ? DATA.kiwami[key] :
           DATA.weapons[key] ?? DATA.passives[key];
         const level = world.enabled.get(key)?.level ?? world.passives.get(key) ?? 0;
-        const text = evolved ? config.name : kiwami ? `${config.name}（累積 ×${world.kiwami.get(key) ?? 0}）` :
-          `${config.name} ${level ? `Lv ${level+1} に強化` : "を取得"}`;
-        const choice = button(this,this.overlay,`choice-${i}`,360,777+i*104,575,86,text,
-          () => this.gameplay.choose(id),{size:25});
-        choice.name.setX(10);
-        choice.group.add(this.add.image(-245,0,`icon-${kiwami ? "kiwami" : key}`).setDisplaySize(48,48));
+        const offer = H.describeOffer?.(world,id) ?? {
+          title:evolved ? config.name : kiwami ? `${config.name}（累積 ×${world.kiwami.get(key) ?? 0}）` :
+            `${config.name} ${level ? `Lv ${level+1} に強化` : "を取得"}`,
+          rows:[],note:""
+        };
+        const rows = offer.rows.map(({label,now,next}) => {
+          const value = next == null || next === "" ? now :
+            now == null || now === "" || now === "—" ? next : `${now} → ${next}`;
+          return `${label} ${value ?? ""}`;
+        });
+        const body = label(this,-205,0,rows.join("\n"),19).setLineSpacing(3).setWordWrapWidth(475);
+        const synergy = offer.note?.startsWith("シナジー発動:");
+        const note = label(this,-205,0,offer.note ?? "",17,synergy ? "#ffe3a6" : "#513326",synergy)
+          .setWordWrapWidth(475);
+        if (synergy) note.setBackgroundColor("#62462d").setPadding(4,2);
+        const height = Math.max(126,60+body.height+(offer.note ? note.height+8 : 0));
+        return {id,evolved,kiwami,key,offer,body,note,height};
+      });
+      const total = offers.reduce((sum,{height}) => sum+height+14,0)-14;
+      let top = Math.max(descriptionY+8,1180-total);
+      offers.forEach(({id,evolved,kiwami,key,offer,body,note,height},i) => {
+        const choice = button(this,this.overlay,`choice-${i}`,360,top+height/2,590,height,offer.title,
+          () => this.gameplay.choose(id),{size:24});
+        const y = -height/2;
+        choice.name.setOrigin(0,0).setPosition(-205,y+10).setWordWrapWidth(evolved ? 394 : 475);
+        body.setY(y+47);
+        note.setY(height/2-note.height-9);
+        choice.group.add([this.add.image(-251,y+37,`icon-${kiwami ? "kiwami" : key}`).setDisplaySize(54,54),body,note]);
         if (evolved) {
-          choice.group.add(label(this,236,0,"進化",18,"#513326",true).setBackgroundColor("#ffdf88")
+          choice.group.add(label(this,244,y+24,"進化",18,"#513326",true).setBackgroundColor("#ffdf88")
             .setPadding(11,5).setOrigin(0.5));
         }
+        top += height+14;
       });
+    } else if (phase === "build-details") {
+      this.showBuildDetails(world);
     } else if (phase === "clear" || phase === "defeat") {
       this.gameplay.sound?.stopMusic();
       this.panel(663,451);
@@ -402,15 +444,63 @@ class UIScene extends Phaser.Scene {
     }
   }
 
+  showBuildDetails(world) {
+    const stats = H.effectiveStats(world);
+    this.panel(640,830);
+    this.centered(282,"ビルド詳細",38,"#513326",true);
+    const signed = value => `${value < 0 || String(value).startsWith("+") ? "" : "+"}${value}%`;
+    const values = [
+      ["火力",signed(stats.mightPct)],
+      ["速度",`${stats.speedPx} px/s（${signed(stats.speedPct)}）`],
+      ["被ダメージ",`${stats.damageTakenPct}%`],
+      ["吸引半径",`${stats.magnetPx} px`],
+      ["最大HP",stats.maxHp],
+      ["XP",signed(stats.xpPct)],
+      ["奥義チャージ",signed(stats.ultRatePct)]
+    ];
+    if (world.mode === "endless") values.push(["共鳴",signed(stats.resonancePct)]);
+    values.forEach(([name,value],i) => {
+      const x = 64+i%2*303, y = 326+Math.floor(i/2)*53;
+      this.overlay.add([
+        this.add.rectangle(x+145,y+20,290,45,0xf3e3cb),
+        label(this,x+10,y,name,19,"#513326",true),
+        label(this,x+278,y+1,String(value),19).setOrigin(1,0)
+      ]);
+    });
+    this.overlay.add(label(this,64,553,"武器",24,"#513326",true));
+    for (const [i,{id,level,evolved,damage,dps}] of stats.weapons.entries()) {
+      const name = (evolved ? DATA.evolutions[id] : DATA.weapons[id]).name;
+      const y = 596+i*43;
+      this.overlay.add([
+        label(this,64,y,`${name} Lv${level}`,21),
+        label(this,655,y,`ダメージ${damage}・DPS約${dps}`,21).setOrigin(1,0)
+      ]);
+    }
+    if (!stats.weapons.length) this.overlay.add(label(this,64,596,"武器なし",21));
+    button(this,this.overlay,"build-close",360,1002,230,60,"閉じる",
+      () => this.gameplay.setBuildDetails(false));
+  }
+
   map(world,time) {
-    if (time < this.nextMap && this.mappedWorld === world) return;
+    const overview = this.gameplay.renderWorld.overview;
+    const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded && !overview ? 469 : 933, size = 148;
+    this.mapBackground.setVisible(!overview);
+    this.mapField.setVisible(!overview);
+    this.minimap.setVisible(!overview);
+    this.mapLabel.setVisible(!overview);
+    for (const {id,block,index} of this.mapKilns) {
+      const warning = H.fieldStateAt(world.field?.kilns,id,index)?.phase === "telegraph";
+      block.setFillStyle(warning ? 0xe94b41 : 0x503528).setAlpha(warning ? H.fieldPulse(world.time) : 1);
+    }
+    if (this.mapField.y !== y || !this.mappedWorld) {
+      this.mapField.setY(y);
+      this.mapBackground.clear().fillStyle(0x76575a,0.86).fillRoundedRect(x-8,y-32,size+16,size+40,12)
+        .lineStyle(2,0xd5a0ae).strokeRoundedRect(x-8,y-32,size+16,size+40,12);
+      this.mapLabel.setY(y-29);
+    } else if (time < this.nextMap && this.mappedWorld === world) return;
     this.mappedWorld = world;
     this.nextMap = time+mapInterval;
-    const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded ? 469 : 1000, size = 148;
     const g = this.minimap.clear();
-    g.fillStyle(0x76575a,0.86).fillRoundedRect(x-8,y-32,size+16,size+40,12);
-    g.lineStyle(2,0xd5a0ae).strokeRoundedRect(x-8,y-32,size+16,size+40,12);
-    this.mapLabel.setY(y-29);
     const sx = size/world.width, sy = size/world.height;
     g.lineStyle(1,0xffedc2,0.55).strokeRect(x+world.view.x*sx,y+world.view.y*sy,world.view.width*sx,world.view.height*sy);
     g.fillStyle(0xb59272);
@@ -488,8 +578,16 @@ class UIScene extends Phaser.Scene {
   }
 
   syncBuildHud(world) {
-    const visible = world.phase === "playing";
-    const y = this.demoPanel?.expanded ? 577 : 1110;
+    const visible = world.phase === "playing" && !this.gameplay.buildDetails && !this.gameplay.renderWorld.overview;
+    const y = this.demoPanel ? 577 : 1169;
+    this.buildButton.y = y+30;
+    this.buildButton.group.setY(y+30).setVisible(visible);
+    const interactive = visible && Boolean(H.effectiveStats) && !this.demoPanel?.logOpen;
+    if (interactive !== this.buildButton.enabled) {
+      this.buildButton.enabled = interactive;
+      if (interactive) this.buildButton.background.setInteractive({useHandCursor:true});
+      else this.buildButton.background.disableInteractive();
+    }
     this.build.root.setVisible(visible).setY(y);
     this.buildChips.setVisible(visible).setY(y);
     if (!visible) return;
@@ -498,8 +596,13 @@ class UIScene extends Phaser.Scene {
     for (const count of world.kiwami.values()) kiwami += count;
     this.kiwamiChip.setText(`✦ 極み ×${kiwami}`).setVisible(kiwami > 0);
     this.resonanceChip.setVisible(world.mode === "endless");
-    const bonus = world.resonanceSteps*DATA.endlessGrowth.mightPerStep*100;
-    this.resonanceLabel.setText(`共鳴 +${Math.round(bonus)}%`);
+    if (this.resonanceWorld !== world || this.resonanceSteps !== world.resonanceSteps) {
+      this.resonanceWorld = world;
+      this.resonanceSteps = world.resonanceSteps;
+      this.resonancePct = world.mode === "endless" ? H.effectiveStats?.(world)?.resonancePct : undefined;
+    }
+    const bonus = this.resonancePct;
+    this.resonanceLabel.setText(bonus === undefined ? `共鳴 ${world.resonanceSteps}段` : `共鳴 +${bonus}%`);
     this.resonanceIcon.setX(14-this.resonanceLabel.width);
   }
 
@@ -533,8 +636,9 @@ class UIScene extends Phaser.Scene {
   }
 
   sync(world,time,elapsed) {
-    if (this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
+    if (this.shownBuildDetails !== this.gameplay.buildDetails || this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
       this.shownPhase = world.phase;
+      this.shownBuildDetails = this.gameplay.buildDetails;
       this.choiceVersion = world.choiceVersion;
       this.shownWorld = world;
       this.phase(world);
@@ -547,7 +651,7 @@ class UIScene extends Phaser.Scene {
     const clock = endless ? [Math.floor(seconds/60),seconds%60].map(value =>
       String(value).padStart(2,"0")).join(":") : this.gameplay.demo ? `${seconds}秒`
       : urgent ? `あと${remaining}秒` : `${seconds} / ${DATA.difficulty.duration}秒`;
-    this.demoPanel?.root.setVisible(!world.game || world.phase === "playing");
+    this.demoPanel?.root.setVisible(!this.gameplay.buildDetails && (!world.game || world.phase === "playing"));
     if (urgent && remaining !== this.remaining) this.clockPop = P.popLife;
     this.remaining = remaining;
     this.clockPop = Math.max(0,(this.clockPop ?? 0)-elapsed);
@@ -632,7 +736,7 @@ class UIScene extends Phaser.Scene {
     this.comment.setText(H.commentaryLine(world));
     this.comment.setVisible(Boolean(this.comment.text) && !this.gameplay.demo && world.phase === "playing");
     this.map(world,time);
-    this.mapBoss.setVisible(Boolean(boss?.active && this.mappedBoss === boss)).setAlpha(dashWarning && !dashBright ? 0.25 : 1);
+    this.mapBoss.setVisible(!this.gameplay.renderWorld.overview && Boolean(boss?.active && this.mappedBoss === boss)).setAlpha(dashWarning && !dashBright ? 0.25 : 1);
     this.demoPanel?.sync(world,time);
     if (this.resultText) {
       this.resultAge += elapsed;

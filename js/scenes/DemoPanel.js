@@ -28,14 +28,18 @@ class DemoPanel {
     this.root.add(this.stats);
     button(scene,this.tabs,"demo-toggle",91,1166,140,56,"操作を隠す",() => {
       this.expanded = !this.expanded;
+      if (!this.expanded && this.gameplay.renderWorld.overview) {
+        this.gameplay.renderWorld.toggleOverview(this.world,false);
+        this.open(this.selected);
+      }
       this.content.setVisible(this.expanded);
       for (const [id,info] of scene.buttons) {
         if (id.startsWith("tab-")) this.show(info,this.expanded);
       }
       scene.buttons.get("demo-toggle").name.setText(this.expanded ? "操作を隠す" : "操作を表示");
     },{size:18});
-    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","演出"],[3,"v9","奥義"],[4,"build","ビルド"]]) {
-      button(scene,this.tabs,`tab-${id}`,210+i*85,1166,81,56,title,() => this.open(id),{size:17});
+    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","演出"],[3,"v9","奥義"],[4,"build","ビルド"],[5,"field","地形"]]) {
+      button(scene,this.tabs,`tab-${id}`,197+i*70,1166,68,56,title,() => this.open(id),{size:17});
     }
     button(scene,this.tabs,"demo-log",639,1166,114,56,"デバッグログ",() => {
       this.logOpen = !this.logOpen;
@@ -69,6 +73,9 @@ class DemoPanel {
   open(tab) {
     const scene = this.scene, group = this.content;
     this.selected = tab;
+    if ((tab !== "field" || this.logOpen) && this.gameplay.renderWorld.overview) {
+      this.gameplay.renderWorld.toggleOverview(this.world,false);
+    }
     group.removeAll(true);
     for (const [id,info] of scene.buttons) if (!info.group.scene) scene.buttons.delete(id);
     this.content.setVisible(this.expanded && !this.logOpen);
@@ -174,6 +181,8 @@ class DemoPanel {
       this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");
     } else if (tab === "v9") {
       this.openV9(add);
+    } else if (tab === "field") {
+      this.openField(add,group);
     } else if (tab === "build") {
       this.openBuild(add);
     } else {
@@ -251,6 +260,40 @@ class DemoPanel {
         music.background.disableInteractive();
         music.group.setAlpha(0.5);
       }
+    }
+  }
+
+  openField(add,group) {
+    for (const [id,words,collection,duration] of [
+      ["kilns","窯を噴火させる","kilns",DATA.field?.kilnGimmick?.telegraph ?? 2],
+      ["vents","噴出口を噴出させる","vents",1.5]
+    ]) {
+      add(`demo-${id}`,id === "kilns" ? 180 : 520,703,288,words,() => {
+        const world = this.world, states = world.field?.[collection];
+        if (!states) {
+          this.feedback.setText("フィールドのシミュレーションを読み込んでいません");
+          return;
+        }
+        this.gameplay.sound?.start(false);
+        world.commands.push(() => {
+          for (const state of states instanceof Map ? states.values() : Object.values(states)) {
+            state.phase = "telegraph";
+            // PLAN calls the remaining time timer; the WS-UI brief calls it t.
+            if ("timer" in state) state.timer = duration;
+            if ("t" in state) state.t = duration;
+          }
+        });
+        this.feedback.setText(words+"！");
+      });
+    }
+    const view = this.gameplay.renderWorld;
+    const overview = add("demo-overview",360,1110,288,view.overview ? "通常表示に戻す" : "レイアウト全景",() => {
+      view.toggleOverview(this.world);
+      this.open("field");
+    });
+    if (view.overview) {
+      for (const child of [...group.list]) if (child !== overview.group) child.destroy();
+      for (const [id,info] of this.scene.buttons) if (!info.group.scene) this.scene.buttons.delete(id);
     }
   }
 
