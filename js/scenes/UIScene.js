@@ -962,10 +962,25 @@ class UIScene extends Phaser.Scene {
       this.displayHp = visual.displayHp;
       this.displayXp = visual.displayXp;
       this.hpWorld = world;
+      this.lastHudReviveAt = null;
       this.hpGhost = this.previousHp = player.hp;
       this.healAt = -Infinity;
     }
-    this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
+    const revived = world.reviveAt !== this.lastHudReviveAt;
+    this.lastHudReviveAt = world.reviveAt;
+    if (revived) {
+      this.displayHp = this.hpGhost = player.hp;
+      this.healAt = -Infinity;
+    } else {
+      this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
+      if (player.hp > this.previousHp) {
+        this.healAt = time;
+        this.hpGhost = player.hp;
+      } else {
+        this.hpGhost = player.hp+(this.hpGhost-player.hp)*Math.exp(-hudStyle.ghostFollow*elapsed);
+      }
+    }
+    this.previousHp = player.hp;
     const needed = H.xpNeeded(world.level), fraction = clamp(world.xp/needed,0,1);
     this.displayXp += (fraction-this.displayXp)*P.xpFollow;
     this.hp.setText(`HP ${H.playerHpDisplay(world)}/${H.playerMaxHpDisplay(world)}`);
@@ -974,13 +989,6 @@ class UIScene extends Phaser.Scene {
     this.syncBuildHud(world);
     this.syncBuildEvents(world,time);
     this.bars.clear();
-    if (player.hp > this.previousHp) {
-      this.healAt = time;
-      this.hpGhost = player.hp;
-    } else {
-      this.hpGhost = player.hp+(this.hpGhost-player.hp)*Math.exp(-hudStyle.ghostFollow*elapsed);
-    }
-    this.previousHp = player.hp;
     bar(this.bars,108,69,306,16,clamp(this.displayHp/player.maxHp,0,1),
       visual.hpFlash > 0 && !visual.reduced ? 0xffefe3 : 0xc45c72,
       clamp(this.hpGhost/player.maxHp,0,1),hudStyle.ghostColor,hudStyle.ghostAlpha);

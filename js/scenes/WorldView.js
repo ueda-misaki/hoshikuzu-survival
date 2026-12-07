@@ -217,10 +217,10 @@ class WorldView {
     this.decals = [];
     this.decalCursor = 0;
     this.enemyTextures = new Map();
-    this.aura = scene.add.graphics().setDepth(3.25);
+    this.aura = scene.add.graphics().setDepth(0.6);
     this.buildIcons = pool(scene,buildIconCount,3.5);
     // Keep icon coordinates in world space so their frames and pips share an origin.
-    scene.add.container(0,0,this.buildIcons).setDepth(3.5);
+    scene.add.container(0,0,this.buildIcons).setDepth(0.7);
     this.buildWeapons = [];
     this.g = scene.add.graphics().setDepth(1);
     this.glints = scene.add.graphics().setDepth(6.1);
@@ -509,6 +509,9 @@ class WorldView {
     this.missileSlots = new Set();
     this.evolved = new Set([...world.enabled].filter(([,state]) => state.evolved).map(([id]) => id));
     this.buildFlashes = [];
+    this.auraOrbitTime = world.time;
+    this.auraSampleAt = world.time;
+    this.auraPaused = world.visual.reduced;
     this.synergyCursor = world.synergyEvents.length;
     this.ultimateWaves = [];
     this.blinkSeed = 1;
@@ -876,9 +879,14 @@ class WorldView {
     weapons.length = 0;
     for (const id of world.enabled.keys()) if (id !== "okaki") weapons.push(id);
     const offsets = orbitOffsets[weapons.length];
-    const orbit = time*orbitHz*tau;
+    const paused = world.visual.reduced || this.qualityLevel >= 3;
+    // Skip the frame gap at either transition and resume from the held phase.
+    if (!paused && !this.auraPaused) this.auraOrbitTime += time-this.auraSampleAt;
+    this.auraSampleAt = time;
+    this.auraPaused = paused;
+    const orbit = this.auraOrbitTime*orbitHz*tau;
     const orbitCos = Math.cos(orbit), orbitSin = Math.sin(orbit);
-    const float = this.motion && this.qualityLevel === 0;
+    const float = !paused && this.motion && this.qualityLevel === 0;
     const floatAngle = time*bobHz*tau;
     const floatSin = float ? Math.sin(floatAngle) : 0;
     const floatCos = float ? Math.cos(floatAngle) : 0;
@@ -919,7 +927,7 @@ class WorldView {
     const color = (Math.round(r/n)<<16)|(Math.round(green/n)<<8)|Math.round(b/n);
     const y = player.y+P.footOffset;
     g.lineStyle(2,color,passiveRing.alpha).strokeEllipse(player.x,y,64,24);
-    const count = world.visual.reduced || this.qualityLevel >= 3 ? 0
+    const count = paused ? 0
       : this.densityLod || this.qualityLevel === 2 ? passiveRing.particles/2 : passiveRing.particles;
     for (let i = 0; i < count; i++) {
       const angle = time*0.9+i*tau/count;
@@ -928,6 +936,8 @@ class WorldView {
   }
 
   buildEffects(world) {
+    const suppressed = world.visual.reduced || this.qualityLevel >= 3;
+    if (suppressed) this.buildFlashes.length = 0;
     for (const [id,state] of world.enabled) {
       if (!state.evolved) {
         this.evolved.delete(id);
@@ -935,11 +945,11 @@ class WorldView {
       }
       if (this.evolved.has(id)) continue;
       this.evolved.add(id);
-      this.buildFlashes.push({at:world.time,life:DATA.show.evolutionBannerLife});
+      if (!suppressed) this.buildFlashes.push({at:world.time,life:DATA.show.evolutionBannerLife});
     }
     while (this.synergyCursor < world.synergyEvents.length) {
       this.synergyCursor++;
-      this.buildFlashes.push({at:world.time,life:DATA.show.synergyFlashLife});
+      if (!suppressed) this.buildFlashes.push({at:world.time,life:DATA.show.synergyFlashLife});
     }
     let kept = 0;
     for (const flash of this.buildFlashes) {

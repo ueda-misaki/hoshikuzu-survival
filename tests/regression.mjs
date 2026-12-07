@@ -1585,6 +1585,45 @@ try {
     }
   });
 
+  await check('v14 revive resets HP bars and clears the heal flash',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const samples = await page.evaluate(() => {
+        const {DATA,gameplay,hurtPlayer} = Hoshikuzu;
+        const {hud} = gameplay;
+        const step = DATA.simulation.step;
+        return [0.5,1.5].map(ratio => {
+          gameplay.begin('normal',true);
+          const {world} = gameplay, {player} = world;
+          world.mods.revive = true;
+          const reviveHp = player.maxHp*DATA.meta.nodes.revive.per;
+          const now = performance.now();
+          player.hp = reviveHp*ratio/2;
+          hud.sync(world,now,step);
+          player.hp *= 2;
+          hud.sync(world,now+step*1000,step);
+          const priorHp = player.hp, healing = Number.isFinite(hud.healAt);
+          player.invulnerableUntil = world.time;
+          hurtPlayer(world,player.maxHp);
+          hud.sync(world,now+2*step*1000,step);
+          return {priorHp,healing,revived:world.reviveAt === world.time,hp:player.hp,reviveHp,
+            display:hud.displayHp,ghost:hud.hpGhost,flashing:Number.isFinite(hud.healAt)};
+        });
+      });
+      assert.ok(samples[0].priorHp < samples[0].reviveHp && samples[1].priorHp > samples[1].reviveHp);
+      for (const {healing,revived,hp,reviveHp,display,ghost,flashing} of samples) {
+        assert.equal(healing,true);
+        assert.equal(revived,true);
+        assert.equal(hp,reviveHp);
+        assert.equal(display,hp);
+        assert.equal(ghost,hp);
+        assert.equal(flashing,false);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   await check('v14 player tilt, enemy bob, flinch and death squash',async () => {
     const {page} = await pageFor('demo');
     try {
@@ -1668,6 +1707,70 @@ try {
       assert.deepEqual(result.events,['drillFlame']);
       assert.deepEqual(result.expired,result.first.map(cue => ({...cue,visible:false})));
       assert.deepEqual(result.repeated,result.expired);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v14 build aura and icons render between decals and weapons',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const depths = await page.evaluate(() => {
+        const {floorMarks,aura,buildIcons,g,warnings} = Hoshikuzu.gameplay.renderWorld;
+        return [floorMarks.depth,aura.depth,buildIcons[0].parentContainer.depth,g.depth,warnings.depth];
+      });
+      const [decals,aura,icons,weapons,warnings] = depths;
+      assert.ok(decals < aura && aura < icons && icons < weapons && weapons < warnings);
+      assert.equal(warnings,9.5);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v14 build orbit and field rings pause at quality 3 and reduced motion',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const samples = await page.evaluate(() => {
+        const {gameplay} = Hoshikuzu;
+        return ['quality','reduced'].map(mode => {
+          gameplay.begin('normal',true);
+          const {world,renderWorld:view} = gameplay;
+          const sample = () => {
+            view.drawBuildAura(world);
+            const {x,y,visible} = view.buildIcons[0];
+            return {x,y,visible};
+          };
+          view.qualityLevel = 2;
+          const active = sample();
+          view.qualityLevel = mode === 'quality' ? 3 : 2;
+          world.visual.reduced = mode === 'reduced';
+          world.time += 1;
+          const frozen = sample();
+          world.enabled.get('senbei').evolved = true;
+          world.synergyEvents.push('drillFlame');
+          view.buildEffects(world);
+          const suppressed = view.buildFlashes.length;
+          world.time += 1;
+          const later = sample();
+          view.qualityLevel = 2;
+          world.visual.reduced = false;
+          world.time += 1;
+          const resumed = sample();
+          view.buildEffects(world);
+          const replayed = view.buildFlashes.length;
+          world.time += 1;
+          return {active,frozen,later,resumed,moving:sample(),suppressed,replayed};
+        });
+      });
+      for (const {active,frozen,later,resumed,moving,suppressed,replayed} of samples) {
+        assert.equal(frozen.visible,true);
+        assert.deepEqual(frozen,active);
+        assert.deepEqual(later,frozen);
+        assert.deepEqual(resumed,frozen);
+        assert.notDeepEqual(moving,resumed);
+        assert.equal(suppressed,0);
+        assert.equal(replayed,0);
+      }
     } finally {
       await page.close();
     }
