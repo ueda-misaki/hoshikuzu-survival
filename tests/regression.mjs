@@ -14,7 +14,7 @@ const context = {};
 context.window = context;
 runInNewContext(load('js/data.js'),context);
 // Exclude later additions explicitly so the v7 comparison still covers every original entry.
-const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,anim,hud,
   ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
 assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
 for (const table of [balance.weapons,balance.evolutions]) {
@@ -453,8 +453,8 @@ function checkV12() {
   title.add = {container:() => ({add() {}}),rectangle:() => ({setStrokeStyle() {}})};
   title.textures = {exists:() => false};
   title.create({gameplay:{world:{phase:'title'}}});
-  assert.ok(labels.includes('Ver 2.4.0'));
-  console.log('PASS v12 title scene emits the Ver 2.4.0 label');
+  assert.ok(labels.includes('Ver 2.5.0'));
+  console.log('PASS title scene emits the Ver 2.5.0 label');
 
   runInNewContext(load('js/scenes/DemoPanel.js'),context,{filename:'DemoPanel.js'});
   const panel = Object.assign(Object.create(H.DemoPanel.prototype),{
@@ -1140,14 +1140,14 @@ try {
     }
   });
 
-  await check('v12 title version and renderer',async () => {
+  await check('title version and renderer',async () => {
     const {page} = await pageFor();
     await wait(page,() => __hoshikuzuDebug.button('start'));
     const display = await page.evaluate(() => ({
       renderer:__hoshikuzuDebug.state.renderer,
       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
       version:Hoshikuzu.gameplay.title.children.list.some(group =>
-        group.list?.some(child => child.text === 'Ver 2.4.0'))
+        group.list?.some(child => child.text === 'Ver 2.5.0'))
     }));
     assert.equal(display.renderer,display.expected);
     assert.equal(display.version,true);
@@ -1433,6 +1433,311 @@ try {
       } finally {
         await page.close();
       }
+    }
+  });
+
+  // v14 presentation through the live Phaser scenes.
+  await check('v14 SCHEMA animation, build aura, HUD and show constants',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const actual = await page.evaluate(() => {
+        const {anim,hud,show:{evolutionBannerLife,synergyFlashLife,calloutLife,resultsRevealStep}} = Hoshikuzu.DATA;
+        return {anim,hud,show:{evolutionBannerLife,synergyFlashLife,calloutLife,resultsRevealStep}};
+      });
+      assert.deepEqual(actual,{
+        anim:{
+          playerTiltMax:0.10,playerBobPx:2,playerBobHz:6,
+          hurtSquash:{scaleY:0.82,life:0.12},
+          blinkInterval:{min:2.8,max:4.6,life:0.12},
+          hairSway:{angle:0.06,hz:1.7,moveScale:1.6},
+          enemyBobHz:{slime:2.2,rice:3.4,golem:1.1,crow:5,charger:2.6,spitter:0.9,
+            splitgolem:1.3,minigolem:3.8,boss:0.8},
+          enemyBobPx:[1.5,3],
+          flinch:{life:0.10,distance:3},deathSquash:0.16,
+          bossIdle:{angle:0.05,hz:0.8,breath:0.02},
+          weaponColors:{
+            senbei:{main:0xffd76a,accent:0xffffff},
+            marimba:{main:0x7ae0ff,accent:0xdaf7ff},
+            vacuum:{main:0xc9a7ff,accent:0xe6d6ff},
+            laser:{main:0xff8ac2,accent:0xffffff},
+            sugar:{main:0xffffff,accent:[0xffdde9,0xffedbd,0xd7f0ff,0xe7dbff]},
+            orb:{main:0x9dff70,accent:0xc7ea52},
+            arare:{main:0xffb35c,accent:0x977b6d},
+            okaki:{main:0x8ab8ff,accent:0xdbe9ff}
+          },
+          evolvedColor:0xffd700,ultimateWave:{radius:260,life:0.45},
+          decals:{capacity:40,life:20},
+          buildAura:{
+            iconSize:20,orbitRadius:46,orbitHz:0.11,bobPx:2,bobHz:0.9,alpha:0.9,denseAlpha:0.75,
+            evolvedFrame:{color:0xffd700,width:2},levelPips:true,
+            passiveRing:{alpha:0.35,particles:8,colors:{
+              might:0xe89b44,speed:0xcd8c80,armor:0x9da479,magnet:0xba857f,hp:0xdd8290,xp:0xd88898
+            }}
+          }
+        },
+        hud:{
+          ghostFollow:1.6,ghostColor:0xffffff,ghostAlpha:0.55,healFlashLife:0.25,
+          xpShineAt:0.15,bossTicks:0.25,pipSize:5,
+          numberStyle:{weight:700,strokeWidth:3,strokeColor:'#3a2410'}
+        },
+        show:{evolutionBannerLife:1.1,synergyFlashLife:0.5,calloutLife:2.2,resultsRevealStep:0.09}
+      });
+    } finally {
+      await page.close();
+    }
+  });
+
+  for (const mode of ['normal','endless']) {
+    await check('v14 integer HP after armored hits, healing and revive in '+mode,async () => {
+      const {page,errors} = await pageFor('demo');
+      try {
+        const result = await page.evaluate(mode => {
+          const H = Hoshikuzu, {DATA,gameplay} = H, {hud} = gameplay;
+          gameplay.begin(mode,true);
+          const {world} = gameplay, {player} = world;
+          // An odd max HP exercises the fractional revival path.
+          world.mods.revive = true;
+          world.mods.hpAdd = (player.maxHp%2 === 0 ? 1 : 0);
+          hud.demoPanel.grant(world,'armor');
+          const sample = () => {
+            hud.sync(world,performance.now(),DATA.simulation.step);
+            return {hp:player.hp,max:player.maxHp,label:hud.hp.text};
+          };
+          const damage = DATA.enemies.slime.contact+DATA.events.heal.amount;
+          const hit = amount => {
+            player.invulnerableUntil = world.time;
+            return H.hurtPlayer(world,amount);
+          };
+          const samples = [];
+          for (let i = 0; i < 2; i++) {
+            const hitApplied = hit(damage);
+            samples.push({...sample(),hitApplied});
+          }
+          const item = H.addHeal(world,player.x,player.y);
+          H.collectHeals(world);
+          samples.push(sample());
+          const revived = hit(player.maxHp*2);
+          samples.push(sample());
+          return {mode:world.mode,samples,healCollected:item && !item.active,
+            revived:revived && world.reviveUsed,phase:world.phase};
+        },mode);
+        assert.equal(result.mode,mode);
+        const [first,second,heal,revive] = result.samples;
+        assert.ok(first.hitApplied && second.hitApplied && first.hp > second.hp);
+        assert.equal(result.healCollected,true);
+        assert.ok(heal.hp > second.hp);
+        assert.equal(result.revived,true);
+        assert.equal(result.phase,'playing');
+        assert.equal(revive.hp,revive.max*context.Hoshikuzu.DATA.meta.nodes.revive.per);
+        for (const {hp,max,label} of result.samples) {
+          assert.equal(Number.isInteger(hp),false);
+          assert.ok(Number.isInteger(max));
+          assert.match(label,/^HP \d+\/\d+$/);
+          assert.equal(label,`HP ${Math.ceil(hp)}/${max}`);
+        }
+        assert.deepEqual(errors,[]);
+      } finally {
+        await page.close();
+      }
+    });
+  }
+
+  await check('v14 HP ghost bounds, convergence and green heal flash',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const result = await page.evaluate(() => {
+        const H = Hoshikuzu, {DATA,gameplay} = H, {hud} = gameplay;
+        gameplay.begin('normal',true);
+        const {world} = gameplay, {player} = world;
+        const step = DATA.simulation.step;
+        let now = performance.now();
+        const sync = () => hud.sync(world,now += step*1000,step);
+        sync();
+        const before = player.hp;
+        H.hurtPlayer(world,DATA.enemies.slime.contact);
+        sync();
+        const damaged = player.hp, ghost = hud.hpGhost;
+        for (let i = 0; i < Math.ceil(8/step); i++) sync();
+        const settled = hud.hpGhost;
+        H.addHeal(world,player.x,player.y);
+        H.collectHeals(world);
+        const colors = [], {bars} = hud, lineStyle = bars.lineStyle;
+        bars.lineStyle = function(width,color,...args) {
+          colors.push(color);
+          return lineStyle.call(this,width,color,...args);
+        };
+        try {
+          sync();
+        } finally {
+          delete bars.lineStyle;
+        }
+        return {before,damaged,ghost,settled,healed:player.hp,healGhost:hud.hpGhost,
+          healAge:now-hud.healAt,green:colors.includes(0x86db78)};
+      });
+      assert.ok(result.damaged < result.ghost && result.ghost <= result.before);
+      assert.ok(Math.abs(result.settled-result.damaged) < 0.01);
+      assert.ok(result.healed > result.damaged);
+      assert.equal(result.healGhost,result.healed);
+      assert.equal(result.healAge,0);
+      assert.equal(result.green,true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v14 player tilt, enemy bob, flinch and death squash',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const actual = await page.evaluate(() => {
+        const H = Hoshikuzu, {DATA,gameplay:{world,renderWorld:view}} = H;
+        const {player} = world, step = DATA.simulation.step;
+        const enemy = H.addEnemy(world,'slime',player.x+110,player.y);
+        const image = view.enemies[enemy.index];
+        // Quality level 1 keeps the bob and tilt and removes hair sway from rotation.
+        view.qualityLevel = 1;
+        view.qualityLocked = true;
+        const tick = () => {
+          H.simulate(world,step,{x:1,y:0},world.enabled);
+          view.render(world);
+        };
+        tick();
+        const tilt = view.player.rotation;
+        const bob = image.y-enemy.y;
+        for (let i = 0; i < 5; i++) tick();
+        const laterBob = image.y-enemy.y;
+        const unhurtX = image.x;
+        H.strike(world,enemy,1);
+        view.render(world);
+        const flinch = image.x-unhurtX;
+        H.strike(world,enemy,enemy.hp);
+        tick();
+        const death = view.dissolves.find(sprite => sprite.visible);
+        return {tilt,bob,laterBob,flinch,enemyAlive:enemy.active,
+          squash:death ? death.scaleY/death.scaleX : null};
+      });
+      assert.notEqual(actual.tilt,0);
+      assert.ok(actual.bob < 0 && actual.laterBob < 0 && Math.abs(actual.laterBob-actual.bob) > 0.01);
+      assert.ok(actual.flinch > 0 && actual.flinch <= 3);
+      assert.equal(actual.enemyAlive,false);
+      assert.ok(actual.squash > 0 && actual.squash < 1);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v14 evolution banner and synergy flash fire once',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const result = await page.evaluate(() => {
+        const {DATA,gameplay:{world,hud}} = Hoshikuzu, {demoPanel} = hud;
+        world.enabled.set('senbei',{level:DATA.maxLevel,evolved:false,next:Infinity});
+        for (let i = 0; i < DATA.synergies.drillFlame.level; i++) demoPanel.grant(world,'might');
+        const [evolution,synergy] = hud.discoveries;
+        const sample = () => [evolution,synergy].map(cue => ({
+          visible:cue.text.visible,text:cue.text.text,at:cue.at,queued:cue.queue.length
+        }));
+        const now = performance.now();
+        demoPanel.grant(world,'evolve-senbei');
+        let flashes = 0;
+        const {discoveryEdge} = hud, strokeRect = discoveryEdge.strokeRect;
+        discoveryEdge.strokeRect = function(...args) {
+          flashes++;
+          return strokeRect.apply(this,args);
+        };
+        try {
+          hud.sync(world,now,0);
+        } finally {
+          delete discoveryEdge.strokeRect;
+        }
+        const first = sample();
+        const later = now+(DATA.show.evolutionBannerLife+DATA.show.synergyFlashLife)*1000;
+        hud.sync(world,later,0);
+        const expired = sample();
+        // Reapply the same evolution in the same run.
+        world.enabled.get('senbei').evolved = false;
+        hud.sync(world,later+50,0);
+        demoPanel.grant(world,'evolve-senbei');
+        hud.sync(world,later+100,0);
+        return {first,expired,repeated:sample(),flashes,events:world.synergyEvents};
+      });
+      assert.deepEqual(result.first.map(({visible,text,queued}) => [visible,text,queued]),[
+        [true,context.Hoshikuzu.DATA.evolutions.senbei.name+' 進化！',0],
+        [true,context.Hoshikuzu.DATA.synergies.drillFlame.name,0]
+      ]);
+      assert.equal(result.flashes,2);
+      assert.deepEqual(result.events,['drillFlame']);
+      assert.deepEqual(result.expired,result.first.map(cue => ({...cue,visible:false})));
+      assert.deepEqual(result.repeated,result.expired);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v14 demo presets, orbit icons, gold frames and build-panel level pips',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      await tap(page,'tab-build');
+      await waitForDemoTab(page,'build',['demo-build-early','demo-build-full']);
+      for (const [preset,count] of [['early',2],['full',8],['early',2]]) {
+        await tap(page,'demo-build-'+preset,true);
+        await wait(page,count => Hoshikuzu.gameplay.world.enabled.size === count,count);
+        const actual = await page.evaluate(() => {
+          const {world,hud,renderWorld:view} = Hoshikuzu.gameplay;
+          const {aura} = view, frames = [], dots = [];
+          const {lineStyle,strokeRoundedRect,fillCircle} = aura;
+          let stroke;
+          aura.lineStyle = function(width,color,...args) {
+            stroke = {width,color};
+            return lineStyle.call(this,width,color,...args);
+          };
+          aura.strokeRoundedRect = function(x,y,w,h,...args) {
+            frames.push({x:x+w/2,y:y+h/2,...stroke});
+            return strokeRoundedRect.call(this,x,y,w,h,...args);
+          };
+          aura.fillCircle = function(x,y,radius,...args) {
+            dots.push({x,y,radius});
+            return fillCircle.call(this,x,y,radius,...args);
+          };
+          try {
+            view.drawBuildAura(world);
+          } finally {
+            delete aura.lineStyle;
+            delete aura.strokeRoundedRect;
+            delete aura.fillCircle;
+          }
+          const icons = view.buildIcons.filter(icon => icon.visible).map(icon => ({
+            id:icon.texture.key.slice('icon-'.length),
+            frame:frames.find(frame => Math.hypot(frame.x-icon.x,frame.y-icon.y) < 1e-6),
+            pips:dots.filter(dot => dot.radius === 1.25 && Math.abs(dot.y-icon.y-14) < 1e-6 &&
+              Math.abs(dot.x-icon.x) <= 8).length
+          }));
+          return {
+            weapons:[...world.enabled.keys()],passives:[...world.passives.values()],icons,frameCount:frames.length,
+            panel:hud.build.icons[0].map(({id,badge}) => [id,badge.text])
+          };
+        });
+        const full = preset === 'full';
+        const ids = full ? Object.keys(context.Hoshikuzu.DATA.weapons) : ['senbei','marimba'];
+        assert.deepEqual(actual.weapons,ids);
+        assert.deepEqual(actual.passives,full ? [5,5,5,5] : []);
+        const orbitIds = ids.filter(id => id !== 'okaki');
+        assert.deepEqual(actual.icons.map(({id}) => id),orbitIds);
+        assert.equal(actual.frameCount,full ? orbitIds.length : 0);
+        for (const {id,frame,pips} of actual.icons) {
+          if (full) assert.deepEqual([frame?.width,frame?.color],[2,0xffd700]);
+          else assert.equal(frame,undefined);
+          const panelLevel = actual.panel.find(([weapon]) => weapon === id)?.[1];
+          assert.equal(panelLevel,'Lv '+(full ? context.Hoshikuzu.DATA.maxLevel : ids.indexOf(id)+1));
+          assert.equal(pips,Number(panelLevel.slice(3)));
+        }
+        await tap(page,'demo-toggle');
+        await capture(page,'v14-build-'+preset+'-390x844');
+        await tap(page,'demo-toggle');
+      }
+      assert.deepEqual(errors,[]);
+      assert.equal(await banner(page),false);
+    } finally {
+      await page.close();
     }
   });
 

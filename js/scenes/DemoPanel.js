@@ -382,7 +382,33 @@ class DemoPanel {
         });
       },{size:17});
     });
-    this.feedback.setY(1084);
+    add("demo-build-early",180,1060,288,"序盤（武器1〜2）",() => this.applyBuildPreset(false));
+    add("demo-build-full",520,1060,288,"フルビルド（全武器＋進化＋パッシブ）",
+      () => this.applyBuildPreset(true),{size:15});
+    this.feedback.setY(1100);
+  }
+
+  applyBuildPreset(full) {
+    // Start each comparison with the same empty sandbox and camera position.
+    this.gameplay.showTitle();
+    const world = this.world;
+    world.commands.push(() => {
+      const ids = full ? weaponIds : ["senbei","marimba"];
+      for (const [i,id] of ids.entries()) {
+        world.enabled.set(id,{level:full ? DATA.maxLevel : i+1,evolved:false,next:Infinity});
+        if (full) {
+          this.grant(world,`evolve-${id}`);
+          world.enabled.get(id).next = Infinity;
+        }
+      }
+      if (full) {
+        for (const id of passiveIds.slice(0,DATA.passives.slots)) {
+          for (let level = 0; level < DATA.passives[id].max; level++) this.grant(world,id);
+        }
+        H.fire(world,"okaki",DATA.maxLevel,true);
+      }
+    });
+    this.feedback.setText(full ? "フルビルドを適用しました" : "序盤ビルドを適用しました");
   }
 
   grant(world,id) {

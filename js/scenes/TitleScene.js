@@ -3,7 +3,7 @@
 {
 const H = Hoshikuzu;
 const {viewWidth,viewHeight} = H.DATA.WORLD;
-const version = "Ver 2.4.0";
+const version = "Ver 2.5.0";
 const {titleBobAmplitude = 6,titleBobPeriod = 3.2,titleSparkles = 10,sceneFadeSeconds = 0.25} =
   H.DATA.show?.bookend ?? {};
 const save = window.HoshikuzuSave;
