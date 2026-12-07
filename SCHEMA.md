@@ -1079,3 +1079,19 @@ sim 内部の hp は float のまま（バランス完全保存、PLAN v14 節0 
 | show.synergyFlashLife | 0.5 秒 | シナジー発見フラッシュ（画面端、主色は金） |
 | show.calloutLife | 2.2 秒 | ギミック初回コールアウト（ラン内ギミック種別ごとに1回） |
 | show.resultsRevealStep | 0.09 秒/個 | リザルトのビルドアイコン出現間隔 |
+
+### ビルドの可視化 (anim.buildAura — v14 スコープE の正本)
+| 定数 | 値 | 意味 |
+|---|---|---|
+| anim.buildAura.iconSize | 20 px | 浮遊武器アイコンの一辺（プレイヤー 64px 級に対して小型） |
+| anim.buildAura.orbitRadius | 46 px | プレイヤー中心からの周回半径 |
+| anim.buildAura.orbitHz | 0.11 Hz | 周回速度（武器本体の衛星 0.5Hz 級より十分遅く、混同しない） |
+| anim.buildAura.bobPx | 2 px / 0.9 Hz | アイコンの浮遊 bob |
+| anim.buildAura.alpha | 0.9 | アイコン不透明度上限。発光させない |
+| anim.buildAura.evolvedFrame | #ffd700 2px | 進化武器の金フレーム |
+| anim.buildAura.levelPips | アイコン下に Lv 数だけ点 | ビルドパネルの Lv 表示と一致させる |
+| anim.buildAura.passiveRing | 足元リング: 所持パッシブ主色の平均色、α0.35、粒子は最大 8 個 | パッシブの滲み表現 |
+- 対象外: okaki 衛星（実体が周回済み）。二重表示しない。
+- ガバナー連動: 品質段が下がったら bob 停止 → 粒子間引き → アイコンは残す
+  （成長の可視化が本質のため、最後まで消さない。ただし最大密度時は
+  alpha を 0.75 まで落として判別を優先する）。
