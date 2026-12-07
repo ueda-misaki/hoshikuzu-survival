@@ -1,0 +1,3921 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i13-integ
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: danger-full-access
+reasoning effort: none
+reasoning summaries: none
+session id: 01a25163-dacd-7f21-943c-ae03b87e54f9
+--------
+user
+# Codex 指示書 94 — HUDポリッシュ＋演出拡張 (Issue #19、品質ループ第13回・WS-HUD)
+
+あなたはこのリポジトリの実装者です。リポジトリ root の `PLAN.md` の **v14 節**
+（スコープ C/D）と `SCHEMA.md` の **「アニメーション/演出 (v14)」** 節
+（hud 表 / show.v14 表）を読んでから始めてください。数値の正本は SCHEMA v14。
+`DATA.hud` と `DATA.show` の v14 キーは統合ブランチに**追加済み**です（読むだけ）。
+**コミットしないこと。**
+
+作業ディレクトリはこの worktree (hz-i13-integ) です。指示書92（HP表示）と
+93（アニメ/グラフィック/ビルド可視化）はマージ済みです。
+
+## 所有ファイル（これ以外は変更禁止）
+- `js/scenes/UIScene.js`
+
+**凍結**: `js/simulation.js`（sim への書き込み禁止。world の公開状態の変化を
+観測して演出を発火させること）, `js/data.js`, `js/scenes/WorldView.js`,
+`js/scenes/GameScene.js`, `js/selftest.js`, `js/save.js`, `js/audio.js`,
+`tests/`, `tools/`。第11回の juice、第12回の show 演出は不変（上書きしない）。
+
+## 実装内容（数値の正本は SCHEMA v14 の hud / show.v14 表）
+
+### C. HUD ポリッシュ
+1. **HPバー ゴースト**: 現在の displayHp 追従バーに加え、ダメージゴースト
+   （白 α0.55 のバーが hud.ghostFollow=1.6/秒で遅れて追従）を実装する。
+   回復時は緑フラッシュ 0.25 秒。HP テキストは指示書92の
+   `playerHpDisplay/playerMaxHpDisplay` 経由を維持すること。
+2. **XPバー シャイン**: 次レベルまでの残りが 15% 以内（hud.xpShineAt）で
+   バーにシャイン（光の走査）を出す。
+3. **ボスHPバー フェーズティック**: 25% 刻み（hud.bossTicks）にティックを
+   描く。中ボスバーも同様。
+4. **パッシブアイコン**: 所持パッシブのアイコンに Lv ピップ（hud.pipSize 5px、
+   Lv 数だけ点）を付ける。残量表示が必要な一時効果があれば残り時間バーを
+   アイコン下に付ける（恒常パッシブはピップのみ）。
+5. **ダメージ数字タイポグラフィ**: hud.numberStyle（700 / 縁 3px #3a2410）に
+   統一する。juice.numbers の金色・サイズ階層（40以上は金 17px 等）は維持し、
+   フォントウェイトと縁取りだけを統一すること。
+6. **ミニマップ明瞭化**: プレイヤー点の明滅、ボス点のサイズ/色の区別、
+   背景コントラストの微調整（数値は演出の範囲で、SCHEMA に無い値は
+   報告に明記して追加理由を書くこと）。
+7. **ビルドパネル遷移**: 開閉に短いフェード/スライド遷移（0.18 秒以内、
+   入力応答を遅らせない）。
+
+### D. 演出拡張
+8. **武器進化モーメント**: 武器の進化を観測（world の武器進化状態の変化）し、
+   show.evolutionBannerLife=1.1 秒の小バナー（上部、武器名＋「進化！」）＋
+   画面端グロー。1 進化につき 1 回、非ブロッキング、入力を奪わない。
+9. **シナジー発見フラッシュ**: world.synergies への追加を観測し、
+   show.synergyFlashLife=0.5 秒の金色フラッシュ＋シナジー名の小表示。
+10. **ギミック初回コールアウト**: 窯の初回噴火・星屑ベントの初回作動を観測し、
+    show.calloutLife=2.2 秒の小コールアウト（ギミック付近または画面下部の
+    小吹き出し）。ラン内ギミック種別ごとに 1 回だけ。文言は工房の世界観に
+    合わせ短く（例: 「窯が噴火するよ！」）。予告リング自体は隠さない。
+11. **リザルト出現順**: ビルドアイコン列を show.resultsRevealStep=0.09 秒/個の
+    間隔で順に出現させる（スタンプの押し印アニメは既存を維持）。
+
+### 抑制ルール（厳守）
+- バナー/フラッシュ/コールアウトは予告（charger 点滅・窯噴火・spitter 狙い）を
+  隠さない位置と alpha にする。ボス登場バナー（v13）との同時表示は
+  位置をずらして競合させない。
+- 390×844 の画面で全 HUD 要素が重ならず読めること。
+
+## 受け入れ条件
+- `?selftest` 全 PASS（従来 112 件を下回らない）。
+- 報告に: 各項目の実装方法、観測に使った world 状態、SCHEMA に無い値を
+  追加した場合はその値と理由、390px 幅での重なり確認方法を含めること。
+
+codex
+PLAN.md と SCHEMA.md の v14 を先に確認し、UIScene.js だけで実装します。変更後は実ブラウザで `?demo`、`?selftest`、390×844 の表示を検証します。
+exec
+/bin/bash -lc "rg -n 'v14|"'^##'"' PLAN.md SCHEMA.md | tail -45
+git status --short
+rg -n 'Hp|xp|boss|[Pp]assive|[Mm]ap|[Bb]uild|[Rr]esult|[Nn]umber|update\\(' js/scenes/UIScene.js" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+PLAN.md:568:### リスク登録簿 (v8)
+PLAN.md:579:## v9 変更 (2026-12-05、品質ループ第8回 — ドラスティック・アップグレード Ver 2.0.0)
+PLAN.md:596:### 1. 武器奥義 (ultimates) — 数値の正本は SCHEMA「奥義 (v9)」
+PLAN.md:610:### 2. メタ成長「工房の永続成長」 (meta) — 数値の正本は SCHEMA「メタ成長 (v9)」
+PLAN.md:624:### 3. エンドレスモード (endless) — 数値の正本は SCHEMA「エンドレス (v9)」
+PLAN.md:632:### 4. ビジュアルの跳躍 (visual)
+PLAN.md:647:### 5. 美咲ボイス (voice) — 判断と根拠（本節が正本）
+PLAN.md:669:### 事前登録する数値目標 (v9 — 結果を見る前に固定)
+PLAN.md:693:### ファイル所有マップ (v9 — 並行ワークストリーム)
+PLAN.md:721:### Definition of Done (v9)
+PLAN.md:735:### リスク登録簿 (v9)
+PLAN.md:747:## v10 変更 (2026-12-06、品質ループ第9回 — ビルド可視化/パッシブ/新武器/エンドレス成長/シナジー/星屑噴水/密度性能 Ver 2.1.0)
+PLAN.md:776:### スコープ (v10) — 数値の正本は SCHEMA「(v10)」各節
+PLAN.md:793:### 変更前ベースライン（実装前に実測 — .logs/i9/）
+PLAN.md:805:### 事前登録する数値目標 (v10 — 結果を見る前に固定)
+PLAN.md:831:### ファイル所有マップ (v10 — 並行ワークストリーム)
+PLAN.md:855:### Definition of Done (v10)
+PLAN.md:871:### リスク登録簿 (v10)
+PLAN.md:882:## v11 変更 (2026-12-06、品質ループ第10回 — アップグレード透明化/アイコン拡大/フィールドのゲーム化 Ver 2.2.0)
+PLAN.md:908:### スコープ (v11) — 数値の正本は SCHEMA「(v11)」各節
+PLAN.md:954:### 調整記録 (v11)
+PLAN.md:966:### 変更前ベースライン（実装前に実測 — .logs/i10/）
+PLAN.md:976:### 事前登録する数値目標 (v11 — 結果を見る前に固定)
+PLAN.md:1001:### ファイル所有マップ (v11)
+PLAN.md:1029:### Definition of Done (v11)
+PLAN.md:1046:### リスク登録簿 (v11)
+PLAN.md:1057:### #76 v11 レビュー追随
+PLAN.md:1066:## v12 変更 (2026-12-06、品質ループ第11回 — 手触り＋敵の種類 Ver 2.3.0)
+PLAN.md:1083:### スコープ (v12) — 数値の正本は SCHEMA「(v12)」各節
+PLAN.md:1155:### 事前登録する数値目標 (v12 — 結果を見る前に固定)
+PLAN.md:1181:### ファイル所有マップ (v12 — 逐次統合)
+PLAN.md:1200:### Definition of Done (v12)
+PLAN.md:1224:### リスク登録簿 (v12)
+PLAN.md:1235:## v13 変更 (2026-12-06、品質ループ第12回 — 演出総仕上げ Ver 2.4.0)
+PLAN.md:1256:### スコープ (v13) — 数値の正本は SCHEMA「演出 (v13)」
+PLAN.md:1279:### 事前登録する数値目標 (v13 — 結果を見る前に固定)
+PLAN.md:1300:### ファイル所有マップ (v13 — 並行→統合)
+PLAN.md:1325:### Definition of Done (v13)
+PLAN.md:1349:### リスク登録簿 (v13)
+PLAN.md:1361:## v14 変更 (2026-12-08、品質ループ第13回 — グラフィック/アニメーション/HUD/演出強化＋HP小数バグ修正 Ver 2.5.0)
+PLAN.md:1369:### 0. HP 小数バグ (P0 — 根本原因と層の決定)
+PLAN.md:1393:### スコープ (v14) — 数値の正本は SCHEMA「アニメーション/演出 (v14)」
+PLAN.md:1415:### 抑制ルール (v13 から継承・強化)
+PLAN.md:1422:### 事前登録する数値目標 (v14)
+PLAN.md:1432:### スコープ追加 E. ビルドの可視化（2026-12-08 小浜の追加指示 — Brotato 式）
+?? .prompts/94-hud-v14.md
+6:const {viewWidth:W,viewHeight:V,mapInterval} = DATA.WORLD;
+17:  subtitles:{midboss:"工房の窯を守る番人",boss:"焦げの王、工房に迫る"}
+26:// Sim numbers the edges clockwise from the top.
+75:function bossBar(graphics,hp,max,ghost,color) {
+99:function makeBuild(scene,x,y,size,showEmpty = true) {
+106:function syncBuild(scene,build,world) {
+107:  const {rows,icons,size} = build;
+108:  const slots = build.showEmpty ? Math.max(0,DATA.passives.slots-world.passives.size) : 0;
+109:  const signature = [Array.from(world.enabled.keys()).join(","),Array.from(world.passives.keys()).join(","),slots].join("/");
+110:  if (build.signature !== signature) {
+111:    build.signature = signature;
+113:    const ids = [Array.from(world.enabled.keys()),[...world.passives.keys(),...Array(slots).fill(null)]];
+115:      icons[index] = row.map((id,i) => {
+139:      const synergized = active.some(entry => icon.id === (row === 0 ? entry.weapon : entry.passive));
+143:      icon.badge.setText(`${state?.evolved && !build.showEmpty ? "進化 " : ""}Lv ${state?.level ?? world.passives.get(icon.id)}`);
+155:      this.buttons = new Map();
+179:      this.boss = label(this,360,158,DATA.enemies.boss.name,27,"#fff6e6",true).setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
+180:      this.bossBar = this.add.graphics();
+181:      this.midboss = label(this,360,158,DATA.enemies.midboss.name,27,"#fff6e6",true)
+183:      this.midbossBar = this.add.graphics();
+184:      this.bossVitals = this.add.container(0,0,[this.bossBar,this.boss]).setDepth(-0.5);
+185:      this.midbossVitals = this.add.container(0,0,[this.midbossBar,this.midboss]).setDepth(-0.5);
+186:      this.midbossHistory = new Float64Array(Math.round(P.bossGhostDelay/DATA.simulation.step)+1);
+196:      this.midbossWarning = this.eventBanner("窯番ゴーレム あらわる！");
+204:      this.mapBackground = this.add.graphics();
+205:      this.mapField = this.add.container(532,1000);
+206:      this.mapKilns = [];
+207:      this.mapCrates = new Map();
+208:      const mapScale = 148/DATA.WORLD.width;
+213:        const block = this.add.rectangle(x*mapScale,y*mapScale,w*mapScale,h*mapScale,
+215:        this.mapField.add(block);
+216:        if (type === "crate") this.mapCrates.set(id,block);
+217:        if (type === "kiln") this.mapKilns.push({id,block,index:this.mapKilns.length});
+219:      this.minimap = this.add.graphics();
+220:      this.mapLabel = label(this,532,0,"マップ",20,"#fff6e6",true);
+221:      this.mapBoss = this.add.circle(0,0,5,0xfa5464).setVisible(false);
+222:      this.nextMap = 0;
+225:      const buildHud = this.add.container();
+226:      this.buildButton = button(this,buildHud,"build-details",261,1199,474,114,"",
+227:        () => this.gameplay.setBuildDetails(true),{color:ink});
+228:      this.buildButton.background.setFillStyle(ink,0.36);
+229:      this.build = makeBuild(this,24,1169,54);
+237:      this.buildChips = this.add.container(0,1169,[this.kiwamiChip,this.resonanceChip]);
+273:    this.bossIntro = this.runBeat = null;
+284:    if (this.bossIntro && !this.bossIntro.dismissed) {
+285:      this.bossIntro.dismissed = true;
+291:    if (this.runBeat.holdsResult && (event?.key === "Enter" || event?.key === " ")) {
+297:  playRunBeat(kind,holdsResult = false) {
+299:    this.runBeat = {kind,holdsResult,world,startedAt:this.frameTime,skipped:false};
+331:    const id = clear && world.bossDefeated ? "master" : clear || world.bossDefeated ? "keeper" :
+332:      world.midbossDefeated || world.level >= 12 ? "shokunin" : "minarai";
+335:    this.resultStamp = {id,label:words};
+345:    this.bossIntro = {id,startedAt:time,dismissed:false,light};
+352:    const state = this.bossIntro;
+361:        this.bossIntro = null;
+377:      ["boss",this.bossVitals,this.boss],["midboss",this.midbossVitals,this.midboss]
+396:    const entering = world.midboss?.active && H.bossEntering(world,world.midboss);
+406:    this.midbossWarning.setVisible(Boolean(entering)).setY(y);
+416:  syncMidbossBar(world) {
+417:    const midboss = world.midboss, stats = DATA.enemies.midboss;
+418:    const active = Boolean(midboss?.active);
+419:    const visible = active && !world.boss?.active && !H.bossEntering(world,midboss);
+420:    this.midboss.setVisible(visible);
+421:    this.midbossBar.clear().setVisible(visible);
+423:      this.midbossTracked = null;
+426:    const history = this.midbossHistory;
+428:    if (this.midbossWorld !== world || this.midbossTracked !== midboss ||
+429:        this.midbossSpawnedAt !== world.midbossSpawnedAt || tick < this.midbossTick) {
+430:      history.fill(midboss.maxHp ?? stats.hp);
+431:      this.midbossWorld = world;
+432:      this.midbossTracked = midboss;
+433:      this.midbossSpawnedAt = world.midbossSpawnedAt;
+434:      this.midbossTick = tick;
+436:    // Use the boss bar's fixed-step delay. Hold the last sample across skipped render frames.
+437:    const lastHp = history[this.midbossTick%history.length];
+438:    for (let at = Math.max(this.midbossTick+1,tick-history.length+1); at < tick; at++) {
+439:      history[at%history.length] = lastHp;
+441:    history[tick%history.length] = midboss.hp;
+442:    this.midbossTick = tick;
+444:      bossBar(this.midbossBar,midboss.hp,midboss.maxHp ?? stats.hp,history[(tick+1)%history.length],pink);
+449:    if (this.demoPanel?.expanded && !this.gameplay.renderWorld.overview && y >= 674) return true;
+462:      this.gameplay.choose(choices[Number(key)-1]);
+490:    this.resultText = this.resultStamp = this.stamp = null;
+492:    this.resultAge = 0;
+493:    this.resultAt = null;
+495:    const phase = this.gameplay.buildDetails ? "build-details" : this.runBeat?.holdsResult ? "beat" : world.phase;
+503:      const build = makeBuild(this,67,216,28);
+504:      this.overlay.add(build.root);
+505:      syncBuild(this,build,world);
+513:      const offers = world.choices.map(id => {
+517:          DATA.weapons[key] ?? DATA.passives[key];
+518:        const level = world.enabled.get(key)?.level ?? world.passives.get(key) ?? 0;
+524:        const rows = offer.rows.map(({label,now,next}) => {
+553:    } else if (phase === "build-details") {
+554:      this.showBuildDetails(world);
+561:        : world.bossDefeated ? "工房防衛成功！" : phase === "clear" ? "守りきった！" : "次は守る！";
+564:      this.resultText = this.centered(548,"",30);
+565:      this.centered(596,H.bossResult(world),24,"#8e3f52",true);
+566:      this.centered(641,!endless && world.bossDefeated ? "先輩、王さままで追い返せましたっ！" : world.line,24);
+567:      const build = makeBuild(this,70,713,44,false);
+568:      this.overlay.add(build.root);
+569:      syncBuild(this,build,world);
+579:  showBuildDetails(world) {
+583:    const number = H.displayNumber;
+584:    const percent = value => `${number(value)}%`;
+587:      ["速度",`${number(stats.speedPx)} px/s（${percent(stats.speedPct)}）`],
+589:      ["吸引半径",`${number(stats.magnetPx)} px`],
+590:      ["最大HP",H.playerMaxHpDisplay(world)],
+591:      ["XP",percent(stats.xpPct)],
+611:        label(this,655,y,`ダメージ${number(damage)}・DPS約${number(dps)}`,21).setOrigin(1,0)
+615:    button(this,this.overlay,"build-close",360,1002,230,60,"閉じる",
+616:      () => this.gameplay.setBuildDetails(false));
+619:  map(world,time) {
+621:    const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded && !overview ? 469 : 933, size = 148;
+622:    this.mapBackground.setVisible(!overview);
+623:    this.mapField.setVisible(!overview);
+624:    this.minimap.setVisible(!overview);
+625:    this.mapLabel.setVisible(!overview);
+627:      if (alive !== undefined) this.mapCrates.get(id)?.setVisible(alive);
+629:    for (const {id,block,index} of this.mapKilns) {
+633:    if (this.mapField.y !== y || !this.mappedWorld) {
+634:      this.mapField.setY(y);
+635:      this.mapBackground.clear().fillStyle(0x76575a,0.86).fillRoundedRect(x-8,y-32,size+16,size+40,12)
+637:      this.mapLabel.setY(y-29);
+638:    } else if (time < this.nextMap && this.mappedWorld === world) return;
+639:    this.mappedWorld = world;
+640:    this.nextMap = time+mapInterval;
+641:    const g = this.minimap.clear();
+647:      if (!enemy.active || enemy.type === "boss") continue;
+651:    this.mappedBoss = world.boss;
+652:    if (this.mappedBoss?.active) {
+653:      this.mapBoss.setPosition(x+clamp(world.boss.x,0,world.width)*sx,y+clamp(world.boss.y,0,world.height)*sy);
+658:    this.mapDots = dots+1;
+659:    this.mapDraws = (this.mapDraws ?? 0)+1;
+676:      this.announcedBoss = this.announcedMidboss = this.lastCast = null;
+681:      this.bossIntro = null;
+686:    if (warning && this.announcedBoss !== world.bossSpawnedAt) {
+687:      this.announcedBoss = world.bossSpawnedAt;
+688:      sound?.playVoice("bosswarn");
+690:    if (this.midbossWarning.visible && this.announcedMidboss !== world.midbossSpawnedAt) {
+691:      this.announcedMidboss = world.midbossSpawnedAt;
+692:      sound?.playVoice("midbosswarn");
+695:    for (const id of ["midboss","boss"]) {
+708:          const cap = DATA.juice?.shake?.bossKill ?? intro.landShake;
+739:      this.milestoneUntil = time+DATA.v4.bossEntry*1000;
+744:  syncBuildHud(world) {
+745:    const visible = world.phase === "playing" && !this.gameplay.buildDetails && !this.gameplay.renderWorld.overview;
+747:    this.buildButton.y = y+30;
+748:    this.buildButton.group.setY(y+30).setVisible(visible);
+750:    if (interactive !== this.buildButton.enabled) {
+751:      this.buildButton.enabled = interactive;
+752:      if (interactive) this.buildButton.background.setInteractive({useHandCursor:true});
+753:      else this.buildButton.background.disableInteractive();
+755:    this.build.root.setVisible(visible).setY(y);
+756:    this.buildChips.setVisible(visible).setY(y);
+758:    syncBuild(this,this.build,world);
+773:  syncBuildEvents(world,time) {
+805:    const holdsResult = Boolean(this.runBeat?.holdsResult);
+806:    if (this.holdsResult !== holdsResult || this.shownBuildDetails !== this.gameplay.buildDetails || this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
+807:      this.holdsResult = holdsResult;
+809:      this.shownBuildDetails = this.gameplay.buildDetails;
+819:    const clock = endless ? [Math.floor(seconds/60),seconds%60].map(value =>
+822:    this.demoPanel?.root.setVisible(!this.gameplay.buildDetails && (!world.game || world.phase === "playing"));
+830:      this.displayHp = visual.displayHp;
+833:    this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
+834:    const needed = H.xpNeeded(world.level), fraction = clamp(world.xp/needed,0,1);
+835:    this.displayXp += (fraction-this.displayXp)*P.xpFollow;
+836:    this.hp.setText(`HP ${H.playerHpDisplay(world)}/${H.playerMaxHpDisplay(world)}`);
+837:    this.level.setText(`Lv ${world.level} ・ 星屑 ${world.xp}/${needed}`);
+839:    this.syncBuildHud(world);
+840:    this.syncBuildEvents(world,time);
+847:    bar(this.bars,108,69,306,16,clamp(this.displayHp/player.maxHp,0,1),
+848:      visual.hpFlash > 0 && !visual.reduced ? 0xffefe3 : 0xc45c72,clamp(this.hpGhost/player.maxHp,0,1));
+849:    if (fraction >= P.xpGlow) this.bars.fillStyle(0xffd870,0.32).fillRoundedRect(325,100,237,23,9);
+850:    bar(this.bars,330,105,227,13,this.displayXp,fraction >= P.xpGlow ? 0xffd870 : 0x90a36d);
+866:    this.syncMidbossBar(world);
+869:    this.boss.setVisible(status.boss);
+870:    this.bossBar.clear().setVisible(status.boss);
+871:    const boss = world.boss, bossData = DATA.enemies.boss;
+872:    const dashWarning = world.phase === "playing" && status.boss &&
+873:      world.time >= boss.dashStart-bossData.warning && world.time < boss.dashStart;
+874:    const dashBright = dashWarning && Math.floor(world.time*bossData.blinkHz*2)%2 === 0;
+878:      const dx = (boss.x-player.x)/W, dy = (boss.y-player.y)/V;
+887:    if (status.boss) {
+888:      bossBar(this.bossBar,boss.hp,boss.maxHp ?? bossData.hp,visual.bossGhost,dashBright ? dashRed : pink);
+899:    const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
+923:    this.map(world,time);
+924:    this.mapBoss.setVisible(!this.gameplay.renderWorld.overview && Boolean(boss?.active && this.mappedBoss === boss)).setAlpha(dashWarning && !dashBright ? 0.25 : 1);
+926:    if (this.resultText) {
+927:      this.resultAt ??= time;
+928:      const previousAge = this.resultAge;
+929:      this.resultAge = (time-this.resultAt)/1000;
+930:      const progress = clamp(this.resultAge/bookend.countUpSeconds,0,1);
+931:      const landing = clamp(this.resultAge/stampLife,0,1);
+933:      if (previousAge < stampLife && this.resultAge >= stampLife) this.gameplay.sound?.play(new Set(["level"]));
+934:      this.resultText.setText(H.gameRecord(world,progress));
+957:      {name:"ミニマップ描画",passed:this.mapDraws > 0 && this.mapDots > 0}
+960:    this.reportResults = [...checks,...live];
+962:    const failures = this.reportResults.filter(result => !result.passed);
+966:      `${world.bossSpawnedAt === null ? "ボス出現未到達" : `ボス出現 ${world.bossSpawnedAt.toFixed(1)}秒`}\n`+
+967:      `不変条件 ${this.reportResults.length-failures.length}/${this.reportResults.length} PASS\n`+
+968:      (failures.length ? failures.map(failure => `FAIL ${failure.name} ${failure.message ?? ""}`).join("\n")+"\n" : "")+
+
+exec
+/bin/bash -lc "sed -n '1393,1432p' PLAN.md
+rg -A85 '"'^##.*アニメーション/演出'"' SCHEMA.md
+sed -n '1,150p;755,855p;905,945p' js/scenes/UIScene.js
+rg -n 'numbers|setStroke|fontStyle|synergies|vent|kiln' js/scenes/UIScene.js
+rg -n 'vent|kilns' js/simulation.js | tail -55
+ls; ls tools" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+### スコープ (v14) — 数値の正本は SCHEMA「アニメーション/演出 (v14)」
+A. **スプライトアニメーション**: 静止画が滑る印象の解消。
+   プレイヤー: 移動チルト＋ボブ、被弾スカッシュ、瞬き、髪の揺れ（procedural）。
+   敵: 種別ごとの移動サイクル（bob/waddle、既存 enemyPose を拡張）、攻撃・
+   被弾フリンチ、死亡スカッシュフェード（バーストの前に形が潰れる）。
+   ボス: アイドルの威嚇モーション。全て DATA.anim の定数で調整可能にし、
+   適応品質ガバナーで段階的に落とせること。
+B. **グラフィック**: 武器ごとの視覚アイデンティティ（弾・軌跡のシルエットと
+   色言語を武器別に定義し、最大密度でも判別可能に）、床テクスチャの
+   バリエーション＋焦げ/材料デカール（時間でフェード、上限つき）、
+   XPジェムのきらめき、進化/シナジー発動ビジュアル、奥義のフィールド側
+   エフェクト（カットインに加えて場にも残る効果）。
+C. **HUD**: HPバーのダメージゴースト（遅れて追従する白/赤バー）＋回復
+   フラッシュ、XPバーのレベルアップ接近シャイン、ボスHPバーのフェーズ
+   ティック、パッシブアイコンの Lv ピップ/残量表示、ダメージ数字の
+   タイポグラフィ統一（太さ・縁取り）、ミニマップ明瞭化、ビルドパネルの
+   開閉遷移。390×844 スクショで可読性を検証する。
+D. **演出拡張**: 武器進化モーメント（小バナー＋エフェクト、非ブロッキング・
+   入力を奪わない）、シナジー発見フラッシュ、ギミック初回コールアウト
+   （窯の初噴火・初ベント時に小さな吹き出し、ラン内1回だけ）、リザルトの
+   ビルドアイコン出現順アニメ（スタンプの押し印は既存を維持）。
+
+### 抑制ルール (v13 から継承・強化)
+- 演出/アニメは予告（charger 点滅・窯噴火リング・spitter の狙い）を隠さない。
+  アニメーション過多の監査を GPT レビューに含める。
+- 数値凍結: data-baseline-v7 差分ガードで武器/パッシブ/敵/湧き/経済の
+  ドリフトゼロを機械確認する。新規定数は DATA.anim / DATA.hud 等の
+  演出名前空間にのみ置く。
+
+### 事前登録する数値目標 (v14)
+**テレメトリ**（play-bot 30ラン・固定シード・T0 のみ。数値変更ゼロのため
+回帰確認）: 第12回実測（クリア 86.7% / 死亡中央値 284.9秒 / Lv10 114.7秒 /
+ボス撃破 83.3% / 44.25秒 / 初進化 191.1秒 / 240秒敵数 68）と全項目一致
+（sim に触れるのは表示ヘルパー追加のみのため、一致しない場合は sim 干渉を疑う）。
+**性能**（同一セッション逐次 A/B、pristine = Ver 2.4.0 worktree）:
+代表 p95・最大密度 p95 ともに pristine 比で非悪化。アニメーション系は
+ガバナーの最低段で全停止できること。
+**ページ重量**: ≤ 8MB（現行 ≈5.74MiB）。
+
+### スコープ追加 E. ビルドの可視化（2026-12-08 小浜の追加指示 — Brotato 式）
+## アニメーション/演出 (v14) — 品質ループ第13回で追加（この節が v14 演出定数の正本）
+
+前提: v14 の定数は新名前空間 `DATA.anim` / `DATA.hud` に置く。既存の数値
+名前空間（weapons/passives/enemies/difficulty/growth/meta 等）は一切変更しない。
+HP 表示の正本は `playerHpDisplay(world) = Math.ceil(world.player.hp)`。
+HP テキスト・ビルド詳細などプレイヤー可視の HP 数値は全てこれを経由する。
+sim 内部の hp は float のまま（バランス完全保存、PLAN v14 節0 参照）。
+
+### アニメーション (anim)
+| 定数 | 値 | 意味 |
+|---|---|---|
+| anim.playerTiltMax | 0.10 rad | 移動方向へのプレイヤー傾き上限 |
+| anim.playerBobPx | 2 px / 6 Hz | 移動時ボブ |
+| anim.hurtSquash | 0.82 / 0.12 秒 | 被弾時の縦スカッシュと復帰 |
+| anim.blinkInterval | 2.8〜4.6 秒 (乱数) | プレイヤー瞬き間隔。瞬き持続 0.12 秒 |
+| anim.hairSway | 0.06 rad / 1.7 Hz | 髪の揺れ（procedural、移動で増幅 ×1.6） |
+| anim.enemyBobHz | 種別表 (slime 2.2 / rice 3.4 / golem 1.1 / crow 5.0 / charger 2.6 / spitter 0.9 / splitgolem 1.3 / minigolem 3.8 / boss 0.8) | 敵移動サイクル周波数 |
+| anim.enemyBobPx | 1.5〜3 px (種別スケール追随) | 敵ボブ振幅 |
+| anim.flinch | 0.10 秒 / 後退 3 px | 敵の被弾フリンチ（sim 位置は変えない、描画オフセットのみ） |
+| anim.deathSquash | 0.16 秒 | 死亡時のスカッシュ→フェード（既存バーストと併走） |
+| anim.bossIdle | 0.05 rad / 0.8 Hz | ボスの威嚇アイドル（呼吸スケール 1±0.02 併用） |
+- 全アニメは描画側のみ。sim の位置・判定・タイミングは変更しない。
+- 適応品質ガバナー: 品質段が下がる順に hairSway → enemyBob → blink の順で停止し、
+  最低段では deathSquash と flinch のみ残す。
+
+### 武器ビジュアルアイデンティティ (anim.weaponColors — 色言語の正本)
+| 武器 | 主色 | 副次 | シルエット指針 |
+|---|---|---|---|
+| senbei 星煎餅 | #ffd76a | 白軌跡 | 回転する円盤＋残像 |
+| marimba | #7ae0ff | 音符粒子 | 波紋リング |
+| vacuum | #c9a7ff | 吸い込み渦 | 渦巻き粒子 |
+| laser | #ff8ac2 | 白芯 | 細線＋グロー芯 |
+| sugar 粉糖 | #ffffff | 淡虹 | 拡散スプレー |
+| orb オーブ | #9dff70 | 黄緑トレイル | 球＋尾 |
+| arare あられ | #ffb35c | 煙 | 小弾＋爆発円 |
+| okaki 衛星 | #8ab8ff | リング | 周回球＋軌道線 |
+- 進化時は主色を金 (#ffd700) に寄せ、発動瞬間にリングフラッシュを出す。
+- 奥義はフィールド側に主色の衝撃波リング（半径 260px / 0.45 秒）を追加する
+  （カットインは既存）。
+
+### HUD (hud)
+| 定数 | 値 | 意味 |
+|---|---|---|
+| hud.ghostFollow | 1.6 /秒 | HPゴーストバーの追従速度（遅延して減る） |
+| hud.ghostColor | #ffffff α0.55 | ゴースト色。回復時は緑フラッシュ 0.25 秒 |
+| hud.xpShineAt | 残り 15% 以内 | XPバーのシャイン開始 |
+| hud.bossTicks | 25% 刻み | ボスHPバーのフェーズティック位置 |
+| hud.pipSize | 5 px | パッシブ Lv ピップ |
+| hud.numberStyle | 700 / 縁 3px #3a2410 | ダメージ数字の統一タイポグラフィ |
+- デカール: 床の焦げ/材料デカールは上限 40 枚、寿命 20 秒でフェード、
+  敵・予告の下に描く（可読性を奪わない）。
+
+### 演出拡張 (show.v14 — DATA.show への追加キー)
+| 定数 | 値 | 意味 |
+|---|---|---|
+| show.evolutionBannerLife | 1.1 秒 | 進化バナー（上部小バナー、入力を奪わない） |
+| show.synergyFlashLife | 0.5 秒 | シナジー発見フラッシュ（画面端、主色は金） |
+| show.calloutLife | 2.2 秒 | ギミック初回コールアウト（ラン内ギミック種別ごとに1回） |
+| show.resultsRevealStep | 0.09 秒/個 | リザルトのビルドアイコン出現間隔 |
+
+### ビルドの可視化 (anim.buildAura — v14 スコープE の正本)
+| 定数 | 値 | 意味 |
+|---|---|---|
+| anim.buildAura.iconSize | 20 px | 浮遊武器アイコンの一辺（プレイヤー 64px 級に対して小型） |
+| anim.buildAura.orbitRadius | 46 px | プレイヤー中心からの周回半径 |
+| anim.buildAura.orbitHz | 0.11 Hz | 周回速度（武器本体の衛星 0.5Hz 級より十分遅く、混同しない） |
+| anim.buildAura.bobPx | 2 px / 0.9 Hz | アイコンの浮遊 bob |
+| anim.buildAura.alpha | 0.9 | アイコン不透明度上限。発光させない |
+| anim.buildAura.evolvedFrame | #ffd700 2px | 進化武器の金フレーム |
+| anim.buildAura.levelPips | アイコン下に Lv 数だけ点 | ビルドパネルの Lv 表示と一致させる |
+| anim.buildAura.passiveRing | 足元リング: 所持パッシブ主色の平均色、α0.35、粒子は最大 8 個 | パッシブの滲み表現 |
+- 対象外: okaki 衛星（実体が周回済み）。二重表示しない。
+- ガバナー連動: 品質段が下がったら bob 停止 → 粒子間引き → アイコンは残す
+  （成長の可視化が本質のため、最後まで消さない。ただし最大密度時は
+  alpha を 0.75 まで落として判別を優先する）。
+"use strict";
+
+{
+const H = Hoshikuzu;
+const {DATA, presentation:P, clamp, tau} = H;
+const {viewWidth:W,viewHeight:V,mapInterval} = DATA.WORLD;
+const ink = 0x3a2f2a;
+const cream = 0xfff6e6;
+const gold = 0xd9a441;
+const pink = 0xb75066;
+const dashRed = 0xf33951;
+// SCHEMA v13 defaults keep this scene usable before the field changes are integrated.
+const intro = DATA.show?.intro ?? {
+  bannerLife:1.5, bannerFadeIn:0.2, bannerFadeOut:0.3, bannerFontSize:54,
+  bannerSubFontSize:22, letterboxRatio:0.085, landShake:6,
+  endlessBannerLife:0.9, endlessBannerScale:0.8, hpBarSlideSeconds:0.35,
+  subtitles:{midboss:"工房の窯を守る番人",boss:"焦げの王、工房に迫る"}
+};
+const bookend = DATA.show?.bookend ?? {
+  clearBeatLife:1.6, clearStars:42, clearBrightenAlpha:0.32, clearBanner:"クリア！",
+  gameoverBeatLife:1.4, gameoverDimAlpha:0.55, countUpSeconds:0.9,
+  levelEdgeLife:0.45, levelEdgeAlpha:0.45
+};
+const stampLabels = {master:"窯元マイスター",keeper:"窯守り",shokunin:"工房職人",minarai:"新人見習い"};
+const stampLife = 0.3;
+// Sim numbers the edges clockwise from the top.
+const lineEdges = [
+  {x:W/2,y:12,dx:0,dy:1},{x:W-12,y:V/2,dx:-1,dy:0},
+  {x:W/2,y:V-12,dx:0,dy:-1},{x:12,y:V/2,dx:1,dy:0}
+];
+
+function label(scene,x,y,words,size = 24,color = "#3a2f2a",bold = false) {
+  return scene.add.text(x,y,words,{
+    fontFamily:'"Hiragino Sans","Noto Sans CJK JP",sans-serif',
+    fontSize:size,color,fontStyle:bold ? "bold" : ""
+  });
+}
+
+function button(scene,parent,id,x,y,w,h,words,action,options = {}) {
+  const background = scene.add.rectangle(0,0,w,h,options.color ?? 0xe9c675)
+    .setStrokeStyle(2,0x694935,0.7).setInteractive({useHandCursor:true});
+  const name = label(scene,0,0,words,options.size ?? 26,options.textColor ?? "#3a2f2a",true).setOrigin(0.5);
+  const group = scene.add.container(x,y,[background,name]);
+  parent.add(group);
+  let pressed = null, downX = 0, downY = 0;
+  background.on("pointerdown",pointer => {
+    pressed = pointer.id;
+    downX = pointer.x;
+    downY = pointer.y;
+    background.setAlpha(0.77);
+  });
+  background.on("pointerout",() => {
+    pressed = null;
+    background.setAlpha(1);
+  });
+  background.on("pointerup",pointer => {
+    const threshold = DATA.tuning.dragThreshold*W/scene.scale.displaySize.width;
+    const activate = pressed === pointer.id && Math.hypot(pointer.x-downX,pointer.y-downY) < threshold;
+    pressed = null;
+    background.setAlpha(1);
+    if (!activate) return;
+    try { action(); } catch (error) { H.recordError("input",error); }
+  });
+  const info = {x,y,w,h,group,background,name,enabled:true};
+  scene.buttons.set(id,info);
+  return info;
+}
+
+function bar(graphics,x,y,w,h,fraction,color,ghost = fraction,ghostColor = 0xe8b282) {
+  graphics.fillStyle(0x4c332b).fillRoundedRect(x,y,w,h,h/2);
+  if (ghost > 0) graphics.fillStyle(ghostColor).fillRoundedRect(x+2,y+2,(w-4)*ghost,h-4,Math.min((w-4)*ghost/2,(h-4)/2));
+  if (fraction > 0) graphics.fillStyle(color).fillRoundedRect(x+2,y+2,(w-4)*fraction,h-4,Math.min((w-4)*fraction/2,(h-4)/2));
+}
+
+function bossBar(graphics,hp,max,ghost,color) {
+  bar(graphics,68,181,584,22,hp/max,color,Math.max(hp,ghost)/max,0xfff1dc);
+}
+
+function arrow(graphics,x,y,dx,dy) {
+  graphics.fillStyle(0xa53e50).lineStyle(2,0xf7f0e1).beginPath().moveTo(x+dx*8,y+dy*8)
+    .lineTo(x-dx*6+dy*7,y-dy*6-dx*7).lineTo(x-dx*6-dy*7,y-dy*6+dx*7)
+    .closePath().fillPath().strokePath();
+}
+
+function makeVignette(scene) {
+  const texture = scene.textures.createCanvas("vignette",360,640);
+  const ctx = texture.context;
+  const radius = Math.hypot(360,640)/2;
+  const tint = ctx.createRadialGradient(180,320,radius*P.vignetteInner,180,320,radius);
+  tint.addColorStop(0,"rgba(148,25,49,0)");
+  tint.addColorStop(0.62,"rgba(148,25,49,0.35)");
+  tint.addColorStop(1,"rgba(148,25,49,1)");
+  ctx.fillStyle = tint;
+  ctx.fillRect(0,0,360,640);
+  texture.refresh();
+  return scene.add.image(W/2,V/2,"vignette").setDisplaySize(W,V).setAlpha(0);
+}
+
+function makeBuild(scene,x,y,size,showEmpty = true) {
+  const root = scene.add.container(x,y);
+  const rows = [scene.add.container(),scene.add.container(0,size+6)];
+  root.add(rows);
+  return {root,rows,icons:[[],[]],size,showEmpty};
+}
+
+function syncBuild(scene,build,world) {
+  const {rows,icons,size} = build;
+  const slots = build.showEmpty ? Math.max(0,DATA.passives.slots-world.passives.size) : 0;
+  const signature = [Array.from(world.enabled.keys()).join(","),Array.from(world.passives.keys()).join(","),slots].join("/");
+  if (build.signature !== signature) {
+    build.signature = signature;
+    for (const row of rows) row.removeAll(true);
+    const ids = [Array.from(world.enabled.keys()),[...world.passives.keys(),...Array(slots).fill(null)]];
+    ids.forEach((row,index) => {
+      icons[index] = row.map((id,i) => {
+        const x = i*(size+6)+size/2;
+        const frame = scene.add.rectangle(x,0,size,size,ink,id ? 0.9 : 0)
+          .setStrokeStyle(1,cream,0.42);
+        if (!id) {
+          rows[index].add(frame);
+          return null;
+        }
+        const glow = scene.add.image(x,0,"glow-dot").setDisplaySize(size+20,size+20)
+          .setTint(0xffd478).setAlpha(0.65).setVisible(false);
+        const image = scene.add.image(x,0,`icon-${id}`).setDisplaySize(size,size);
+        const border = scene.add.rectangle(x,0,size,size,0,0);
+        const badge = label(scene,x+size/2,size/2,"",size === 54 ? 18 : 12,"#fff6e6",true)
+          .setOrigin(1,1).setBackgroundColor("#49362e").setPadding(2,0);
+        rows[index].add([glow,frame,image,border,badge]);
+        return {id,border,glow,badge};
+      });
+    });
+  }
+  const active = Array.from(world.synergies,id => DATA.synergies[id]);
+  for (let row = 0; row < rows.length; row++) {
+    for (const icon of icons[row]) {
+      if (!icon) continue;
+      const state = row === 0 ? world.enabled.get(icon.id) : null;
+      const synergized = active.some(entry => icon.id === (row === 0 ? entry.weapon : entry.passive));
+      icon.glow.setVisible(synergized);
+      icon.border.setVisible(synergized || Boolean(state?.evolved))
+        .setStrokeStyle(synergized ? 3 : 2,synergized ? 0xffdc77 : gold);
+      icon.badge.setText(`${state?.evolved && !build.showEmpty ? "進化 " : ""}Lv ${state?.level ?? world.passives.get(icon.id)}`);
+    }
+  }
+}
+
+class UIScene extends Phaser.Scene {
+  constructor() { super("UIScene"); }
+
+    this.build.root.setVisible(visible).setY(y);
+    this.buildChips.setVisible(visible).setY(y);
+    if (!visible) return;
+    syncBuild(this,this.build,world);
+    let kiwami = 0;
+    for (const count of world.kiwami.values()) kiwami += count;
+    this.kiwamiChip.setText(`✦ 極み ×${kiwami}`).setVisible(kiwami > 0);
+    this.resonanceChip.setVisible(world.mode === "endless");
+    if (this.resonanceWorld !== world || this.resonanceSteps !== world.resonanceSteps) {
+      this.resonanceWorld = world;
+      this.resonanceSteps = world.resonanceSteps;
+      this.resonancePct = world.mode === "endless" ? H.effectiveStats?.(world)?.resonancePct : undefined;
+    }
+    const bonus = this.resonancePct;
+    this.resonanceLabel.setText(bonus === undefined ? `共鳴 ${world.resonanceSteps}段` : `共鳴 +${bonus}%`);
+    this.resonanceIcon.setX(14-this.resonanceLabel.width);
+  }
+
+  syncBuildEvents(world,time) {
+    if (this.eventWorld !== world) {
+      this.eventWorld = world;
+      this.synergyCursor = this.fountainCursor = 0;
+      this.synergyUntil = this.fountainAt = -Infinity;
+    }
+    if (time >= this.synergyUntil && this.synergyCursor < world.synergyEvents.length) {
+      const id = world.synergyEvents[this.synergyCursor++];
+      this.synergyBanner.setText(`シナジー発動！ ${DATA.synergies[id].name}`);
+      this.synergyUntil = time+1600;
+    }
+    this.synergyBanner.setVisible(time < this.synergyUntil);
+    if (time-this.fountainAt >= P.fountain.life*1000) {
+      while (this.fountainCursor < world.fxEvents.length) {
+        const event = world.fxEvents[this.fountainCursor++];
+        if (event.type !== "fountain") continue;
+        this.fountainAt = time;
+        this.fountainPop.setText(`+${event.total}`);
+        break;
+      }
+    }
+    const age = (time-this.fountainAt)/1000;
+    const progress = Math.min(1,age/P.fountain.life);
+    this.fountainPop.setVisible(progress < 1).setAlpha(1-progress)
+      .setPosition(this.level.x+this.level.width+12,this.level.y+12-24*progress);
+    const pulse = Math.min(1,age/P.popLife);
+    this.level.setScale(pulse < 1 ? 1+P.popScale*Math.sin(Math.PI*pulse) : 1);
+  }
+
+  sync(world,time,elapsed) {
+    this.frameTime = time;
+    this.syncRunBeat(world,time);
+    const holdsResult = Boolean(this.runBeat?.holdsResult);
+    if (this.holdsResult !== holdsResult || this.shownBuildDetails !== this.gameplay.buildDetails || this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
+      this.holdsResult = holdsResult;
+      this.shownPhase = world.phase;
+      this.shownBuildDetails = this.gameplay.buildDetails;
+      this.choiceVersion = world.choiceVersion;
+      this.shownWorld = world;
+      this.phase(world);
+    }
+    const {visual,player} = world;
+    const remaining = Math.ceil(DATA.difficulty.duration-world.time);
+    const endless = world.mode === "endless";
+    const urgent = !endless && !this.gameplay.demo && remaining <= P.countdown;
+    const seconds = Math.floor(world.time);
+    const clock = endless ? [Math.floor(seconds/60),seconds%60].map(value =>
+      String(value).padStart(2,"0")).join(":") : this.gameplay.demo ? `${seconds}秒`
+      : urgent ? `あと${remaining}秒` : `${seconds} / ${DATA.difficulty.duration}秒`;
+    this.demoPanel?.root.setVisible(!this.gameplay.buildDetails && (!world.game || world.phase === "playing"));
+    if (urgent && remaining !== this.remaining) this.clockPop = P.popLife;
+    this.remaining = remaining;
+    this.clockPop = Math.max(0,(this.clockPop ?? 0)-elapsed);
+    this.clock.setText(clock)
+      .setColor(urgent ? "#a53e50" : "#3a2f2a")
+      .setScale(urgent ? 1+P.popScale*Math.sin(Math.PI*this.clockPop/P.popLife) : 1);
+    if (this.hpWorld !== world) {
+      this.displayHp = visual.displayHp;
+      this.displayXp = visual.displayXp;
+    }
+    this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
+    const needed = H.xpNeeded(world.level), fraction = clamp(world.xp/needed,0,1);
+    this.displayXp += (fraction-this.displayXp)*P.xpFollow;
+    this.hp.setText(`HP ${H.playerHpDisplay(world)}/${H.playerMaxHpDisplay(world)}`);
+    this.level.setText(`Lv ${world.level} ・ 星屑 ${world.xp}/${needed}`);
+    this.kills.setText(`撃破 ${world.kills}`);
+    this.syncBuildHud(world);
+    this.syncBuildEvents(world,time);
+    this.bars.clear();
+    if (this.hpWorld !== world || player.hp === 0) {
+      this.hpWorld = world;
+      this.hpGhost = player.hp;
+    }
+    this.hpGhost = Math.max(player.hp,this.hpGhost+(player.hp-this.hpGhost)*P.hpFollow/3);
+    bar(this.bars,108,69,306,16,clamp(this.displayHp/player.maxHp,0,1),
+      visual.hpFlash > 0 && !visual.reduced ? 0xffefe3 : 0xc45c72,clamp(this.hpGhost/player.maxHp,0,1));
+    if (fraction >= P.xpGlow) this.bars.fillStyle(0xffd870,0.32).fillRoundedRect(325,100,237,23,9);
+    bar(this.bars,330,105,227,13,this.displayXp,fraction >= P.xpGlow ? 0xffd870 : 0x90a36d);
+    const evolved = Array.from(world.enabled.values()).some(state => state.evolved);
+    const charge = clamp(world.ult.charge/world.ult.max,0,1);
+    this.ultLabel.setText(evolved ? "奥義" : "奥義 ・ 進化で解放").setAlpha(evolved ? 1 : 0.5);
+    this.ultBar.clear().setAlpha(evolved ? 1 : 0.5);
+    if (evolved) {
+      const fade = visual.levelFlash/P.levelLife;
+      this.edge.lineStyle(P.levelRingWidth*fade,0xfff3c2,fade*P.levelRingAlpha).strokeRect(0,0,W,V);
+    }
+    this.levelEdge.clear();
+    if (this.levelWorld !== world) this.levelEdgeAt = -Infinity;
+    if (visual.levelFlash > 0 && (this.levelWorld !== world || world.level !== this.glowLevel ||
+        visual.levelFlash > this.previousLevelFlash)) this.levelEdgeAt = time;
+    this.levelWorld = world;
+    this.glowLevel = world.level;
+    this.previousLevelFlash = visual.levelFlash;
+    const glow = 1-(time-this.levelEdgeAt)/(bookend.levelEdgeLife*1000);
+    if (!visual.reduced && glow > 0) {
+      for (let width = 24; width >= 4; width -= 4) {
+        this.levelEdge.lineStyle(width,0xffd466,bookend.levelEdgeAlpha*glow/6).strokeRect(0,0,W,V);
+      }
+    }
+    this.comment.setText(H.commentaryLine(world));
+    this.comment.setVisible(Boolean(this.comment.text) && !this.gameplay.demo && world.phase === "playing");
+    this.map(world,time);
+    this.mapBoss.setVisible(!this.gameplay.renderWorld.overview && Boolean(boss?.active && this.mappedBoss === boss)).setAlpha(dashWarning && !dashBright ? 0.25 : 1);
+    this.demoPanel?.sync(world,time);
+    if (this.resultText) {
+      this.resultAt ??= time;
+      const previousAge = this.resultAge;
+      this.resultAge = (time-this.resultAt)/1000;
+      const progress = clamp(this.resultAge/bookend.countUpSeconds,0,1);
+      const landing = clamp(this.resultAge/stampLife,0,1);
+      this.stamp.setScale(1+0.7*(1-landing)**2).setAlpha(Math.min(1,landing*5));
+      if (previousAge < stampLife && this.resultAge >= stampLife) this.gameplay.sound?.play(new Set(["level"]));
+      this.resultText.setText(H.gameRecord(world,progress));
+      this.rank.setScale(1+0.42*Math.max(0,1-progress*4)).setAlpha(Math.min(1,progress*8));
+    }
+    if (this.report && (!this.reportAt || time >= this.reportAt || this.reportPhase !== world.phase)) {
+      this.reportAt = time+250;
+      this.reportPhase = world.phase;
+      this.updateReport(world);
+    }
+  }
+
+  updateReport(world) {
+    const checks = this.gameplay.assertions;
+26:// Sim numbers the edges clockwise from the top.
+35:    fontSize:size,color,fontStyle:bold ? "bold" : ""
+41:    .setStrokeStyle(2,0x694935,0.7).setInteractive({useHandCursor:true});
+118:          .setStrokeStyle(1,cream,0.42);
+134:  const active = Array.from(world.synergies,id => DATA.synergies[id]);
+142:        .setStrokeStyle(synergized ? 3 : 2,synergized ? 0xffdc77 : gold);
+162:      this.hud.add(this.add.rectangle(360,81,680,124,cream,0.96).setStrokeStyle(2,0x987452,0.65));
+171:      this.combo = label(this,680,295,"",37,"#a53e50",true).setOrigin(1,0).setStroke("#fff6e6",4);
+194:      this.linesWarning = this.eventBanner("ラッシュライン 接近！");
+195:      this.ringWarning = this.eventBanner("包囲リング 接近！");
+196:      this.midbossWarning = this.eventBanner("窯番ゴーレム あらわる！");
+197:      this.milestone = this.eventBanner(`${DATA.difficulty.duration}秒突破！まだまだいけるよ`).setDepth(12);
+217:        if (type === "kiln") this.mapKilns.push({id,block,index:this.mapKilns.length});
+238:      this.synergyBanner = this.eventBanner("").setY(223).setDepth(22);
+239:      this.fountainPop = label(this,0,0,"",26,"#ffdf88",true).setStroke("#49362e",5)
+264:      .setOrigin(0.5).setStroke("#513326",8);
+271:      .setOrigin(0.5).setStroke("#8e5632",8).setDepth(18).setVisible(false);
+276:    this.game.canvas.addEventListener("pointerdown",() => this.dismissShow(),{signal:listeners.signal});
+277:    window.addEventListener("keydown",event => {
+278:      if (!event.repeat) this.dismissShow(event);
+280:    this.events.once("shutdown",() => listeners.abort());
+283:  dismissShow(event) {
+291:    if (this.runBeat.holdsResult && (event?.key === "Enter" || event?.key === " ")) {
+292:      event.preventDefault();
+293:      event.stopImmediatePropagation();
+336:    const seal = this.add.circle(0,0,63,0xfff6e6,0.8).setStrokeStyle(4,0xa53e50);
+337:    const ring = this.add.circle(0,0,55,0,0).setStrokeStyle(1,0xa53e50);
+389:  eventBanner(words) {
+394:  syncEventWarnings(world,warnings,rush) {
+467:      this.buttons.get(`choice-${previous}`)?.background.setStrokeStyle(2,0x694935,0.7);
+470:      this.buttons.get(`choice-${this.selectedChoice}`)?.background.setStrokeStyle(4,0x8e3f52);
+477:    this.overlay.add(this.add.rectangle(W/2,y,654,h,cream,0.98).setStrokeStyle(3,0xb88857));
+507:      for (const key of world.synergies) {
+508:        const {name,effect} = DATA.synergies[key];
+563:        .setStroke("#e4ba85",4).setPadding(10).setRotation(-0.09);
+630:      const warning = H.fieldStateAt(world.field?.kilns,id,index)?.phase === "telegraph";
+773:  syncBuildEvents(world,time) {
+774:    if (this.eventWorld !== world) {
+775:      this.eventWorld = world;
+779:    if (time >= this.synergyUntil && this.synergyCursor < world.synergyEvents.length) {
+780:      const id = world.synergyEvents[this.synergyCursor++];
+781:      this.synergyBanner.setText(`シナジー発動！ ${DATA.synergies[id].name}`);
+786:      while (this.fountainCursor < world.fxEvents.length) {
+787:        const event = world.fxEvents[this.fountainCursor++];
+788:        if (event.type !== "fountain") continue;
+790:        this.fountainPop.setText(`+${event.total}`);
+840:    this.syncBuildEvents(world,time);
+897:    this.syncEventWarnings(world,warnings,status.rush);
+78:const dustValue = enemy => enemy.elite ? DATA.events.elite.dust : DATA.enemies[enemy.type].dust;
+119:    synergies:new Set(), synergyEvents:[], fxEvents:[], guardReadyAt:0, guardFlashAt:-Infinity,
+157:    shake:0, shakeAmplitude:DATA.feel.shake.amplitude, fireFlash:0, soundEvents:new Set(), haptics:new Set()
+170:  const stats = DATA.events.elite;
+299:    world.soundEvents.add("hit");
+302:  world.soundEvents.add("kill");
+376:  world.soundEvents.add("split");
+387:  world.soundEvents.add("split");
+811:  const {obstacles,crate,vents,kilnGimmick,ventGimmick} = DATA.field;
+814:  const kilns = copies.filter(item => item.type === "kiln");
+815:  const phases = (items,config,vent = false) => Object.fromEntries(items.map(({id},index) => [id,{
+817:    ...(vent ? {spawned:0} : {})
+819:  const field = {obstacles:copies,kilns:phases(kilns,kilnGimmick),vents:phases(vents,ventGimmick,true)};
+825:  fieldGimmicks.set(field,{kilns:kilns.filter(insideWorld),vents:vents.filter(insideWorld)});
+971:  world.soundEvents.add("fieldWarn");
+975:  const config = collection === "kilns" ? DATA.field.kilnGimmick : DATA.field.ventGimmick;
+984:  const {kilnGimmick,ventGimmick} = DATA.field;
+985:  const {kilns,vents} = fieldGimmicks.get(field);
+986:  for (const kiln of kilns) {
+987:    const state = field.kilns[kiln.id];
+1001:  for (const vent of vents) {
+1002:    const state = field.vents[vent.id];
+1003:    const {period,telegraph,eruptDuration,gemCount,spreadRadius} = ventGimmick;
+1018:      dropDust(world,vent,1,vent.x+Math.cos(angle)*spread,vent.y+Math.sin(angle)*spread);
+1484:    if (world.time >= DATA.events.rush.start && world.time <= DATA.events.rush.latest &&
+1486:    if (world.time >= DATA.events.elite.start && world.eliteSpawnedAt === null) spawnElite(world);
+1513:    // Endless speed upgrades can eventually move farther than a crate in one tick.
+1769:  world.soundEvents.add("hurt");
+1814:    world.soundEvents.add("warn");
+1880:function speak(world, event) {
+1881:  const index = world.lineCounts[event] ?? 0;
+1882:  world.lineCounts[event] = index+1;
+1883:  const line = lines[event][index % lines[event].length];
+1884:  if (event === "rush") world.rushLine = line;
+1889:  return world.rushStartedAt !== null && world.time < world.rushStartedAt+DATA.events.rush.dialogueTime
+2041:  const radius = DATA.enemies.golem.radius*DATA.events.elite.scale;
+2066:  world.rushEnd = world.time+DATA.events.rush.duration;
+2074:  world.rushNext += DATA.events.rush.interval;
+2078:  const {lines,ring} = DATA.events;
+2083:      world.soundEvents.add("warn");
+2090:      world.soundEvents.add("warn");
+2101:  world.linesWavesLeft = DATA.events.lines.waves;
+2107:  const {perWave,spacing,interval} = DATA.events.lines;
+2124:  const {radius,count,minDistance,pushRadius} = DATA.events.ring;
+2166:  world.soundEvents.add("bomb");
+2188:    item.expires = world.time+DATA.events.heal.life;
+2195:  const {amount,radius,effectLife} = DATA.events.heal;
+2204:      world.soundEvents.add("pickup");
+2231:    world.soundEvents.add("pickup");
+2238:  dust.size = enemy.elite || enemy.type === "midboss" ? DATA.events.elite.gemSize : 16;
+2244:  world.fxEvents.push({type:"fountain",x,y,total});
+2272:      world.soundEvents.add("pickup");
+2350:  world.soundEvents.add("level");
+2376:    world.synergyEvents.push(key);
+2377:    world.soundEvents.add("synergy");
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+audio-analyze.mjs
+icon-slice.mjs
+loop-process.mjs
+perf-profile.mjs
+play-bot.mjs
+sheet-check.mjs
+
+exec
+/bin/bash -lc "rg -n 'numberStyle|ghostFollow|evolutionBannerLife|numberPool|damageNumber|setBuildDetails|UIScene|\\.sync\\(.*elapsed' js
+sed -n '475,503p;619,661p;345,376p;155,180p;240,259p' js/scenes/UIScene.js
+sed -n '958,1026p' js/simulation.js
+ls -a; ls /tmp | head -50
+rg -n 'passives:|guardReadyAt|guardFlashAt' js/data.js js/simulation.js" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+js/main.js:109:    scene:[H.BootScene,H.GameScene,H.UIScene,H.TitleScene,H.WorkshopScene]
+js/scenes/GameScene.js:47:      this.scene.launch("UIScene",{gameplay:this});
+js/scenes/GameScene.js:151:  setBuildDetails(open) {
+js/scenes/GameScene.js:327:      this.hud.sync(world,time,elapsed);
+js/scenes/WorldView.js:63:const numberStyle = DATA.juice?.numbers ?? {popFrom:0.6,popTime:0.08,bigDamage:40,bigColor:"#d9a441",bigFontSize:17};
+js/scenes/WorldView.js:686:    const big = item.damage >= numberStyle.bigDamage;
+js/scenes/WorldView.js:689:      text.setColor(big ? numberStyle.bigColor : "#3a2f2a");
+js/scenes/WorldView.js:690:      text.setFontSize(big ? numberStyle.bigFontSize : DATA.feel.numbers.fontSize);
+js/scenes/WorldView.js:693:    const pop = clamp(age/numberStyle.popTime,0,1);
+js/scenes/WorldView.js:695:      .setScale(numberStyle.popFrom+(1-numberStyle.popFrom)*pop).setVisible(true);
+js/scenes/WorldView.js:823:      this.buildFlashes.push({at:world.time,life:DATA.show.evolutionBannerLife});
+js/scenes/UIScene.js:148:class UIScene extends Phaser.Scene {
+js/scenes/UIScene.js:149:  constructor() { super("UIScene"); }
+js/scenes/UIScene.js:227:        () => this.gameplay.setBuildDetails(true),{color:ink});
+js/scenes/UIScene.js:616:      () => this.gameplay.setBuildDetails(false));
+js/scenes/UIScene.js:973:Object.assign(H,{UIScene,label,button});
+js/data.js:63:    ghostFollow:1.6,ghostColor:0xffffff,ghostAlpha:0.55,healFlashLife:0.25,
+js/data.js:65:    numberStyle:{weight:700,strokeWidth:3,strokeColor:"#3a2410"}
+js/data.js:68:    evolutionBannerLife:1.1,synergyFlashLife:0.5,calloutLife:2.2,resultsRevealStep:0.09,
+      this.buttons = new Map();
+      this.encounter = {};
+      this.phaseTint = this.add.rectangle(W/2,V/2,W,V,0,0).setScrollFactor(0).setDepth(-1);
+      this.vignette = makeVignette(this);
+      this.edge = this.add.graphics();
+      this.dashEdge = this.add.rectangle(0,0,1,1,dashRed).setVisible(false);
+      this.hud = this.add.container(0,0);
+      this.hud.add(this.add.rectangle(360,81,680,124,cream,0.96).setStrokeStyle(2,0x987452,0.65));
+      this.ultBar = this.add.graphics();
+      this.ultLabel = label(this,108,124,"",16,"#513326",true);
+      this.bars = this.add.graphics();
+      this.hud.add(this.bars);
+      this.hp = label(this,107,33,"",26,"#3a2f2a",true);
+      this.level = label(this,107,98,"",21);
+      this.clock = label(this,473,32,"",32,"#3a2f2a",true).setOrigin(0.5,0);
+      this.kills = label(this,678,101,"",24).setOrigin(1,0);
+      this.combo = label(this,680,295,"",37,"#a53e50",true).setOrigin(1,0).setStroke("#fff6e6",4);
+      this.face = this.add.image(66,79,"face-normal").setDisplaySize(65,65);
+      const mute = button(this,this.hud,"mute",630,62,126,56,"ミュート",() => {
+        const muted = gameplay.sound?.toggle();
+        if (!muted && gameplay.world.phase === "playing") gameplay.sound?.start(gameplay.world.game);
+        mute.name.setText(muted ? "ミュート解除" : "ミュート");
+      },{size:17});
+      this.hud.add([this.hp,this.level,this.clock,this.kills,this.combo,this.face,this.ultBar,this.ultLabel]);
+      this.boss = label(this,360,158,DATA.enemies.boss.name,27,"#fff6e6",true).setOrigin(0.5).setBackgroundColor("#6e3944").setPadding(12,5);
+      this.bossBar = this.add.graphics();
+        .setOrigin(0,0.5).setDepth(22).setVisible(false);
+      this.root = this.add.container(0,0).setDepth(20);
+      this.overlay = this.add.container(0,0);
+      this.root.add(this.overlay);
+      this.createShowLayers();
+      if (gameplay.demo) this.demoPanel = new H.DemoPanel(this);
+      if (gameplay.selftest) {
+        this.report = label(this,30,309,"",18,"#fff6e6").setBackgroundColor("#49362e")
+          .setPadding(10).setWordWrapWidth(640).setDepth(30).setLineSpacing(2);
+        this.report.setVisible(!gameplay.demo);
+      }
+      this.sync(gameplay.world,0,0);
+    } catch (error) {
+      H.recordError("boot",error,true);
+    }
+  }
+
+  createShowLayers() {
+    const bandHeight = V*intro.letterboxRatio;
+    this.introBands = this.add.container(0,0,[
+    this.bossIntro = {id,startedAt:time,dismissed:false,light};
+    this.introName.setText(DATA.enemies[id].name);
+    this.introSubtitle.setText(intro.subtitles?.[id] ?? "");
+    this.introBanner.setScale(light ? intro.endlessBannerScale : 1);
+  }
+
+  syncBossIntro(time) {
+    const state = this.bossIntro;
+    let opacity = 0, slide = 0;
+    if (state) {
+      const age = (time-state.startedAt)/1000;
+      const life = state.light ? intro.endlessBannerLife : intro.bannerLife;
+      const fadeStart = state.dismissed ? Math.min(life-intro.bannerFadeOut,
+        (this.introDismissedAt-state.startedAt)/1000) : life-intro.bannerFadeOut;
+      const fade = clamp(1-(age-fadeStart)/intro.bannerFadeOut,0,1);
+      if (age >= life || (state.dismissed && fade === 0)) {
+        this.bossIntro = null;
+      } else {
+        const dismissAge = (this.introDismissedAt-state.startedAt)/1000;
+        slide = clamp((state.dismissed ? dismissAge : age)/intro.bannerFadeIn,0,1);
+        opacity = slide*fade;
+      }
+    }
+    this.introBanner.setVisible(opacity > 0).setAlpha(opacity);
+    this.introBands.setVisible(opacity > 0 && !state?.light).setAlpha(opacity);
+    const bandOffset = slide*V*intro.letterboxRatio;
+    this.introBands.list[0].setY(bandOffset-V*intro.letterboxRatio);
+    this.introBands.list[1].setY(V-bandOffset);
+  }
+
+  syncBossVitals(time) {
+    for (const [id,group,label] of [
+  panel(y,h) {
+    this.overlay.add(this.add.rectangle(W/2,V/2,W,V,ink,0.61));
+    this.overlay.add(this.add.rectangle(W/2,y,654,h,cream,0.98).setStrokeStyle(3,0xb88857));
+  }
+
+  centered(y,words,size,color,bold) {
+    const text = label(this,W/2,y,words,size,color,bold).setOrigin(0.5);
+    text.setAlign("center").setWordWrapWidth(600);
+    this.overlay.add(text);
+    return text;
+  }
+
+  phase(world) {
+    this.overlay.removeAll(true);
+    for (const [id,info] of this.buttons) if (!info.group.scene) this.buttons.delete(id);
+    this.resultText = this.resultStamp = this.stamp = null;
+    this.rank = null;
+    this.resultAge = 0;
+    this.resultAt = null;
+    this.selectedChoice = 0;
+    const phase = this.gameplay.buildDetails ? "build-details" : this.runBeat?.holdsResult ? "beat" : world.phase;
+    this.overlay.setVisible(phase !== "title" && phase !== "playing" && phase !== "beat" && !(this.gameplay.selftest && phase === "upgrade"));
+    if (phase === "title") {
+      this.scene.launch("TitleScene",{gameplay:this.gameplay});
+    } else if (phase === "upgrade" && !this.gameplay.selftest) {
+      this.panel(640,1136);
+      this.centered(117,`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
+      this.centered(165,world.line,24);
+      const build = makeBuild(this,67,216,28);
+  map(world,time) {
+    const overview = this.gameplay.renderWorld.overview;
+    const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded && !overview ? 469 : 933, size = 148;
+    this.mapBackground.setVisible(!overview);
+    this.mapField.setVisible(!overview);
+    this.minimap.setVisible(!overview);
+    this.mapLabel.setVisible(!overview);
+    for (const {id,alive} of world.field?.obstacles ?? []) {
+      if (alive !== undefined) this.mapCrates.get(id)?.setVisible(alive);
+    }
+    for (const {id,block,index} of this.mapKilns) {
+      const warning = H.fieldStateAt(world.field?.kilns,id,index)?.phase === "telegraph";
+      block.setFillStyle(warning ? 0xe94b41 : 0x503528).setAlpha(warning ? H.fieldPulse(world.time) : 1);
+    }
+    if (this.mapField.y !== y || !this.mappedWorld) {
+      this.mapField.setY(y);
+      this.mapBackground.clear().fillStyle(0x76575a,0.86).fillRoundedRect(x-8,y-32,size+16,size+40,12)
+        .lineStyle(2,0xd5a0ae).strokeRoundedRect(x-8,y-32,size+16,size+40,12);
+      this.mapLabel.setY(y-29);
+    } else if (time < this.nextMap && this.mappedWorld === world) return;
+    this.mappedWorld = world;
+    this.nextMap = time+mapInterval;
+    const g = this.minimap.clear();
+    const sx = size/world.width, sy = size/world.height;
+    g.lineStyle(1,0xffedc2,0.55).strokeRect(x+world.view.x*sx,y+world.view.y*sy,world.view.width*sx,world.view.height*sy);
+    g.fillStyle(0xb59272);
+    let dots = 0;
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active || enemy.type === "boss") continue;
+      g.fillCircle(x+clamp(enemy.x,0,world.width)*sx,y+clamp(enemy.y,0,world.height)*sy,2);
+      dots++;
+    }
+    this.mappedBoss = world.boss;
+    if (this.mappedBoss?.active) {
+      this.mapBoss.setPosition(x+clamp(world.boss.x,0,world.width)*sx,y+clamp(world.boss.y,0,world.height)*sy);
+      dots++;
+    }
+    g.fillStyle(0xffffff).fillCircle(x+world.player.x*sx,y+world.player.y*sy,4);
+    g.fillStyle(gold).fillCircle(x+world.player.x*sx,y+world.player.y*sy,3);
+    this.mapDots = dots+1;
+    this.mapDraws = (this.mapDraws ?? 0)+1;
+  }
+
+    strike(world,enemy,enemyBaseDamage*scale,x,y,knockback,false,true,undefined,true);
+  }
+  const playerDistance = Math.hypot(world.player.x-x,world.player.y-y);
+  if (playerDistance <= radius) hurtPlayer(world,playerDamage,true,true);
+  if (playerDistance <= juice.shake.kilnRange) shakeWorld(world,juice.shake.kiln);
+  for (const {item} of nearbyCrates(world,x,y,radius)) {
+    if (Math.hypot(item.x-x,item.y-y) <= radius) damageCrate(world,item,crateDamage);
+  }
+}
+
+function startFieldTelegraph(world,state,duration) {
+  state.phase = "telegraph";
+  state.timer += duration;
+  world.soundEvents.add("fieldWarn");
+}
+
+function triggerFieldTelegraphs(world,collection) {
+  const config = collection === "kilns" ? DATA.field.kilnGimmick : DATA.field.ventGimmick;
+  for (const state of Object.values(world.field[collection])) {
+    state.timer = 0;
+    startFieldTelegraph(world,state,config.telegraph);
+  }
+}
+
+function updateField(world,dt) {
+  const {field} = world;
+  const {kilnGimmick,ventGimmick} = DATA.field;
+  const {kilns,vents} = fieldGimmicks.get(field);
+  for (const kiln of kilns) {
+    const state = field.kilns[kiln.id];
+    if (state.phase === "erupt") {
+      state.phase = "idle";
+      state.timer += kilnGimmick.period-kilnGimmick.telegraph;
+    }
+    state.timer -= dt;
+    if (state.timer > 1e-9) continue;
+    if (state.phase === "idle") {
+      startFieldTelegraph(world,state,kilnGimmick.telegraph);
+    } else {
+      state.phase = "erupt";
+      eruptKiln(world,kiln,kilnGimmick);
+    }
+  }
+  for (const vent of vents) {
+    const state = field.vents[vent.id];
+    const {period,telegraph,eruptDuration,gemCount,spreadRadius} = ventGimmick;
+    state.timer -= dt;
+    if (state.phase !== "erupt" && state.timer <= 1e-9) {
+      if (state.phase === "idle") {
+        startFieldTelegraph(world,state,telegraph);
+      } else {
+        state.phase = "erupt";
+        state.timer += eruptDuration;
+        state.spawned = 0;
+      }
+    }
+    if (state.phase !== "erupt") continue;
+    const due = Math.min(gemCount,Math.floor((eruptDuration-state.timer+1e-9)*gemCount/eruptDuration));
+    while (state.spawned < due) {
+      const angle = world.random()*tau, spread = Math.sqrt(world.random())*spreadRadius;
+      dropDust(world,vent,1,vent.x+Math.cos(angle)*spread,vent.y+Math.sin(angle)*spread);
+      state.spawned++;
+    }
+    if (state.timer <= 1e-9) {
+      state.phase = "idle";
+      state.timer += period-telegraph-eruptDuration;
+    }
+  }
+}
+.
+..
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+flqa
+h3_fl_wf.json
+hz-i13-browser
+hz-i13-chrome.0UHE3S
+hz-i13-chrome.log
+hz-i13-chrome.uYp5cj
+hz-i13-simulation.log
+hz93-browser
+jarvis-tool-output-gMUpGy.txt
+missionary_end_01.png
+moss_end_wf.json
+moss_end_workflow.py
+n_u2a.png
+n_u2b.png
+n_u2c.png
+n_u3a.png
+n_u3b.png
+n_u3c.png
+n_u4a.jpg
+n_u4a.png
+n_u4b.png
+n_u4c.png
+node-compile-cache
+org.chromium.Chromium.CHl62Y
+org.chromium.Chromium.JMn8Dg
+pexec.py
+playwright-artifacts-45jnSP
+playwright_chromiumdev_profile-yMAohq
+pod_put.py
+pod_setup2.sh
+pulse-PKdhtXMmr18n
+js/simulation.js:118:    passives:new Map(), kiwami:new Map(), kiwamiCursor:0, resonanceSteps:0,
+js/simulation.js:119:    synergies:new Set(), synergyEvents:[], fxEvents:[], guardReadyAt:0, guardFlashAt:-Infinity,
+js/simulation.js:1756:  if (contact && !fieldDamage && world.synergies.has("ironWall") && world.time >= world.guardReadyAt) {
+js/simulation.js:1757:    world.guardFlashAt = world.time;
+js/simulation.js:1758:    world.guardReadyAt = world.time+DATA.synergies.ironWall.guardInterval;
+js/simulation.js:2471:  const next = {...world,enabled:new Map(world.enabled),passives:new Map(world.passives),
+js/data.js:147:  passives:{
+
+exec
+/bin/bash -lc "sed -n '60,70p;147,164p' js/data.js
+rg -n 'numbers|number' js/scenes/WorldView.js
+sed -n '140,169p;283,333p' js/scenes/GameScene.js
+rg -n 'eruptKiln|fxEvents.push' js/simulation.js
+sed -n '448,465p;579,618p;744,756p' js/scenes/UIScene.js
+ls -l /tmp/hz93-browser /tmp/hz-i13-browser; cat .prompts/94-hud-v14.md
+rg -n 'selftest|demo|window\\.' js/main.js" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+    }
+  },
+  hud: {
+    ghostFollow:1.6,ghostColor:0xffffff,ghostAlpha:0.55,healFlashLife:0.25,
+    xpShineAt:0.15,bossTicks:0.25,pipSize:5,
+    numberStyle:{weight:700,strokeWidth:3,strokeColor:"#3a2410"}
+  },
+  show: {
+    evolutionBannerLife:1.1,synergyFlashLife:0.5,calloutLife:2.2,resultsRevealStep:0.09,
+    intro:{
+      bannerLife:1.5, bannerFadeIn:0.2, bannerFadeOut:0.3,
+  passives:{
+    slots:4, offerWeight:2,
+    might:{name:"窯の火力",max:5,per:0.08},
+    speed:{name:"軽い足取り",max:5,per:0.04},
+    armor:{name:"厚手エプロン",max:5,per:0.93},
+    magnet:{name:"星屑ポケット",max:5,per:18},
+    hp:{name:"丈夫な体",max:5,per:20},
+    xp:{name:"星屑の目利き",max:5,per:0.06}
+  },
+  kiwami:{
+    might:{name:"火力の極み",per:1.03},
+    speed:{name:"疾走の極み",per:1.02},
+    hp:{name:"頑健の極み",per:15},
+    magnet:{name:"吸引の極み",per:10},
+    xp:{name:"目利きの極み",per:1.03},
+    ult:{name:"奥義の極み",per:1.06}
+  },
+  endlessGrowth:{dustPerStep:50,mightPerStep:0.01},
+60:const numberLimit = 24;
+61:const numberWindow = 0.1;
+63:const numberStyle = DATA.juice?.numbers ?? {popFrom:0.6,popTime:0.08,bigDamage:40,bigColor:"#d9a441",bigFontSize:17};
+133:function pool(scene,count,depth,number = false) {
+137:    const object = number ? scene.add.text(0,0,"",{
+138:      fontFamily:"sans-serif",fontStyle:"bold",fontSize:DATA.feel.numbers.fontSize,color:"#3a2f2a",
+245:    this.numbers = pool(scene,DATA.feel.numbers.capacity,11,true);
+246:    this.numberHits = [];
+247:    this.numberGroups = Array.from({length:numberLimit},() => ({}));
+680:  number(text,item) {
+686:    const big = item.damage >= numberStyle.bigDamage;
+689:      text.setColor(big ? numberStyle.bigColor : "#3a2f2a");
+690:      text.setFontSize(big ? numberStyle.bigFontSize : DATA.feel.numbers.fontSize);
+692:    const age = Number.isFinite(item.hitAt) ? this.world.time-item.hitAt : DATA.feel.numbers.life-item.life;
+693:    const pop = clamp(age/numberStyle.popTime,0,1);
+694:    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life)
+695:      .setScale(numberStyle.popFrom+(1-numberStyle.popFrom)*pop).setVisible(true);
+700:    for (const group of this.numberGroups) group.until = -Infinity;
+705:      this.sync(this.numbers,world.numbers.items,this.number);
+709:    const hits = this.numberHits, groups = this.numberGroups;
+710:    const {life,speed} = DATA.feel.numbers;
+712:    for (const hit of world.numbers.items) {
+720:        hit.hitAt-item.hitAt <= numberWindow+1e-9);
+734:    for (let i = 0; i < this.numbers.length; i++) {
+735:      const text = this.numbers[i], group = groups[i];
+740:        this.number(text,group);
+    if (this.runRecorded || !world.game || (!cleared && !died)) return;
+    this.runRecorded = true;
+    if (!this.selftest) {
+      const endlessRecord = world.mode === "endless" && died
+        ? {seconds:Math.floor(world.time),kills:world.kills,level:world.level,date:localDate()}
+        : undefined;
+      save.earn({dust:world.dustCollected,cleared,died,time:world.time,endlessRecord});
+    }
+    this.sound?.playVoice(cleared ? "clear" : "death");
+  }
+
+  setBuildDetails(open) {
+    if (open && (this.world.phase !== "playing" || !H.effectiveStats)) return;
+    this.resetDrag();
+    this.accumulator = 0;
+    this.buildDetails = open;
+  }
+
+  setupControls() {
+    const canvas = this.game.canvas;
+    const held = new Set(), move = {x:0,y:0};
+    let pointer = null;
+    this.resetDrag = () => {
+      const id = pointer?.id;
+      pointer = null;
+      move.x = 0;
+      move.y = 0;
+      if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    };
+    const abort = new AbortController();
+        throw new Error("診断用メインループエラー");
+      }
+      const elapsed = this.previousTime === undefined ? delta/1000 : Math.max(0,(time-this.previousTime)/1000);
+      this.previousTime = time;
+      const world = this.world;
+      const previousHurtAt = world.player.hurtAt, previousBossDefeated = world.bossDefeated;
+      this.syncView();
+      H.updateVisualFrame(world,elapsed);
+      if (world.phase === "playing" && !this.buildDetails) {
+        const {level,reviveAt} = world;
+        const previousWarning = world.midboss?.burstWarnUntil;
+        this.accumulator = H.advanceWorld(world,elapsed,this.accumulator ?? 0,
+          this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+        const warning = world.midboss?.burstWarnUntil;
+        // Keep the encounter cue tied to midboss timing and play field telegraphs too.
+        world.soundEvents.delete("warn");
+        const fieldWarning = world.soundEvents.delete("fieldWarn");
+        if (fieldWarning || (warning > world.time && warning !== previousWarning)) world.soundEvents.add("warn");
+        this.updateSoundIntensity(time);
+        if (world.level !== level) this.sound?.playVoice("levelup");
+        if (world.reviveAt !== reviveAt) this.sound?.playVoice("revive");
+      }
+      let haptics = world.haptics;
+      if (!haptics && (previousHurtAt !== world.player.hurtAt || previousBossDefeated !== world.bossDefeated)) {
+        haptics = new Set();
+        if (previousHurtAt !== world.player.hurtAt) haptics.add("hurt");
+        if (world.bossDefeated && !previousBossDefeated) haptics.add("boss");
+      }
+      this.consumeHaptics(haptics);
+      const {pickupCount} = world;
+      world.pickupCount = 0;
+      if (this.sound) {
+        try {
+          this.sound.setLowHp((world.phase === "playing" || world.phase === "upgrade") &&
+            world.heartbeatEnabled !== false && world.player.hp/world.player.maxHp < DATA.presentation.lowHp,world.time);
+          if (world.soundEvents.delete("synergy")) world.soundEvents.add("level");
+          if (pickupCount > 0) this.sound.notePickups?.(pickupCount,world.time);
+          this.sound.play(world.soundEvents);
+        } catch (error) {
+          world.soundEvents.clear();
+          H.recordError("audio.play",error);
+        }
+      } else world.soundEvents.clear();
+      this.renderWorld.render(world,this.presentationOverride?.palette);
+      this.hud.sync(world,time,elapsed);
+      this.finishRun(world);
+    } catch (error) {
+      this.sound?.stopMusic();
+      H.recordError("frame",error,true);
+    }
+  }
+951:function eruptKiln(world,kiln,config) {
+998:      eruptKiln(world,kiln,kilnGimmick);
+2244:  world.fxEvents.push({type:"fountain",x,y,total});
+  blocksPointer(x,y) {
+    if (this.demoPanel?.expanded && !this.gameplay.renderWorld.overview && y >= 674) return true;
+    if (this.demoPanel?.logOpen && y >= 300) return true;
+    for (const info of this.buttons.values()) {
+      if (!info.enabled || !info.group.visible || !info.group.parentContainer?.visible) continue;
+      if (Math.abs(x-info.x) <= info.w/2 && Math.abs(y-info.y) <= info.h/2) return true;
+    }
+    return false;
+  }
+
+  upgradeKey(key,shift) {
+    if (this.gameplay.selftest) return false;
+    const {choices} = this.gameplay.world;
+    if (/^[123]$/.test(key)) {
+      this.gameplay.choose(choices[Number(key)-1]);
+    } else if (key === "enter" || key === " ") {
+      this.gameplay.choose(choices[this.selectedChoice ?? 0]);
+    } else if (key === "tab" || key === "arrowup" || key === "arrowdown") {
+  showBuildDetails(world) {
+    const stats = H.effectiveStats(world);
+    this.panel(640,830);
+    this.centered(282,"ビルド詳細",38,"#513326",true);
+    const number = H.displayNumber;
+    const percent = value => `${number(value)}%`;
+    const values = [
+      ["火力",percent(stats.mightPct)],
+      ["速度",`${number(stats.speedPx)} px/s（${percent(stats.speedPct)}）`],
+      ["接触被ダメ",percent(stats.damageTakenPct)],
+      ["吸引半径",`${number(stats.magnetPx)} px`],
+      ["最大HP",H.playerMaxHpDisplay(world)],
+      ["XP",percent(stats.xpPct)],
+      ["奥義チャージ",percent(stats.ultRatePct)]
+    ];
+    if (world.mode === "endless") {
+      values.push(["共鳴",`${stats.resonancePct < 0 ? "" : "+"}${percent(stats.resonancePct)}`]);
+    }
+    values.forEach(([name,value],i) => {
+      const x = 64+i%2*303, y = 326+Math.floor(i/2)*53;
+      this.overlay.add([
+        this.add.rectangle(x+145,y+20,290,45,0xf3e3cb),
+        label(this,x+10,y,name,19,"#513326",true),
+        label(this,x+278,y+1,String(value),19).setOrigin(1,0)
+      ]);
+    });
+    this.overlay.add(label(this,64,553,"武器",24,"#513326",true));
+    for (const [i,{id,level,evolved,damage,dps}] of stats.weapons.entries()) {
+      const name = (evolved ? DATA.evolutions[id] : DATA.weapons[id]).name;
+      const y = 596+i*43;
+      this.overlay.add([
+        label(this,64,y,`${name} Lv${level}`,21),
+        label(this,655,y,`ダメージ${number(damage)}・DPS約${number(dps)}`,21).setOrigin(1,0)
+      ]);
+    }
+    if (!stats.weapons.length) this.overlay.add(label(this,64,596,"武器なし",21));
+    button(this,this.overlay,"build-close",360,1002,230,60,"閉じる",
+      () => this.gameplay.setBuildDetails(false));
+  }
+
+  syncBuildHud(world) {
+    const visible = world.phase === "playing" && !this.gameplay.buildDetails && !this.gameplay.renderWorld.overview;
+    const y = this.demoPanel ? 545 : 1169;
+    this.buildButton.y = y+30;
+    this.buildButton.group.setY(y+30).setVisible(visible);
+    const interactive = visible && Boolean(H.effectiveStats) && !this.demoPanel?.logOpen;
+    if (interactive !== this.buildButton.enabled) {
+      this.buildButton.enabled = interactive;
+      if (interactive) this.buildButton.background.setInteractive({useHandCursor:true});
+      else this.buildButton.background.disableInteractive();
+    }
+    this.build.root.setVisible(visible).setY(y);
+    this.buildChips.setVisible(visible).setY(y);
+/tmp/hz-i13-browser:
+total 20
+-rw-rw----  1 root root  2093 Dec  7 16:28 check.mjs
+drwxrwx--- 26 root root   540 Dec  7 16:28 node_modules
+-rw-rw----  1 root root 11521 Dec  7 16:28 package-lock.json
+-rw-rw----  1 root root    60 Dec  7 16:28 package.json
+
+/tmp/hz93-browser:
+total 2152
+-rw-rw---- 1 root root   4643 Dec  7 16:33 check.cjs
+-rw-rw---- 1 root root   3710 Dec  7 16:37 demo.cjs
+-rw-rw---- 1 root root 234959 Dec  7 16:34 early-small.png
+-rw-rw---- 1 root root 590703 Dec  7 16:37 early.png
+-rw-rw---- 1 root root   2661 Dec  7 16:39 effects.cjs
+-rw-rw---- 1 root root 254157 Dec  7 16:35 full-small.png
+-rw-rw---- 1 root root 642500 Dec  7 16:38 full.png
+-rw-rw---- 1 root root   5228 Dec  7 16:35 icon-armor.png
+-rw-rw---- 1 root root   4752 Dec  7 16:35 icon-hp.png
+-rw-rw---- 1 root root   5045 Dec  7 16:35 icon-magnet.png
+-rw-rw---- 1 root root   5150 Dec  7 16:35 icon-marimba.png
+-rw-rw---- 1 root root   5328 Dec  7 16:35 icon-might.png
+-rw-rw---- 1 root root   8002 Dec  7 16:35 icon-player.png
+-rw-rw---- 1 root root   4603 Dec  7 16:35 icon-senbei.png
+-rw-rw---- 1 root root   4948 Dec  7 16:35 icon-speed.png
+-rw-rw---- 1 root root   5411 Dec  7 16:35 icon-xp.png
+-rw-rw---- 1 root root  33693 Dec  7 16:37 icons.png
+drwxrwx--- 5 root root    120 Dec  7 16:31 node_modules
+-rw-rw---- 1 root root   1071 Dec  7 16:31 package-lock.json
+-rw-rw---- 1 root root     56 Dec  7 16:31 package.json
+drwxrwx--- 3 root root    160 Dec  7 16:37 project
+-rw-rw---- 1 root root   1688 Dec  7 16:42 self.cjs
+-rw-rw---- 1 root root 329192 Dec  7 16:42 selftest.png
+# Codex 指示書 94 — HUDポリッシュ＋演出拡張 (Issue #19、品質ループ第13回・WS-HUD)
+
+あなたはこのリポジトリの実装者です。リポジトリ root の `PLAN.md` の **v14 節**
+（スコープ C/D）と `SCHEMA.md` の **「アニメーション/演出 (v14)」** 節
+（hud 表 / show.v14 表）を読んでから始めてください。数値の正本は SCHEMA v14。
+`DATA.hud` と `DATA.show` の v14 キーは統合ブランチに**追加済み**です（読むだけ）。
+**コミットしないこと。**
+
+作業ディレクトリはこの worktree (hz-i13-integ) です。指示書92（HP表示）と
+93（アニメ/グラフィック/ビルド可視化）はマージ済みです。
+
+## 所有ファイル（これ以外は変更禁止）
+- `js/scenes/UIScene.js`
+
+**凍結**: `js/simulation.js`（sim への書き込み禁止。world の公開状態の変化を
+観測して演出を発火させること）, `js/data.js`, `js/scenes/WorldView.js`,
+`js/scenes/GameScene.js`, `js/selftest.js`, `js/save.js`, `js/audio.js`,
+`tests/`, `tools/`。第11回の juice、第12回の show 演出は不変（上書きしない）。
+
+## 実装内容（数値の正本は SCHEMA v14 の hud / show.v14 表）
+
+### C. HUD ポリッシュ
+1. **HPバー ゴースト**: 現在の displayHp 追従バーに加え、ダメージゴースト
+   （白 α0.55 のバーが hud.ghostFollow=1.6/秒で遅れて追従）を実装する。
+   回復時は緑フラッシュ 0.25 秒。HP テキストは指示書92の
+   `playerHpDisplay/playerMaxHpDisplay` 経由を維持すること。
+2. **XPバー シャイン**: 次レベルまでの残りが 15% 以内（hud.xpShineAt）で
+   バーにシャイン（光の走査）を出す。
+3. **ボスHPバー フェーズティック**: 25% 刻み（hud.bossTicks）にティックを
+   描く。中ボスバーも同様。
+4. **パッシブアイコン**: 所持パッシブのアイコンに Lv ピップ（hud.pipSize 5px、
+   Lv 数だけ点）を付ける。残量表示が必要な一時効果があれば残り時間バーを
+   アイコン下に付ける（恒常パッシブはピップのみ）。
+5. **ダメージ数字タイポグラフィ**: hud.numberStyle（700 / 縁 3px #3a2410）に
+   統一する。juice.numbers の金色・サイズ階層（40以上は金 17px 等）は維持し、
+   フォントウェイトと縁取りだけを統一すること。
+6. **ミニマップ明瞭化**: プレイヤー点の明滅、ボス点のサイズ/色の区別、
+   背景コントラストの微調整（数値は演出の範囲で、SCHEMA に無い値は
+   報告に明記して追加理由を書くこと）。
+7. **ビルドパネル遷移**: 開閉に短いフェード/スライド遷移（0.18 秒以内、
+   入力応答を遅らせない）。
+
+### D. 演出拡張
+8. **武器進化モーメント**: 武器の進化を観測（world の武器進化状態の変化）し、
+   show.evolutionBannerLife=1.1 秒の小バナー（上部、武器名＋「進化！」）＋
+   画面端グロー。1 進化につき 1 回、非ブロッキング、入力を奪わない。
+9. **シナジー発見フラッシュ**: world.synergies への追加を観測し、
+   show.synergyFlashLife=0.5 秒の金色フラッシュ＋シナジー名の小表示。
+10. **ギミック初回コールアウト**: 窯の初回噴火・星屑ベントの初回作動を観測し、
+    show.calloutLife=2.2 秒の小コールアウト（ギミック付近または画面下部の
+    小吹き出し）。ラン内ギミック種別ごとに 1 回だけ。文言は工房の世界観に
+    合わせ短く（例: 「窯が噴火するよ！」）。予告リング自体は隠さない。
+11. **リザルト出現順**: ビルドアイコン列を show.resultsRevealStep=0.09 秒/個の
+    間隔で順に出現させる（スタンプの押し印アニメは既存を維持）。
+
+### 抑制ルール（厳守）
+- バナー/フラッシュ/コールアウトは予告（charger 点滅・窯噴火・spitter 狙い）を
+  隠さない位置と alpha にする。ボス登場バナー（v13）との同時表示は
+  位置をずらして競合させない。
+- 390×844 の画面で全 HUD 要素が重ならず読めること。
+
+## 受け入れ条件
+- `?selftest` 全 PASS（従来 112 件を下回らない）。
+- 報告に: 各項目の実装方法、観測に使った world 状態、SCHEMA に無い値を
+  追加した場合はその値と理由、390px 幅での重なり確認方法を含めること。
+14:window.__hoshikuzuDebug = Object.freeze({
+37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+
+exec
+/bin/bash -lc "sed -n '260,273p;389,416p;850,905p;225,241p' js/scenes/UIScene.js
+sed -n '810,822p;1330,1365p' js/simulation.js
+rg -n 'advanceWorld|kilnGimmick|ventGimmick' js/simulation.js js/data.js
+rg -n 'renderWorld =|new H.World' js/scenes/GameScene.js
+cat /tmp/hz93-browser/self.cjs
+head -65 /tmp/hz93-browser/demo.cjs
+du -sh assets lib" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+      const buildHud = this.add.container();
+      this.buildButton = button(this,buildHud,"build-details",261,1199,474,114,"",
+        () => this.gameplay.setBuildDetails(true),{color:ink});
+      this.buildButton.background.setFillStyle(ink,0.36);
+      this.build = makeBuild(this,24,1169,54);
+      this.kiwamiChip = label(this,498,60,"",19,"#ffe3a6",true).setOrigin(1,0.5)
+        .setBackgroundColor("#49362e").setPadding(8,4);
+      this.resonanceChip = this.add.container(498,29);
+      this.resonanceLabel = label(this,0,0,"",19,"#ffe3a6",true).setOrigin(1,0.5)
+        .setBackgroundColor("#49362e").setPadding(33,4,8,4);
+      this.resonanceIcon = this.add.image(0,0,"icon-resonance").setDisplaySize(24,24);
+      this.resonanceChip.add([this.resonanceLabel,this.resonanceIcon]);
+      this.buildChips = this.add.container(0,1169,[this.kiwamiChip,this.resonanceChip]);
+      this.synergyBanner = this.eventBanner("").setY(223).setDepth(22);
+      this.fountainPop = label(this,0,0,"",26,"#ffdf88",true).setStroke("#49362e",5)
+        .setOrigin(0,0.5).setDepth(22).setVisible(false);
+      this.root = this.add.container(0,0).setDepth(20);
+      this.add.rectangle(0,-bandHeight,W,bandHeight,ink,0.88).setOrigin(0),
+      this.add.rectangle(0,V,W,bandHeight,ink,0.88).setOrigin(0)
+    ]).setVisible(false);
+    this.introName = label(this,0,-22,"",intro.bannerFontSize,"#fff6e6",true)
+      .setOrigin(0.5).setStroke("#513326",8);
+    this.introSubtitle = label(this,0,27,"",intro.bannerSubFontSize,"#ffe3a6",true)
+      .setOrigin(0.5).setBackgroundColor("rgba(81,51,38,0.66)").setPadding(12,5);
+    this.introBanner = this.add.container(W/2,V*0.29,[this.introName,this.introSubtitle])
+      .setDepth(13).setVisible(false);
+    this.beatOverlay = this.add.rectangle(W/2,V/2,W,V,cream).setDepth(17).setVisible(false);
+    this.beatBanner = label(this,W/2,V*0.32,bookend.clearBanner,62,"#fff6e6",true)
+      .setOrigin(0.5).setStroke("#8e5632",8).setDepth(18).setVisible(false);
+    this.levelEdge = this.add.graphics().setDepth(21);
+    this.bossIntro = this.runBeat = null;
+  eventBanner(words) {
+    return label(this,W/2,252,words,26,"#fff6e6",true).setOrigin(0.5)
+      .setBackgroundColor("#775039").setPadding(15,8).setVisible(false);
+  }
+
+  syncEventWarnings(world,warnings,rush) {
+    const lines = world.linesWarnAt !== null, ring = world.ringWarnAt !== null;
+    const entering = world.midboss?.active && H.bossEntering(world,world.midboss);
+    let y = rush ? 302 : 252;
+    this.linesWarning.setVisible(lines).setY(y);
+    if (lines) {
+      const edge = lineEdges[world.linesSide];
+      if (edge) arrow(warnings,edge.x,edge.y,edge.dx,edge.dy);
+      y += 50;
+    }
+    this.ringWarning.setVisible(ring).setY(y);
+    if (ring) y += 50;
+    this.midbossWarning.setVisible(Boolean(entering)).setY(y);
+    this.milestone.setY(entering ? y+50 : y);
+  }
+
+  syncPhaseTint(world) {
+    this.phaseTintInfo = H.paletteAt(world,this.gameplay.presentationOverride?.palette);
+    const {color,alpha} = this.phaseTintInfo;
+    this.phaseTint.setFillStyle(color,alpha);
+  }
+
+  syncMidbossBar(world) {
+    bar(this.bars,330,105,227,13,this.displayXp,fraction >= P.xpGlow ? 0xffd870 : 0x90a36d);
+    const evolved = Array.from(world.enabled.values()).some(state => state.evolved);
+    const charge = clamp(world.ult.charge/world.ult.max,0,1);
+    this.ultLabel.setText(evolved ? "奥義" : "奥義 ・ 進化で解放").setAlpha(evolved ? 1 : 0.5);
+    this.ultBar.clear().setAlpha(evolved ? 1 : 0.5);
+    if (evolved) {
+      this.ultBar.fillStyle(0xffcb61,0.65*charge**4).fillRoundedRect(321,123,245,19,9);
+    }
+    bar(this.ultBar,330,127,227,11,charge,0xe9a145);
+    const face = visual.damage > 0 ? "face-damage" : visual.happy > 0 ? "face-happy" : "face-normal";
+    if (face !== this.face.texture.key && this.textures.exists(face)) this.face.setTexture(face).setDisplaySize(65,65);
+    this.combo.setVisible(visual.showCombo && visual.combo > 0);
+    if (this.combo.visible) this.combo.setText(`${visual.combo}コンボ`)
+      .setScale(1+P.popScale*Math.sin(Math.PI*visual.comboPop/P.popLife));
+    const status = H.encounterStatus(world,this.encounter);
+    this.syncPhaseTint(world);
+    this.syncMidbossBar(world);
+    this.warning.setVisible(status.warning);
+    this.rush.setVisible(status.rush);
+    this.boss.setVisible(status.boss);
+    this.bossBar.clear().setVisible(status.boss);
+    const boss = world.boss, bossData = DATA.enemies.boss;
+    const dashWarning = world.phase === "playing" && status.boss &&
+      world.time >= boss.dashStart-bossData.warning && world.time < boss.dashStart;
+    const dashBright = dashWarning && Math.floor(world.time*bossData.blinkHz*2)%2 === 0;
+    this.dashEdge.setVisible(dashWarning);
+    this.dashWarning.setVisible(dashWarning);
+    if (dashWarning) {
+      const dx = (boss.x-player.x)/W, dy = (boss.y-player.y)/V;
+      const thickness = 20;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        this.dashEdge.setPosition(dx < 0 ? thickness/2 : W-thickness/2,V/2).setDisplaySize(thickness,V);
+      } else {
+        this.dashEdge.setPosition(W/2,dy < 0 ? thickness/2 : V-thickness/2).setDisplaySize(W,thickness);
+      }
+      this.dashEdge.setAlpha(dashBright ? 0.88 : 0.23);
+    }
+    if (status.boss) {
+      bossBar(this.bossBar,boss.hp,boss.maxHp ?? bossData.hp,visual.bossGhost,dashBright ? dashRed : pink);
+    }
+    const warnings = this.crowWarnings.clear();
+    for (const warning of world.crowWarnings.items) if (warning.active) {
+      const dx = Math.cos(warning.angle), dy = Math.sin(warning.angle);
+      const x = dx > 0.5 ? 12 : dx < -0.5 ? W-12 : clamp(warning.x-warning.flightLeft,12,W-12);
+      const y = dy > 0.5 ? 12 : dy < -0.5 ? V-12 : clamp(warning.y-warning.flightTop,12,V-12);
+      arrow(warnings,x,y,dx,dy);
+    }
+    this.syncEventWarnings(world,warnings,status.rush);
+    this.syncRunPresentation(world,time,status.warning);
+    const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
+    this.vignette.setAlpha(low ? (1+Math.cos(world.time*tau/P.vignettePeriod))/2*P.vignetteAlpha : 0);
+    this.edge.clear();
+    if (!visual.reduced && visual.hpFlash > 0) this.edge.lineStyle(22,0xbd3148,
+      0.62*visual.hpFlash/P.hpFlash).strokeRect(0,0,W,V);
+    if (!visual.reduced && visual.levelFlash > 0) {
+      const fade = visual.levelFlash/P.levelLife;
+function createField(width,height) {
+  const {obstacles,crate,vents,kilnGimmick,ventGimmick} = DATA.field;
+  const copies = obstacles.map(item => item.type === "crate" ? {...item,hp:crate.hp,alive:true} : {...item});
+  const insideWorld = item => item.x >= 0 && item.y >= 0 && item.x <= width && item.y <= height;
+  const kilns = copies.filter(item => item.type === "kiln");
+  const phases = (items,config,vent = false) => Object.fromEntries(items.map(({id},index) => [id,{
+    phase:"idle",timer:config.period+index*config.offsetPerIndex-config.telegraph,
+    ...(vent ? {spawned:0} : {})
+  }]));
+  const field = {obstacles:copies,kilns:phases(kilns,kilnGimmick),vents:phases(vents,ventGimmick,true)};
+  const grid = new CollisionGrid();
+  grid.build(copies.flatMap((item,index) => item.decorative || !insideWorld(item) ? [] : [{
+    x:item.x,y:item.y,radius:Math.max(item.w,item.h)/2,index,item
+    cast.angle = cast.startAngle;
+  }
+  cast.nextTick = config.tickInterval;
+  ult.casts.push(cast);
+  ult.active = cast;
+}
+
+function ultimateArea(world, cast, x, y, radius, damage) {
+  damageCratesInArea(world,x,y,radius,damage);
+  const lastTarget = world.enemyOrder;
+  for (const enemy of world.enemies.items) {
+    if (enemy.active && enemy.order <= lastTarget && Math.hypot(enemy.x-x,enemy.y-y) <= radius) {
+      ultDamage(world,cast,enemy,damage);
+    }
+  }
+}
+
+function updateUltimates(world, dt) {
+  const {ult,player} = world;
+  if (!ult.casts.length && !ult.starfalls.length) return;
+  for (let i = 0; i < ult.starfalls.length;) {
+    const {x,y,at,cast} = ult.starfalls[i];
+    if (world.time+1e-9 < at) {
+      i++;
+      continue;
+    }
+    const {radius,damage} = DATA.ultimates.orb;
+    ultimateArea(world,cast,x,y,radius,damage);
+    ult.starfalls.splice(i,1);
+  }
+  ult.noteTimer = 0;
+  for (let i = 0; i < ult.casts.length;) {
+    const cast = ult.casts[i];
+    const config = DATA.ultimates[cast.weapon];
+    cast.t = Math.min(cast.duration,cast.t+dt);
+    if (cast.weapon === "marimba") {
+js/data.js:278:    kilnGimmick:{period:40,offsetPerIndex:13,telegraph:2.0,radius:160,
+js/data.js:285:    ventGimmick:{period:56,offsetPerIndex:16,telegraph:1.5,eruptDuration:1.2,gemCount:8,spreadRadius:100}
+js/simulation.js:447:function advanceWorld(world, elapsed, accumulator, move, enabled, accelerated = false) {
+js/simulation.js:811:  const {obstacles,crate,vents,kilnGimmick,ventGimmick} = DATA.field;
+js/simulation.js:819:  const field = {obstacles:copies,kilns:phases(kilns,kilnGimmick),vents:phases(vents,ventGimmick,true)};
+js/simulation.js:975:  const config = collection === "kilns" ? DATA.field.kilnGimmick : DATA.field.ventGimmick;
+js/simulation.js:984:  const {kilnGimmick,ventGimmick} = DATA.field;
+js/simulation.js:990:      state.timer += kilnGimmick.period-kilnGimmick.telegraph;
+js/simulation.js:995:      startFieldTelegraph(world,state,kilnGimmick.telegraph);
+js/simulation.js:998:      eruptKiln(world,kiln,kilnGimmick);
+js/simulation.js:1003:    const {period,telegraph,eruptDuration,gemCount,spreadRadius} = ventGimmick;
+js/simulation.js:2631:Object.assign(Hoshikuzu,{playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+36:      this.renderWorld = new H.WorldView(this,this.world);
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.HZ93_CHROME,args:['--no-sandbox','--no-proxy-server','--disable-webgl']});
+  try {
+    const base="http://127.0.0.1:8765/index.html",errors=[];
+    const self=await browser.newPage({viewport:{width:390,height:844}});
+    await self.context().route('http://127.0.0.1:8765/**',route=>route.fulfill({path:'.'+new URL(route.request().url()).pathname}));
+    self.on('pageerror',error=>errors.push(String(error)));
+    await self.goto(base+'?selftest');
+    const monitor = setInterval(async()=>{ try { console.log(await self.evaluate(()=>{const s=window.__hoshikuzuDebug?.state;return s && {phase:s.phase,time:s.time,fatal:s.fatal};})); } catch {} },15000); monitor.unref();
+    await self.waitForFunction(()=>window.__hoshikuzuDebug?.state?.report?.includes('完走') || window.__hoshikuzuDebug?.state?.fatal,{},{timeout:240000});
+    const result=await self.evaluate(()=>({state:window.__hoshikuzuDebug.state,entries:window.__hoshikuzuDebug.entries}));
+    assert.ok(!result.state.fatal);
+    assert.deepEqual(result.state.selftest.filter(r=>!r.passed),[]);
+    assert.deepEqual(result.entries.map(e=>e.message),["selftest: 非致命的エラー"]);
+    assert.equal(result.state.phase,"clear");
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({selftest:result.state.selftest.length,report:result.state.report}));
+    await self.screenshot({path:'/tmp/hz93-browser/selftest.png'});
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1});
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.HZ93_CHROME,args:['--no-sandbox','--no-proxy-server','--enable-unsafe-swiftshader']});
+  try {
+    const demo=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2});
+    const errors=[];
+    const resources=new Set();
+    demo.on('pageerror',error=>errors.push(String(error)));
+    demo.on('request',request=>resources.add(request.url()));
+    const base='http://127.0.0.1:8765/index.html';
+    await demo.context().route('http://127.0.0.1:8765/**',route=>route.fulfill({path:'.'+new URL(route.request().url()).pathname}));
+    const click=async id=>{
+      const point=await demo.evaluate(id=>window.__hoshikuzuDebug.button(id),id);
+      assert.ok(point,id);
+      await demo.mouse.click(point.x,point.y);
+    };
+    await demo.goto(base+'?demo&lockQualityLevel0');
+    await demo.waitForFunction(()=>window.__hoshikuzuDebug?.state?.hud);
+    await click('weapon-senbei');
+    await demo.waitForFunction(()=>Hoshikuzu.gameplay.renderWorld.buildIcons[0].visible);
+    await click('demo-toggle');
+    await demo.screenshot({path:'/tmp/hz93-browser/early.png'});
+    await click('demo-toggle');
+    for (const id of ['vacuum','marimba','orb','laser','sugar','arare','okaki']) await click('evolve-'+id);
+    await demo.waitForFunction(()=>Hoshikuzu.gameplay.world.enabled.size===8);
+    await click('tab-build');
+    await click('demo-passive-grant');
+    await demo.waitForFunction(()=>Hoshikuzu.gameplay.world.passives.size>0);
+    await click('demo-toggle');
+    await demo.waitForTimeout(300);
+    await demo.screenshot({path:'/tmp/hz93-browser/full.png'});
+    await click('demo-toggle');
+    await click('tab-field');
+    await click('demo-kilns');
+    await demo.waitForFunction(()=>Hoshikuzu.gameplay.renderWorld.obstacles.some(v=>v.warning?.visible));
+    await demo.waitForFunction(()=>Hoshikuzu.gameplay.renderWorld.decals.some(v=>v.scorch));
+    const qa=await demo.evaluate(()=>{
+      const {world:w,renderWorld:v}=Hoshikuzu.gameplay;
+      const visible=()=>v.buildIcons.filter(i=>i.visible);
+      const iconCount=visible().length;
+      const positions=[];
+      for(const quality of [0,1,2,3]) {
+        v.qualityLevel=quality;
+        v.render(w);
+        positions.push({quality,count:visible().length,y:visible()[0].y,motion:v.motion});
+      }
+      v.densityLod=true;
+      v.drawBuildAura(w);
+      const denseAlpha=visible()[0].alpha;
+      v.qualityLevel=0;
+      v.densityLod=false;
+      return {renderer:Hoshikuzu.game.renderer.type,iconCount,positions,denseAlpha,kilnDecals:v.decals.filter(d=>d.scorch).length,
+        floorDepth:v.floorMarks.depth,iconDepth:visible()[0].depth,warningDepth:v.warnings.depth,entries:window.__hoshikuzuDebug.entries};
+    });
+    assert.equal(qa.iconCount,7);
+    assert.ok(qa.positions.every(p=>p.count===7));
+    assert.notEqual(qa.positions[0].y,qa.positions[1].y);
+    assert.equal(qa.positions[1].y,qa.positions[3].y);
+    assert.equal(qa.positions[3].motion,false);
+    assert.equal(qa.denseAlpha,0.75);
+    assert.ok(qa.kilnDecals>0 && qa.floorDepth<qa.iconDepth && qa.iconDepth<qa.warningDepth);
+    assert.deepEqual(qa.entries,[]);
+    assert.deepEqual(errors,[]);
+55M	assets
+1.2M	lib
+
+exec
+/bin/bash -lc "sed -n '447,471p' js/simulation.js
+sed -n '132,145p;679,694p' js/scenes/WorldView.js
+rg -n 'comment =|dashWarning =|rush =|warning =' js/scenes/UIScene.js
+command -v chromium; command -v google-chrome; ls /tmp/hz-i13-chrome.*/ | head
+rg -n 'width:720|viewHeight:' js/data.js" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+function advanceWorld(world, elapsed, accumulator, move, enabled, accelerated = false) {
+  const {step,maxFrame} = DATA.simulation;
+  const frameRate = accelerated ? DATA.selftest.timeScale : 1;
+  let remaining = Math.min(elapsed,maxFrame);
+  if (accelerated) remaining = Math.min(remaining,DATA.selftest.maxStepsPerFrame*step/frameRate);
+  const visual = world.visual;
+  // Age the effect through discarded time before simulating the retained part of the frame.
+  visual.slowRemaining = Math.max(0,visual.slowRemaining-(elapsed-remaining));
+  while (remaining > 1e-9 && (!world.game || world.phase === "playing")) {
+    const slow = visual.slowEnabled && visual.slowRemaining > 1e-9;
+    const rate = frameRate*(slow ? visual.slowRate : 1);
+    const slice = slow ? Math.min(remaining,visual.slowRemaining) : remaining;
+    if (world.hitStop > 0) {
+      const paused = Math.min(slice,world.hitStop/frameRate);
+      consumeHitStop(world,paused*frameRate);
+      remaining -= paused;
+      if (slow) visual.slowRemaining -= paused;
+      continue;
+    }
+    const used = Math.min(slice,Math.max(0,step-accumulator)/rate);
+    remaining -= used;
+    if (slow) visual.slowRemaining -= used;
+    accumulator += used*rate;
+    if (accumulator+1e-9 < step) continue;
+    accumulator = 0;
+
+function pool(scene,count,depth,number = false) {
+  const group = scene.add.group({maxSize:count});
+  const children = group.getChildren();
+  for (let i = 0; i < count; i++) {
+    const object = number ? scene.add.text(0,0,"",{
+      fontFamily:"sans-serif",fontStyle:"bold",fontSize:DATA.feel.numbers.fontSize,color:"#3a2f2a",
+      stroke:"#fff",strokeThickness:3
+    }).setOrigin(0.5,1) : scene.add.image(0,0,"__WHITE");
+    group.add(object.setDepth(depth).setVisible(false).setActive(false));
+  }
+  return children;
+}
+
+
+  number(text,item) {
+    const damage = Math.round(item.damage);
+    if (text.damage !== damage) {
+      text.damage = damage;
+      text.setText(`−${damage}`);
+    }
+    const big = item.damage >= numberStyle.bigDamage;
+    if (text.bigDamage !== big) {
+      text.bigDamage = big;
+      text.setColor(big ? numberStyle.bigColor : "#3a2f2a");
+      text.setFontSize(big ? numberStyle.bigFontSize : DATA.feel.numbers.fontSize);
+    }
+    const age = Number.isFinite(item.hitAt) ? this.world.time-item.hitAt : DATA.feel.numbers.life-item.life;
+    const pop = clamp(age/numberStyle.popTime,0,1);
+    text.setPosition(item.x,item.y).setAlpha(item.life/DATA.feel.numbers.life)
+187:      this.dashWarning = label(this,652,208,"突進！",32,"#fff6e6",true).setOrigin(1,0)
+190:      this.warning = label(this,360,197,"警告：大焦げゴーレム王が近づいている！",28,"#fff6e6",true)
+192:      this.rush = label(this,360,252,"米粒ラッシュ！",26,"#fff6e6",true).setOrigin(0.5)
+223:      this.comment = label(this,33,1093,"",22,"#fff6e6",true)
+630:      const warning = H.fieldStateAt(world.field?.kilns,id,index)?.phase === "telegraph";
+872:    const dashWarning = world.phase === "playing" && status.boss &&
+/tmp/hz-i13-chrome.0UHE3S/:
+
+/tmp/hz-i13-chrome.uYp5cj/:
+ActorSafetyLists
+AmountExtractionHeuristicRegexes
+CaptchaProviders
+CertificateRevocation
+Crowd Deny
+Default
+Dictionaries
+5:  WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+
+exec
+/bin/bash -lc "python - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text()
+s=s.replace('const ink =', '''const hudStyle = DATA.hud;
+const show = DATA.show;
+const buildFade = 0.18;
+const ink =''')
+s=s.replace('ghostColor = 0xe8b282) {','ghostColor = 0xe8b282,ghostAlpha = 1) {').replace('fillStyle(ghostColor).','fillStyle(ghostColor,ghostAlpha).')
+s=s.replace('0xfff1dc);\\n}', '''0xfff1dc);
+  for (let tick = hudStyle.bossTicks; tick < 1; tick += hudStyle.bossTicks) {
+    graphics.fillStyle(ink,0.75).fillRect(70+580*tick-1,183,2,8);
+  }
+}''')
+s=s.replace('const glow = scene.add.image(x,0,\"glow-dot\")','const group = scene.add.container();\\n        const glow = scene.add.image(x,0,\"glow-dot\")')
+s=s.replace('rows[index].add([glow,frame,image,border,badge]);\\n        return {id,border,glow,badge};','''const pips = index === 1 ? scene.add.graphics() : null;
+        group.add([glow,frame,image,border,pips ?? badge]);
+        if (pips) badge.destroy();
+        rows[index].add(group);
+        return {id,border,glow,badge,pips,x,group};''')
+s=s.replace('const state = row === 0 ? world.enabled.get(icon.id) : null;', '''const state = row === 0 ? world.enabled.get(icon.id) : null;
+      const level = state?.level ?? world.passives.get(icon.id);''')
+s=s.replace('      icon.badge.setText("'`${state?.evolved && !build.showEmpty ? "進化 " : ""}Lv ${state?.level ?? world.passives.get(icon.id)}`);'"','''      if (icon.pips) {
+        if (icon.level === level) continue;
+        icon.level = level;
+        const diameter = hudStyle.pipSize, spacing = diameter+0.5;
+        const y = size/2-diameter/2-1;
+        icon.pips.clear().lineStyle(1,ink).fillStyle(cream);
+        for (let i = 0; i < level; i++) {
+          const x = icon.x+(i-(level-1)/2)*spacing;
+          icon.pips.fillCircle(x,y,diameter/2).strokeCircle(x,y,diameter/2);
+        }
+      } else {
+        icon.badge.setText("'`${state?.evolved && !build.showEmpty ? "進化 " : ""}Lv ${level}`);
+      }'"''')
+s=s.replace('this.mapBoss = this.add.circle(0,0,5,0xfa5464).setVisible(false);','''this.mapBoss = this.add.circle(0,0,6,0xfa5464).setStrokeStyle(1,cream).setVisible(false);
+      this.mapMidboss = this.add.circle(0,0,5,0xffa85c).setStrokeStyle(1,cream).setVisible(false);
+      this.mapPlayer = this.add.circle(0,0,4,0xffffff).setStrokeStyle(1,ink);
+      const {weight,strokeColor,strokeWidth} = hudStyle.numberStyle;
+      for (const number of gameplay.renderWorld.numbers) {
+        number.setFontStyle(String(weight)).setStroke(strokeColor,strokeWidth);
+      }''')
+s=s.replace('      this.levelEdge = this.add.graphics().setDepth(21);','''      this.levelEdge = this.add.graphics().setDepth(21);''') # indent preserved below
+s=s.replace('    this.levelEdge = this.add.graphics().setDepth(21);','''    this.levelEdge = this.add.graphics().setDepth(21);
+    this.discoveryEdge = this.add.graphics().setDepth(0);
+    this.discoveries = [
+      [show.evolutionBannerLife,label(this,22,10,\"\",19,\"#fff6e6\",true).setOrigin(0,0.5)],
+      [show.synergyFlashLife,label(this,W-22,10,\"\",19,\"#ffe3a6\",true).setOrigin(1,0.5)],
+      [show.calloutLife,label(this,30,0,\"\",19,\"#fff6e6\",true).setOrigin(0,0.5)],
+      [show.calloutLife,label(this,267,0,\"\",19,\"#fff6e6\",true).setOrigin(0,0.5)]
+    ].map(([life,text]) => ({
+      life,text:text.setStroke(\"#49362e\",3).setDepth(14).setVisible(false),queue:[],at:-Infinity
+    }));''')
+s=s.replace('    this.overlay.removeAll(true);','''    this.overlay.removeAll(true);
+    this.overlay.setAlpha(1);
+    this.buildTransition = null;''',1)
+s=s.replace('    this.resultText = this.resultStamp = this.stamp = null;','    this.resultText = this.resultStamp = this.stamp = this.resultIcons = null;')
+s=s.replace('      this.showBuildDetails(world);','''      this.showBuildDetails(world);
+      this.buildTransition = {at:this.frameTime,opening:true};''')
+s=s.replace('      syncBuild(this,build,world);\\n      const', '      syncBuild(this,build,world);\\n      const',1)
+s=s.replace('      const build = makeBuild(this,70,713,44,false);\\n      this.overlay.add(build.root);\\n      syncBuild(this,build,world);','''      const build = makeBuild(this,70,713,44,false);
+      this.overlay.add(build.root);
+      syncBuild(this,build,world);
+      this.resultIcons = build.icons.flat().map(({group}) => group.setVisible(false));''')
+s=s.replace('    this.mapLabel.setVisible("'!overview);'"','''    this.mapLabel.setVisible("'!overview);
+    this.mapPlayer.setVisible(!overview).setAlpha(world.visual.reduced ? 1 : 0.8+0.2*Math.cos(time*tau/1000));'"''')
+s=s.replace('fillStyle(0x76575a,0.86)','fillStyle(0x49343b,0.94)')
+s=s.replace('if ("'!enemy.active || enemy.type === "boss") continue;'"', 'if ("'!enemy.active || enemy.type === "boss" || enemy.type === "midboss") continue;'"')
+s=s.replace('    g.fillStyle(0xffffff).fillCircle(x+world.player.x*sx,y+world.player.y*sy,4);\\n    g.fillStyle(gold).fillCircle(x+world.player.x*sx,y+world.player.y*sy,3);','''    this.mappedMidboss = world.midboss;
+    if (world.midboss?.active) {
+      this.mapMidboss.setPosition(x+clamp(world.midboss.x,0,world.width)*sx,y+clamp(world.midboss.y,0,world.height)*sy);
+      dots++;
+    }
+    this.mapPlayer.setPosition(x+world.player.x*sx,y+world.player.y*sy);''')
+a=s.index('  sync(world,time,elapsed)')
+s=s[:a]+'''  syncDiscoveries(world,time,dashWarning) {
+    const [evolution,synergy,kiln,vent] = this.discoveries;
+    if (this.discoveryWorld "'!== world) {
+      this.discoveryWorld = world;
+      this.evolutionsSeen = new Set();
+      this.synergiesSeen = new Set();
+      this.kilnPhases = new Map();
+      this.kilnSeen = this.ventSeen = false;
+      for (const cue of this.discoveries) {
+        cue.queue.length = 0;
+        cue.at = -Infinity;
+      }
+    }
+    for (const [id,state] of world.enabled) {
+      if (!state.evolved || this.evolutionsSeen.has(id)) continue;
+      this.evolutionsSeen.add(id);
+      evolution.queue.push(`${DATA.evolutions[id].name} 進化！`);
+    }
+    for (const id of world.synergies) {
+      if (this.synergiesSeen.has(id)) continue;
+      this.synergiesSeen.add(id);
+      synergy.queue.push(DATA.synergies[id].name);
+    }
+    if (!this.kilnSeen && world.field) {
+      for (const [id,{phase}] of Object.entries(world.field.kilns)) {
+        // Eruption lasts one fixed step, so the render can first see the return to idle.
+        if (phase === "erupt" || (phase === "idle" && this.kilnPhases.get(id) === "telegraph")) {
+          this.kilnSeen = true;
+          kiln.queue.push("窯が噴火したよ！");
+          break;
+        }
+        this.kilnPhases.set(id,phase);
+      }
+    }
+    if (!this.ventSeen && world.field && Object.values(world.field.vents).some(
+      state => state.phase === "erupt" || state.spawned > 0
+    )) {
+      this.ventSeen = true;
+      vent.queue.push("星屑が吹き出したよ！");
+    }
+    const visible = this.build.root.visible;
+    const calloutY = this.buildButton.y+51;
+    kiln.text.setY(calloutY);
+    vent.text.setY(calloutY);
+    this.discoveryEdge.clear();
+    for (const cue of this.discoveries) {
+      if (visible && cue.queue.length && time-cue.at >= cue.life*1000) {
+        cue.text.setText(cue.queue.shift());
+        cue.at = time;
+      }
+      const progress = (time-cue.at)/(cue.life*1000);
+      cue.text.setVisible(visible && progress < 1).setAlpha(clamp((1-progress)*4,0,1));
+      if (cue.text.visible && !world.visual.reduced && !dashWarning) {
+        const alpha = cue === evolution ? 0.18 : cue === synergy ? 0.24 : 0;
+        if (alpha) {
+          this.discoveryEdge.lineStyle(8,0xffd700,alpha*(1-progress)).strokeRect(0,0,W,V);
+        }
+      }
+    }
+  }
+
+'"'''+s[a:]
+s=s.replace('      this.holdsResult = holdsResult;','''      const closingBuild = this.shownBuildDetails && "'!this.gameplay.buildDetails &&
+        this.shownWorld === world && world.phase === "playing" && !holdsResult;
+      this.holdsResult = holdsResult;'"''')
+s=s.replace('      this.phase(world);','''      if (closingBuild) {
+        const close = this.buttons.get(\"build-close\");
+        close.enabled = false;
+        close.background.disableInteractive();
+        this.buildTransition = {at:time,opening:false,alpha:this.overlay.alpha};
+      } else {
+        this.phase(world);
+      }''')
+s=s.replace('    const {visual,player} = world;','''    if (this.buildTransition) {
+      const {at,opening,alpha} = this.buildTransition;
+      const progress = world.visual.reduced ? 1 : clamp((time-at)/(buildFade*1000),0,1);
+      this.overlay.setAlpha(opening ? progress : alpha*(1-progress));
+      if (progress === 1) {
+        this.buildTransition = null;
+        if ("'!opening) this.phase(world);
+      }
+    }
+    const {visual,player} = world;'"''')
+s=s.replace('      this.displayXp = visual.displayXp;','''      this.displayXp = visual.displayXp;
+      this.hpWorld = world;
+      this.hpGhost = this.previousHp = player.hp;
+      this.healAt = -Infinity;''')
+s=s.replace('    if (this.hpWorld "'!== world || player.hp === 0) {'"\\n      this.hpWorld = world;\\n      this.hpGhost = player.hp;\\n    }\\n    this.hpGhost = Math.max(player.hp,this.hpGhost+(player.hp-this.hpGhost)*P.hpFollow/3);','''    if (player.hp > this.previousHp) {
+      this.healAt = time;
+      this.hpGhost = player.hp;
+    } else {
+      this.hpGhost = Math.max(player.hp,this.hpGhost-player.maxHp*hudStyle.ghostFollow*elapsed);
+    }
+    this.previousHp = player.hp;
+    const healing = time-this.healAt < hudStyle.healFlashLife*1000;''')
+s=s.replace('visual.hpFlash > 0 && "'!visual.reduced ? 0xffefe3 : 0xc45c72,clamp(this.hpGhost/player.maxHp,0,1));'"','''visual.hpFlash > 0 && "'!visual.reduced ? 0xffefe3 : 0xc45c72,
+      clamp(this.hpGhost/player.maxHp,0,1),hudStyle.ghostColor,hudStyle.ghostAlpha);
+    if (healing && !visual.reduced) {
+      this.bars.lineStyle(2,0x86db78).strokeRoundedRect(108,69,306,16,8);
+      this.bars.fillStyle(0x86db78,0.45).fillRect(110,71,302*clamp(this.displayHp/player.maxHp,0,1),12);
+    }'"''')
+s=s.replace('    const evolved = Array.from(world.enabled.values()).some', '''    if (fraction >= 1-hudStyle.xpShineAt && "'!visual.reduced) {
+      const width = 223*this.displayXp;
+      const scan = (time%1000)/1000*(width+12)-12;
+      const left = Math.max(0,scan), right = Math.min(width,scan+12);
+      if (right > left) this.bars.fillStyle(0xffffff,0.45).fillRect(332+left,108,right-left,7);
+    }
+    const evolved = Array.from(world.enabled.values()).some'"''')
+s=s.replace('    this.syncRunPresentation(world,time,status.warning);','''    this.syncRunPresentation(world,time,status.warning);
+    this.syncDiscoveries(world,time,dashWarning);''')
+s=s.replace('    this.demoPanel?.sync(world,time);','''    this.mapMidboss.setVisible("'!this.gameplay.renderWorld.overview && Boolean(world.midboss?.active && this.mappedMidboss === world.midboss));
+    this.demoPanel?.sync(world,time);'"''')
+s=s.replace('      const progress = clamp(this.resultAge/bookend.countUpSeconds,0,1);','''      this.resultIcons.forEach((icon,index) => {
+        icon.setVisible(visual.reduced || this.resultAge >= index*show.resultsRevealStep);
+      });
+      const progress = clamp(this.resultAge/bookend.countUpSeconds,0,1);''')
+p.write_text(s)
+PY
+node --check js/scenes/UIScene.js
+git diff --check
+find / -iname '*chrome' -type f 2>/dev/null | head -15
+rg -n 'comment|report' js/main.js | head" in /home/hatch/workspace/hz-i13-integ
+exec
+/bin/bash -lc "ls ~/.cache/ms-playwright/*/*/chrome /opt/*/*chrome* 2>/dev/null
+git diff --stat
+sed -n '550,581p' js/scenes/UIScene.js
+which python3" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+/home/hatch/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome
+/opt/meta-chromium/chrome
+/opt/meta-chromium/chrome_100_percent.pak
+/opt/meta-chromium/chrome_200_percent.pak
+/opt/meta-chromium/chrome_crashpad_handler
+        }
+        top += height+14;
+      });
+    } else if (phase === "build-details") {
+      this.showBuildDetails(world);
+    } else if (phase === "clear" || phase === "defeat") {
+      this.panel(645,594);
+      const endless = world.mode === "endless";
+      this.centered(417,endless ? "エンドレス 結果" : phase === "clear" ? "工房防衛クリア！" :
+        "ゲームオーバー",43,"#513326",true);
+      const rank = endless ? (world.endlessPassed300 ? `${DATA.difficulty.duration}秒突破！` : "次はもっと遠くへ！")
+        : world.bossDefeated ? "工房防衛成功！" : phase === "clear" ? "守りきった！" : "次は守る！";
+      this.rank = this.centered(483,rank,38,"#a53e50",true)
+        .setStroke("#e4ba85",4).setPadding(10).setRotation(-0.09);
+      this.resultText = this.centered(548,"",30);
+      this.centered(596,H.bossResult(world),24,"#8e3f52",true);
+      this.centered(641,!endless && world.bossDefeated ? "先輩、王さままで追い返せましたっ！" : world.line,24);
+      const build = makeBuild(this,70,713,44,false);
+      this.overlay.add(build.root);
+      syncBuild(this,build,world);
+      this.showStamp(world);
+      if (!this.gameplay.selftest) {
+        button(this,this.overlay,"retry",220,869,270,72,"もう一回！",() => this.gameplay.begin());
+        if (!this.gameplay.demo) button(this,this.overlay,"return-title",500,869,250,72,"タイトルへ",
+          () => this.gameplay.showTitle());
+      }
+    }
+  }
+
+  showBuildDetails(world) {
+    const stats = H.effectiveStats(world);
+    this.panel(640,830);
+/usr/bin/python3
+
+ succeeded in 26403ms:
+/bin/bash: line 1: python: command not found
+/home/hatch/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome
+/opt/meta-chromium/chrome
+37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text()
+def r(a,b):
+ global s
+ assert a in s,a
+ s=s.replace(a,b)
+r('const ink =','const hudStyle = DATA.hud;\\nconst show = DATA.show;\\nconst buildFade = 0.18;\\nconst ink =')
+r('ghostColor = 0xe8b282) {','ghostColor = 0xe8b282,ghostAlpha = 1) {')
+r('fillStyle(ghostColor).','fillStyle(ghostColor,ghostAlpha).')
+r('0xfff1dc);\\n}', '''0xfff1dc);
+  for (let tick = hudStyle.bossTicks; tick < 1; tick += hudStyle.bossTicks) {
+    graphics.fillStyle(ink,0.75).fillRect(70+580*tick-1,183,2,8);
+  }
+}''')
+r('const badge = label(scene,x+size/2,size/2,\"\",size === 54 ? 18 : 12,\"#fff6e6\",true)','const badge = index === 1 ? scene.add.graphics() : label(scene,x+size/2,size/2,\"\",size === 54 ? 18 : 12,\"#fff6e6\",true)')
+r('rows[index].add([glow,frame,image,border,badge]);\\n        return {id,border,glow,badge};','''const group = scene.add.container(0,0,[glow,frame,image,border,badge]);
+        rows[index].add(group);
+        return {id,border,glow,badge,x,group};''')
+r('      icon.badge.setText("'`${state?.evolved && !build.showEmpty ? "進化 " : ""}Lv ${state?.level ?? world.passives.get(icon.id)}`);'"','''      if (row === 0) {
+        icon.badge.setText("'`${state.evolved && !build.showEmpty ? "進化 " : ""}Lv ${state.level}`);
+      } else {
+        const level = world.passives.get(icon.id);
+        if (icon.level === level) continue;
+        icon.level = level;
+        const diameter = hudStyle.pipSize, spacing = diameter+0.5;
+        const y = size/2-diameter/2-1;
+        icon.badge.clear().lineStyle(1,ink).fillStyle(cream);
+        for (let i = 0; i < level; i++) {
+          const x = icon.x+(i-(level-1)/2)*spacing;
+          icon.badge.fillCircle(x,y,diameter/2).strokeCircle(x,y,diameter/2);
+        }
+      }'"''')
+r('this.mapBoss = this.add.circle(0,0,5,0xfa5464).setVisible(false);','''this.mapBoss = this.add.circle(0,0,6,0xfa5464).setStrokeStyle(1,cream).setVisible(false);
+      this.mapMidboss = this.add.circle(0,0,5,0xffa85c).setStrokeStyle(1,cream).setVisible(false);
+      this.mapPlayer = this.add.circle(0,0,4,0xffffff).setStrokeStyle(1,ink);
+      const {weight,strokeColor,strokeWidth} = hudStyle.numberStyle;
+      for (const number of gameplay.renderWorld.numbers) {
+        number.setFontStyle(String(weight)).setStroke(strokeColor,strokeWidth);
+      }''')
+r('    this.mapLabel.setVisible("'!overview);'"','''    this.mapLabel.setVisible("'!overview);
+    this.mapPlayer.setVisible(!overview).setAlpha(world.visual.reduced ? 1 : 0.8+0.2*Math.cos(time*tau/1000));'"''')
+r('fillStyle(0x76575a,0.86)','fillStyle(0x49343b,0.94)')
+r('if ("'!enemy.active || enemy.type === "boss") continue;'"', 'if ("'!enemy.active || enemy.type === "boss" || enemy.type === "midboss") continue;'"')
+r('    g.fillStyle(0xffffff).fillCircle(x+world.player.x*sx,y+world.player.y*sy,4);\\n    g.fillStyle(gold).fillCircle(x+world.player.x*sx,y+world.player.y*sy,3);','''    this.mappedMidboss = world.midboss;
+    if (world.midboss?.active) {
+      this.mapMidboss.setPosition(x+clamp(world.midboss.x,0,world.width)*sx,y+clamp(world.midboss.y,0,world.height)*sy);
+      dots++;
+    }
+    this.mapPlayer.setPosition(x+world.player.x*sx,y+world.player.y*sy);''')
+r('    this.demoPanel?.sync(world,time);','''    this.mapMidboss.setVisible("'!this.gameplay.renderWorld.overview && Boolean(world.midboss?.active && this.mappedMidboss === world.midboss));
+    this.demoPanel?.sync(world,time);'"''')
+r('      this.displayXp = visual.displayXp;','''      this.displayXp = visual.displayXp;
+      this.hpWorld = world;
+      this.hpGhost = this.previousHp = player.hp;
+      this.healAt = -Infinity;''')
+r('    if (this.hpWorld "'!== world || player.hp === 0) {'"\\n      this.hpWorld = world;\\n      this.hpGhost = player.hp;\\n    }\\n    this.hpGhost = Math.max(player.hp,this.hpGhost+(player.hp-this.hpGhost)*P.hpFollow/3);','''    if (player.hp > this.previousHp) {
+      this.healAt = time;
+      this.hpGhost = player.hp;
+    } else {
+      this.hpGhost = Math.max(player.hp,this.hpGhost-player.maxHp*hudStyle.ghostFollow*elapsed);
+    }
+    this.previousHp = player.hp;''')
+r('visual.hpFlash > 0 && "'!visual.reduced ? 0xffefe3 : 0xc45c72,clamp(this.hpGhost/player.maxHp,0,1));'"','''visual.hpFlash > 0 && "'!visual.reduced ? 0xffefe3 : 0xc45c72,
+      clamp(this.hpGhost/player.maxHp,0,1),hudStyle.ghostColor,hudStyle.ghostAlpha);
+    if (time-this.healAt < hudStyle.healFlashLife*1000 && !visual.reduced) {
+      this.bars.lineStyle(2,0x86db78).strokeRoundedRect(108,69,306,16,8);
+      this.bars.fillStyle(0x86db78,0.45).fillRect(110,71,302*clamp(this.displayHp/player.maxHp,0,1),12);
+    }'"''')
+r('    const evolved = Array.from(world.enabled.values()).some', '''    if (fraction >= 1-hudStyle.xpShineAt && "'!visual.reduced) {
+      const width = 223*this.displayXp;
+      const scan = (time%1000)/1000*(width+12)-12;
+      const left = Math.max(0,scan), right = Math.min(width,scan+12);
+      if (right > left) this.bars.fillStyle(0xffffff,0.45).fillRect(332+left,108,right-left,7);
+    }
+    const evolved = Array.from(world.enabled.values()).some'"''')
+r('    this.overlay.removeAll(true);','''    this.overlay.removeAll(true);
+    this.overlay.setAlpha(1);
+    this.buildTransition = null;''')
+r('    this.resultText = this.resultStamp = this.stamp = null;','    this.resultText = this.resultStamp = this.stamp = this.resultIcons = null;')
+r('      this.showBuildDetails(world);','''      this.showBuildDetails(world);
+      this.buildTransition = {at:this.frameTime,opening:true};''')
+r('      this.showStamp(world);','''      this.resultIcons = build.icons.flat().map(({group}) => group.setVisible(false));
+      this.showStamp(world);''')
+r('      this.holdsResult = holdsResult;','''      const closingBuild = this.shownBuildDetails && "'!this.gameplay.buildDetails &&
+        this.shownWorld === world && world.phase === "playing" && !holdsResult;
+      this.holdsResult = holdsResult;'"''')
+r('      this.phase(world);\\n    }\\n    const {visual,player} = world;','''      if (closingBuild) {
+        const close = this.buttons.get(\"build-close\");
+        close.enabled = false;
+        close.background.disableInteractive();
+        this.buildTransition = {at:time,opening:false,alpha:this.overlay.alpha};
+      } else {
+        this.phase(world);
+      }
+    }
+    if (this.buildTransition) {
+      const {at,opening,alpha} = this.buildTransition;
+      const progress = world.visual.reduced ? 1 : clamp((time-at)/(buildFade*1000),0,1);
+      this.overlay.setAlpha(opening ? progress : alpha*(1-progress));
+      if (progress === 1) {
+        this.buildTransition = null;
+        if ("'!opening) this.phase(world);
+      }
+    }
+    const {visual,player} = world;'"''')
+r('      const progress = clamp(this.resultAge/bookend.countUpSeconds,0,1);','''      this.resultIcons.forEach((icon,index) => {
+        icon.setVisible(visual.reduced || this.resultAge >= index*show.resultsRevealStep);
+      });
+      const progress = clamp(this.resultAge/bookend.countUpSeconds,0,1);''')
+p.write_text(s)
+PY" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text()
+s=s.replace('    this.levelEdge = this.add.graphics().setDepth(21);','''    this.levelEdge = this.add.graphics().setDepth(21);
+    this.discoveryEdge = this.add.graphics();
+    this.discoveries = [
+      [show.evolutionBannerLife,22,11,0,\"#fff6e6\"],
+      [show.synergyFlashLife,W-22,11,1,\"#ffe3a6\"],
+      [show.calloutLife,30,0,0,\"#fff6e6\"],
+      [show.calloutLife,267,0,0,\"#fff6e6\"]
+    ].map(([life,x,y,anchor,color]) => ({
+      life,queue:[],at:-Infinity,
+      text:label(this,x,y,\"\",18,color,true).setOrigin(anchor,0.5)
+        .setStroke(\"#49362e\",3).setDepth(14).setVisible(false)
+    }));''')
+a=s.index('  sync(world,time,elapsed)')
+s=s[:a]+'''  syncDiscoveries(world,time,dashWarning) {
+    const [evolution,synergy,kiln,vent] = this.discoveries;
+    if (this.discoveryWorld "'!== world) {
+      this.discoveryWorld = world;
+      this.evolutionsSeen = new Set();
+      this.synergiesSeen = new Set();
+      this.kilnPhases = new Map();
+      this.kilnSeen = this.ventSeen = false;
+      for (const cue of this.discoveries) {
+        cue.queue.length = 0;
+        cue.at = -Infinity;
+      }
+    }
+    for (const [id,state] of world.enabled) {
+      if (!state.evolved || this.evolutionsSeen.has(id)) continue;
+      this.evolutionsSeen.add(id);
+      evolution.queue.push(`${DATA.evolutions[id].name} 進化！`);
+    }
+    for (const id of world.synergies) {
+      if (this.synergiesSeen.has(id)) continue;
+      this.synergiesSeen.add(id);
+      synergy.queue.push(DATA.synergies[id].name);
+    }
+    if (!this.kilnSeen && world.field) {
+      for (const [id,{phase}] of Object.entries(world.field.kilns)) {
+        // Eruption lasts one fixed step, so the render can first see the return to idle.
+        if (phase === "erupt" || (phase === "idle" && this.kilnPhases.get(id) === "telegraph")) {
+          this.kilnSeen = true;
+          kiln.queue.push("窯が噴火したよ！");
+          break;
+        }
+        this.kilnPhases.set(id,phase);
+      }
+    }
+    if (!this.ventSeen && world.field && Object.values(world.field.vents).some(
+      state => state.phase === "erupt" || state.spawned > 0
+    )) {
+      this.ventSeen = true;
+      vent.queue.push("星屑が吹き出したよ！");
+    }
+    const visible = this.build.root.visible;
+    const calloutY = this.buildButton.y+71;
+    kiln.text.setY(calloutY);
+    vent.text.setY(calloutY);
+    this.discoveryEdge.clear();
+    for (const cue of this.discoveries) {
+      if (visible && cue.queue.length && time-cue.at >= cue.life*1000) {
+        cue.text.setText(cue.queue.shift());
+        cue.at = time;
+      }
+      const progress = (time-cue.at)/(cue.life*1000);
+      cue.text.setVisible(visible && progress < 1).setAlpha(clamp((1-progress)*4,0,1));
+      if (cue.text.visible && !world.visual.reduced && !dashWarning) {
+        const alpha = cue === evolution ? 0.18 : cue === synergy ? 0.24 : 0;
+        if (alpha) {
+          this.discoveryEdge.lineStyle(8,0xffd700,alpha*(1-progress)).strokeRect(0,0,W,V);
+        }
+      }
+    }
+  }
+
+'"'''+s[a:]
+s=s.replace('    this.syncRunPresentation(world,time,status.warning);','''    this.syncRunPresentation(world,time,status.warning);
+    this.syncDiscoveries(world,time,dashWarning);''')
+p.write_text(s)
+PY
+node --check js/scenes/UIScene.js
+git diff --check
+sed \"s@/tmp/hz93-browser/selftest.png@/tmp/hud94-selftest.png@g\" /tmp/hz93-browser/self.cjs > /tmp/hz93-browser/hud94-self.cjs
+HZ93_CHROME=/opt/meta-chromium/chrome node /tmp/hz93-browser/hud94-self.cjs" in /home/hatch/workspace/hz-i13-integ
+ exited 1 in 935ms:
+browserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --no-sandbox --no-proxy-server --disable-webgl --user-data-dir=/tmp/playwright_chromiumdev_profile-jOF1tW --remote-debugging-pipe --no-startup-window
+<launched> pid=9090
+[pid=9090][err] [1207/164703.738039:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+Call log:
+[2m  - <launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --no-sandbox --no-proxy-server --disable-webgl --user-data-dir=/tmp/playwright_chromiumdev_profile-jOF1tW --remote-debugging-pipe --no-startup-window[22m
+[2m  - <launched> pid=9090[22m
+[2m  - [pid=9090][err] [1207/164703.738039:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup[22m
+[2m  - [pid=9090] <gracefully close start>[22m
+[2m  - [pid=9090] <kill>[22m
+[2m  - [pid=9090] <will force kill>[22m
+[2m  - [pid=9090] <process did exit: exitCode=13, signal=null>[22m
+[2m  - [pid=9090] starting temporary directories cleanup[22m
+[2m  - [pid=9090] finished temporary directories cleanup[22m
+[2m  - [pid=9090] <gracefully close end>[22m
+
+    at /tmp/hz93-browser/hud94-self.cjs:5:32
+    at Object.<anonymous> (/tmp/hz93-browser/hud94-self.cjs:23:3) {
+  log: [
+    '  - <launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --no-sandbox --no-proxy-server --disable-webgl --user-data-dir=/tmp/playwright_chromiumdev_profile-jOF1tW --remote-debugging-pipe --no-startup-window',
+    '  - <launched> pid=9090',
+    '  - [pid=9090][err] [1207/164703.738039:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup',
+    '  - [pid=9090] <gracefully close start>',
+    '  - [pid=9090] <kill>',
+    '  - [pid=9090] <will force kill>',
+    '  - [pid=9090] <process did exit: exitCode=13, signal=null>',
+    '  - [pid=9090] starting temporary directories cleanup',
+    '  - [pid=9090] finished temporary directories cleanup',
+    '  - [pid=9090] <gracefully close end>'
+  ]
+}
+
+codex
+HUD と演出を実装しました。窯の噴火状態は固定ステップ1回分なので、描画フレームが噴火をまたいだ場合は、同じ窯が予告から待機へ戻ったことでも検知します。これから実ブラウザでその経路と表示の重なりを確認します。
+exec
+/bin/bash -lc "rg -n 'demo-(kiln|vent|passive|boss)|evolve-|build-details|timeScale' js -g '*.js' | head -65
+sed -n '1,78p' js/main.js
+rg -n 'demo.*Field|world.field|overview' js/scenes/DemoPanel.js
+git diff --stat
+rg -n 'fontStyle' lib | cut -c 1-120 | head" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 19ms:
+js/selftest.js:662:        world.choices[0] === "evolve-orb" && active(world.dust).every(dust => dust.attracted),
+js/selftest.js:876:    pick(world,"evolve-senbei");
+js/selftest.js:959:    pick(vacuum,"evolve-vacuum");
+js/selftest.js:970:    pick(notes,"evolve-marimba");
+js/selftest.js:980:    pick(shield,"evolve-okaki");
+js/selftest.js:1010:    pick(world,"evolve-arare");
+js/selftest.js:1080:    pick(world,"evolve-arare");
+js/selftest.js:1105:    pick(world,"evolve-okaki");
+js/scenes/DemoPanel.js:101:        add(`evolve-${id}`,594,y,161,"進化を発動",() => this.fire(id,DATA.maxLevel,true),
+js/scenes/DemoPanel.js:331:    const passive = add("demo-passive-select",171,705,276,DATA.passives[passiveId()].name,() => {
+js/scenes/DemoPanel.js:335:    const level = add("demo-passive-level",389,705,134,`Lv ${this.passiveLevel}`,() => {
+js/scenes/DemoPanel.js:339:    add("demo-passive-grant",570,705,204,"指定 Lv まで付与",() => {
+js/scenes/DemoPanel.js:553:      if (evolved) this.grant(world,`evolve-${id}`);
+js/scenes/UIScene.js:252:      this.buildButton = button(this,buildHud,"build-details",261,1199,474,114,"",
+js/scenes/UIScene.js:534:    const phase = this.gameplay.buildDetails ? "build-details" : this.runBeat?.holdsResult ? "beat" : world.phase;
+js/scenes/UIScene.js:553:        const evolved = id.startsWith("evolve-"), kiwami = id.startsWith("kiwami-");
+js/scenes/UIScene.js:592:    } else if (phase === "build-details") {
+js/data.js:230:  selftest: {timeScale:60, maxStepsPerFrame:120, seed:20261205},
+js/simulation.js:449:  const frameRate = accelerated ? DATA.selftest.timeScale : 1;
+js/simulation.js:2284:const evolutionChoice = id => `evolve-${id}`;
+js/simulation.js:2356:  if (id.startsWith("evolve-")) {
+js/simulation.js:2357:    const state = world.enabled.get(id.slice("evolve-".length));
+js/simulation.js:2465:  const evolution = card.startsWith("evolve-");
+js/simulation.js:2613:  for (const id of world.choices) if (id.startsWith("evolve-")) return id;
+"use strict";
+
+{
+const H = Hoshikuzu;
+H.query = new URLSearchParams(location.search);
+H.presentationFlags ??= {anim:true};
+H.presentationFlags.cutin ??= true;
+const renderer = ["https:","http:"].includes(location.protocol) ? Phaser.AUTO : Phaser.CANVAS;
+const {WORLD} = H.DATA;
+document.documentElement.style.setProperty("--game-aspect",WORLD.viewWidth/WORLD.viewHeight);
+document.documentElement.style.setProperty("--tile-fraction",320/WORLD.viewWidth);
+const diagnostics = H.query.has("diagnostics");
+
+window.__hoshikuzuDebug = Object.freeze({
+  get state() {
+    const game = H.gameplay, world = game?.world, hud = game?.hud;
+    if (!hud || !world) return null;
+    return {
+      renderer:game.game.renderer?.type, mode:world.mode,
+      phase:world.phase,time:world.time,hp:world.player.hp,maxHp:world.player.maxHp,kills:world.kills,
+      level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
+      camera:{x:game.camera.scrollX,y:game.camera.scrollY,width:game.camera.width,height:game.camera.height},
+      world:{width:world.width,height:world.height},
+      scroll:{x:scrollX,y:scrollY,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},
+      hud:{
+        hp:Boolean(hud.hp?.visible),xp:Boolean(hud.bars?.visible),time:Boolean(hud.clock?.visible),
+        level:Boolean(hud.level?.visible),kills:Boolean(hud.kills?.visible),combo:Boolean(hud.combo?.visible),
+        face:Boolean(hud.face?.visible),mute:Boolean(hud.buttons.get("mute")?.group.visible),
+        minimap:Boolean(hud.minimap?.visible && hud.mapDraws),mapDots:hud.mapDots,mapDraws:hud.mapDraws,
+        boss:hud.boss?.visible,warning:hud.warning?.visible,rush:hud.rush?.visible
+      },
+      boss:world.boss?.active ? {hp:world.boss.hp,y:world.boss.y,ghost:world.visual.bossGhost} : null,
+      events:{rush:world.rushStartedAt,elite:world.eliteSpawnedAt,boss:world.bossSpawnedAt},
+      heals:world.heals.used,choices:[...(world.choices ?? [])],
+      weapons:Array.from(world.enabled,([id,state]) => ({id,level:state.level,evolved:state.evolved})),
+      shots:world.shots.items.filter(s => s.active).map(s => ({kind:s.kind,damage:s.damage,evolved:Boolean(s.evolution)})),
+      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+      fatal:H.errors.fatal
+    };
+  },
+  get field() {
+    const field = H.gameplay?.world?.field;
+    return field ? structuredClone(field) : null;
+  },
+  describeOffer(offer) {
+    const world = H.gameplay?.world;
+    return world ? H.describeOffer(world,offer) : null;
+  },
+  describeWeapon(id) {
+    const world = H.gameplay?.world;
+    return world ? H.describeWeapon(world,id) : null;
+  },
+  effectiveStats() {
+    const world = H.gameplay?.world;
+    return world ? H.effectiveStats(world) : null;
+  },
+  get count() { return H.errors.count; },
+  get entries() { return H.errors.entries.map(entry => ({...entry})); },
+  get data() { return JSON.parse(JSON.stringify(H.DATA)); },
+  button(id) {
+    const info = H.gameplay?.workshop?.buttons.get(id) ?? H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
+    if (!info?.enabled) return null;
+    for (let group = info.group; group; group = group.parentContainer) {
+      if (!group.visible) return null;
+    }
+    const canvas = H.gameplay.game.canvas.getBoundingClientRect();
+    return {x:canvas.left+info.x/WORLD.viewWidth*canvas.width,y:canvas.top+info.y/WORLD.viewHeight*canvas.height};
+  },
+  failFrame() { if (diagnostics) H.failNextFrame = true; },
+  grantXp() {
+    if (!diagnostics) return;
+    const world = H.gameplay.world;
+    if (world.phase === "playing" && world.game) world.xp += H.xpNeeded(world.level);
+  }
+});
+
+try {
+  if (H.errors.fatal) throw new Error("ゲームを読み込めませんでした。");
+31:      if (!this.expanded && this.gameplay.renderWorld.overview) {
+76:    if ((tab !== "field" || this.logOpen) && this.gameplay.renderWorld.overview) {
+307:        const world = this.world, states = world.field?.[id];
+318:    const overview = add("demo-overview",360,1110,288,view.overview ? "通常表示に戻す" : "レイアウト全景",() => {
+322:    if (view.overview) {
+323:      for (const child of [...group.list]) if (child !== overview.group) child.destroy();
+ js/scenes/UIScene.js | 180 ++++++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 163 insertions(+), 17 deletions(-)
+lib/phaser.min.js:1:!function(t,e){"object"==typeof exports&&"object"==typeof module?module.exports=e():"function"==type
+
+exec
+/bin/bash -lc 'HZ93_CHROME=$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-self.cjs" in /home/hatch/workspace/hz-i13-integ
+exec
+/bin/bash -lc "sed -n '296,320p;325,351p' js/scenes/DemoPanel.js
+rg -n 'DATA.evolutions|evolutions:|synergies:' js/data.js
+sed -n '155,185p' js/data.js
+rg -n 'function encounterStatus' js -A23
+rg -n 'visual.reduced|prefers-reduced' js/scenes/DemoPanel.js js/scenes/GameScene.js
+git status --short" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 528ms:
+        music.group.setAlpha(0.5);
+      }
+    }
+  }
+
+  openField(add,group) {
+    for (const [id,words] of [
+      ["kilns","窯を噴火させる"],
+      ["vents","噴出口を噴出させる"]
+    ]) {
+      add(`demo-${id}`,id === "kilns" ? 180 : 520,703,288,words,() => {
+        const world = this.world, states = world.field?.[id];
+        if (!states) {
+          this.feedback.setText("フィールドのシミュレーションを読み込んでいません");
+          return;
+        }
+        this.gameplay.sound?.start(false);
+        world.commands.push(() => H.triggerFieldTelegraphs(world,id));
+        this.feedback.setText(words+"！");
+      });
+    }
+    const view = this.gameplay.renderWorld;
+    const overview = add("demo-overview",360,1110,288,view.overview ? "通常表示に戻す" : "レイアウト全景",() => {
+      view.toggleOverview(this.world);
+      this.open("field");
+    }
+  }
+
+  openBuild(add) {
+    const passiveId = () => passiveIds[this.passiveIndex];
+    const kiwamiId = () => kiwamiIds[this.kiwamiIndex];
+    const passive = add("demo-passive-select",171,705,276,DATA.passives[passiveId()].name,() => {
+      this.passiveIndex = (this.passiveIndex+1)%passiveIds.length;
+      passive.name.setText(DATA.passives[passiveId()].name);
+    });
+    const level = add("demo-passive-level",389,705,134,`Lv ${this.passiveLevel}`,() => {
+      this.passiveLevel = this.passiveLevel%DATA.passives[passiveId()].max+1;
+      level.name.setText(`Lv ${this.passiveLevel}`);
+    });
+    add("demo-passive-grant",570,705,204,"指定 Lv まで付与",() => {
+      const world = this.world, id = passiveId(), targetLevel = this.passiveLevel;
+      this.gameplay.sound?.start(false);
+      world.commands.push(() => {
+        const current = world.passives.get(id) ?? 0;
+        if (!current && world.passives.size >= DATA.passives.slots) {
+          this.feedback.setText("パッシブ枠が満杯です");
+          return;
+        }
+        for (let n = current; n < targetLevel; n++) this.grant(world,id);
+        this.feedback.setText(`${DATA.passives[id].name} Lv ${world.passives.get(id)}`);
+      });
+    });
+125:  evolutions: {
+165:  synergies:{
+  },
+  kiwami:{
+    might:{name:"火力の極み",per:1.03},
+    speed:{name:"疾走の極み",per:1.02},
+    hp:{name:"頑健の極み",per:15},
+    magnet:{name:"吸引の極み",per:10},
+    xp:{name:"目利きの極み",per:1.03},
+    ult:{name:"奥義の極み",per:1.06}
+  },
+  endlessGrowth:{dustPerStep:50,mightPerStep:0.01},
+  synergies:{
+    drillFlame:{weapon:"senbei",passive:"might",level:5,name:"炎のドリル",
+      effect:"星煎餅ブーメランの投射数 +1、帰還ヒットのダメージ +50%",extraCount:1,returnDamageMul:1.5},
+    bigSuction:{weapon:"vacuum",passive:"magnet",level:5,name:"大吸引",
+      effect:"真空ドラムの範囲 +30、パルス時に星屑を自機へ最大120px引き寄せる",rangeAdd:30,dustPull:120},
+    noteEye:{weapon:"marimba",passive:"xp",level:5,name:"音色の目利き",
+      effect:"音符で撃破時、12%の確率で値1の星屑を追加",dropChance:0.12,dust:1},
+    ironWall:{weapon:"okaki",passive:"armor",level:5,name:"鉄壁の衛星",
+      effect:"衛星サイズ +25%、6秒に1回まで接触ダメージを無効化",sizeMul:1.25,guardInterval:6},
+    sonicArare:{weapon:"arare",passive:"speed",level:5,name:"音速あられ",
+      effect:"ミサイル速度 +35%、撃破時に50%ダメージの子弾が別の敵へ1回分裂",speedMul:1.35,childScale:0.5}
+  },
+  fountains:{
+    elite:{total:40,gems:[[5,4],[1,20]]},
+    midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+    boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
+  },
+  enemies: {
+    slime: {name:"焦げスライム", hp:18, speed:55, contact:8, dust:1, unlock:0, radius:15},
+    golem: {name:"煎餅ゴーレム", hp:140, speed:28, contact:16, dust:5, unlock:60, radius:23},
+    rice: {name:"米粒", hp:8, speed:105, contact:5, dust:1, unlock:120, radius:10},
+ M js/scenes/UIScene.js
+?? .prompts/94-hud-v14.md
+
+exec
+/bin/bash -lc "sed -n '16,75p' js/scenes/DemoPanel.js; sed -n '125,146p' js/data.js; rg -n 'function setPhase|function spawnBoss' js/simulation.js
+ls -l /tmp/hud94*" in /home/hatch/workspace/hz-i13-integ
+ exited 2 in 0ms:
+    this.logOpen = false;
+    this.selected = "weapons";
+    this.lastLogCount = -1;
+    this.passiveIndex = this.kiwamiIndex = 0;
+    this.passiveLevel = 1;
+    this.root = scene.add.container(0,0).setDepth(24);
+    this.tabs = scene.add.container(0,0);
+    this.content = scene.add.container(0,0);
+    this.log = scene.add.container(0,0).setVisible(false);
+    this.root.add([this.tabs,this.content,this.log]);
+    this.root.add(label(scene,30,155,"星煎餅工房の武器調整室",21,"#6e5037",true));
+    this.stats = label(scene,37,1208,"",19,"#fff6e6").setBackgroundColor("#4d372a").setPadding(7);
+    this.root.add(this.stats);
+    button(scene,this.tabs,"demo-toggle",91,1166,140,56,"操作を隠す",() => {
+      this.expanded = !this.expanded;
+      if (!this.expanded && this.gameplay.renderWorld.overview) {
+        this.gameplay.renderWorld.toggleOverview(this.world,false);
+        this.open(this.selected);
+      }
+      this.content.setVisible(this.expanded);
+      for (const [id,info] of scene.buttons) {
+        if (id.startsWith("tab-")) this.show(info,this.expanded);
+      }
+      scene.buttons.get("demo-toggle").name.setText(this.expanded ? "操作を隠す" : "操作を表示");
+    },{size:18});
+    for (const [i,id,title] of [[0,"weapons","武器"],[1,"events","イベント"],[2,"effects","演出"],[3,"v9","奥義"],[4,"build","ビルド"],[5,"field","地形"],[6,"show","時間帯"]]) {
+      button(scene,this.tabs,`tab-${id}`,189+i*62,1166,60,56,title,() => this.open(id),{size:17});
+    }
+    button(scene,this.tabs,"demo-log",669,1166,94,56,"デバッグログ",() => {
+      this.logOpen = !this.logOpen;
+      this.log.setVisible(this.logOpen);
+      this.open(this.selected);
+      if (this.scene.report) this.scene.report.setVisible(false);
+    },{size:15});
+    this.log.add(scene.add.rectangle(360,728,680,822,0x403028,0.98).setStrokeStyle(2,0xd9a441));
+    this.logText = label(scene,32,330,"",17,"#fff6e6").setLineSpacing(6);
+    this.log.add(this.logText);
+    if (scene.gameplay.selftest) button(scene,this.tabs,"demo-test",106,320,156,49,"自己検証",() => {
+      scene.report.setVisible(!scene.report.visible);
+    },{size:19});
+    this.open("weapons");
+  }
+
+  get world() { return this.gameplay.world; }
+
+  show(info,visible) {
+    info.enabled = visible;
+    info.group.setVisible(visible);
+    if (visible) info.background.setInteractive({useHandCursor:true});
+    else info.background.disableInteractive();
+  }
+
+  addAt(x,y) {
+    const type = this.enemyIds[this.enemyIndex];
+    this.world.commands.push(() => H.addDummy(this.world,type,x,y));
+  }
+
+  open(tab) {
+    const scene = this.scene, group = this.content;
+    this.selected = tab;
+  evolutions: {
+    senbei:{name:"巨大星煎餅ドリル", damage:34, sizeScale:1.8, returnScale:1.35, color:"#b97823"},
+    vacuum:{name:"真空ドラム・改", damage:26, range:150, secondDelay:0.25, secondScale:0.6, color:"#698448"},
+    marimba:{name:"マリンバ・ラプソディ", damage:19, extraCount:2, turnRate:3.5, color:"#8656a0"},
+    orb:{name:"星屑コンステレーション", damage:25, count:6, range:84, color:"#445fa4"},
+    laser:{name:"ツイン・カリカリビーム", damage:48, count:2, color:"#b75066"},
+    sugar:{name:"粉糖ブリザード", damage:11, spread:Math.PI/2, range:120,
+      slowScale:0.7, slowLife:1, color:"#428580"},
+    arare:{name:"あられバラージ",extraCount:3,turnRate:4.2,blastRadius:46,blastScale:0.5,color:"#b97823"},
+    okaki:{name:"おかき大艦隊",count:5,range:92,size:32,knockback:120,color:"#445fa4"}
+  },
+  v4: {bossEntry:1.5, entryClearance:76, crowWarning:0.5, burstLife:0.3, burstCapacity:40, levelupLife:0.6},
+  weapons: {
+    senbei: {name:"星煎餅ブーメラン", damage:12, interval:1.1, maxCount:3},
+    vacuum: {name:"真空ドラム", damage:10, interval:2.6, range:110},
+    marimba: {name:"液体金属マリンバ", damage:7, interval:0.45},
+    orb: {name:"星屑オーブ", damage:9, spin:2.4, range:64, maxCount:4},
+    laser: {name:"焼きたてレーザー", damage:22, interval:2.2, visibleFor:0.25},
+    sugar: {name:"粉糖スプレー", damage:4, interval:0.2, range:90, spread:Math.PI/3},
+    arare:{name:"あられミサイル",damage:14,interval:1.6,count:2,levelsPerExtra:2,speed:420,turnRate:3.2,life:2.2},
+    okaki:{name:"おかき衛星",damage:10,count:2,extraCountLevel:4,range:78,spin:2,size:26,hitInterval:0.35,knockback:60}
+  },
+1893:function setPhase(world, phase) {
+1985:function spawnBoss(world, options) {
+ls: cannot access '/tmp/hud94*': No such file or directory
+
+ succeeded in 15514ms:
+{"selftest":112,"report":"シード 20261205 ／ 自動プレイ 完走\n生存 300.0秒 ／ 撃破 166体 ／ Lv 16 ／ ヒットストップ 0.00秒\nボス出現 240.0秒\n不変条件 112/112 PASS\n致命的エラーなし ／ 非致命的ログ 1件"}
+
+exec
+/bin/bash -lc "cat > /tmp/hz93-browser/hud94-demo.cjs <<'EOF'
+const { chromium }=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.HZ93_CHROME,args:['--no-sandbox','--enable-unsafe-swiftshader']});
+ try {
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  const errors=[], responseSizes=new Map();
+  page.on('pageerror',e=>errors.push(String(e)));
+  await page.route('http://127.0.0.1:8765/**',route=>{
+   const file='.'+new URL(route.request().url()).pathname;
+   if(fs.existsSync(file)) responseSizes.set(file,fs.statSync(file).size);
+   return route.fulfill({path:file});
+  });
+  const click=async id=>{
+    const point=await page.evaluate(id=>window.__hoshikuzuDebug.button(id),id);
+    assert.ok(point,id);
+    await page.mouse.click(point.x,point.y);
+  };
+  await page.goto('http://127.0.0.1:8765/index.html?demo&lockQualityLevel0');
+  await page.waitForFunction(()=>window.__hoshikuzuDebug?.state?.hud || Hoshikuzu.errors.fatal);
+  assert.equal(await page.evaluate(()=>Hoshikuzu.errors.fatal),false);
+  await click('evolve-senbei');
+  await page.waitForFunction(()=>Hoshikuzu.gameplay.hud.discoveries[0].text.visible);
+  await click('tab-build');
+  for(let i=0;i<4;i++) await click('demo-passive-level');
+  await click('demo-passive-grant');
+  await page.waitForFunction(()=>Hoshikuzu.gameplay.hud.discoveries[1].text.visible);
+  await page.screenshot({path:'/tmp/hud94-discovery.png'});
+  for(const id of ['vacuum','marimba','orb','laser','sugar','arare','okaki']) await click('evolve-'+id).catch(async()=>{await click('tab-weapons');await click('evolve-'+id)});
+  await click('tab-field');
+  await click('demo-kilns');
+  await click('demo-vents');
+  await page.waitForFunction(()=>Hoshikuzu.gameplay.renderWorld.obstacles.some(v=>v.warning?.visible));
+  await page.waitForFunction(()=>Hoshikuzu.gameplay.hud.discoveries.slice(2).every(c=>c.text.visible));
+  await page.screenshot({path:'/tmp/hud94-field.png'});
+  await click('demo-toggle');
+  await page.screenshot({path:'/tmp/hud94-full.png'});
+  await click('build-details');
+  await page.waitForFunction(()=>Hoshikuzu.gameplay.buildDetails && Hoshikuzu.gameplay.hud.overlay.alpha===1);
+  await page.screenshot({path:'/tmp/hud94-build.png'});
+  await click('build-close');
+  await page.waitForFunction(()=>"'!Hoshikuzu.gameplay.buildDetails && !Hoshikuzu.gameplay.hud.overlay.visible);
+  const state=await page.evaluate(()=>{
+   const h=Hoshikuzu, {world:w,hud,renderWorld:v}=h.gameplay;
+   return {weapons:w.enabled.size,passive:hud.build.icons[1][0].level,seen:[hud.evolutionsSeen.size,hud.synergiesSeen.size,hud.kilnSeen,hud.ventSeen],styles:[v.numbers[0].style.fontStyle,v.numbers[0].style.stroke,v.numbers[0].style.strokeThickness],renderer:h.game.renderer.type,entries:window.__hoshikuzuDebug.entries};
+  });
+  assert.deepEqual(state.styles,['"'700','#3a2410',3]);
+  assert.equal(state.weapons,8);
+  assert.equal(state.passive,5);
+  assert.deepEqual(state.seen,[8,1,true,true]);
+  assert.deepEqual(state.entries,[]);
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({state,requestedBytes:[...responseSizes.values()].reduce((a,b)=>a+b,0)}));
+ } finally {await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
+EOF
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-demo.cjs" in /home/hatch/workspace/hz-i13-integ
+exec
+/bin/bash -lc "rg -n 'hpFollow|xpGlow|xpFollow' js/data.js js/simulation.js
+sed -n '680,698p' js/scenes/UIScene.js; git diff --check" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 9ms:
+js/data.js:19:    hpFollow:0.08, hpFlash:0.12, xpFollow:0.18, xpGlow:0.9,
+    } else if (time < this.nextMap && this.mappedWorld === world) return;
+    this.mappedWorld = world;
+    this.nextMap = time+mapInterval;
+    const g = this.minimap.clear();
+    const sx = size/world.width, sy = size/world.height;
+    g.lineStyle(1,0xffedc2,0.55).strokeRect(x+world.view.x*sx,y+world.view.y*sy,world.view.width*sx,world.view.height*sy);
+    g.fillStyle(0xb59272);
+    let dots = 0;
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active || enemy.type === "boss" || enemy.type === "midboss") continue;
+      g.fillCircle(x+clamp(enemy.x,0,world.width)*sx,y+clamp(enemy.y,0,world.height)*sy,2);
+      dots++;
+    }
+    this.mappedBoss = world.boss;
+    if (this.mappedBoss?.active) {
+      this.mapBoss.setPosition(x+clamp(world.boss.x,0,world.width)*sx,y+clamp(world.boss.y,0,world.height)*sy);
+      dots++;
+    }
+    this.mappedMidboss = world.midboss;
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text().replace('this.overlay.setAlpha(opening ? progress : alpha*(1-progress));','this.overlay.setAlpha(opening ? Math.max(0.05,progress) : alpha*(1-progress));').replace('this.hpGhost = Math.max(player.hp,this.hpGhost-player.maxHp*hudStyle.ghostFollow*elapsed);','this.hpGhost = player.hp+(this.hpGhost-player.hp)*Math.exp(-hudStyle.ghostFollow*elapsed);')
+p.write_text(s)
+PY
+ls -l /tmp/hud94*" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 104ms:
+-rw-rw---- 1 root root 333491 Dec  7 16:47 /tmp/hud94-selftest.png
+
+exec
+/bin/bash -lc "rg -n 'passiveIds|sync\\(world' js/scenes/DemoPanel.js; sed -n '535,570p' js/scenes/DemoPanel.js; sed -n '2348,2384p' js/simulation.js
+ls -l /tmp/hud94*" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+6:const passiveIds = Object.keys(DATA.passives).filter(id => DATA.passives[id].max);
+329:    const passiveId = () => passiveIds[this.passiveIndex];
+332:      this.passiveIndex = (this.passiveIndex+1)%passiveIds.length;
+562:  sync(world,time) {
+      world.ult.charge = world.ult.max;
+    });
+    this.gameplay.sound?.start(false);
+    this.feedback.setText(DATA.ultimates[id].name);
+  }
+
+  fire(id,level,evolved) {
+    const world = this.world, weapon = DATA.weapons[id], evolution = DATA.evolutions[id];
+    world.commands.push(() => {
+      if (world.enabled.has(id) && world.enabled.get(id).evolved !== evolved) {
+        for (const shot of world.shots.items) {
+          if (shot.active && shot.kind === id) world.shots.release(shot);
+        }
+        if (id === "vacuum") world.secondWaves.clear();
+      }
+      const state = world.weaponStates?.[id] ?? {};
+      Object.assign(state,{level,evolved:false,next:world.time+(weapon.interval ?? Infinity)});
+      world.enabled.set(id,state);
+      if (evolved) this.grant(world,`evolve-${id}`);
+      H.fire(world,id,level,evolved);
+      state.next = world.time+(weapon.interval ?? Infinity);
+    });
+    this.gameplay.sound?.start(false);
+    this.feedback.setText(evolved ? `${evolution.name} 発動！` :
+      `${weapon.name} Lv ${level} 発動！ ダメージ ${H.damageAt(weapon,level)}`);
+  }
+
+  sync(world,time) {
+    if (this.selected === "build" && !this.logOpen && this.expanded) {
+      this.resonance.setText(world.mode === "endless" ? `共鳴 ${world.resonanceSteps} 段` : "共鳴はエンドレス専用");
+      this.synergyStatus.setText(Object.entries(DATA.synergies).map(([id,config]) => {
+        const evolved = world.enabled.get(config.weapon)?.evolved;
+        const level = world.passives.get(config.passive) ?? 0;
+        return `${config.name} ／ 進化 ${evolved ? "済" : "未"} × ${DATA.passives[config.passive].name} ${level}/${config.level}${world.synergies.has(id) ? "  発動中" : ""}`;
+      }));
+    }
+  world.levelup.life = DATA.v4.levelupLife;
+  attractDust(world);
+  world.soundEvents.add("level");
+  setPhase(world,"upgrade");
+}
+
+function chooseUpgrade(world, id) {
+  if (world.phase !== "upgrade" || !world.choices.includes(id)) return;
+  if (id.startsWith("evolve-")) {
+    const state = world.enabled.get(id.slice("evolve-".length));
+    if (!canEvolve(state)) return;
+    state.evolved = true;
+    state.next = world.time;
+  } else if (DATA.weapons[id]) {
+    const level = (world.enabled.get(id)?.level ?? 0)+1;
+    const state = world.weaponStates[id];
+    state.level = level;
+    state.next = world.time;
+    state.evolved = false;
+    world.enabled.set(id,state);
+  } else {
+    const [levels,key] = id.startsWith("kiwami-") ? [world.kiwami,id.slice(7)] : [world.passives,id];
+    levels.set(key,(levels.get(key) ?? 0)+1);
+    recalculatePlayer(world);
+  }
+  for (const [key,synergy] of Object.entries(DATA.synergies)) {
+    if (world.synergies.has(key) || !hasSynergy(world,synergy)) continue;
+    world.synergies.add(key);
+    world.synergyEvents.push(key);
+    world.soundEvents.add("synergy");
+  }
+  world.choices.length = 0;
+  if (world.draftPending > 0 && --world.draftPending > 0) {
+    offerUpgrade(world);
+    return;
+  }
+  setPhase(world,"playing");
+-rw-rw---- 1 root root 200119 Dec  7 16:48 /tmp/hud94-discovery.png
+-rw-rw---- 1 root root 333491 Dec  7 16:47 /tmp/hud94-selftest.png
+
+exec
+/bin/bash -lc "sed -i \"s/'--enable-unsafe-swiftshader'/'--disable-webgl'/; /await click('tab-field');/a\\  console.log('field setup');\\n\" /tmp/hz93-browser/hud94-demo.cjs
+sed -i \"/await click('demo-vents');/a\\  console.log(await page.evaluate(()=>({world:Hoshikuzu.gameplay.world.time,field:Hoshikuzu.gameplay.world.field,entries:window.__hoshikuzuDebug.entries})).then(s=>({time:s.world,kilns:s.field.kilns,vents:s.field.vents,entries:s.entries})));\" /tmp/hz93-browser/hud94-demo.cjs
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-demo.cjs" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 15431ms:
+field setup
+{
+  time: 3.3166666666666598,
+  kilns: {
+    kiln1: { phase: 'telegraph', timer: 1.8500000000000005 },
+    kiln2: { phase: 'telegraph', timer: 1.8500000000000005 },
+    kiln3: { phase: 'telegraph', timer: 1.8500000000000005 }
+  },
+  vents: {
+    vent1: { phase: 'telegraph', timer: 1.416666666666667, spawned: 0 },
+    vent2: { phase: 'telegraph', timer: 1.416666666666667, spawned: 0 },
+    vent3: { phase: 'telegraph', timer: 1.416666666666667, spawned: 0 }
+  },
+  entries: []
+}
+{"state":{"weapons":8,"passive":5,"seen":[8,1,true,true],"styles":["700","#3a2410",3],"renderer":1,"entries":[]},"requestedBytes":2715331}
+
+ succeeded in 60081ms:
+{"state":{"weapons":8,"passive":5,"seen":[8,1,true,true],"styles":["700","#3a2410",3],"renderer":2,"entries":[]},"requestedBytes":2715316}
+
+exec
+/bin/bash -lc "ls -l /tmp/hud94*; rg -n 'warnings =|\\.warnings|gimmick' js/scenes/WorldView.js | tail -35
+sed -n '1985,2025p;1893,1905p' js/simulation.js
+rg -n 'new H.WorldView|this.world =|this.hud =' js/scenes/GameScene.js" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 16ms:
+-rw-rw---- 1 root root 163598 Dec  7 16:48 /tmp/hud94-build.png
+-rw-rw---- 1 root root 215177 Dec  7 16:48 /tmp/hud94-discovery.png
+-rw-rw---- 1 root root 199794 Dec  7 16:48 /tmp/hud94-field.png
+-rw-rw---- 1 root root 248256 Dec  7 16:48 /tmp/hud94-full.png
+-rw-rw---- 1 root root 333491 Dec  7 16:47 /tmp/hud94-selftest.png
+199:    this.warnings = scene.add.graphics().setDepth(9.5);
+433:        if (warning) ring(this.warnings,image.x,image.y,radius,0xe44235,pulse,4);
+437:          if (!world.visual.reduced) ring(this.warnings,image.x,image.y,radius*scale,0xff8753,1-progress,5);
+448:      if (active) ring(this.warnings,x,y,20,0xb88358,pulse,2);
+611:        this.warnings.lineStyle(2,0xb54e38,0.55).lineBetween(enemy.x,enemy.y,px,py);
+615:      ring(this.warnings,enemy.x,enemy.y,art.size*0.48,0xf16d38,0.85,2);
+1129:    this.warnings.clear();
+function setPhase(world, phase) {
+  world.phase = phase;
+  if (phase !== "playing") {
+    if (phase !== "upgrade") world.visual.slowRemaining = 0;
+    speak(world,phase);
+  }
+}
+
+function createGame(width, height, random, lineCounts, options) {
+  const world = createWorld(width,height,random,options);
+  Object.assign(world, {
+    game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
+    enabled:new Map(), choices:[], choiceVersion:0, upgradeCandidates:[], lineCounts:lineCounts ?? {}
+function spawnBoss(world, options) {
+  if (world.boss || (!options?.cycle && world.bossSpawnedAt !== null) || world.player.hp <= 0) return false;
+  const stats = DATA.enemies.boss;
+  const view = world.view;
+  const top = view?.y ?? 0;
+  const x = view ? view.x+view.width/2 : world.width/2;
+  const boss = addEnemy(world,"boss",x,top-stats.size,options);
+  if (boss) {
+    boss.entryFrom = boss.y;
+    boss.entryTo = top+stats.size/2+(view ? DATA.WORLD.bossHudClearance : DATA.v4.entryClearance);
+    boss.entryEnd = world.time+DATA.v4.bossEntry;
+    boss.entryLanded = false;
+    boss.nextDash = boss.entryEnd+stats.dashEvery;
+    boss.nextSummon = boss.entryEnd+stats.summonEvery;
+  }
+  if (!boss) return false;
+  world.boss = boss;
+  world.visual.happy = presentation.faceHappy;
+  world.visual.bossGhost = boss.hp;
+  world.visual.bossHistory.fill(boss.hp);
+  world.visual.bossHistoryIndex = 0;
+  world.bossSpawnedAt = world.time;
+  return boss;
+}
+
+function spawnMidboss(world, options) {
+  if (world.midboss || (!options?.cycle && world.midbossSpawnedAt !== null) || world.player.hp <= 0) return false;
+  const stats = DATA.enemies.midboss, view = world.view;
+  const top = view?.y ?? 0;
+  const x = view ? view.x+view.width/2 : world.width/2;
+  const enemy = addEnemy(world,"midboss",x,top-stats.size,options);
+  if (!enemy) return false;
+  enemy.entryFrom = enemy.y;
+  enemy.entryTo = top+stats.size/2+(view ? DATA.WORLD.bossHudClearance : DATA.v4.entryClearance);
+  enemy.entryEnd = world.time+stats.entry;
+  enemy.nextBurst = enemy.entryEnd+stats.burstEvery;
+  world.midboss = enemy;
+  world.midbossSpawnedAt = world.time;
+  speak(world,"midboss");
+  return enemy;
+}
+35:      this.world = this.newWorld();
+36:      this.renderWorld = new H.WorldView(this,this.world);
+84:    this.world = this.newWorld(mode);
+106:    this.world = this.newWorld();
+
+exec
+/bin/bash -lc "sed -n '600,621p' js/scenes/WorldView.js
+rg -n 'function fieldStateAt|function worldTo|charger.*warn|chargeWarn' js
+sed -n '674,712p' js/scenes/UIScene.js
+sed -n '750,782p' js/scenes/UIScene.js
+rg -n 'reduced:' js/simulation.js" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+      const dy = enemy.vx || enemy.vy ? enemy.vy : enemy.y-world.player.y;
+      const length = Math.hypot(dx,dy) || 1;
+      x += dx/length*flinch.distance*hit;
+      y += dy/length*flinch.distance*hit;
+    }
+    if (enemy.type === "spitter") {
+      const recoil = clamp(1-(world.time-enemy.lastShotAt)/flinch.life,0,1);
+      x -= enemy.lastShotVx/data.shotSpeed*flinch.distance*recoil;
+      y -= enemy.lastShotVy/data.shotSpeed*flinch.distance*recoil;
+      const {x:px,y:py} = world.player;
+      if (!enemy.dummy && enemy.fireTimer <= 0.3 && Math.hypot(px-enemy.x,py-enemy.y) <= data.fireRange) {
+        this.warnings.lineStyle(2,0xb54e38,0.55).lineBetween(enemy.x,enemy.y,px,py);
+      }
+    }
+    if (chargeBright || (bright && (dashWarning || burstWarning))) {
+      ring(this.warnings,enemy.x,enemy.y,art.size*0.48,0xf16d38,0.85,2);
+    }
+    display(image,this.texture(key),x,y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,scale,scale,frame);
+    if (this.whiteout && !flash && this.scene.textures.exists(pose+"-flash")) {
+      const overlay = this.frost[this.frostUsed++];
+      display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
+        0.28,angle,scale,scale,frame);
+    }
+    if (this.mapField.y !== y || !this.mappedWorld) {
+      this.mapField.setY(y);
+      this.mapBackground.clear().fillStyle(0x49343b,0.94).fillRoundedRect(x-8,y-32,size+16,size+40,12)
+        .lineStyle(2,0xd5a0ae).strokeRoundedRect(x-8,y-32,size+16,size+40,12);
+      this.mapLabel.setY(y-29);
+    } else if (time < this.nextMap && this.mappedWorld === world) return;
+    this.mappedWorld = world;
+    this.nextMap = time+mapInterval;
+    const g = this.minimap.clear();
+    const sx = size/world.width, sy = size/world.height;
+    g.lineStyle(1,0xffedc2,0.55).strokeRect(x+world.view.x*sx,y+world.view.y*sy,world.view.width*sx,world.view.height*sy);
+    g.fillStyle(0xb59272);
+    let dots = 0;
+    for (const enemy of world.enemies.items) {
+      if (!enemy.active || enemy.type === "boss" || enemy.type === "midboss") continue;
+      g.fillCircle(x+clamp(enemy.x,0,world.width)*sx,y+clamp(enemy.y,0,world.height)*sy,2);
+      dots++;
+    }
+    this.mappedBoss = world.boss;
+    if (this.mappedBoss?.active) {
+      this.mapBoss.setPosition(x+clamp(world.boss.x,0,world.width)*sx,y+clamp(world.boss.y,0,world.height)*sy);
+      dots++;
+    }
+    this.mappedMidboss = world.midboss;
+    if (world.midboss?.active) {
+      this.mapMidboss.setPosition(x+clamp(world.midboss.x,0,world.width)*sx,y+clamp(world.midboss.y,0,world.height)*sy);
+      dots++;
+    }
+    this.mapPlayer.setPosition(x+world.player.x*sx,y+world.player.y*sy);
+    this.mapDots = dots+1;
+    this.mapDraws = (this.mapDraws ?? 0)+1;
+  }
+
+  showCutin(key,words,time) {
+    if (!H.presentationFlags.cutin || !this.textures.exists(key)) return;
+    this.cutinImage.setTexture(key);
+    const width = W*P.cutin.widthRatio;
+    const height = width*this.cutinImage.height/this.cutinImage.width;
+        this.landed[id] = true;
+        sound?.play(new Set(["kill"]));
+        if (world.shakeEnabled !== false && !world.visual.reduced) {
+          const camera = this.gameplay.camera;
+          const cap = DATA.juice?.shake?.bossKill ?? intro.landShake;
+          const amplitude = Math.min(cap,Math.max(intro.landShake,world.shake > 0 ? world.shakeAmplitude : 0))/W;
+          if (!camera.shakeEffect.isRunning || camera.shakeEffect.intensity.x < amplitude) {
+            camera.shake(DATA.feel.shake.life*1000,amplitude,true);
+          }
+        }
+      }
+      const defeated = world[`${id}Defeated`];
+      if (!world[id] && defeated && (!this.defeatedBosses[id] || this.lastBosses[id]?.hp <= 0)) {
+        this.showCutin("cutin-triumph",`${DATA.enemies[id].name} 撃破！`,time);
+      }
+      this.lastBosses[id] = world[id];
+      this.defeatedBosses[id] = defeated;
+    }
+    this.syncBossIntro(time);
+    this.syncBossVitals(time);
+    const cast = world.ult.lastFired;
+    if (cast && this.lastCast !== cast) {
+      this.showCutin("cutin-attack",DATA.ultimates[cast.weapon].name,time);
+      sound?.playVoice("ult");
+      this.lastCast = cast;
+    }
+    const age = (time-this.cutinAt)/1000;
+    this.cutin.setVisible(H.presentationFlags.cutin && age < P.cutin.life);
+    if (this.cutin.visible) {
+      const progress = age/P.cutin.life;
+      const slide = Math.min(1,progress*5,(1-progress)*5);
+      this.cutin.setX(W-W*P.cutin.widthRatio*Phaser.Math.Easing.Cubic.Out(slide));
+    }
+127:      combo:0, lastKill:-Infinity, comboPop:0, showCombo:true, slowEnabled:true, reduced:false,
+
+exec
+/bin/bash -lc "cat > /tmp/hz93-browser/hud94-fixture.cjs <<'EOF'
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.HZ93_CHROME,args:['--no-sandbox','--disable-webgl']});
+ try {
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.route('http://127.0.0.1:8765/**',r=>r.fulfill({path:'.'+new URL(r.request().url()).pathname}));
+  await page.goto('http://127.0.0.1:8765/index.html?demo');
+  await page.waitForFunction(()=>window.__hoshikuzuDebug?.state?.hud);
+  const setup=await page.evaluate(()=>{
+   const h=Hoshikuzu, g=h.gameplay, w=g.world, ui=g.hud, d=h.DATA;
+   g.sys.pause();
+   const t=ui.frameTime+100;
+   const sync=(ms=0,delta=0)=>ui.sync(w,t+ms,delta);
+   w.player.hp=69.1;
+   w.xp=h.xpNeeded(w.level)-0.5;
+   sync(400,0.1);
+   const damage={hp:ui.hp.text,ghost:ui.hpGhost};
+   w.player.hp=74.1;
+   sync(450,0.05);
+   const heal=ui.healAt===t+450 && ui.hpGhost===w.player.hp;
+   for(const id of Object.keys(d.evolutions)) w.enabled.set(id,{level:5,evolved:true});
+   for(const id of ['might','speed','armor','magnet']) w.passives.set(id,5);
+   w.synergies.add('drillFlame');
+   const mid=h.spawnMidboss(w);
+   mid.entryEnd=w.time-1;
+   sync(500,0.05);
+   const midBar={visible:ui.midbossBar.visible,commands:ui.midbossBar.commandBuffer.length,dot:ui.mapMidboss.visible};
+   h.spawnBoss(w);
+   ui.startBossIntro('boss',t+510,false);
+   sync(760,0.1);
+   const bounds=o=>{
+     const rec=o.getBounds();
+     return {x:rec.x,y:rec.y,right:rec.right,bottom:rec.bottom};
+   };
+   const intro={visible:ui.introBanner.visible, name:bounds(ui.introName),subtitle:bounds(ui.introSubtitle)};
+   const cues=ui.discoveries.slice(0,2).map(c=>({text:c.text.text,visible:c.text.visible,...bounds(c.text)}));
+   const warn=h.DATA.field.kilnGimmick;
+   const kiln=Object.values(w.field.kilns)[0];
+   kiln.phase='telegraph'; kiln.timer=warn.telegraph;
+   g.renderWorld.render(w);
+   sync(780,0.02);
+   const warningVisible=g.renderWorld.obstacles.some(o=>o.warning?.visible);
+   kiln.phase='idle';
+   sync(800,0.02);
+   const kilnSeen=ui.kilnSeen && ui.discoveries[2].text.visible;
+   window.fixture={h,g,w,ui,sync};
+   return {damage,heal,midBar,intro,cues,warningVisible,kilnSeen};
+  });
+  assert.equal(setup.damage.hp,'HP 70/100');
+  assert.ok(Math.abs(setup.damage.ghost-(69.1+30.9*Math.exp(-0.16))) < 1e-8,setup.damage.ghost);
+  assert.ok(setup.heal);
+  assert.ok(setup.midBar.visible && setup.midBar.commands>0 && setup.midBar.dot);
+  assert.ok(setup.intro.visible && setup.cues.every(c=>c.visible && c.y>=0 && c.bottom<setup.intro.name.y));
+  assert.ok(setup.cues[0].right<setup.cues[1].x);
+  assert.ok(setup.warningVisible && setup.kilnSeen);
+  await page.screenshot({path:'/tmp/hud94-intro.png'});
+  const results=await page.evaluate(()=>{
+    const {w,ui,sync}=window.fixture;
+    w.boss.entryEnd=w.time-1;
+    sync(980,0.18);
+    const bars={visible:ui.bossBar.visible,commands:ui.bossBar.commandBuffer.length,dot:ui.mapBoss.visible};
+    w.phase='clear';
+    sync(1000);
+    const counts=[];
+    for (const ms of [0,89,90,179,180,990]) {
+      sync(1000+ms);
+      counts.push(ui.resultIcons.filter(g=>g.visible).length);
+    }
+    return {bars,counts,stamp:ui.stamp.alpha};
+  });
+  assert.ok(results.bars.visible && results.bars.commands>0 && results.bars.dot);
+  assert.deepEqual(results.counts,[1,1,2,2,3,12]);
+  assert.equal(results.stamp,1);
+  await page.screenshot({path:'/tmp/hud94-results.png'});
+  console.log(JSON.stringify({setup,results}));
+ } finally {await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
+EOF
+rg -n 'startBossIntro' js/scenes/UIScene.js
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-fixture.cjs" in /home/hatch/workspace/hz-i13-integ
+ exited 1 in 2869ms:
+380:  startBossIntro(world,id,time) {
+747:        this.startBossIntro(world,id,time);
+page.evaluate: TypeError: Cannot read properties of undefined (reading 'name')
+    at UIScene.startBossIntro (http://127.0.0.1:8765/js/scenes/UIScene.js:383:45)
+    at eval (eval at evaluate (:370:30), <anonymous>:21:7)
+    at UtilityScript.evaluate (<anonymous>:372:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+    at /tmp/hz93-browser/hud94-fixture.cjs:10:26 {
+  log: []
+}
+
+exec
+/bin/bash -lc "sed -i \"s/ui.startBossIntro('boss',t+510,false)/ui.startBossIntro(w,'boss',t+510)/\" /tmp/hz93-browser/hud94-fixture.cjs
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-fixture.cjs" in /home/hatch/workspace/hz-i13-integ
+ exited 1 in 2106ms:
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(setup.intro.visible && setup.cues.every(c=>c.visible && c.y>=0 && c.bottom<setup.intro.name.y))
+
+    at /tmp/hz93-browser/hud94-fixture.cjs:54:10 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+exec
+/bin/bash -lc "sed -i '/assert.equal(setup.damage.hp/i\\  console.log(setup);' /tmp/hz93-browser/hud94-fixture.cjs
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-fixture.cjs" in /home/hatch/workspace/hz-i13-integ
+ exited 1 in 2349ms:
+{
+  damage: { hp: 'HP 70/100', ghost: 95.43124307905593 },
+  heal: true,
+  midBar: { visible: true, commands: 180, dot: true },
+  intro: {
+    visible: false,
+    name: {
+      x: 140,
+      y: 311.20001220703125,
+      right: 580,
+      bottom: 387.20001220703125
+    },
+    subtitle: {
+      x: 237.5,
+      y: 379.20001220703125,
+      right: 482.5,
+      bottom: 417.20001220703125
+    }
+  },
+  cues: [
+    {
+      text: '巨大星煎餅ドリル 進化！',
+      visible: true,
+      x: 22,
+      y: -2,
+      right: 228,
+      bottom: 24
+    },
+    {
+      text: '炎のドリル',
+      visible: true,
+      x: 605,
+      y: -2,
+      right: 698,
+      bottom: 24
+    }
+  ],
+  warningVisible: true,
+  kilnSeen: true
+}
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(setup.intro.visible && setup.cues.every(c=>c.visible && c.y>=0 && c.bottom<setup.intro.name.y))
+
+    at /tmp/hz93-browser/hud94-fixture.cjs:55:10 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+exec
+/bin/bash -lc "sed -n '380,395p;725,754p' js/scenes/UIScene.js
+rg -n 'class TextStyle|fontStyle.*fontSize' lib/phaser.min.js --only-matching | cut -c1-160 | head" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+  startBossIntro(world,id,time) {
+    const light = world.mode === "endless" && (world.endless?.[`${id}Cycle`] ?? 0) >= 2;
+    this.bossIntro = {id,startedAt:time,dismissed:false,light};
+    this.introName.setText(DATA.enemies[id].name);
+    this.introSubtitle.setText(intro.subtitles?.[id] ?? "");
+    this.introBanner.setScale(light ? intro.endlessBannerScale : 1);
+  }
+
+  syncBossIntro(time) {
+    const state = this.bossIntro;
+    let opacity = 0, slide = 0;
+    if (state) {
+      const age = (time-state.startedAt)/1000;
+      const life = state.light ? intro.endlessBannerLife : intro.bannerLife;
+      const fadeStart = state.dismissed ? Math.min(life-intro.bannerFadeOut,
+        (this.introDismissedAt-state.startedAt)/1000) : life-intro.bannerFadeOut;
+      this.spawnTimes = {};
+      this.vitalsAt = {};
+      this.bossIntro = null;
+      this.defeatedBosses = {};
+      this.passed300 = false;
+    }
+    const {sound} = this.gameplay;
+    if (warning && this.announcedBoss !== world.bossSpawnedAt) {
+      this.announcedBoss = world.bossSpawnedAt;
+      sound?.playVoice("bosswarn");
+    }
+    if (this.midbossWarning.visible && this.announcedMidboss !== world.midbossSpawnedAt) {
+      this.announcedMidboss = world.midbossSpawnedAt;
+      sound?.playVoice("midbosswarn");
+    }
+    // 同一パスで両方が発火した場合はボスの登場を優先する。
+    for (const id of ["midboss","boss"]) {
+      const enemy = world[id];
+      const spawnedAt = world[`${id}SpawnedAt`];
+      if (spawnedAt != null && this.spawnTimes[id] !== spawnedAt) {
+        this.spawnTimes[id] = spawnedAt;
+        this.landed[id] = false;
+        this.startBossIntro(world,id,time);
+      }
+      if (enemy?.active && enemy.entryLanded && !this.landed[id]) {
+        this.landed[id] = true;
+        sound?.play(new Set(["kill"]));
+        if (world.shakeEnabled !== false && !world.visual.reduced) {
+          const camera = this.gameplay.camera;
+          const cap = DATA.juice?.shake?.bossKill ?? intro.landShake;
+1:fontStyle:["fontStyle",""],backgroundColor:["backgroundColor",null],color:["color","#fff"],stroke:["stroke","#fff"],strokeThickness:["strokeThickness",0],shad
+
+exec
+/bin/bash -lc "sed -i 's/BannerLife,22,11/BannerLife,22,14/; s/FlashLife,W-22,11/FlashLife,W-22,14/; s/this.buildButton.y+71/this.buildButton.y+68/' js/scenes/UIScene.js
+sed -i \"s/ui.startBossIntro(w,'boss',t+510)/sync(510,0.01)/\" /tmp/hz93-browser/hud94-fixture.cjs
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-fixture.cjs" in /home/hatch/workspace/hz-i13-integ
+ exited 1 in 2545ms:
+{
+  damage: { hp: 'HP 70/100', ghost: 95.43124307905593 },
+  heal: true,
+  midBar: { visible: true, commands: 180, dot: true },
+  intro: {
+    visible: true,
+    name: {
+      x: 140,
+      y: 311.20001220703125,
+      right: 580,
+      bottom: 387.20001220703125
+    },
+    subtitle: {
+      x: 237.5,
+      y: 379.20001220703125,
+      right: 482.5,
+      bottom: 417.20001220703125
+    }
+  },
+  cues: [
+    {
+      text: '巨大星煎餅ドリル 進化！',
+      visible: true,
+      x: 22,
+      y: 1,
+      right: 228,
+      bottom: 27
+    },
+    {
+      text: '炎のドリル',
+      visible: true,
+      x: 605,
+      y: 1,
+      right: 698,
+      bottom: 27
+    }
+  ],
+  warningVisible: true,
+  kilnSeen: true
+}
+page.evaluate: TypeError: Cannot read properties of null (reading 'filter')
+    at eval (eval at evaluate (:370:30), <anonymous>:11:34)
+    at UtilityScript.evaluate (<anonymous>:372:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+    at /tmp/hz93-browser/hud94-fixture.cjs:59:28 {
+  log: []
+}
+
+exec
+/bin/bash -lc 'HZ93_CHROME=$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-self.cjs" in /home/hatch/workspace/hz-i13-integ
+exec
+/bin/bash -lc 'HZ93_CHROME=$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-demo.cjs" in /home/hatch/workspace/hz-i13-integ
+exec
+/bin/bash -lc "sed -n '330,367p' js/scenes/UIScene.js
+sed -i '/const counts=\\[\\];/i\\    sync(2700);' /tmp/hz93-browser/hud94-fixture.cjs
+sed -i 's/sync(1000+ms)/sync(2700+ms)/' /tmp/hz93-browser/hud94-fixture.cjs
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-fixture.cjs" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 13302ms:
+field setup
+{
+  time: 3.4166666666666594,
+  kilns: {
+    kiln1: { phase: 'telegraph', timer: 1.833333333333334 },
+    kiln2: { phase: 'telegraph', timer: 1.833333333333334 },
+    kiln3: { phase: 'telegraph', timer: 1.833333333333334 }
+  },
+  vents: {
+    vent1: { phase: 'telegraph', timer: 1.4333333333333336, spawned: 0 },
+    vent2: { phase: 'telegraph', timer: 1.4333333333333336, spawned: 0 },
+    vent3: { phase: 'telegraph', timer: 1.4333333333333336, spawned: 0 }
+  },
+  entries: []
+}
+{"state":{"weapons":8,"passive":5,"seen":[8,1,true,true],"styles":["700","#3a2410",3],"renderer":1,"entries":[]},"requestedBytes":2715331}
+
+ succeeded in 10234ms:
+      event.stopImmediatePropagation();
+    }
+  }
+
+  playRunBeat(kind,holdsResult = false) {
+    const world = this.gameplay.world;
+    this.runBeat = {kind,holdsResult,world,startedAt:this.frameTime,skipped:false};
+    if (kind === "clear" && !world.visual.reduced) {
+      const view = this.gameplay.renderWorld;
+      view.emitParticles(view.particles,bookend.clearStars,world.player.x,world.player.y);
+    }
+  }
+
+  syncRunBeat(world,time) {
+    const terminal = world.phase === "clear" || world.phase === "defeat";
+    if (terminal && this.finishedWorld !== world) {
+      this.finishedWorld = world;
+      this.gameplay.sound?.stopMusic();
+      this.playRunBeat(world.phase,true);
+    }
+    const beat = this.runBeat;
+    const clear = beat?.kind === "clear";
+    const life = clear ? bookend.clearBeatLife : bookend.gameoverBeatLife;
+    const progress = beat ? (time-beat.startedAt)/(life*1000) : 1;
+    const active = Boolean(beat && beat.world === world && !beat.skipped && progress < 1);
+    this.beatOverlay.setVisible(active);
+    this.beatBanner.setVisible(active && clear);
+    if (active) {
+      const alpha = clear ? bookend.clearBrightenAlpha*Math.sin(Math.PI*progress) : bookend.gameoverDimAlpha*progress;
+      this.beatOverlay.setFillStyle(clear ? 0xffedbe : 0x211a20,alpha);
+      if (clear) this.beatBanner.setAlpha(Math.min(1,progress*8,(1-progress)*5));
+    } else {
+      this.runBeat = null;
+    }
+  }
+
+  showStamp(world) {
+    const clear = world.phase === "clear";
+{
+  damage: { hp: 'HP 70/100', ghost: 95.43124307905593 },
+  heal: true,
+  midBar: { visible: true, commands: 180, dot: true },
+  intro: {
+    visible: true,
+    name: {
+      x: 140,
+      y: 311.20001220703125,
+      right: 580,
+      bottom: 387.20001220703125
+    },
+    subtitle: {
+      x: 237.5,
+      y: 379.20001220703125,
+      right: 482.5,
+      bottom: 417.20001220703125
+    }
+  },
+  cues: [
+    {
+      text: '巨大星煎餅ドリル 進化！',
+      visible: true,
+      x: 22,
+      y: 1,
+      right: 228,
+      bottom: 27
+    },
+    {
+      text: '炎のドリル',
+      visible: true,
+      x: 605,
+      y: 1,
+      right: 698,
+      bottom: 27
+    }
+  ],
+  warningVisible: true,
+  kilnSeen: true
+}
+{"setup":{"damage":{"hp":"HP 70/100","ghost":95.43124307905593},"heal":true,"midBar":{"visible":true,"commands":180,"dot":true},"intro":{"visible":true,"name":{"x":140,"y":311.20001220703125,"right":580,"bottom":387.20001220703125},"subtitle":{"x":237.5,"y":379.20001220703125,"right":482.5,"bottom":417.20001220703125}},"cues":[{"text":"巨大星煎餅ドリル 進化！","visible":true,"x":22,"y":1,"right":228,"bottom":27},{"text":"炎のドリル","visible":true,"x":605,"y":1,"right":698,"bottom":27}],"warningVisible":true,"kilnSeen":true},"results":{"bars":{"visible":true,"commands":180,"dot":true},"counts":[1,1,2,2,3,12],"stamp":1}}
+
+ succeeded in 23239ms:
+{ phase: 'playing', time: 183.88333333333333, fatal: false }
+{"selftest":112,"report":"シード 20261205 ／ 自動プレイ 完走\n生存 300.0秒 ／ 撃破 243体 ／ Lv 16 ／ ヒットストップ 0.00秒\nボス出現 240.0秒\n不変条件 112/112 PASS\n致命的エラーなし ／ 非致命的ログ 1件"}
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text().replace('    this.demoPanel?.root.setVisible("'!this.gameplay.buildDetails && (!world.game || world.phase === "playing"));'"','''    const terminal = world.phase === \"clear\" || world.phase === \"defeat\";
+    this.demoPanel?.root.setVisible("'!this.gameplay.buildDetails && !terminal && (!world.game || world.phase === "playing"));'"''')
+p.write_text(s)
+PY
+node --check js/scenes/UIScene.js
+git diff --check
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-fixture.cjs" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 3100ms:
+{
+  damage: { hp: 'HP 70/100', ghost: 95.43124307905593 },
+  heal: true,
+  midBar: { visible: true, commands: 180, dot: true },
+  intro: {
+    visible: true,
+    name: {
+      x: 140,
+      y: 311.20001220703125,
+      right: 580,
+      bottom: 387.20001220703125
+    },
+    subtitle: {
+      x: 237.5,
+      y: 379.20001220703125,
+      right: 482.5,
+      bottom: 417.20001220703125
+    }
+  },
+  cues: [
+    {
+      text: '巨大星煎餅ドリル 進化！',
+      visible: true,
+      x: 22,
+      y: 1,
+      right: 228,
+      bottom: 27
+    },
+    {
+      text: '炎のドリル',
+      visible: true,
+      x: 605,
+      y: 1,
+      right: 698,
+      bottom: 27
+    }
+  ],
+  warningVisible: true,
+  kilnSeen: true
+}
+{"setup":{"damage":{"hp":"HP 70/100","ghost":95.43124307905593},"heal":true,"midBar":{"visible":true,"commands":180,"dot":true},"intro":{"visible":true,"name":{"x":140,"y":311.20001220703125,"right":580,"bottom":387.20001220703125},"subtitle":{"x":237.5,"y":379.20001220703125,"right":482.5,"bottom":417.20001220703125}},"cues":[{"text":"巨大星煎餅ドリル 進化！","visible":true,"x":22,"y":1,"right":228,"bottom":27},{"text":"炎のドリル","visible":true,"x":605,"y":1,"right":698,"bottom":27}],"warningVisible":true,"kilnSeen":true},"results":{"bars":{"visible":true,"commands":180,"dot":true},"counts":[1,1,2,2,3,12],"stamp":1}}
+
+exec
+/bin/bash -lc "rg -n 'リザルト.*進化|進化.*リザルト|build.*badge' PLAN.md SCHEMA.md
+sed -n '205,220p' js/scenes/UIScene.js
+rg -n 'text.*bold|function draw' js/scenes/UIScene.js | head" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+SCHEMA.md:1014:- リザルトには所持武器＋進化とパッシブのアイコン列（ビルド要約）を出す。
+      this.midbossVitals = this.add.container(0,0,[this.midbossBar,this.midboss]).setDepth(-0.5);
+      this.midbossHistory = new Float64Array(Math.round(P.bossGhostDelay/DATA.simulation.step)+1);
+      this.dashWarning = label(this,652,208,"突進！",32,"#fff6e6",true).setOrigin(1,0)
+        .setBackgroundColor("#9b263a").setPadding(12,4).setVisible(false);
+      this.crowWarnings = this.add.graphics();
+      this.warning = label(this,360,197,"警告：大焦げゴーレム王が近づいている！",28,"#fff6e6",true)
+        .setOrigin(0.5).setBackgroundColor("#963f50").setPadding(17,10);
+      this.rush = label(this,360,252,"米粒ラッシュ！",26,"#fff6e6",true).setOrigin(0.5)
+        .setBackgroundColor("#775039").setPadding(15,8);
+      this.linesWarning = this.eventBanner("ラッシュライン 接近！");
+      this.ringWarning = this.eventBanner("包囲リング 接近！");
+      this.midbossWarning = this.eventBanner("窯番ゴーレム あらわる！");
+      this.milestone = this.eventBanner(`${DATA.difficulty.duration}秒突破！まだまだいけるよ`).setDepth(12);
+      this.cutin = this.add.container(W,465).setDepth(14).setVisible(false);
+      this.cutinImage = this.add.image(0,0,"face-normal").setOrigin(0,0.5);
+      this.cutinLabel = label(this,W*P.cutin.widthRatio/2,0,"",19,"#fff6e6",true)
+518:    const text = label(this,W/2,y,words,size,color,bold).setOrigin(0.5);
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text().replace('''        const badge = index === 1 ? scene.add.graphics() : label(scene,x+size/2,size/2,\"\",size === 54 ? 18 : 12,\"#fff6e6\",true)
+          .setOrigin(1,1).setBackgroundColor(\"#49362e\").setPadding(2,0);''','''        const badge = index === 1 ? scene.add.graphics() :
+          label(scene,x+size/2,size/2,\"\",build.showEmpty ? (size === 54 ? 18 : 12) : 14,\"#fff6e6\",true)
+            .setOrigin(1,1).setBackgroundColor(\"#49362e\").setPadding(2,0);''').replace('''        icon.badge.setText("'`${state.evolved && !build.showEmpty ? "進化 " : ""}Lv ${state.level}`);'"''','''        icon.badge.setText(build.showEmpty ? "'`Lv ${state.level}` :
+          `${state.evolved ? "✦ " : ""}Lv${state.level}`);'"''')
+p.write_text(s)
+PY
+node --check js/scenes/UIScene.js
+git diff --check
+git status --short
+git diff --stat
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-fixture.cjs" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 3176ms:
+ M js/scenes/UIScene.js
+?? .prompts/94-hud-v14.md
+ js/scenes/UIScene.js | 187 +++++++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 168 insertions(+), 19 deletions(-)
+{
+  damage: { hp: 'HP 70/100', ghost: 95.43124307905593 },
+  heal: true,
+  midBar: { visible: true, commands: 180, dot: true },
+  intro: {
+    visible: true,
+    name: {
+      x: 140,
+      y: 311.20001220703125,
+      right: 580,
+      bottom: 387.20001220703125
+    },
+    subtitle: {
+      x: 237.5,
+      y: 379.20001220703125,
+      right: 482.5,
+      bottom: 417.20001220703125
+    }
+  },
+  cues: [
+    {
+      text: '巨大星煎餅ドリル 進化！',
+      visible: true,
+      x: 22,
+      y: 1,
+      right: 228,
+      bottom: 27
+    },
+    {
+      text: '炎のドリル',
+      visible: true,
+      x: 605,
+      y: 1,
+      right: 698,
+      bottom: 27
+    }
+  ],
+  warningVisible: true,
+  kilnSeen: true
+}
+{"setup":{"damage":{"hp":"HP 70/100","ghost":95.43124307905593},"heal":true,"midBar":{"visible":true,"commands":180,"dot":true},"intro":{"visible":true,"name":{"x":140,"y":311.20001220703125,"right":580,"bottom":387.20001220703125},"subtitle":{"x":237.5,"y":379.20001220703125,"right":482.5,"bottom":417.20001220703125}},"cues":[{"text":"巨大星煎餅ドリル 進化！","visible":true,"x":22,"y":1,"right":228,"bottom":27},{"text":"炎のドリル","visible":true,"x":605,"y":1,"right":698,"bottom":27}],"warningVisible":true,"kilnSeen":true},"results":{"bars":{"visible":true,"commands":180,"dot":true},"counts":[1,1,2,2,3,12],"stamp":1}}
+
+codex
+390×844 の確認で、デモ操作盤がリザルトを覆うことと、8武器を並べると進化ラベルが隣のアイコンにはみ出すことを見つけました。リザルト中はデモ操作盤を隠し、進化済みの武器は金枠と短い徽章で示すよう修正しました。
+exec
+/bin/bash -lc 'HZ93_CHROME=$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-self.cjs" in /home/hatch/workspace/hz-i13-integ
+exec
+/bin/bash -lc 'HZ93_CHROME=$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-demo.cjs" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 12114ms:
+field setup
+{
+  time: 2.833333333333328,
+  kilns: {
+    kiln1: { phase: 'telegraph', timer: 1.9000000000000004 },
+    kiln2: { phase: 'telegraph', timer: 1.9000000000000004 },
+    kiln3: { phase: 'telegraph', timer: 1.9000000000000004 }
+  },
+  vents: {
+    vent1: { phase: 'telegraph', timer: 1.5, spawned: 0 },
+    vent2: { phase: 'telegraph', timer: 1.5, spawned: 0 },
+    vent3: { phase: 'telegraph', timer: 1.5, spawned: 0 }
+  },
+  entries: []
+}
+{"state":{"weapons":8,"passive":5,"seen":[8,1,true,true],"styles":["700","#3a2410",3],"renderer":1,"entries":[]},"requestedBytes":2715481}
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text().replace('''      if (gameplay.demo) this.demoPanel = new H.DemoPanel(this);''','''      if (gameplay.demo) {
+        this.demoPanel = new H.DemoPanel(this);
+        // The demo heading occupies the left side of the encounter HUD.
+        for (const name of [this.boss,this.midboss]) name.setOrigin(1,0.5).setX(652);
+        this.warning.setOrigin(1,0.5).setX(W-22).setScale(Math.min(1,432/this.warning.width));
+      }''')
+p.write_text(s)
+PY
+node --check js/scenes/UIScene.js
+git diff --check
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-fixture.cjs" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 5220ms:
+{
+  damage: { hp: 'HP 70/100', ghost: 95.43124307905593 },
+  heal: true,
+  midBar: { visible: true, commands: 180, dot: true },
+  intro: {
+    visible: true,
+    name: {
+      x: 140,
+      y: 311.20001220703125,
+      right: 580,
+      bottom: 387.20001220703125
+    },
+    subtitle: {
+      x: 237.5,
+      y: 379.20001220703125,
+      right: 482.5,
+      bottom: 417.20001220703125
+    }
+  },
+  cues: [
+    {
+      text: '巨大星煎餅ドリル 進化！',
+      visible: true,
+      x: 22,
+      y: 1,
+      right: 228,
+      bottom: 27
+    },
+    {
+      text: '炎のドリル',
+      visible: true,
+      x: 605,
+      y: 1,
+      right: 698,
+      bottom: 27
+    }
+  ],
+  warningVisible: true,
+  kilnSeen: true
+}
+{"setup":{"damage":{"hp":"HP 70/100","ghost":95.43124307905593},"heal":true,"midBar":{"visible":true,"commands":180,"dot":true},"intro":{"visible":true,"name":{"x":140,"y":311.20001220703125,"right":580,"bottom":387.20001220703125},"subtitle":{"x":237.5,"y":379.20001220703125,"right":482.5,"bottom":417.20001220703125}},"cues":[{"text":"巨大星煎餅ドリル 進化！","visible":true,"x":22,"y":1,"right":228,"bottom":27},{"text":"炎のドリル","visible":true,"x":605,"y":1,"right":698,"bottom":27}],"warningVisible":true,"kilnSeen":true},"results":{"bars":{"visible":true,"commands":180,"dot":true},"counts":[1,1,2,2,3,12],"stamp":1}}
+
+exec
+/bin/bash -lc "git diff --name-only
+git status --short
+rg -n 'hudStyle|syncDiscoveries|resultIcons|buildTransition' js/scenes/UIScene.js" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 37ms:
+js/scenes/UIScene.js
+ M js/scenes/UIScene.js
+?? .prompts/94-hud-v14.md
+7:const hudStyle = DATA.hud;
+80:  for (let tick = hudStyle.bossTicks; tick < 1; tick += hudStyle.bossTicks) {
+158:        const diameter = hudStyle.pipSize, spacing = diameter+0.5;
+246:      const {weight,strokeColor,strokeWidth} = hudStyle.numberStyle;
+534:    this.buildTransition = null;
+536:    this.resultText = this.resultStamp = this.stamp = this.resultIcons = null;
+601:      this.buildTransition = {at:this.frameTime,opening:true};
+617:      this.resultIcons = build.icons.flat().map(({group}) => group.setVisible(false));
+855:  syncDiscoveries(world,time,dashWarning) {
+932:        this.buildTransition = {at:time,opening:false,alpha:this.overlay.alpha};
+937:    if (this.buildTransition) {
+938:      const {at,opening,alpha} = this.buildTransition;
+942:        this.buildTransition = null;
+982:      this.hpGhost = player.hp+(this.hpGhost-player.hp)*Math.exp(-hudStyle.ghostFollow*elapsed);
+987:      clamp(this.hpGhost/player.maxHp,0,1),hudStyle.ghostColor,hudStyle.ghostAlpha);
+988:    if (time-this.healAt < hudStyle.healFlashLife*1000 && !visual.reduced) {
+994:    if (fraction >= 1-hudStyle.xpShineAt && !visual.reduced) {
+1048:    this.syncDiscoveries(world,time,dashWarning);
+1081:      this.resultIcons.forEach((icon,index) => {
+
+ succeeded in 23021ms:
+{ phase: 'playing', time: 215.86666666666667, fatal: false }
+{"selftest":112,"report":"シード 20261205 ／ 自動プレイ 完走\n生存 300.0秒 ／ 撃破 262体 ／ Lv 18 ／ ヒットストップ 0.00秒\nボス出現 240.0秒\n不変条件 112/112 PASS\n致命的エラーなし ／ 非致命的ログ 1件"}
+
+exec
+/bin/bash -lc "sed -n '416,433p' js/scenes/UIScene.js
+rg -n 'chargeBright|fieldStateAt' js/scenes/WorldView.js | head" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+    this.introBands.list[1].setY(V-bandOffset);
+  }
+
+  syncBossVitals(time) {
+    for (const [id,group,label] of [
+      ["boss",this.bossVitals,this.boss],["midboss",this.midbossVitals,this.midboss]
+    ]) {
+      if (!label.visible) {
+        this.vitalsAt[id] = undefined;
+        continue;
+      }
+      this.vitalsAt[id] ??= time;
+      const progress = clamp((time-this.vitalsAt[id])/(intro.hpBarSlideSeconds*1000),0,1);
+      group.setY(-203*(1-progress)**3);
+    }
+  }
+
+  eventBanner(words) {
+576:    const chargeBright = charge?.phase === "windup" &&
+579:    const flash = enemy.flash > 0 || chargeBright || ((dashWarning || burstWarning) && bright);
+614:    if (chargeBright || (bright && (dashWarning || burstWarning))) {
+1262:Hoshikuzu.fieldStateAt = stateAt;
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text().replace('''      cue.text.setVisible(visible && progress < 1).setAlpha(clamp((1-progress)*4,0,1));
+      if (cue.text.visible && "'!world.visual.reduced && !dashWarning) {
+        const alpha = cue === evolution ? 0.18 : cue === synergy ? 0.24 : 0;
+        if (alpha) {
+          this.discoveryEdge.lineStyle(8,0xffd700,alpha*(1-progress)).strokeRect(0,0,W,V);
+        }
+      }'"''','''      const glow = cue === evolution ? 0.18 : cue === synergy ? 0.24 : 0;
+      cue.text.setVisible(visible && progress < 1)
+        .setAlpha(clamp((1-progress)*4,0,1)*(glow ? 1 : 0.85));
+      if (cue.text.visible && glow && "'!world.visual.reduced && !dashWarning) {
+        this.discoveryEdge.lineStyle(8,0xffd700,glow*(1-progress)).strokeRect(0,0,W,V);
+      }'"''')
+p.write_text(s)
+PY
+node --check js/scenes/UIScene.js
+git diff --check" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 34ms:
+exec
+/bin/bash -lc "sed -n '568,582p' js/scenes/WorldView.js
+rg -n 'function addEnemy\\(' js/simulation.js -A34
+rg -n 'startRush|fireTimer' js/simulation.js | head -20" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+    if (this.qualityLevel === 0 && !this.densityLod && enemy.type === "crow") {
+      g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
+    }
+    const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
+    const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
+    const blinkHz = DATA.enemies.boss.blinkHz;
+    const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+    const charge = enemy.type === "charger" ? enemy.charge : null;
+    const chargeBright = charge?.phase === "windup" &&
+      Math.floor(world.time*(data.windupHz ?? 8)*2)%2 === 0;
+    if (this.motion && charge?.phase === "dash") angle = clamp(charge.dx,-1,1)*animation.tilt;
+    const flash = enemy.flash > 0 || chargeBright || ((dashWarning || burstWarning) && bright);
+    let pose = walk?.key ?? art.pose;
+    if (!pose) {
+      const preferred = enemyPose(world,enemy,phase);
+161:function addEnemy(world, type, x, y, options) {
+162-  const elite = options?.elite ?? false, dummy = options?.dummy ?? false;
+163-  if (world.enemies.used+world.crowWarnings.used >= DATA.limits.enemies) return false;
+164-  const enemy = world.enemies.take();
+165-  if (!enemy) return false;
+166-  const {radius,hp} = DATA.enemies[type];
+167-  const index = world.enemies.items.indexOf(enemy);
+168-  for (const shot of world.shots.items) shot.hit[index] = 0;
+169-  const boss = DATA.enemies.boss;
+170-  const stats = DATA.events.elite;
+171-  const scaleAt = world.mode === "endless" ? endlessHpScaleAt : hpScaleAt;
+172-  const maxHp = isBoss(type) ? hp*(options?.hpScale ?? 1) :
+173-    hp*scaleAt(world.time)*(elite ? stats.hpMultiplier : 1);
+174-  const angle = Math.atan2(world.player.y-y,world.player.x-x);
+175-  enemy.type = type;
+176-  enemy.index = index;
+177-  enemy.order = ++world.enemyOrder;
+178-  enemy.charge = type === "charger" ? {phase:"approach",timer:0,dx:0,dy:0} : null;
+179-  enemy.fireTimer = type === "spitter" ? DATA.enemies.spitter.fireInitial : 0;
+180-  enemy.lastShotAt = -Infinity;
+181-  enemy.lastShotVx = enemy.lastShotVy = 0;
+182-  enemy.strafeSign = enemy.order % 2 ? 1 : -1;
+183-  enemy.radius = radius*(elite ? stats.scale : 1);
+184-  enemy.x = x;
+185-  enemy.y = y;
+186-  enemy.vx = enemy.vy = 0;
+187-  enemy.hp = enemy.maxHp = maxHp;
+188-  enemy.elite = elite;
+189-  enemy.dummy = dummy;
+190-  enemy.spriteName = enemySpriteNames[type];
+191-  enemy.spawnedAt = world.time;
+192-  enemy.moveX = enemy.moveY = 0;
+193-  enemy.detouring = false;
+194-  enemy.flightLeft = enemy.flightTop = 0;
+195-  enemy.flightRight = world.width;
+179:  enemy.fireTimer = type === "spitter" ? DATA.enemies.spitter.fireInitial : 0;
+1485:        world.rushStartedAt === null) startRush(world);
+1650:      enemy.fireTimer -= dt;
+1651:      if (enemy.fireTimer <= 1e-9) {
+1652:        enemy.fireTimer += type.fireInterval;
+2062:function startRush(world) {
+2631:Object.assign(Hoshikuzu,{playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('/tmp/hz93-browser/hud94-fixture.cjs')
+s=p.read_text()
+k=\"  const results=await page.evaluate(()=>{\"
+s=s.replace(k,\"\"\"  const telegraphs=await page.evaluate(()=>{
+    const {h,g,w,ui,sync}=window.fixture;
+    const {x,y}=w.player;
+    w.time=Math.ceil(w.time);
+    const render=()=>{g.renderWorld.render(w);return g.renderWorld.warnings.commandBuffer.length;};
+    const kiln=Object.values(w.field.kilns)[0];
+    kiln.phase='telegraph'; kiln.timer=1;
+    const kilnOnly=render();
+    h.addEnemy(w,'charger',x-90,y-75).charge.phase='windup';
+    const charger=render();
+    h.addEnemy(w,'spitter',x+110,y-95).fireTimer=0.1;
+    const spitter=render();
+    ui.bossIntro.dismissed=true;
+    ui.introDismissedAt=ui.frameTime;
+    sync(950);
+    return {kilnOnly,charger,spitter};
+  });
+  assert.ok(telegraphs.charger>telegraphs.kilnOnly && telegraphs.spitter>telegraphs.charger);
+  await page.screenshot({path:'/tmp/hud94-warnings.png'});
+\"\"\"+k).replace('JSON.stringify({setup,results})','JSON.stringify({setup,results,telegraphs})')
+p.write_text(s)
+PY
+HZ93_CHROME="'$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-fixture.cjs" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 2669ms:
+{
+  damage: { hp: 'HP 70/100', ghost: 95.43124307905593 },
+  heal: true,
+  midBar: { visible: true, commands: 180, dot: true },
+  intro: {
+    visible: true,
+    name: {
+      x: 140,
+      y: 311.20001220703125,
+      right: 580,
+      bottom: 387.20001220703125
+    },
+    subtitle: {
+      x: 237.5,
+      y: 379.20001220703125,
+      right: 482.5,
+      bottom: 417.20001220703125
+    }
+  },
+  cues: [
+    {
+      text: '巨大星煎餅ドリル 進化！',
+      visible: true,
+      x: 22,
+      y: 1,
+      right: 228,
+      bottom: 27
+    },
+    {
+      text: '炎のドリル',
+      visible: true,
+      x: 605,
+      y: 1,
+      right: 698,
+      bottom: 27
+    }
+  ],
+  warningVisible: true,
+  kilnSeen: true
+}
+{"setup":{"damage":{"hp":"HP 70/100","ghost":95.43124307905593},"heal":true,"midBar":{"visible":true,"commands":180,"dot":true},"intro":{"visible":true,"name":{"x":140,"y":311.20001220703125,"right":580,"bottom":387.20001220703125},"subtitle":{"x":237.5,"y":379.20001220703125,"right":482.5,"bottom":417.20001220703125}},"cues":[{"text":"巨大星煎餅ドリル 進化！","visible":true,"x":22,"y":1,"right":228,"bottom":27},{"text":"炎のドリル","visible":true,"x":605,"y":1,"right":698,"bottom":27}],"warningVisible":true,"kilnSeen":true},"results":{"bars":{"visible":true,"commands":180,"dot":true},"counts":[1,1,2,2,3,12],"stamp":1},"telegraphs":{"kilnOnly":14,"charger":28,"spitter":40}}
+
+exec
+/bin/bash -lc 'HZ93_CHROME=$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-self.cjs" in /home/hatch/workspace/hz-i13-integ
+exec
+/bin/bash -lc 'HZ93_CHROME=$(find ~/.cache/ms-playwright -path '"'*/chrome-linux64/chrome' -print -quit) node /tmp/hz93-browser/hud94-demo.cjs" in /home/hatch/workspace/hz-i13-integ
+exec
+/bin/bash -lc 'git diff --check && git status --short' in /home/hatch/workspace/hz-i13-integ
+ succeeded in 11923ms:
+field setup
+{
+  time: 2.499999999999996,
+  kilns: {
+    kiln1: { phase: 'telegraph', timer: 1.9333333333333336 },
+    kiln2: { phase: 'telegraph', timer: 1.9333333333333336 },
+    kiln3: { phase: 'telegraph', timer: 1.9333333333333336 }
+  },
+  vents: {
+    vent1: { phase: 'telegraph', timer: 1.4666666666666668, spawned: 0 },
+    vent2: { phase: 'telegraph', timer: 1.4666666666666668, spawned: 0 },
+    vent3: { phase: 'telegraph', timer: 1.4666666666666668, spawned: 0 }
+  },
+  entries: []
+}
+{"state":{"weapons":8,"passive":5,"seen":[8,1,true,true],"styles":["700","#3a2410",3],"renderer":1,"entries":[]},"requestedBytes":2715751}
+
+ succeeded in 238ms:
+ M js/scenes/UIScene.js
+?? .prompts/94-hud-v14.md
+
+ succeeded in 19628ms:
+{ phase: 'playing', time: 279.8666666666667, fatal: false }
+{"selftest":112,"report":"シード 20261205 ／ 自動プレイ 完走\n生存 300.0秒 ／ 撃破 282体 ／ Lv 18 ／ ヒットストップ 0.00秒\nボス出現 240.0秒\n不変条件 112/112 PASS\n致命的エラーなし ／ 非致命的ログ 1件"}
+
+codex
+[UIScene.js](/home/hatch/workspace/hz-i13-integ/js/scenes/UIScene.js) に Issue #19 の HUD・演出拡張を実装しました。変更はこの1ファイルのみで、コミットはしていません。
+
+| 項目 | 実装と観測に使った状態 |
+|---|---|
+| HP・XP | `world.player.hp` の減少に白いゴーストが毎秒1.6の係数で遅れて追従し、増加時は0.25秒の緑フラッシュを表示します。HP文字列は既存の表示ヘルパーを維持しました。`world.xp` と `world.level` から次レベルまでの残りを求め、15%以内でXPバーの充填部分に光を走らせます。 |
+| ボス・パッシブ・ダメージ数字 | ボスと中ボスのHPバーに25・50・75%の目盛りを追加しました。`world.passives` のLvを5pxのピップで表示します。現在の所持パッシブは恒常効果です。ダメージ数字はウェイト700、縁3px `#3a2410` に統一し、既存の40以上の金色・17pxを維持しました。 |
+| ミニマップ・ビルド詳細 | プレイヤー点を明滅させ、ボスと中ボスは色と半径で区別しました。ビルド詳細は開閉とも0.18秒でフェードし、閉じる入力が入ると操作制限を即座に解除します。 |
+| 進化・シナジー | `world.enabled` の `evolved` と `world.synergies` への追加を観測します。武器・シナジーごとに1回、上端の左右に入力を取らない小表示と金色の縁グローを出します。表示時間は進化1.1秒、シナジー0.5秒です。 |
+| ギミック・リザルト | `world.field.kilns` の `erupt` または `telegraph → idle`、`world.field.vents` の `erupt` または `spawned > 0` を観測し、種別ごとに1回だけ2.2秒のコールアウトを出します。リザルトでは武器からパッシブの順に0.09秒間隔で表示し、既存のスタンプアニメを維持しました。 |
+
+**SCHEMAにない表示調整**として、ミニマップは通常敵の半径2pxに対し、白い自機を4px、橙の中ボスを5px、赤いボスを6pxとしました。自機は1秒周期でα0.60〜1.00、背景は `#49343b`・α0.94です。XPの走査は幅12px・α0.45・1秒周期、回復色は `#86db78`・塗りα0.45、目盛りは2×8px・α0.75です。ピップ間隔は0.5px、リザルト徽章は14pxとし、小さいアイコン内に収めています。演出文字は18pxに抑え、コールアウトはα0.85、8pxの縁グローは進化α0.18・シナジーα0.24としました。ボス突進予告中は新規の縁グローを抑えます。
+
+**実ブラウザ検証**では、Chromium の `?selftest` が300秒を完走し、**112/112 PASS**。`?demo` では8武器、Lv5パッシブ、進化・シナジー、窯・ベント、ビルド開閉を操作し、ページエラーは0件、取得ファイルは約2.72 MBでした。390×844で通常HUD・ビルド詳細・ボス登場との同時表示・リザルトを撮影し、バナーの描画境界も比較しました。別の再現ケースで charger・窯・spitter の予告描画と、リザルト12アイコンの順次表示を確認しました。 [HUD](/tmp/hud94-full.png) · [ビルド詳細](/tmp/hud94-build.png) · [ボス登場](/tmp/hud94-intro.png) · [リザルト](/tmp/hud94-results.png)
+tokens used
+123,623
+[UIScene.js](/home/hatch/workspace/hz-i13-integ/js/scenes/UIScene.js) に Issue #19 の HUD・演出拡張を実装しました。変更はこの1ファイルのみで、コミットはしていません。
+
+| 項目 | 実装と観測に使った状態 |
+|---|---|
+| HP・XP | `world.player.hp` の減少に白いゴーストが毎秒1.6の係数で遅れて追従し、増加時は0.25秒の緑フラッシュを表示します。HP文字列は既存の表示ヘルパーを維持しました。`world.xp` と `world.level` から次レベルまでの残りを求め、15%以内でXPバーの充填部分に光を走らせます。 |
+| ボス・パッシブ・ダメージ数字 | ボスと中ボスのHPバーに25・50・75%の目盛りを追加しました。`world.passives` のLvを5pxのピップで表示します。現在の所持パッシブは恒常効果です。ダメージ数字はウェイト700、縁3px `#3a2410` に統一し、既存の40以上の金色・17pxを維持しました。 |
+| ミニマップ・ビルド詳細 | プレイヤー点を明滅させ、ボスと中ボスは色と半径で区別しました。ビルド詳細は開閉とも0.18秒でフェードし、閉じる入力が入ると操作制限を即座に解除します。 |
+| 進化・シナジー | `world.enabled` の `evolved` と `world.synergies` への追加を観測します。武器・シナジーごとに1回、上端の左右に入力を取らない小表示と金色の縁グローを出します。表示時間は進化1.1秒、シナジー0.5秒です。 |
+| ギミック・リザルト | `world.field.kilns` の `erupt` または `telegraph → idle`、`world.field.vents` の `erupt` または `spawned > 0` を観測し、種別ごとに1回だけ2.2秒のコールアウトを出します。リザルトでは武器からパッシブの順に0.09秒間隔で表示し、既存のスタンプアニメを維持しました。 |
+
+**SCHEMAにない表示調整**として、ミニマップは通常敵の半径2pxに対し、白い自機を4px、橙の中ボスを5px、赤いボスを6pxとしました。自機は1秒周期でα0.60〜1.00、背景は `#49343b`・α0.94です。XPの走査は幅12px・α0.45・1秒周期、回復色は `#86db78`・塗りα0.45、目盛りは2×8px・α0.75です。ピップ間隔は0.5px、リザルト徽章は14pxとし、小さいアイコン内に収めています。演出文字は18pxに抑え、コールアウトはα0.85、8pxの縁グローは進化α0.18・シナジーα0.24としました。ボス突進予告中は新規の縁グローを抑えます。
+
+**実ブラウザ検証**では、Chromium の `?selftest` が300秒を完走し、**112/112 PASS**。`?demo` では8武器、Lv5パッシブ、進化・シナジー、窯・ベント、ビルド開閉を操作し、ページエラーは0件、取得ファイルは約2.72 MBでした。390×844で通常HUD・ビルド詳細・ボス登場との同時表示・リザルトを撮影し、バナーの描画境界も比較しました。別の再現ケースで charger・窯・spitter の予告描画と、リザルト12アイコンの順次表示を確認しました。 [HUD](/tmp/hud94-full.png) · [ビルド詳細](/tmp/hud94-build.png) · [ボス登場](/tmp/hud94-intro.png) · [リザルト](/tmp/hud94-results.png)
+exit=0

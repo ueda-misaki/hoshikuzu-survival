@@ -1,0 +1,19 @@
+Issue #19 の HP 小数表示を修正しました。変更した描画箇所は2つです。
+
+- [HUD の HP テキスト](/home/hatch/workspace/hz-i13-bug/js/scenes/UIScene.js:836) — 現在 HP を切り上げ、0 以下は `0` として `HP <整数>/<整数>` 形式で表示します。
+- [ビルド詳細の「最大HP」](/home/hatch/workspace/hz-i13-bug/js/scenes/UIScene.js:590) — HUD と同じ最大 HP 表示ヘルパーを使います。
+
+[simulation.js](/home/hatch/workspace/hz-i13-bug/js/simulation.js:2457) の差分は、以下の2関数と `Hoshikuzu` の export への2項目追加だけです。
+
+```diff
++const playerHpDisplay = world => Math.max(0,Math.ceil(world.player.hp));
++const playerMaxHpDisplay = world => Math.round(world.player.maxHp);
+```
+
+この2行と export の追加分を取り除くと `HEAD` とバイト単位で一致しました。既存の数式変更はゼロです。
+
+- **Chromium `?demo`** — HP に `82.63`、`0.01`、`0`、`-0.1` を設定し、HUD が順に `HP 83/101`、`HP 1/101`、`HP 0/101`、`HP 0/101` と表示することを確認しました。ビルド詳細の最大 HP は `101` でした。
+- **Chromium `?selftest`** — 300 秒完走、112/112 PASS。
+- **シミュレーション回帰** — 31 件 PASS。`git diff --check` も通過しました。
+
+コミットは作成していません。

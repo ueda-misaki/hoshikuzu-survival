@@ -1,0 +1,27 @@
+[WorldView.js](/home/hatch/workspace/hz-i13-integ/js/scenes/WorldView.js) のみ変更しました。コミットは作成していません。最大密度の描画時間は **27.6%短縮**し、フレーム間隔の p95 は **100.1 ms** で同じでした。
+
+### 実施した最適化
+
+1. **画面外カリング** — カメラ追従とシェイクを見込んだ範囲で、敵・ジェム・デカールなどを描画計算の前に判定します。画面外のスピッターから届く予告線は維持しました。
+2. **割り当て削減** — 敵のテクスチャ名をキャッシュし、武器一覧とエフェクトの配列を再利用します。
+3. **buildAura** — 周回アイコンを1つの Phaser Container にまとめ、事前計算した角度オフセットから共通の sin/cos で各位置を求めます。
+4. **デカール** — 生成時にベクターパスを保存し、画面内のパスを1つの Graphics にまとめます。各塗りの重なり順と20秒フェードを維持しています。画面内のパスのラスタライズは毎フレーム行います。
+5. **数式の事前計算** — 敵の種類別の bob 振幅・位相オフセット、ジェムのグリント位相、星の頂点を事前計算しました。
+
+### 最大密度の実測
+
+同一 Chromium セッション、CPU 4倍スロットリング、390×844。移動ダミー150体、ボス、武器4種 Lv3 で30秒間計測しました。
+
+| 指標 | 変更前 | 変更後 |
+|---|---:|---:|
+| `perfSplit.renderMs` 合計 | 1,122.9 ms | 812.9 ms |
+| 1フレームあたりの描画時間 | 2.89 ms | 2.06 ms |
+| フレーム間隔 p95 | 100.1 ms | 100.1 ms |
+| 計測フレーム数 | 389 | 394 |
+
+[変更前の計測 JSON](sandbox:/mnt/data/hz96/perf-before-batch.json) · [変更後の計測 JSON](sandbox:/mnt/data/hz96/perf-after-batch.json)
+
+### 検証
+
+- Chromium の `?demo` で同じシミュレーション時刻の画像を比較し、両シナリオで**差分0ピクセル**でした。[フルビルド比較](sandbox:/mnt/data/hz96/full-comparison.png) · [最大密度相当の比較](sandbox:/mnt/data/hz96/density-comparison.png)
+- `tests/regression.mjs` は **38/38 PASS**、ブラウザの `?selftest` は **112/112 PASS** でした。[回帰ログ](sandbox:/mnt/data/hz96/regression-batch.log)

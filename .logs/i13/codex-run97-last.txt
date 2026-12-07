@@ -1,0 +1,9 @@
+Issue #19 の3件を修正しました。コミットは作成していません。
+
+| 修正 | 実装 | 追加した回帰チェック |
+|---|---|---|
+| 復活時のHP表示 | `world.reviveAt` の変化を検知したフレームで、HPバー本体とゴーストを復活後のHPに即時同期し、緑フラッシュを解除します。通常回復と被弾時のゴースト追従は既存の挙動を維持します。 | `v14 revive resets HP bars and clears the heal flash` |
+| ビルドオーラの描画順 | オーラを **0.6**、アイコンコンテナを **0.7** に設定しました。デカール **-9** より手前、武器グラフィクス **1** より奥です。予告は **9.5** のままです。 | `v14 build aura and icons render between decals and weapons` |
+| 周回とフィールドリング | 品質段3または reduced では周回位相を保持し、アイコンを表示したまま静止させます。解除後は保持した位相から再開します。進化・シナジーのフィールドリングは抑制し、HUD通知は維持します。 | `v14 build orbit and field rings pause at quality 3 and reduced motion` |
+
+Chromium で回帰 **41/41 PASS**（追加3件込み）、`?selftest` **112/112 PASS**。`?demo` では390×844の序盤・フルビルド画面を確認しました。[回帰ログ](/tmp/hz-i13-97-regression.log) · [序盤](/tmp/hz-i13-shots.j54NRA/v14-build-early-390x844.png) · [フルビルド](/tmp/hz-i13-shots.j54NRA/v14-build-full-390x844.png)

@@ -1,0 +1,1587 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i13-bug
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: danger-full-access
+reasoning effort: none
+reasoning summaries: none
+session id: 01a25154-a5d2-7f03-90ea-ae1ff0dfefd5
+--------
+user
+# Codex 指示書 92 — HP小数バグ修正 (Issue #19、品質ループ第13回・P0)
+
+あなたはこのリポジトリの実装者です。リポジトリ root の `PLAN.md` の **v14 節**
+（特に「0. HP 小数バグ」）と `SCHEMA.md` の **「アニメーション/演出 (v14)」** 冒頭
+（HP 表示の正本）を読んでから始めてください。**コミットしないこと。**
+
+作業ディレクトリはこの worktree (hz-i13-bug) です。
+
+## 所有ファイル（これ以外は変更禁止）
+- `js/simulation.js`（表示ヘルパーの追加と export のみ。数式は一切変えない）
+- `js/scenes/UIScene.js`（HP 数値描画の経由化のみ）
+
+**凍結**: `js/data.js`, `js/selftest.js`, `js/save.js`, `js/audio.js`, 他の scenes,
+`tests/`, `tools/`。特に simulation.js の `applyArmor` / `hurtPlayer` /
+`collectHeals` / 復活処理の**数式・数値は1文字も変えない**こと。
+
+## 根本原因（確定済み — 再調査不要）
+- `applyArmor` が `damage × mods.armorMul × passives.armor.per^Lv` を返すため
+  被ダメージが小数になり、`player.hp` が小数化する。復活 `maxHp × per` も同様。
+- UIScene の HP テキストが `player.hp` を無加工で文字列化していたため画面に出た。
+
+## 実装内容
+1. `js/simulation.js` に表示専用ヘルパーを追加し、`Hoshikuzu` の export に加える:
+   - `playerHpDisplay(world)` → `Math.ceil(world.player.hp)`（hp<=0 のときは 0）
+   - `playerMaxHpDisplay(world)` → `Math.round(world.player.maxHp)`
+     （maxHp は設計上常に整数。round は防御）
+   - この2関数以外、simulation.js の既存コードは変更しないこと。
+2. `js/scenes/UIScene.js` で、プレイヤー可視の HP 数値描画を全て上記ヘルパー
+   経由に変える:
+   - HP テキスト（現 `` `HP ${player.hp}/${player.maxHp}` ``）→ ヘルパー使用。
+   - ビルド詳細パネル等に HP/maxHp の数値表示があれば同様に経由させる
+     （grep で `player.hp` / `player.maxHp` の描画箇所を全て洗うこと）。
+   - HP バーの**比率**計算（displayHp の lerp 追従）は従来通り float でよい
+     （バーは数値表示ではない）。ゴーストバーは本回の対象外（指示書94）。
+3. 報告: 変更した描画箇所の一覧と、simulation.js の diff が「ヘルパー追加＋
+   export 追加」のみであることを diff で示すこと。
+
+## 受け入れ条件
+- `?selftest` が従来通り全 PASS（この worktree 単体で確認できる範囲）。
+- HP テキストが常に `HP <整数>/<整数>` 形式になる。
+- 数式変更ゼロ。
+
+codex
+PLAN.md と SCHEMA.md の v14 を確認し、指定された2ファイルの変更だけで HP 数値表示を修正します。ブラウザ確認には cloud-desktop スキルを使います。
+exec
+/bin/bash -lc "git status --short; rg -n 'v14|HP 小数バグ' PLAN.md SCHEMA.md; rg -n 'player\\.(hp|maxHp)|Hoshikuzu' js/scenes/UIScene.js js/simulation.js; cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 552ms:
+?? .prompts/92-hp-bug-v14.md
+SCHEMA.md:1023:## アニメーション/演出 (v14) — 品質ループ第13回で追加（この節が v14 演出定数の正本）
+SCHEMA.md:1025:前提: v14 の定数は新名前空間 `DATA.anim` / `DATA.hud` に置く。既存の数値
+SCHEMA.md:1029:sim 内部の hp は float のまま（バランス完全保存、PLAN v14 節0 参照）。
+SCHEMA.md:1075:### 演出拡張 (show.v14 — DATA.show への追加キー)
+SCHEMA.md:1083:### ビルドの可視化 (anim.buildAura — v14 スコープE の正本)
+PLAN.md:1361:## v14 変更 (2026-12-08、品質ループ第13回 — グラフィック/アニメーション/HUD/演出強化＋HP小数バグ修正 Ver 2.5.0)
+PLAN.md:1367:  HP 小数バグだが、修正は表示層のみで sim 数値への効果はゼロ（下記）。
+PLAN.md:1369:### 0. HP 小数バグ (P0 — 根本原因と層の決定)
+PLAN.md:1393:### スコープ (v14) — 数値の正本は SCHEMA「アニメーション/演出 (v14)」
+PLAN.md:1422:### 事前登録する数値目標 (v14)
+js/simulation.js:4:const {DATA} = Hoshikuzu;
+js/simulation.js:91:    maxHp:DATA.player.hp+mods.hpAdd+passiveBonus(world,"hp")+kiwamiAmount(world,"hp")
+js/simulation.js:97:  world.player.hp += stats.maxHp-world.player.maxHp;
+js/simulation.js:114:  const hp = DATA.player.hp+mods.hpAdd;
+js/simulation.js:473:    if (accelerated) Hoshikuzu.observeSelftestStep?.(world);
+js/simulation.js:1761:  const previousHp = player.hp;
+js/simulation.js:1762:  player.hp = Math.max(0,player.hp-applyArmor(world,damage,contact));
+js/simulation.js:1763:  if (player.hp < previousHp) world.haptics.add("hurt");
+js/simulation.js:1771:  if (player.hp === 0) {
+js/simulation.js:1774:      player.hp = player.maxHp*per;
+js/simulation.js:1986:  if (world.boss || (!options?.cycle && world.bossSpawnedAt !== null) || world.player.hp <= 0) return false;
+js/simulation.js:2011:  if (world.midboss || (!options?.cycle && world.midbossSpawnedAt !== null) || world.player.hp <= 0) return false;
+js/simulation.js:2202:      player.hp = Math.min(player.maxHp,player.hp+amount);
+js/simulation.js:2613:  const first = player.hp <= player.maxHp-DATA.growth.heal ? "hp" : "speed";
+js/simulation.js:2629:Object.assign(Hoshikuzu,{displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+js/scenes/UIScene.js:4:const H = Hoshikuzu;
+js/scenes/UIScene.js:833:    this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
+js/scenes/UIScene.js:836:    this.hp.setText(`HP ${player.hp}/${player.maxHp}`);
+js/scenes/UIScene.js:842:    if (this.hpWorld !== world || player.hp === 0) {
+js/scenes/UIScene.js:844:      this.hpGhost = player.hp;
+js/scenes/UIScene.js:846:    this.hpGhost = Math.max(player.hp,this.hpGhost+(player.hp-this.hpGhost)*P.hpFollow/3);
+js/scenes/UIScene.js:847:    bar(this.bars,108,69,306,16,clamp(this.displayHp/player.maxHp,0,1),
+js/scenes/UIScene.js:848:      visual.hpFlash > 0 && !visual.reduced ? 0xffefe3 : 0xc45c72,clamp(this.hpGhost/player.maxHp,0,1));
+js/scenes/UIScene.js:899:    const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+exec
+/bin/bash -lc "sed -n '1361,1460p' PLAN.md; sed -n '1023,1044p' SCHEMA.md; rg -n -i 'hp|selftest|playwright' js/scenes/UIScene.js tools index.html | head -100; rg -n 'function displayNumber' js/simulation.js; ls -a; which chromium google-chrome; ls /tmp" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 33ms:
+## v14 変更 (2026-12-08、品質ループ第13回 — グラフィック/アニメーション/HUD/演出強化＋HP小数バグ修正 Ver 2.5.0)
+
+- 一次入力は小浜のプレイ判定（2026-12-08、Issue #19）: 「ゲームプレイとしては
+  合格ラインを超えてきた」。本回はシステム拡張ではなくポリッシュ専念。
+  加えて小浜が実機で発見した「HPが整数じゃなくなる」バグを P0 で直す。
+- 土台: Ver 2.4.0 の上に積む。**ゲームプレイ数値は全面凍結**。唯一の例外は
+  HP 小数バグだが、修正は表示層のみで sim 数値への効果はゼロ（下記）。
+
+### 0. HP 小数バグ (P0 — 根本原因と層の決定)
+- 根本原因（実コードで確認済み）: `applyArmor` (simulation.js) が
+  `damage × mods.armorMul × passives.armor.per^Lv` を返すため被ダメージが
+  小数になり、`hurtPlayer` が `player.hp` から直接引くことで HP が小数化する。
+  復活 `player.hp = maxHp × meta.nodes.revive.per` も maxHp が奇数なら .5 を生む。
+  回復量（heal.amount=30 / growth.heal=20）は整数で無実。
+  そして UIScene の HP テキストが `player.hp` を無加工で文字列化していたため、
+  小数がそのまま画面に出た（小浜の目撃と一致）。
+- 層の決定: **sim は float のまま保持し、表示層で整数を保証する**。
+  理由: sim 側で丸めると被ダメが最大 ±0.5/ヒット変動し、300秒で数百ヒットの
+  累積がテレメトリ帯（死亡中央値・ボス撃破時間）を動かしうる。「バランスを
+  完全保存する」ことが最優先であり、プレイヤーに見える欠陥は表示の欠陥である。
+  - 表示ヘルパー `playerHpDisplay(world)` = `Math.ceil(player.hp)` を正本とし、
+    HP テキスト・ビルド詳細・その他プレイヤー可視の HP 数値描画は全てこれを経由する。
+    ceil を選ぶ理由: 生存中（hp>0）に「0」と見えない慣例。maxHp は常に整数
+    （基礎+加算系は全て整数）であることを回帰で assert する。
+  - 数値効果の文書化: sim の hp/maxHp/ダメージ/回復/死亡判定は一切変更しない。
+    証明は (1) data-baseline-v7 差分ガード（simulation.js の変更は表示ヘルパー
+    追加と export のみ、数式の変更ゼロを diff で確認）、(2) テレメトリ T0 が
+    第12回実測と全項目一致すること。
+- 回帰追加: ダメージ（アーマー有無）/回復/復活/メタ適用の各シーケンス後に
+  表示HPテキストが `HP <整数>/<整数>` に一致すること。通常/エンドレス/メタ有
+  の各状態で検証する。
+
+### スコープ (v14) — 数値の正本は SCHEMA「アニメーション/演出 (v14)」
+A. **スプライトアニメーション**: 静止画が滑る印象の解消。
+   プレイヤー: 移動チルト＋ボブ、被弾スカッシュ、瞬き、髪の揺れ（procedural）。
+   敵: 種別ごとの移動サイクル（bob/waddle、既存 enemyPose を拡張）、攻撃・
+   被弾フリンチ、死亡スカッシュフェード（バーストの前に形が潰れる）。
+   ボス: アイドルの威嚇モーション。全て DATA.anim の定数で調整可能にし、
+   適応品質ガバナーで段階的に落とせること。
+B. **グラフィック**: 武器ごとの視覚アイデンティティ（弾・軌跡のシルエットと
+   色言語を武器別に定義し、最大密度でも判別可能に）、床テクスチャの
+   バリエーション＋焦げ/材料デカール（時間でフェード、上限つき）、
+   XPジェムのきらめき、進化/シナジー発動ビジュアル、奥義のフィールド側
+   エフェクト（カットインに加えて場にも残る効果）。
+C. **HUD**: HPバーのダメージゴースト（遅れて追従する白/赤バー）＋回復
+   フラッシュ、XPバーのレベルアップ接近シャイン、ボスHPバーのフェーズ
+   ティック、パッシブアイコンの Lv ピップ/残量表示、ダメージ数字の
+   タイポグラフィ統一（太さ・縁取り）、ミニマップ明瞭化、ビルドパネルの
+   開閉遷移。390×844 スクショで可読性を検証する。
+D. **演出拡張**: 武器進化モーメント（小バナー＋エフェクト、非ブロッキング・
+   入力を奪わない）、シナジー発見フラッシュ、ギミック初回コールアウト
+   （窯の初噴火・初ベント時に小さな吹き出し、ラン内1回だけ）、リザルトの
+   ビルドアイコン出現順アニメ（スタンプの押し印は既存を維持）。
+
+### 抑制ルール (v13 から継承・強化)
+- 演出/アニメは予告（charger 点滅・窯噴火リング・spitter の狙い）を隠さない。
+  アニメーション過多の監査を GPT レビューに含める。
+- 数値凍結: data-baseline-v7 差分ガードで武器/パッシブ/敵/湧き/経済の
+  ドリフトゼロを機械確認する。新規定数は DATA.anim / DATA.hud 等の
+  演出名前空間にのみ置く。
+
+### 事前登録する数値目標 (v14)
+**テレメトリ**（play-bot 30ラン・固定シード・T0 のみ。数値変更ゼロのため
+回帰確認）: 第12回実測（クリア 86.7% / 死亡中央値 284.9秒 / Lv10 114.7秒 /
+ボス撃破 83.3% / 44.25秒 / 初進化 191.1秒 / 240秒敵数 68）と全項目一致
+（sim に触れるのは表示ヘルパー追加のみのため、一致しない場合は sim 干渉を疑う）。
+**性能**（同一セッション逐次 A/B、pristine = Ver 2.4.0 worktree）:
+代表 p95・最大密度 p95 ともに pristine 比で非悪化。アニメーション系は
+ガバナーの最低段で全停止できること。
+**ページ重量**: ≤ 8MB（現行 ≈5.74MiB）。
+
+### スコープ追加 E. ビルドの可視化（2026-12-08 小浜の追加指示 — Brotato 式）
+- 狙いは模倣ではなく「強くなったのが見える」こと。ビルドが進むにつれて
+  プレイヤーの周りの見た目が賑やかになる。
+- **所持武器の浮遊表示**: 軌道を回る衛星武器（okaki）は既に実体があるので対象外。
+  それ以外の所持武器を、プレイヤー周囲に小さな浮遊アイコン/ミニスプライトとして
+  表示する（ゆっくり周回＋bob）。進化した武器は金色フレームで区別する。
+  武器が増えるほど周りが賑やかになる＝成長の可視化そのもの。
+- **パッシブの滲み**: 所持パッシブは足元リングの色・粒子で「積んでいるもの」が
+  滲む程度に表現する（HUD と二重でもよいが、フィールド側でも分かるのが狙い）。
+- 制約: 最大密度でもプレイヤーと敵の判別を邪魔しない（サイズ・透明度に上限、
+  適応品質ガバナー連動で間引き可）。既存のビルドパネル表示と矛盾しない
+  （同じ所持状態を同じ見た目で表す）。スプライトは既存アイコン流用を基本とし、
+  不足分のみ Codex imagegen で小さく作る。
+- QA 条件追加: スクショで「序盤（武器1〜2個）→終盤（フルビルド）」の見た目の
+  変化が一目で分かること。武器アイコンの周回が武器本体の弾・軌跡と混同
+  されないこと（アイコンは非発光・小型・半透明寄り）。
+## アニメーション/演出 (v14) — 品質ループ第13回で追加（この節が v14 演出定数の正本）
+
+前提: v14 の定数は新名前空間 `DATA.anim` / `DATA.hud` に置く。既存の数値
+名前空間（weapons/passives/enemies/difficulty/growth/meta 等）は一切変更しない。
+HP 表示の正本は `playerHpDisplay(world) = Math.ceil(world.player.hp)`。
+HP テキスト・ビルド詳細などプレイヤー可視の HP 数値は全てこれを経由する。
+sim 内部の hp は float のまま（バランス完全保存、PLAN v14 節0 参照）。
+
+### アニメーション (anim)
+| 定数 | 値 | 意味 |
+|---|---|---|
+| anim.playerTiltMax | 0.10 rad | 移動方向へのプレイヤー傾き上限 |
+| anim.playerBobPx | 2 px / 6 Hz | 移動時ボブ |
+| anim.hurtSquash | 0.82 / 0.12 秒 | 被弾時の縦スカッシュと復帰 |
+| anim.blinkInterval | 2.8〜4.6 秒 (乱数) | プレイヤー瞬き間隔。瞬き持続 0.12 秒 |
+| anim.hairSway | 0.06 rad / 1.7 Hz | 髪の揺れ（procedural、移動で増幅 ×1.6） |
+| anim.enemyBobHz | 種別表 (slime 2.2 / rice 3.4 / golem 1.1 / crow 5.0 / charger 2.6 / spitter 0.9 / splitgolem 1.3 / minigolem 3.8 / boss 0.8) | 敵移動サイクル周波数 |
+| anim.enemyBobPx | 1.5〜3 px (種別スケール追随) | 敵ボブ振幅 |
+| anim.flinch | 0.10 秒 / 後退 3 px | 敵の被弾フリンチ（sim 位置は変えない、描画オフセットのみ） |
+| anim.deathSquash | 0.16 秒 | 死亡時のスカッシュ→フェード（既存バーストと併走） |
+| anim.bossIdle | 0.05 rad / 0.8 Hz | ボスの威嚇アイドル（呼吸スケール 1±0.02 併用） |
+- 全アニメは描画側のみ。sim の位置・判定・タイミングは変更しない。
+index.html:67:<script src="js/selftest.js"></script>
+js/scenes/UIScene.js:16:  endlessBannerLife:0.9, endlessBannerScale:0.8, hpBarSlideSeconds:0.35,
+js/scenes/UIScene.js:75:function bossBar(graphics,hp,max,ghost,color) {
+js/scenes/UIScene.js:76:  bar(graphics,68,181,584,22,hp/max,color,Math.max(hp,ghost)/max,0xfff1dc);
+js/scenes/UIScene.js:167:      this.hp = label(this,107,33,"",26,"#3a2f2a",true);
+js/scenes/UIScene.js:178:      this.hud.add([this.hp,this.level,this.clock,this.kills,this.combo,this.face,this.ultBar,this.ultLabel]);
+js/scenes/UIScene.js:246:      if (gameplay.selftest) {
+js/scenes/UIScene.js:384:      const progress = clamp((time-this.vitalsAt[id])/(intro.hpBarSlideSeconds*1000),0,1);
+js/scenes/UIScene.js:430:      history.fill(midboss.maxHp ?? stats.hp);
+js/scenes/UIScene.js:437:    const lastHp = history[this.midbossTick%history.length];
+js/scenes/UIScene.js:439:      history[at%history.length] = lastHp;
+js/scenes/UIScene.js:441:    history[tick%history.length] = midboss.hp;
+js/scenes/UIScene.js:444:      bossBar(this.midbossBar,midboss.hp,midboss.maxHp ?? stats.hp,history[(tick+1)%history.length],pink);
+js/scenes/UIScene.js:459:    if (this.gameplay.selftest) return false;
+js/scenes/UIScene.js:496:    this.overlay.setVisible(phase !== "title" && phase !== "playing" && phase !== "beat" && !(this.gameplay.selftest && phase === "upgrade"));
+js/scenes/UIScene.js:499:    } else if (phase === "upgrade" && !this.gameplay.selftest) {
+js/scenes/UIScene.js:571:      if (!this.gameplay.selftest) {
+js/scenes/UIScene.js:590:      ["最大HP",number(stats.maxHp)],
+js/scenes/UIScene.js:716:      if (!world[id] && defeated && (!this.defeatedBosses[id] || this.lastBosses[id]?.hp <= 0)) {
+js/scenes/UIScene.js:829:    if (this.hpWorld !== world) {
+js/scenes/UIScene.js:830:      this.displayHp = visual.displayHp;
+js/scenes/UIScene.js:833:    this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
+js/scenes/UIScene.js:836:    this.hp.setText(`HP ${player.hp}/${player.maxHp}`);
+js/scenes/UIScene.js:842:    if (this.hpWorld !== world || player.hp === 0) {
+js/scenes/UIScene.js:843:      this.hpWorld = world;
+js/scenes/UIScene.js:844:      this.hpGhost = player.hp;
+js/scenes/UIScene.js:846:    this.hpGhost = Math.max(player.hp,this.hpGhost+(player.hp-this.hpGhost)*P.hpFollow/3);
+js/scenes/UIScene.js:847:    bar(this.bars,108,69,306,16,clamp(this.displayHp/player.maxHp,0,1),
+js/scenes/UIScene.js:848:      visual.hpFlash > 0 && !visual.reduced ? 0xffefe3 : 0xc45c72,clamp(this.hpGhost/player.maxHp,0,1));
+js/scenes/UIScene.js:888:      bossBar(this.bossBar,boss.hp,boss.maxHp ?? bossData.hp,visual.bossGhost,dashBright ? dashRed : pink);
+js/scenes/UIScene.js:899:    const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
+js/scenes/UIScene.js:902:    if (!visual.reduced && visual.hpFlash > 0) this.edge.lineStyle(22,0xbd3148,
+js/scenes/UIScene.js:903:      0.62*visual.hpFlash/P.hpFlash).strokeRect(0,0,W,V);
+tools/play-bot.mjs:59:const upgradePriorities = ['arare', 'okaki', 'might', 'armor', 'xp', 'speed', 'magnet', 'hp'];
+tools/play-bot.mjs:67:  const world = H.createGame(WORLD.width, WORLD.height, H.selftestRandom(seed), {}, options);
+tools/play-bot.mjs:92:      seconds: nextSample, level: world.level, hp: world.player.hp,
+tools/play-bot.mjs:201:    const hp = samples.map(sample => sample.hp).sort((a, b) => a - b);
+tools/play-bot.mjs:204:      hpQ1: quantile(hp, 0.25), hpMedian: quantile(hp, 0.5), hpQ3: quantile(hp, 0.75),
+tools/play-bot.mjs:289:  const runs = Array.from({ length: count }, (_, index) => run(H, (H.DATA.selftest.seed + index) >>> 0, options, maxSeconds));
+tools/perf-profile.mjs:48:  target.searchParams.delete('selftest');
+tools/perf-profile.mjs:49:  target.searchParams.set('demo', '');
+tools/perf-profile.mjs:50:  target.searchParams.set('perf', '');
+tools/audio-analyze.mjs:14:  voices: 24, pitchPercent: 3, gainPercent: 15 };
+tools/audio-analyze.mjs:235:    pass: within(deviations.startHz, LIMITS.pitchPercent) && within(deviations.peakGain, LIMITS.gainPercent)
+tools/audio-analyze.mjs:394:    console.log(`A5 ${verdict(pass)} normalized pitch deviation (${baseline.startHz} Hz) ${detail(deviations.startHz)} (limit ±${LIMITS.pitchPercent}%)`);
+tools/icon-slice.mjs:8:  'hp', 'xp', 'kiwami', 'resonance'
+.
+..
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+tests
+tools
+h3_fl_wf.json
+missionary_end_01.png
+moss_end_wf.json
+moss_end_workflow.py
+n_u2a.png
+n_u2b.png
+n_u2c.png
+n_u3a.png
+n_u3b.png
+n_u3c.png
+n_u4a.jpg
+n_u4a.png
+n_u4b.png
+n_u4c.png
+pexec.py
+pod_put.py
+pod_setup2.sh
+
+exec
+/bin/bash -lc "head -45 js/simulation.js; sed -n '574,610p' js/scenes/UIScene.js; ls tests; rg -n 'chrom|selftest|demo' README.md tools/perf-profile.mjs js/app.js js/selftest.js | tail -65; ls /opt; ls ~/.cache" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 0ms:
+"use strict";
+
+{
+const {DATA} = Hoshikuzu;
+class Pool {
+  constructor(capacity, makeItem = () => ({})) {
+    this.items = Array.from({length:capacity}, () => Object.assign(makeItem(), {active:false}));
+    this.used = 0;
+  }
+  take() {
+    for (const item of this.items) {
+      if (item.active) continue;
+      item.active = true;
+      this.used++;
+      return item;
+    }
+    return null;
+  }
+  release(item) {
+    if (!item.active) return;
+    item.active = false;
+    this.used--;
+  }
+  clear() {
+    for (const item of this.items) this.release(item);
+  }
+}
+
+const presentation = DATA.presentation;
+const juice = DATA.juice;
+const effectPools = ["dissolves","trails","notes"];
+const weaponIds = Object.keys(DATA.weapons);
+const enemySpriteNames = {slime:"enemy-slime",golem:"enemy-golem",rice:"enemy-rice",crow:"enemy-crow",boss:"enemy-boss",
+  midboss:"enemy-midboss",split:"enemy-slime",mini:"enemy-slime",charger:"enemy-charger",
+  spitter:"enemy-spitter",splitgolem:"enemy-splitgolem",minigolem:"enemy-golem"};
+const dummyOptions = {dummy:true}, eliteOptions = {elite:true};
+const enemyIds = ["slime","golem","rice"];
+const tau = 2 * Math.PI;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const damageAt = (weapon, level) => Math.round(weapon.damage * DATA.damageMultiplier ** (level - 1));
+
+function interpolate(points, time) {
+  if (time <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [end,value] = points[i];
+          () => this.gameplay.showTitle());
+      }
+    }
+  }
+
+  showBuildDetails(world) {
+    const stats = H.effectiveStats(world);
+    this.panel(640,830);
+    this.centered(282,"ビルド詳細",38,"#513326",true);
+    const number = H.displayNumber;
+    const percent = value => `${number(value)}%`;
+    const values = [
+      ["火力",percent(stats.mightPct)],
+      ["速度",`${number(stats.speedPx)} px/s（${percent(stats.speedPct)}）`],
+      ["接触被ダメ",percent(stats.damageTakenPct)],
+      ["吸引半径",`${number(stats.magnetPx)} px`],
+      ["最大HP",number(stats.maxHp)],
+      ["XP",percent(stats.xpPct)],
+      ["奥義チャージ",percent(stats.ultRatePct)]
+    ];
+    if (world.mode === "endless") {
+      values.push(["共鳴",`${stats.resonancePct < 0 ? "" : "+"}${percent(stats.resonancePct)}`]);
+    }
+    values.forEach(([name,value],i) => {
+      const x = 64+i%2*303, y = 326+Math.floor(i/2)*53;
+      this.overlay.add([
+        this.add.rectangle(x+145,y+20,290,45,0xf3e3cb),
+        label(this,x+10,y,name,19,"#513326",true),
+        label(this,x+278,y+1,String(value),19).setOrigin(1,0)
+      ]);
+    });
+    this.overlay.add(label(this,64,553,"武器",24,"#513326",true));
+    for (const [i,{id,level,evolved,damage,dps}] of stats.weapons.entries()) {
+      const name = (evolved ? DATA.evolutions[id] : DATA.weapons[id]).name;
+      const y = 596+i*43;
+      this.overlay.add([
+        label(this,64,y,`${name} Lv${level}`,21),
+data-baseline-v4.json
+data-baseline-v7.json
+regression.mjs
+rg: js/app.js: No such file or directory (os error 2)
+tools/perf-profile.mjs:48:  target.searchParams.delete('selftest');
+tools/perf-profile.mjs:49:  target.searchParams.set('demo', '');
+tools/perf-profile.mjs:96:              hud.demoPanel.castUltimate('vacuum');
+tools/perf-profile.mjs:179:    // The demo skips the title; call the same music start as the real Start button
+tools/perf-profile.mjs:217:    // demo weapon to set Lv3 and enable its recurring attacks.
+tools/perf-profile.mjs:222:      for (let level = 1; level < WEAPON_LEVEL; level++) await tap(page, `demo-lv-${id}`);
+tools/perf-profile.mjs:302:    throw new Error('Game could not start in ?demo: ' + error.message);
+tools/perf-profile.mjs:310:    await tap(page, 'demo-boss');
+tools/perf-profile.mjs:390:    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+js/selftest.js:4:const {DATA, encounterStatus, Pool, eliteOptions, lines, checkLevel, collectHeals, dropDust, evolutionChoice, presentation, weaponIds, enemySpriteNames, tau, clamp, damageAt, createWorld, createGame, addEnemy, addDummy, bossEntering, strike, advanceWorld, updateVisualFrame, simulate, spawnEnemy, spawnBoss, spawnMidboss, startLines, startRing, addBomb, spawnIntervalAt, hpScaleAt, spawnElite, startRush, addHeal, xpNeeded, setPhase, speak, commentaryLine, chooseUpgrade, fire, selftestRandom, createAutopilot, autopilotUpgrade, bossResult, gameRecord} = Hoshikuzu;
+js/selftest.js:152:    window.dispatchEvent(new ErrorEvent("error",{message:"selftest: 非致命的エラー"}));
+js/selftest.js:651:    const world = fixture(selftestRandom());
+js/selftest.js:1121:    const world = createGame(width,height,H.selftestRandom(),{},options);
+README.md:11:- 調整ページ: 公開URLに `?demo` を付けると武器テスト用ハーネスが開く。
+README.md:12:- 自己検証: `?selftest` で自動プレイのスモークテスト結果を表示。
+hatch
+hatch-image
+hatch-private
+meta-chromium
+muse
+Microsoft
+bun
+hatch-thumbnails
+huggingface
+ms-playwright
+pip
+share-snapshots
+thumbnails
+uv
+
+exec
+/bin/bash -lc "rg -n 'displayNumber|Object.assign' js/simulation.js; rg -n 'selftest|Phaser.Game|window\\.' js/main.js js/scenes/GameplayScene.js | tail -70; sed -n '1,95p' tests/regression.mjs; ls ~/.cache/ms-playwright; ls /opt/hatch/bin; which node" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 0ms:
+7:    this.items = Array.from({length:capacity}, () => Object.assign(makeItem(), {active:false}));
+98:  Object.assign(world.player,stats);
+549:  Object.assign(shot,{x:origin.x,y:origin.y,homing:true,target,targetOrder:target?.order,
+1060:            Object.assign(shot,{x:player.x,y:player.y,age:0,angle:aim(world)});
+1327:  if (weapon === "vacuum") Object.assign(cast,{x:player.x,y:player.y,hit:new Map()});
+1799:  Object.assign(shot,{x:enemy.x,y:enemy.y,vx:Math.cos(angle)*stats.shotSpeed,
+1903:  Object.assign(world, {
+2144:  if (item) Object.assign(item,{x:clamp(x,0,world.width),y:clamp(y,0,world.height),
+2165:  Object.assign(visual,{bombLife:effectLife,bombX:x,bombY:y});
+2457:const displayNumber = value => String(Number(value.toFixed(2)));
+2492:    const difference = delta ? displayNumber(after-now) : "";
+2493:    rows.push({label,now:now == null ? "" : displayNumber(now)+unit,
+2494:      next:displayNumber(after)+unit+(delta ? `（${after >= now ? "+" : ""}${difference}${unit}）` : "")});
+2503:    rows.push({label:"累積倍率",now:"×"+displayNumber(kiwamiMultiplier(world,id)),
+2504:      next:"×"+displayNumber(kiwamiMultiplier(next,id))});
+2629:Object.assign(Hoshikuzu,{displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+rg: js/scenes/GameplayScene.js: No such file or directory (os error 2)
+js/main.js:14:window.__hoshikuzuDebug = Object.freeze({
+js/main.js:37:      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+js/main.js:79:  class Game extends Phaser.Game {
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+// Exclude later additions explicitly so the v7 comparison still covers every original entry.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
+const enemyIdsV12 = ['charger','spitter','splitgolem','minigolem'];
+const enemiesV12 = Object.fromEntries(enemyIdsV12.map(id => [id,balance.enemies[id]]));
+for (const id of enemyIdsV12) delete balance.enemies[id];
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+// v13 presentation constants (SCHEMA.md).
+assert.deepEqual(show.intro,{
+  bannerLife:1.5,bannerFadeIn:0.2,bannerFadeOut:0.3,bannerFontSize:54,bannerSubFontSize:22,
+  letterboxRatio:0.085,landShake:6,landRingStars:14,landRingSpeed:190,
+  endlessBannerLife:0.9,endlessLetterbox:false,endlessBannerScale:0.8,hpBarSlideSeconds:0.35,
+  subtitles:{midboss:'工房の窯を守る番人',boss:'焦げの王、工房に迫る'}
+});
+assert.deepEqual(show.palette,{blendSeconds:8});
+assert.deepEqual(show.props,{
+  smokeInterval:0.9,smokeLife:2.4,smokeCap:24,smokeRise:46,
+  motes:26,moteSize:[3,6],moteDrift:7,moteParallax:0.5,
+  lanternSway:0.07,lanternPeriod:3.4,lanternGlowMax:0.5,
+  lanternPositions:[{x:460,y:460},{x:2140,y:460},{x:460,y:2140},{x:2140,y:2140}]
+});
+assert.deepEqual(show.bookend,{
+  titleBobAmplitude:6,titleBobPeriod:3.2,titleSparkles:10,sceneFadeSeconds:0.25,
+  clearBeatLife:1.6,clearStars:42,clearBrightenAlpha:0.32,clearBanner:'クリア！',
+  gameoverBeatLife:1.4,gameoverDimAlpha:0.55,countUpSeconds:0.9,
+  levelEdgeLife:0.45,levelEdgeAlpha:0.45
+});
+const tintPhasesV13 = structuredClone(context.Hoshikuzu.DATA.presentation.tintPhases);
+assert.deepEqual(tintPhasesV13,[
+  {until:60,name:'morning',color:0x000000,alpha:0},
+  {until:120,name:'golden',color:0xd9a441,alpha:0.05},
+  {until:200,name:'amber',color:0xc96a2e,alpha:0.08},
+  {until:260,name:'dusk',color:0x6a3560,alpha:0.12},
+  {until:Infinity,name:'night',color:0x1d1440,alpha:0.17}
+]);
+console.log('PASS v13 show constants and five named tint phases');
+
+assert.equal(passives.slots,4);
+assert.equal(passives.offerWeight,2);
+assert.deepStrictEqual(Object.entries(passives).filter(([,passive]) => passive.max)
+  .map(([id,{max,per}]) => [id,max,per]),[
+  ['might',5,0.08],['speed',5,0.04],['armor',5,0.93],['magnet',5,18],['hp',5,20],['xp',5,0.06]
+]);
+assert.deepStrictEqual(Object.values(kiwami).map(card => card.per),[1.03,1.02,15,10,1.03,1.06]);
+assert.deepStrictEqual(endlessGrowth,{dustPerStep:50,mightPerStep:0.01});
+assert.deepStrictEqual(Object.entries(synergies).map(([id,{weapon,passive,level}]) => [id,weapon,passive,level]),[
+  ['drillFlame','senbei','might',5],['bigSuction','vacuum','magnet',5],['noteEye','marimba','xp',5],
+  ['ironWall','okaki','armor',5],['sonicArare','arare','speed',5]
+]);
+assert.deepStrictEqual(fountains,{
+  elite:{total:40,gems:[[5,4],[1,20]]},
+  midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+  boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
+});
+assert.deepStrictEqual(presentation.fountain,{life:0.7,rise:260});
+console.log('PASS v10 schema snapshot');
+
+assert.deepEqual(field.obstacles.map(({id,type,x,y,w,h,decorative}) =>
+  decorative ? [id,type,x,y] : [id,type,x,y,w,h]),[
+  ['kiln1','kiln',680,660,110,110],['kiln2','kiln',1960,720,110,110],['kiln3','kiln',1720,1980,110,110],
+  ['table1','table',1020,1010,150,80],['table4','table',1620,1620,150,80],
+  ['sack1','sack',420,1250,100,90],['sack2','sack',2180,1280,100,90],
+  ['sack3','sack',1250,420,100,90],['sack4','sack',1330,2180,100,90],
+  ['crateW1','crate',560,1560,64,64],['crateW2','crate',632,1560,64,64],['crateW3','crate',596,1492,64,64],
+  ['crateE1','crate',1956,1532,64,64],['crateE2','crate',2028,1532,64,64],['crateE3','crate',1992,1464,64,64],
+  ['crateN1','crate',1330,760,64,64],['crateN2','crate',1402,760,64,64],['crateN3','crate',1366,692,64,64],
+  ['sign1','sign',1150,1180],['sign2','sign',1480,1470]
+]);
+assert.deepEqual(field.crate,{hp:30,gems:3,gemValue:1,onigiriChance:0.10});
+assert.deepEqual(field.kilnGimmick,{period:40,offsetPerIndex:13,telegraph:2,radius:160,
+  enemyBaseDamage:85,playerDamage:25,knockback:260,crateDamage:150});
+assert.deepEqual(field.vents,[{id:'vent1',x:1830,y:1830},{id:'vent2',x:700,y:1420},{id:'vent3',x:900,y:2050}]);
+assert.deepEqual(field.ventGimmick,{period:56,offsetPerIndex:16,telegraph:1.5,eruptDuration:1.2,
+chromium-1243
+chromium_headless_shell-1243
+accor-connector-cli
+adobe-connector-cli
+aftership
+agentman-skills-connector-cli
+agenttask-connector-cli
+agoda
+ahrefs-connector-cli
+ai-manga-studio-connector-cli
+airtable
+app-00widget
+argos
+arketa-connector-cli
+asana
+aura-historia-connector-cli
+authdc
+avatar-media-generation
+basecamp
+beehiiv-connector-cli
+box-cli
+browser-broker
+browser-service
+builtin-artifacts
+bulkpublish
+calendly
+canva
+capital-one-shopping-connector-cli
+careem-connector-cli
+carrefour
+cars
+certarc-connector-cli
+chavruti-connector-cli
+circle-connector-cli
+circleback-connector-cli
+close-connector-cli
+cloudflare
+clutch-connector-cli
+crosswalk-connector-cli
+crunchbase-connector-cli
+cult-beauty
+deal-ai-connector-cli
+debenhams
+deepl-connector-cli
+deglaze-connector-cli
+descript-connector-cli
+despegar
+device-data
+dns-doctor-connector-cli
+doordash-mcp
+dreamrender-connector-cli
+dropbox
+duffel
+easyjet
+edits
+edits-cli
+eight-sleep
+elevenlabs-connector-cli
+engentfy-cadence-connector-cli
+estimatekit-connector-cli
+etsy-cli
+evernote
+expedia
+facebook-cli
+feature-request
+fever-connector-cli
+fidexa-connector-cli
+figma
+filament-connector-cli
+financial-datasets-connector-cli
+find-a-pro-connector-cli
+findtime-io-connector-cli
+flightaware
+flights
+flow-state-endurance-connector-cli
+flux
+forthclear-connector-cli
+function-health
+gamma-connector-cli
+genui-display-render
+geocode
+getmattered
+ghl
+github
+google-travel
+gopuff-connector-cli
+grab-mcp
+granola-cli
+groundquote-connector-cli
+grubhub
+gumroad-mcp
+gusto-connector-cli
+hatch
+hatch-browser-lease-helper
+hatch-chromium-sandbox
+hatch-connector-output
+hatch-doctor
+hatch-execd
+hatch-healthd
+hatch-multicall
+hatch-rescue
+hatch-rescue-systemctl
+hatch-rescuectl
+hatch-slide-style
+hatch-vault
+hatch-ws-client
+hatch-zeitgeist
+hatch_gws_auth
+hatch_gws_cli
+hatch_igd_cli
+hatch_messenger_cli
+health-cli
+healthex
+healthkit-cli
+hootsuite-connector-cli
+hotels
+hubspot-connector-cli
+ifttt-connector-cli
+ilu-rennik-connector-cli
+image-search
+imap-email
+ingress-rev-proxy
+inkmotion
+inkspired-connector-cli
+instacart
+instagram-cli
+instagram-messages-cli
+instaport-connector-cli
+intellist-connector-cli
+jellypod-connector-cli
+justpark
+kavak
+klaviyo
+klynx-connector-cli
+krea-connector-cli
+kukini
+lemonpost-connector-cli
+linear
+local-falcon-connector-cli
+local-search
+lookfantastic
+lovable
+luau-connector-cli
+lugg
+luma-connector-cli
+manufact-connector-cli
+media-generation
+media-library
+meltflex-connector-cli
+mercury
+meta-ads-cli
+meta-catalog-search
+moneyforward-me
+movemate-connector-cli
+muse-mail
+myprotein
+native-comms-cli
+notion-cli
+onepassword
+opendoor-connector-cli
+opentable
+opusclip-connector-cli
+otter-connector-cli
+outlook-calendar
+outlook-contacts
+outlook-mail
+pandadoc-connector-cli
+pantry-persona-connector-cli
+pantryfy-connector-cli
+paperoffice-ai
+partypal-connector-cli
+paypal
+pcexpress
+peloton
+peristyle-grocery-cart-connector-cli
+pethubble-connector-cli
+philips-hue
+pickup-briefing-animation
+piki-connector-cli
+places
+plaid
+playdrop-connector-cli
+pool
+postiz-connector-cli
+postpone-connector-cli
+printify
+privsep-test-fully-isolated
+product-lists
+quickbooks
+rankify-connector-cli
+rappi-mcp
+readwise-mcp
+rememberthemilk-connector-cli
+remote-storage
+replit
+revup-connector-cli
+runway-mcp
+ryanair
+ryze-ai-connector-cli
+save-to-spotify
+secondpage-connector-cli
+security-ctf
+sentisense-connector-cli
+share
+shelvio-connector-cli
+shop-wallet-cli
+shopback-mcp
+shopify
+shopping
+shopsbuilder-connector-cli
+siftivo-connector-cli
+slack
+solmarrow-connector-cli
+spawnd
+spotify-api
+spreeflo-connector-cli
+stripe
+stripe-link
+studocu-connector-cli
+subscription-status
+super-ai-connector-cli
+superhuman
+swarm-by-foursquare-connector-cli
+sweetgreen
+tabico-connector-cli
+tailscale
+taim-connector-cli
+tella-connector-cli
+tessie-api
+testbunny-connector-cli
+the-prompting-company-connector-cli
+threads-cli
+threads-messages-cli
+ticketmaster
+todoist
+trainingdojo-connector-cli
+trustandwill-connector-cli
+tts
+turo-connector-cli
+typeform-connector-cli
+uber-courier
+ucp-cli
+vercel
+vidiq-mcp
+vritto-connector-cli
+vurbalize-connector-cli
+walmart
+warp-connector-cli
+wavelength-connector-cli
+wearables-display
+web-search
+wendy-connector-cli
+withings
+wix-connector-cli
+workouter-connector-cli
+xero-connector-cli
+zapier
+zendesk-connector-cli
+zocdoc
+zoom
+/usr/bin/node
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p = Path('js/simulation.js')
+s = p.read_text().replace('const displayNumber =', 'const playerHpDisplay = world => Math.max(0,Math.ceil(world.player.hp));\\nconst playerMaxHpDisplay = world => Math.round(world.player.maxHp);\\nconst displayNumber =').replace('Object.assign(Hoshikuzu,{displayNumber,','Object.assign(Hoshikuzu,{playerHpDisplay,playerMaxHpDisplay,displayNumber,')
+p.write_text(s)
+p = Path('js/scenes/UIScene.js')
+s = p.read_text().replace('number(stats.maxHp)', 'H.playerMaxHpDisplay(world)').replace('"'${player.hp}/${player.maxHp}'"', '"'${H.playerHpDisplay(world)}/${H.playerMaxHpDisplay(world)}'"')
+p.write_text(s)
+PY
+sed -n '1,105p' js/main.js
+rg -n 'puppeteer|selftest|demo' tests/regression.mjs | tail -30
+python3 -c 'import playwright; print(playwright.__file__)'
+git diff --check" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 11ms:
+"use strict";
+
+{
+const H = Hoshikuzu;
+H.query = new URLSearchParams(location.search);
+H.presentationFlags ??= {anim:true};
+H.presentationFlags.cutin ??= true;
+const renderer = ["https:","http:"].includes(location.protocol) ? Phaser.AUTO : Phaser.CANVAS;
+const {WORLD} = H.DATA;
+document.documentElement.style.setProperty("--game-aspect",WORLD.viewWidth/WORLD.viewHeight);
+document.documentElement.style.setProperty("--tile-fraction",320/WORLD.viewWidth);
+const diagnostics = H.query.has("diagnostics");
+
+window.__hoshikuzuDebug = Object.freeze({
+  get state() {
+    const game = H.gameplay, world = game?.world, hud = game?.hud;
+    if (!hud || !world) return null;
+    return {
+      renderer:game.game.renderer?.type, mode:world.mode,
+      phase:world.phase,time:world.time,hp:world.player.hp,maxHp:world.player.maxHp,kills:world.kills,
+      level:world.level,xp:world.xp,player:{x:world.player.x,y:world.player.y},
+      camera:{x:game.camera.scrollX,y:game.camera.scrollY,width:game.camera.width,height:game.camera.height},
+      world:{width:world.width,height:world.height},
+      scroll:{x:scrollX,y:scrollY,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},
+      hud:{
+        hp:Boolean(hud.hp?.visible),xp:Boolean(hud.bars?.visible),time:Boolean(hud.clock?.visible),
+        level:Boolean(hud.level?.visible),kills:Boolean(hud.kills?.visible),combo:Boolean(hud.combo?.visible),
+        face:Boolean(hud.face?.visible),mute:Boolean(hud.buttons.get("mute")?.group.visible),
+        minimap:Boolean(hud.minimap?.visible && hud.mapDraws),mapDots:hud.mapDots,mapDraws:hud.mapDraws,
+        boss:hud.boss?.visible,warning:hud.warning?.visible,rush:hud.rush?.visible
+      },
+      boss:world.boss?.active ? {hp:world.boss.hp,y:world.boss.y,ghost:world.visual.bossGhost} : null,
+      events:{rush:world.rushStartedAt,elite:world.eliteSpawnedAt,boss:world.bossSpawnedAt},
+      heals:world.heals.used,choices:[...(world.choices ?? [])],
+      weapons:Array.from(world.enabled,([id,state]) => ({id,level:state.level,evolved:state.evolved})),
+      shots:world.shots.items.filter(s => s.active).map(s => ({kind:s.kind,damage:s.damage,evolved:Boolean(s.evolution)})),
+      selftest:hud.reportResults?.map(result => ({...result})),report:hud.report?.text,
+      fatal:H.errors.fatal
+    };
+  },
+  get field() {
+    const field = H.gameplay?.world?.field;
+    return field ? structuredClone(field) : null;
+  },
+  describeOffer(offer) {
+    const world = H.gameplay?.world;
+    return world ? H.describeOffer(world,offer) : null;
+  },
+  describeWeapon(id) {
+    const world = H.gameplay?.world;
+    return world ? H.describeWeapon(world,id) : null;
+  },
+  effectiveStats() {
+    const world = H.gameplay?.world;
+    return world ? H.effectiveStats(world) : null;
+  },
+  get count() { return H.errors.count; },
+  get entries() { return H.errors.entries.map(entry => ({...entry})); },
+  get data() { return JSON.parse(JSON.stringify(H.DATA)); },
+  button(id) {
+    const info = H.gameplay?.workshop?.buttons.get(id) ?? H.gameplay?.title?.buttons.get(id) ?? H.gameplay?.hud?.buttons.get(id);
+    if (!info?.enabled) return null;
+    for (let group = info.group; group; group = group.parentContainer) {
+      if (!group.visible) return null;
+    }
+    const canvas = H.gameplay.game.canvas.getBoundingClientRect();
+    return {x:canvas.left+info.x/WORLD.viewWidth*canvas.width,y:canvas.top+info.y/WORLD.viewHeight*canvas.height};
+  },
+  failFrame() { if (diagnostics) H.failNextFrame = true; },
+  grantXp() {
+    if (!diagnostics) return;
+    const world = H.gameplay.world;
+    if (world.phase === "playing" && world.game) world.xp += H.xpNeeded(world.level);
+  }
+});
+
+try {
+  if (H.errors.fatal) throw new Error("ゲームを読み込めませんでした。");
+  class Game extends Phaser.Game {
+    boot() {
+      try {
+        super.boot();
+      } catch (error) {
+        // AUTO probes support before Phaser creates the game's WebGL context.
+        if (renderer === Phaser.AUTO && !this.renderer && (error.message === "WebGL unsupported" ||
+          error.message === "Cannot create WebGL context, aborting.")) {
+          if (this.canvas) Phaser.Display.Canvas.CanvasPool.remove(this.canvas);
+          this.events.off(Phaser.Core.Events.BOOT,this.scale.boot,this.scale);
+          this.config.renderType = Phaser.CANVAS;
+          try { super.boot(); } catch (fallbackError) { H.recordError("boot",fallbackError,true); }
+        } else H.recordError("boot",error,true);
+      }
+    }
+
+    step(time,delta) {
+      if (H.errors.fatal) return;
+      try { super.step(time,delta); } catch (error) {
+        H.gameplay?.sound?.stopMusic();
+        H.recordError(H.gameplay ? "frame" : "boot",error,true);
+      }
+    }
+  }
+
+  H.game = new Game({
+    type:renderer,parent:"game",width:WORLD.viewWidth,height:WORLD.viewHeight,
+1555:      'demo-ult-vacuum','demo-cutin','demo-ult-laser','demo-voice-ult','demo-voice-toggle','demo-endless']);
+1556:    await tap(page,'demo-dust');
+1557:    await tap(page,'demo-meta-max');
+1558:    const demoMeta = await page.evaluate(() => HoshikuzuSave.load());
+1559:    assert.ok(demoMeta.dust >= 10000);
+1560:    for (const [id,node] of Object.entries(meta.nodes)) assert.equal(demoMeta.nodes[id],node.max);
+1561:    await tap(page,'demo-meta-zero');
+1571:    await tap(page,'demo-ult-vacuum');
+1576:    await tap(page,'demo-cutin');
+1577:    await tap(page,'demo-ult-laser');
+1581:    await tap(page,'demo-voice-ult');
+1598:    await tap(page,'demo-voice-toggle');
+1605:    await tap(page,'demo-endless');
+1638:    const {page,errors} = await pageFor('demo&diagnostics');
+1704:  await check('v11 demo touch drag from canvas center moves the player',async () => {
+1705:    const {page,errors} = await pageFor('demo');
+1728:    const {page,errors} = await pageFor('demo&diagnostics');
+1766:  await check('v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent',async () => {
+1767:    const {page,errors} = await pageFor('demo&diagnostics');
+1780:      await waitForDemoTab(page,'field',['demo-kilns','demo-vents','demo-overview']);
+1781:      await tap(page,'demo-overview');
+1784:      await tap(page,'demo-overview');
+1786:      await waitForDemoTab(page,'field',['demo-kilns','demo-vents']);
+1804:      await tap(page,'demo-kilns');
+1816:      await tap(page,'demo-vents');
+1868:  await check('?selftest autopilot finishes and reports 112/112 PASS',async () => {
+1869:    const {page,errors} = await pageFor('selftest');
+1875:    assert.equal(s.selftest.length,112);
+1876:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+1880:    await capture(page,'selftest-390x844');
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'playwright'
+
+exec
+/bin/bash -lc "sed -n '1865,1885p' tests/regression.mjs; rg -n 'puppeteer|executablePath' tests/regression.mjs; ls ~/.cache/ms-playwright/chromium-1243; npm root -g; find /home/hatch /opt -path '*/puppeteer-core/package.json' 2>/dev/null | head" in /home/hatch/workspace/hz-i13-bug
+exec
+/bin/bash -lc 'node tests/regression.mjs --simulation > /tmp/hz-i13-simulation.log 2>&1; tail -8 /tmp/hz-i13-simulation.log' in /home/hatch/workspace/hz-i13-bug
+exec
+/bin/bash -lc 'python3 -m http.server 8919 --bind 127.0.0.1' in /home/hatch/workspace/hz-i13-bug
+exec
+/bin/bash -lc 'mkdir -p /tmp/hz-i13-browser && npm install --prefix /tmp/hz-i13-browser puppeteer-core --no-audit --no-fund' in /home/hatch/workspace/hz-i13-bug
+exec
+/bin/bash -lc "rg -n 'showBuildDetails|build-details|buildDetails' js/scenes/UIScene.js; rg -n 'const Hoshikuzu|window.Hoshikuzu' js/data.js; rg -n 'function applyArmor|function hurtPlayer|function collectHeals|revive' js/simulation.js; ls /tmp/hz-i13-browser/node_modules/puppeteer-core; tail -6 /tmp/hz-i13-simulation.log; git diff --stat" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 110ms:
+226:      this.buildButton = button(this,buildHud,"build-details",261,1199,474,114,"",
+495:    const phase = this.gameplay.buildDetails ? "build-details" : this.runBeat?.holdsResult ? "beat" : world.phase;
+553:    } else if (phase === "build-details") {
+554:      this.showBuildDetails(world);
+579:  showBuildDetails(world) {
+745:    const visible = world.phase === "playing" && !this.gameplay.buildDetails && !this.gameplay.renderWorld.overview;
+806:    if (this.holdsResult !== holdsResult || this.shownBuildDetails !== this.gameplay.buildDetails || this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
+809:      this.shownBuildDetails = this.gameplay.buildDetails;
+822:    this.demoPanel?.root.setVisible(!this.gameplay.buildDetails && (!world.game || world.phase === "playing"));
+3:window.Hoshikuzu = {};
+112:  const mods = {speedMul:1,magnetAdd:0,hpAdd:0,xpMul:1,armorMul:1,startLevel:0,revive:false,ultRateMul:1,
+117:    mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
+1705:      // Query the player's contact cells inline. A revive can change the motion of later enemies.
+1753:function hurtPlayer(world, damage, contact = true, fieldDamage = false) {
+1772:    if (world.mods.revive && !world.reviveUsed) {
+1773:      const {per,radius,invuln} = DATA.meta.nodes.revive;
+1776:      world.reviveUsed = true;
+1777:      world.reviveAt = world.time;
+2193:function collectHeals(world) {
+PASS head-on table1 detour for boss
+PASS evolved vacuum DPS includes the rounded second pulse and firepower multiplier
+PASS sugar ultimate damages a visible crate and respects cover
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+ js/scenes/UIScene.js | 4 ++--
+ js/simulation.js     | 4 +++-
+ 2 files changed, 5 insertions(+), 3 deletions(-)
+
+ succeeded in 7244ms:
+
+added 25 packages in 7s
+
+exec
+/bin/bash -lc "sed -n '1748,1788p;2193,2210p' js/simulation.js; rg -n 'selftest|update\\(' js/scenes/UIScene.js | tail -15; ls -d /usr/lib/node_modules/*" in /home/hatch/workspace/hz-i13-bug
+ exited 2 in 0ms:
+  collectDust(world,dt);
+  fireUltimate(world);
+  if (world.game) checkLevel(world);
+}
+
+function hurtPlayer(world, damage, contact = true, fieldDamage = false) {
+  const {player,visual} = world;
+  if (!world.game || world.time < player.invulnerableUntil) return false;
+  if (contact && !fieldDamage && world.synergies.has("ironWall") && world.time >= world.guardReadyAt) {
+    world.guardFlashAt = world.time;
+    world.guardReadyAt = world.time+DATA.synergies.ironWall.guardInterval;
+    return false;
+  }
+  const previousHp = player.hp;
+  player.hp = Math.max(0,player.hp-applyArmor(world,damage,contact));
+  if (player.hp < previousHp) world.haptics.add("hurt");
+  player.hurtAt = world.time;
+  visual.damage = presentation.faceDamage;
+  visual.hpFlash = presentation.hpFlash;
+  player.invulnerableUntil = world.time+DATA.player.invulnerability;
+  shakeWorld(world,DATA.feel.shake.amplitude);
+  world.soundEvents.add("hurt");
+  speak(world,"hit");
+  if (player.hp === 0) {
+    if (world.mods.revive && !world.reviveUsed) {
+      const {per,radius,invuln} = DATA.meta.nodes.revive;
+      player.hp = player.maxHp*per;
+      player.invulnerableUntil = world.time+invuln;
+      world.reviveUsed = true;
+      world.reviveAt = world.time;
+      world.enemyShots.clear();
+      for (const enemy of world.enemies.items) {
+        if (enemy.active && Math.hypot(enemy.x-player.x,enemy.y-player.y) <= radius) {
+          knockEnemy(enemy,player.x,player.y,DATA.feel.knockback,true);
+        }
+      }
+    } else {
+      setPhase(world,"defeat");
+    }
+  }
+  return true;
+function collectHeals(world) {
+  const {player} = world;
+  const {amount,radius,effectLife} = DATA.events.heal;
+  for (const item of world.heals.items) {
+    if (!item.active) continue;
+    if (world.time >= item.expires) {
+      world.heals.release(item);
+    } else if (Math.hypot(player.x-item.x,player.y-item.y) <= radius+DATA.simulation.playerRadius) {
+      world.heals.release(item);
+      player.hp = Math.min(player.maxHp,player.hp+amount);
+      world.healEffect = effectLife;
+      world.soundEvents.add("pickup");
+      speak(world,"heal");
+    }
+  }
+}
+
+function gainXp(world, value, xpValue = value) {
+246:      if (gameplay.selftest) {
+459:    if (this.gameplay.selftest) return false;
+496:    this.overlay.setVisible(phase !== "title" && phase !== "playing" && phase !== "beat" && !(this.gameplay.selftest && phase === "upgrade"));
+499:    } else if (phase === "upgrade" && !this.gameplay.selftest) {
+571:      if (!this.gameplay.selftest) {
+ls: cannot access '/usr/lib/node_modules/*': No such file or directory
+
+exec
+/bin/bash -lc "python3 -c 'import websocket; print(websocket.__file__)'; node -v; sed -n '792,803p' js/scenes/UIScene.js; curl -s http://127.0.0.1:8919/ | head -2; ls -l ~/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/ | head; tail -5 /tmp/hz-i13-simulation.log" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 0ms:
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'websocket'
+v24.22.1
+      }
+    }
+    const age = (time-this.fountainAt)/1000;
+    const progress = Math.min(1,age/P.fountain.life);
+    this.fountainPop.setVisible(progress < 1).setAlpha(1-progress)
+      .setPosition(this.level.x+this.level.width+12,this.level.y+12-24*progress);
+    const pulse = Math.min(1,age/P.popLife);
+    this.level.setScale(pulse < 1 ? 1+P.popScale*Math.sin(Math.PI*pulse) : 1);
+  }
+
+  sync(world,time,elapsed) {
+    this.frameTime = time;
+<!doctype html>
+<html lang="ja">
+total 4
+-rwxrwx--- 1 root nogroup 313 Dec  6 13:50 chrome-headless-shell
+PASS evolved vacuum DPS includes the rounded second pulse and firepower multiplier
+PASS sugar ultimate damages a visible crate and respects cover
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+
+exec
+/bin/bash -lc "cat ~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome; sed -n '803,830p' js/scenes/UIScene.js; sed -n '714,730p' tests/regression.mjs; ls /opt/meta-chromium" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 0ms:
+#!/bin/sh
+exec /opt/meta-chromium/chrome --hatch-webgl-allowed-domains-file=/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt --hatch-webgl-allowed-domains-sha256=8097045f0459c96c4cdc76e3a1af4e0f43f640b4b59c43d6db35e3641c0264c6 --disable-features=LocalNetworkAccessChecks "$@"
+    this.frameTime = time;
+    this.syncRunBeat(world,time);
+    const holdsResult = Boolean(this.runBeat?.holdsResult);
+    if (this.holdsResult !== holdsResult || this.shownBuildDetails !== this.gameplay.buildDetails || this.shownPhase !== world.phase || this.choiceVersion !== world.choiceVersion || this.shownWorld !== world) {
+      this.holdsResult = holdsResult;
+      this.shownPhase = world.phase;
+      this.shownBuildDetails = this.gameplay.buildDetails;
+      this.choiceVersion = world.choiceVersion;
+      this.shownWorld = world;
+      this.phase(world);
+    }
+    const {visual,player} = world;
+    const remaining = Math.ceil(DATA.difficulty.duration-world.time);
+    const endless = world.mode === "endless";
+    const urgent = !endless && !this.gameplay.demo && remaining <= P.countdown;
+    const seconds = Math.floor(world.time);
+    const clock = endless ? [Math.floor(seconds/60),seconds%60].map(value =>
+      String(value).padStart(2,"0")).join(":") : this.gameplay.demo ? `${seconds}秒`
+      : urgent ? `あと${remaining}秒` : `${seconds} / ${DATA.difficulty.duration}秒`;
+    this.demoPanel?.root.setVisible(!this.gameplay.buildDetails && (!world.game || world.phase === "playing"));
+    if (urgent && remaining !== this.remaining) this.clockPop = P.popLife;
+    this.remaining = remaining;
+    this.clockPop = Math.max(0,(this.clockPop ?? 0)-elapsed);
+    this.clock.setText(clock)
+      .setColor(urgent ? "#a53e50" : "#3a2f2a")
+      .setScale(urgent ? 1+P.popScale*Math.sin(Math.PI*this.clockPop/P.popLife) : 1);
+    if (this.hpWorld !== world) {
+      this.displayHp = visual.displayHp;
+  assert.deepEqual(results.filter(result => !result.passed),[]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+});
+
+let failed = 0, passed = 1;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+MANIFEST.json
+README.md
+chrome
+chrome_100_percent.pak
+chrome_200_percent.pak
+chrome_crashpad_handler
+icudtl.dat
+libEGL.so
+libGLESv2.so
+libGLESv2_test.so
+libvk_swiftshader.so
+libvulkan.so.1
+locales
+resources.pak
+snapshot_blob.bin
+v8_context_snapshot.bin
+vk_swiftshader_icd.json
+
+codex
+HP 数値を描画していたのは HUD とビルド詳細の2箇所でした。両方を表示ヘルパー経由に変更し、Chromium で表示と自己検証を確認します。
+exec
+/bin/bash -lc '/opt/meta-chromium/chrome --headless --no-sandbox --disable-gpu --remote-debugging-port=8920 --user-data-dir="$(mktemp -d /tmp/hz-i13-chrome.XXXXXX)" about:blank >/tmp/hz-i13-chrome.log 2>&1' in /home/hatch/workspace/hz-i13-bug
+ exited 13 in 232ms:
+exec
+/bin/bash -lc 'cat /tmp/hz-i13-chrome.log; /opt/hatch/bin/hatch-chromium-sandbox --headless --no-sandbox --disable-gpu --remote-debugging-port=8920 about:blank' in /home/hatch/workspace/hz-i13-bug
+ exited 127 in 0ms:
+[1207/162821.833237:ERROR:chrome/app/chrome_main_delegate.cc:1292] Hatch WebGL domain policy is required for browser startup
+hatch-chromium-sandbox: --remote-debugging-port cannot reach this Chromium, which has no network; use --remote-debugging-pipe (Puppeteer: launch with pipe: true; Playwright already does)
+
+ succeeded in 35885ms:
+    }
+  });
+
+  await check('?selftest autopilot finishes and reports 112/112 PASS',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:90000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,112);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/112\/112 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+2:// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+719:const {default:puppeteer} = await import('puppeteer-core');
+720:const browser = await puppeteer.launch({
+721:  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+chrome-linux64
+/usr/lib/node_modules
+/home/hatch/workspace/hoshikuzu-survival/node_modules/puppeteer-core/package.json
+
+ succeeded in 32135ms:
+PASS head-on table1 detour for rice
+PASS head-on table1 detour for boss
+PASS evolved vacuum DPS includes the rounded second pulse and firepower multiplier
+PASS sugar ultimate damages a visible crate and respects cover
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants
+
+exec
+/bin/bash -lc '"$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome" --headless --no-sandbox --disable-gpu --remote-debugging-port=8920 --user-data-dir="$(mktemp -d /tmp/hz-i13-chrome.XXXXXX)" about:blank >/tmp/hz-i13-chrome.log 2>&1' in /home/hatch/workspace/hz-i13-bug
+exec
+/bin/bash -lc 'cat /tmp/hz-i13-chrome.log | head; tail -4 /tmp/hz-i13-simulation.log; ls /tmp/hz-i13-browser/node_modules 2>/dev/null' in /home/hatch/workspace/hz-i13-bug
+ succeeded in 0ms:
+[4284:4299:1207/162829.860597:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[4284:4299:1207/162829.860715:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[4284:4299:1207/162829.868296:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[4284:4299:1207/162829.875023:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[4284:4299:1207/162829.875065:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[4284:4299:1207/162829.875084:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[4284:4299:1207/162829.876815:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[4284:4303:1207/162829.884895:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[4284:4303:1207/162829.884971:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[4284:4303:1207/162829.884982:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants
+@puppeteer
+ansi-regex
+ansi-styles
+chromium-bidi
+cliui
+devtools-protocol
+emoji-regex
+escalade
+get-caller-file
+get-east-asian-width
+mitt
+modern-tar
+puppeteer-core
+string-width
+strip-ansi
+typed-query-selector
+webdriver-bidi-protocol
+wrap-ansi
+ws
+y18n
+yargs
+yargs-parser
+zod
+
+exec
+/bin/bash -lc "cat >/tmp/hz-i13-browser/check.mjs <<'JS'
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.connect({browserURL:'http://127.0.0.1:8920'});
+const url = 'http://127.0.0.1:8919/';
+try {
+  await Promise.all([
+    (async () => {
+      const page = await browser.newPage();
+      await page.goto(url+'?demo');
+      await page.waitForFunction(() => Hoshikuzu.gameplay?.hud?.hp?.text.startsWith('HP '));
+      const result = await page.evaluate(() => {
+        const {world,hud} = Hoshikuzu.gameplay;
+        const initial = hud.hp.text;
+        world.player.maxHp = 101;
+        const samples = [82.63,0.01,0,-0.1].map(hp => {
+          world.player.hp = hp;
+          hud.sync(world,performance.now(),1/60);
+          return [world.player.hp,hud.hp.text];
+        });
+        hud.showBuildDetails(world);
+        const labels = hud.overlay.list.map(item => item.text);
+        return {initial,samples,maxHp:labels[labels.indexOf('最大HP')+1],fatal:Hoshikuzu.errors.fatal};
+      });
+      assert.match(result.initial,/"'^HP '"\\d+\\/\\d+"'$/);
+      assert.deepEqual(result.samples,[[82.63,'"'HP 83/101'],[0.01,'HP 1/101'],[0,'HP 0/101'],[-0.1,'HP 0/101']]);
+      assert.equal(result.maxHp,'101');
+      assert.equal(result.fatal,false);
+      console.log('PASS ?demo',JSON.stringify(result));
+      await page.close();
+    })(),
+    (async () => {
+      const page = await browser.newPage();
+      await page.goto(url+'?selftest');
+      await page.waitForFunction(() => window.__hoshikuzuDebug?.state?.report?.includes('完走'),{timeout:90000});
+      const result = await page.evaluate(() => __hoshikuzuDebug.state);
+      assert.equal(result.phase,'clear');
+      assert.equal(result.time,300);
+      assert.equal(result.selftest.length,112);
+      assert.deepEqual(result.selftest.filter(test => "'!test.passed),[]);
+      assert.match(result.report,/112'"\\/112 PASS/);
+      assert.equal(result.fatal,false);
+      console.log('PASS ?selftest 112/112, phase=clear, time=300');
+      await page.close();
+    })()
+  ]);
+} finally { browser.disconnect(); }
+JS
+node /tmp/hz-i13-browser/check.mjs" in /home/hatch/workspace/hz-i13-bug
+ exited 1 in 446ms:
+file:///tmp/hz-i13-browser/node_modules/puppeteer-core/lib/puppeteer/cdp/Frame.js:194
+                        ? new Error(`${response.errorText} at ${url}`)
+                          ^
+
+Error: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS at http://127.0.0.1:8919/?demo
+    at navigate (file:///tmp/hz-i13-browser/node_modules/puppeteer-core/lib/puppeteer/cdp/Frame.js:194:27)
+    at async Deferred.race (file:///tmp/hz-i13-browser/node_modules/puppeteer-core/lib/puppeteer/util/Deferred.js:33:20)
+    at async CdpFrame.goto (file:///tmp/hz-i13-browser/node_modules/puppeteer-core/lib/puppeteer/cdp/Frame.js:157:29)
+    at async CdpPage.goto (file:///tmp/hz-i13-browser/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:559:16)
+    at async file:///tmp/hz-i13-browser/check.mjs:9:7
+    at async Promise.all (index 0)
+    at async file:///tmp/hz-i13-browser/check.mjs:6:3
+
+Node.js v24.22.1
+
+exec
+/bin/bash -lc 'sed -i "s@http://127.0.0.1:8919/@file:///home/hatch/workspace/hz-i13-bug/index.html@" /tmp/hz-i13-browser/check.mjs
+node /tmp/hz-i13-browser/check.mjs' in /home/hatch/workspace/hz-i13-bug
+exec
+/bin/bash -lc "rg -n '最大HP|stats\\.maxHp|player\\.(hp|maxHp)|describeOffer' js/scenes/UIScene.js js/simulation.js | tail -40; git diff --check; git diff --unified=1 -- js/simulation.js | cut -c1-150; git status --short; rg -c '"'^PASS'"' /tmp/hz-i13-simulation.log" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 575ms:
+js/scenes/UIScene.js:519:        const offer = H.describeOffer?.(world,id) ?? {
+js/scenes/UIScene.js:590:      ["最大HP",H.playerMaxHpDisplay(world)],
+js/scenes/UIScene.js:833:    this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
+js/scenes/UIScene.js:842:    if (this.hpWorld !== world || player.hp === 0) {
+js/scenes/UIScene.js:844:      this.hpGhost = player.hp;
+js/scenes/UIScene.js:846:    this.hpGhost = Math.max(player.hp,this.hpGhost+(player.hp-this.hpGhost)*P.hpFollow/3);
+js/scenes/UIScene.js:847:    bar(this.bars,108,69,306,16,clamp(this.displayHp/player.maxHp,0,1),
+js/scenes/UIScene.js:848:      visual.hpFlash > 0 && !visual.reduced ? 0xffefe3 : 0xc45c72,clamp(this.hpGhost/player.maxHp,0,1));
+js/scenes/UIScene.js:899:    const low = !visual.reduced && player.hp/player.maxHp < P.lowHp;
+js/simulation.js:91:    maxHp:DATA.player.hp+mods.hpAdd+passiveBonus(world,"hp")+kiwamiAmount(world,"hp")
+js/simulation.js:97:  world.player.hp += stats.maxHp-world.player.maxHp;
+js/simulation.js:114:  const hp = DATA.player.hp+mods.hpAdd;
+js/simulation.js:1761:  const previousHp = player.hp;
+js/simulation.js:1762:  player.hp = Math.max(0,player.hp-applyArmor(world,damage,contact));
+js/simulation.js:1763:  if (player.hp < previousHp) world.haptics.add("hurt");
+js/simulation.js:1771:  if (player.hp === 0) {
+js/simulation.js:1774:      player.hp = player.maxHp*per;
+js/simulation.js:1986:  if (world.boss || (!options?.cycle && world.bossSpawnedAt !== null) || world.player.hp <= 0) return false;
+js/simulation.js:2011:  if (world.midboss || (!options?.cycle && world.midbossSpawnedAt !== null) || world.player.hp <= 0) return false;
+js/simulation.js:2202:      player.hp = Math.min(player.maxHp,player.hp+amount);
+js/simulation.js:2455:  hp:["最大HP","maxHp",""],xp:["XP獲得量","xpPct","%"]
+js/simulation.js:2457:const playerHpDisplay = world => Math.max(0,Math.ceil(world.player.hp));
+js/simulation.js:2458:const playerMaxHpDisplay = world => Math.round(world.player.maxHp);
+js/simulation.js:2461:function describeOffer(world,offer) {
+js/simulation.js:2615:  const first = player.hp <= player.maxHp-DATA.growth.heal ? "hp" : "speed";
+js/simulation.js:2631:Object.assign(Hoshikuzu,{playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+diff --git a/js/simulation.js b/js/simulation.js
+index 1250880..dfaed67 100644
+--- a/js/simulation.js
++++ b/js/simulation.js
+@@ -2456,2 +2456,4 @@ const statRows = {
+ };
++const playerHpDisplay = world => Math.max(0,Math.ceil(world.player.hp));
++const playerMaxHpDisplay = world => Math.round(world.player.maxHp);
+ const displayNumber = value => String(Number(value.toFixed(2)));
+@@ -2628,3 +2630,3 @@ function gameRecord(world, progress = 1) {
+ 
+-Object.assign(Hoshikuzu,{displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemy
++Object.assign(Hoshikuzu,{playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eli
+ }
+ M js/scenes/UIScene.js
+ M js/simulation.js
+?? .prompts/92-hp-bug-v14.md
+31
+
+exec
+/bin/bash -lc "sed -n '510,548p' js/scenes/UIScene.js; sed -n '2450,2512p' js/simulation.js" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 0ms:
+        this.overlay.add(description);
+        descriptionY += description.height+5;
+      }
+      const offers = world.choices.map(id => {
+        const evolved = id.startsWith("evolve-"), kiwami = id.startsWith("kiwami-");
+        const key = evolved || kiwami ? id.slice(7) : id;
+        const config = evolved ? DATA.evolutions[key] : kiwami ? DATA.kiwami[key] :
+          DATA.weapons[key] ?? DATA.passives[key];
+        const level = world.enabled.get(key)?.level ?? world.passives.get(key) ?? 0;
+        const offer = H.describeOffer?.(world,id) ?? {
+          title:evolved ? config.name : kiwami ? `${config.name}（累積 ×${world.kiwami.get(key) ?? 0}）` :
+            `${config.name} ${level ? `Lv ${level+1} に強化` : "を取得"}`,
+          rows:[],note:""
+        };
+        const rows = offer.rows.map(({label,now,next}) => {
+          const value = next == null || next === "" ? now :
+            now == null || now === "" || now === "—" ? next : `${now} → ${next}`;
+          return `${label} ${value ?? ""}`;
+        });
+        const body = label(this,-205,0,rows.join("\n"),19).setLineSpacing(3).setWordWrapWidth(475);
+        const synergy = offer.note?.startsWith("シナジー発動:");
+        const note = label(this,-205,0,offer.note ?? "",17,synergy ? "#ffe3a6" : "#513326",synergy)
+          .setWordWrapWidth(475);
+        if (synergy) note.setBackgroundColor("#62462d").setPadding(4,2);
+        const height = Math.max(126,60+body.height+(offer.note ? note.height+8 : 0));
+        return {id,evolved,kiwami,key,offer,body,note,height};
+      });
+      const total = offers.reduce((sum,{height}) => sum+height+14,0)-14;
+      let top = Math.max(descriptionY+8,1180-total);
+      offers.forEach(({id,evolved,kiwami,key,offer,body,note,height},i) => {
+        const choice = button(this,this.overlay,`choice-${i}`,360,top+height/2,590,height,offer.title,
+          () => this.gameplay.choose(id),{size:24});
+        const y = -height/2;
+        choice.name.setOrigin(0,0).setPosition(-205,y+10).setWordWrapWidth(evolved ? 394 : 475);
+        body.setY(y+47);
+        note.setY(height/2-note.height-9);
+        choice.group.add([this.add.image(-251,y+37,`icon-${kiwami ? "kiwami" : key}`).setDisplaySize(54,54),body,note]);
+        if (evolved) {
+          choice.group.add(label(this,244,y+24,"進化",18,"#513326",true).setBackgroundColor("#ffdf88")
+  arare:"敵を追うミサイルを放つ",okaki:"敵弾を防ぐ衛星が自機の周囲を回る"
+};
+const statRows = {
+  might:["火力","mightPct","%"],speed:["移動速度","speedPct","%"],
+  armor:["接触被ダメ","damageTakenPct","%"],magnet:["吸引半径","magnetPx"," px"],
+  hp:["最大HP","maxHp",""],xp:["XP獲得量","xpPct","%"]
+};
+const playerHpDisplay = world => Math.max(0,Math.ceil(world.player.hp));
+const playerMaxHpDisplay = world => Math.round(world.player.maxHp);
+const displayNumber = value => String(Number(value.toFixed(2)));
+
+function describeOffer(world,offer) {
+  // Drafts store the card ID in world.choices.
+  const card = typeof offer === "string" ? offer : offer?.id;
+  if (typeof card !== "string") return null;
+  const evolution = card.startsWith("evolve-");
+  const kiwami = card.startsWith("kiwami-");
+  const id = evolution || kiwami ? card.slice(7) : card;
+  const weapon = DATA.weapons[id];
+  const source = evolution ? DATA.evolutions[id] : kiwami ? DATA.kiwami[id] : weapon ?? DATA.passives[id];
+  if (!source) return null;
+  const next = {...world,enabled:new Map(world.enabled),passives:new Map(world.passives),
+    kiwami:new Map(world.kiwami),synergies:new Set(world.synergies)};
+  const current = world.enabled?.get(id);
+  let kind, note = "";
+  if (weapon && !kiwami) {
+    kind = evolution ? "evolution" : current ? "upgrade" : "weapon";
+    next.enabled.set(id,{level:evolution ? current?.level ?? DATA.maxLevel : (current?.level ?? 0)+1,
+      evolved:evolution});
+    if (!current && !evolution) note = weaponMethods[id];
+  } else {
+    kind = kiwami ? "kiwami" : "passive";
+    const levels = kiwami ? next.kiwami : next.passives;
+    levels.set(id,(levels.get(id) ?? 0)+1);
+  }
+  for (const [key,synergy] of Object.entries(DATA.synergies)) {
+    if (next.synergies.has(key) || !hasSynergy(next,synergy)) continue;
+    next.synergies.add(key);
+    const line = `シナジー発動: ${synergy.name}— ${synergy.effect}`;
+    note = note ? `${note}\n${line}` : line;
+  }
+  const rows = [];
+  const row = (label,now,after,unit = "",delta = false) => {
+    if (evolution && now === after) return;
+    const difference = delta ? displayNumber(after-now) : "";
+    rows.push({label,now:now == null ? "" : displayNumber(now)+unit,
+      next:displayNumber(after)+unit+(delta ? `（${after >= now ? "+" : ""}${difference}${unit}）` : "")});
+  };
+  if (weapon && !kiwami) {
+    const before = current ? describeWeapon(world,id) : null;
+    const after = describeWeapon(next,id);
+    row("ダメージ",before?.damage,after.damage);
+    row("DPS 約",before?.dps,after.dps);
+    if (evolution) describeEvolution(world,next,id,source,row);
+  } else if (kiwami && id !== "hp" && id !== "magnet") {
+    rows.push({label:"累積倍率",now:"×"+displayNumber(kiwamiMultiplier(world,id)),
+      next:"×"+displayNumber(kiwamiMultiplier(next,id))});
+  } else {
+    const [label,key,unit] = statRows[id];
+    row(label+"合計",effectiveStats(world)[key],effectiveStats(next)[key],unit,!kiwami);
+  }
+  return {kind,id,title:source.name,rows,note};
+}
+
+ succeeded in 14665ms:
+PASS ?selftest 112/112, phase=clear, time=300
+PASS ?demo {"initial":"HP 100/100","samples":[[82.63,"HP 83/101"],[0.01,"HP 1/101"],[0,"HP 0/101"],[-0.1,"HP 0/101"]],"maxHp":"101","fatal":false}
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+from subprocess import check_output
+current = Path('js/simulation.js').read_bytes()
+normalized = current.replace(b'const playerHpDisplay = world => Math.max(0,Math.ceil(world.player.hp));\\nconst playerMaxHpDisplay = world => Math.round(world.player.maxHp);\\n',b'',1).replace(b'Object.assign(Hoshikuzu,{playerHpDisplay,playerMaxHpDisplay,',b'Object.assign(Hoshikuzu,{',1)
+assert normalized == check_output(['git','show','HEAD:js/simulation.js'])
+print('PASS simulation.js byte-for-byte match after removing the two helpers and export entries')
+PY
+git diff --check
+git status --short" in /home/hatch/workspace/hz-i13-bug
+ succeeded in 30ms:
+PASS simulation.js byte-for-byte match after removing the two helpers and export entries
+ M js/scenes/UIScene.js
+ M js/simulation.js
+?? .prompts/92-hp-bug-v14.md
+
+codex
+Issue #19 の HP 小数表示を修正しました。変更した描画箇所は2つです。
+
+- [HUD の HP テキスト](/home/hatch/workspace/hz-i13-bug/js/scenes/UIScene.js:836) — 現在 HP を切り上げ、0 以下は `0` として `HP <整数>/<整数>` 形式で表示します。
+- [ビルド詳細の「最大HP」](/home/hatch/workspace/hz-i13-bug/js/scenes/UIScene.js:590) — HUD と同じ最大 HP 表示ヘルパーを使います。
+
+[simulation.js](/home/hatch/workspace/hz-i13-bug/js/simulation.js:2457) の差分は、以下の2関数と `Hoshikuzu` の export への2項目追加だけです。
+
+```diff
++const playerHpDisplay = world => Math.max(0,Math.ceil(world.player.hp));
++const playerMaxHpDisplay = world => Math.round(world.player.maxHp);
+```
+
+この2行と export の追加分を取り除くと `HEAD` とバイト単位で一致しました。既存の数式変更はゼロです。
+
+- **Chromium `?demo`** — HP に `82.63`、`0.01`、`0`、`-0.1` を設定し、HUD が順に `HP 83/101`、`HP 1/101`、`HP 0/101`、`HP 0/101` と表示することを確認しました。ビルド詳細の最大 HP は `101` でした。
+- **Chromium `?selftest`** — 300 秒完走、112/112 PASS。
+- **シミュレーション回帰** — 31 件 PASS。`git diff --check` も通過しました。
+
+コミットは作成していません。
+tokens used
+65,971
+Issue #19 の HP 小数表示を修正しました。変更した描画箇所は2つです。
+
+- [HUD の HP テキスト](/home/hatch/workspace/hz-i13-bug/js/scenes/UIScene.js:836) — 現在 HP を切り上げ、0 以下は `0` として `HP <整数>/<整数>` 形式で表示します。
+- [ビルド詳細の「最大HP」](/home/hatch/workspace/hz-i13-bug/js/scenes/UIScene.js:590) — HUD と同じ最大 HP 表示ヘルパーを使います。
+
+[simulation.js](/home/hatch/workspace/hz-i13-bug/js/simulation.js:2457) の差分は、以下の2関数と `Hoshikuzu` の export への2項目追加だけです。
+
+```diff
++const playerHpDisplay = world => Math.max(0,Math.ceil(world.player.hp));
++const playerMaxHpDisplay = world => Math.round(world.player.maxHp);
+```
+
+この2行と export の追加分を取り除くと `HEAD` とバイト単位で一致しました。既存の数式変更はゼロです。
+
+- **Chromium `?demo`** — HP に `82.63`、`0.01`、`0`、`-0.1` を設定し、HUD が順に `HP 83/101`、`HP 1/101`、`HP 0/101`、`HP 0/101` と表示することを確認しました。ビルド詳細の最大 HP は `101` でした。
+- **Chromium `?selftest`** — 300 秒完走、112/112 PASS。
+- **シミュレーション回帰** — 31 件 PASS。`git diff --check` も通過しました。
+
+コミットは作成していません。
+exit=0

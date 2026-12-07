@@ -1,0 +1,2322 @@
+OpenAI Codex v0.171.0
+--------
+workdir: /home/hatch/workspace/hz-i13-integ
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: danger-full-access
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2519f-7055-7ca0-b41e-28ff07b30a3e
+--------
+user
+# Codex 指示書 97 — GPTレビュー指摘の修正 (Issue #19、品質ループ第13回)
+
+あなたはこのリポジトリの実装者です。**コミットしないこと。**
+作業ディレクトリはこの worktree (hz-i13-integ) です。
+独立 GPT レビュー (gpt-6.2-sol) の実在を確認済みの指摘3件を修正します。
+
+## 所有ファイル
+- `js/scenes/UIScene.js`
+- `js/scenes/WorldView.js`
+- `tests/regression.mjs`（該当チェックの追加のみ）
+
+**凍結**: `js/simulation.js`, `js/data.js`, 他の scenes, `js/selftest.js`,
+`js/save.js`, `js/audio.js`, `tools/`。SCHEMA v14 の定数は変更しない。
+
+## 修正1: HPゴーストバーの復活時リセット (UIScene)
+現状: HP増減を `player.hp > this.previousHp` だけで判定しているため、
+復活（world.reviveAt が立つ）時に、復活先HPと前フレームHPの大小によって
+「被ダメの白トレイル残り」や「回復の緑フラッシュ」が誤って出る。
+- `world.reviveAt` の変化を観測したら、そのフレームで
+  `hpGhost = displayHp = player.hp` にリセットし、緑フラッシュは出さない。
+- 通常の回復（おにぎり等）での緑フラッシュと、被ダメ時のゴースト追従は
+  従来通り維持する。
+- 回帰追加: 復活を発火させ、ゴーストが復活HPに即一致し、緑フラッシュ
+  状態が立たないことを確認するチェックを v14 節に追加する。
+
+## 修正2: buildAura の描画深度 (WorldView)
+現状: aura グラフィクス depth 3.25 / アイコンコンテナ depth 3.5 が、
+武器グラフィクス (depth 1) より上にあり、浮遊アイコンが実弾や軌跡を覆う。
+- aura（足元リング＋粒子）とアイコンコンテナの深度を、武器グラフィクス
+  (depth 1) より下、床・デカール (depth -9 帯) より上に移す
+  （例: リング 0.6 / アイコン 0.7。具体値は既存の深度マップと矛盾しない
+  範囲で決め、報告に明記する）。
+- 予告（depth 9.5 帯）は従来通り最上位を維持する。プレイヤー本体や敵の
+  描画順は変えない。
+- 回帰追加: aura とアイコンの深度が武器グラフィクス未満であることを
+  確認するチェックを追加する（描画オブジェクトの depth 値で検証可）。
+
+## 修正3: 最低品質段と reduced での周回停止 (WorldView)
+現状: 品質段3（最低段）と reduced モーションでも buildAura の周回と
+進化/シナジーのフィールドリングが動き続ける。
+- 品質段3 または `visual.reduced` のとき: 周回角度を固定する
+  （アイコン自体は表示したまま静止させる。SCHEMA の「アイコンは残す」は
+  維持する）。進化/シナジーのフィールド側リング（WorldView の buildEffects）
+  は発火を抑制する（UIScene 側のバナー/フラッシュは対象外、従来通り）。
+- 段が戻ったら周回は現在時刻から自然に再開する（ジャンプさせないため
+  角度の基準を保持すること）。
+- 回帰追加: 品質段3を固定した状態で、周回アイコンの位置が時間経過で
+  変わらないことを確認するチェックを追加する。
+
+## 受け入れ条件
+- 回帰 全 PASS（追加分を含む件数を報告）、`?selftest` 全 PASS。
+- 報告に: 各修正の実装方法、深度の最終値、追加した回帰チェック名を含める。
+
+codex
+PLAN と SCHEMA、描画コード、回帰テストを確認します。修正後は回帰テストと、cloud-desktop スキルを使った実ブラウザ確認を行います。
+exec
+/bin/bash -lc "git status --short
+rg -n 'reviveAt|hpGhost|previousHp|buildAura|buildEffects|v14|depth 3' PLAN.md SCHEMA.md js/scenes/{UIScene,WorldView}.js tests/regression.mjs
+ls -a
+cat /home/hatch/.codex/plugins/cache/openai-curated-remote/cloud-environment/0.2.6/skills/cloud-desktop/SKILL.md" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 2ms:
+?? .prompts/97-gpt-fixes-v14.md
+js/scenes/WorldView.js:556:    this.reviveAt = null;
+js/scenes/WorldView.js:873:    const config = anim.buildAura;
+js/scenes/WorldView.js:930:  buildEffects(world) {
+js/scenes/WorldView.js:1182:    if (world.reviveAt !== this.reviveAt) {
+js/scenes/WorldView.js:1183:      this.reviveAt = world.reviveAt;
+js/scenes/WorldView.js:1187:    const progress = this.reviveAt == null ? 1 : (world.time-this.reviveAt)/DATA.v4.levelupLife;
+js/scenes/WorldView.js:1329:    this.buildEffects(world);
+js/scenes/UIScene.js:965:      this.hpGhost = this.previousHp = player.hp;
+js/scenes/UIScene.js:977:    if (player.hp > this.previousHp) {
+js/scenes/UIScene.js:979:      this.hpGhost = player.hp;
+js/scenes/UIScene.js:981:      this.hpGhost = player.hp+(this.hpGhost-player.hp)*Math.exp(-hudStyle.ghostFollow*elapsed);
+js/scenes/UIScene.js:983:    this.previousHp = player.hp;
+js/scenes/UIScene.js:986:      clamp(this.hpGhost/player.maxHp,0,1),hudStyle.ghostColor,hudStyle.ghostAlpha);
+tests/regression.mjs:1439:  // v14 presentation through the live Phaser scenes.
+tests/regression.mjs:1440:  await check('v14 SCHEMA animation, build aura, HUD and show constants',async () => {
+tests/regression.mjs:1470:          buildAura:{
+tests/regression.mjs:1491:    await check('v14 integer HP after armored hits, healing and revive in '+mode,async () => {
+tests/regression.mjs:1545:  await check('v14 HP ghost bounds, convergence and green heal flash',async () => {
+tests/regression.mjs:1559:        const damaged = player.hp, ghost = hud.hpGhost;
+tests/regression.mjs:1561:        const settled = hud.hpGhost;
+tests/regression.mjs:1574:        return {before,damaged,ghost,settled,healed:player.hp,healGhost:hud.hpGhost,
+tests/regression.mjs:1588:  await check('v14 player tilt, enemy bob, flinch and death squash',async () => {
+tests/regression.mjs:1628:  await check('v14 evolution banner and synergy flash fire once',async () => {
+tests/regression.mjs:1676:  await check('v14 demo presets, orbit icons, gold frames and build-panel level pips',async () => {
+tests/regression.mjs:1734:        await capture(page,'v14-build-'+preset+'-390x844');
+SCHEMA.md:1023:## アニメーション/演出 (v14) — 品質ループ第13回で追加（この節が v14 演出定数の正本）
+SCHEMA.md:1025:前提: v14 の定数は新名前空間 `DATA.anim` / `DATA.hud` に置く。既存の数値
+SCHEMA.md:1029:sim 内部の hp は float のまま（バランス完全保存、PLAN v14 節0 参照）。
+SCHEMA.md:1075:### 演出拡張 (show.v14 — DATA.show への追加キー)
+SCHEMA.md:1083:### ビルドの可視化 (anim.buildAura — v14 スコープE の正本)
+SCHEMA.md:1086:| anim.buildAura.iconSize | 20 px | 浮遊武器アイコンの一辺（プレイヤー 64px 級に対して小型） |
+SCHEMA.md:1087:| anim.buildAura.orbitRadius | 46 px | プレイヤー中心からの周回半径 |
+SCHEMA.md:1088:| anim.buildAura.orbitHz | 0.11 Hz | 周回速度（武器本体の衛星 0.5Hz 級より十分遅く、混同しない） |
+SCHEMA.md:1089:| anim.buildAura.bobPx | 2 px / 0.9 Hz | アイコンの浮遊 bob |
+SCHEMA.md:1090:| anim.buildAura.alpha | 0.9 | アイコン不透明度上限。発光させない |
+SCHEMA.md:1091:| anim.buildAura.evolvedFrame | #ffd700 2px | 進化武器の金フレーム |
+SCHEMA.md:1092:| anim.buildAura.levelPips | アイコン下に Lv 数だけ点 | ビルドパネルの Lv 表示と一致させる |
+SCHEMA.md:1093:| anim.buildAura.passiveRing | 足元リング: 所持パッシブ主色の平均色、α0.35、粒子は最大 8 個 | パッシブの滲み表現 |
+PLAN.md:1361:## v14 変更 (2026-12-08、品質ループ第13回 — グラフィック/アニメーション/HUD/演出強化＋HP小数バグ修正 Ver 2.5.0)
+PLAN.md:1393:### スコープ (v14) — 数値の正本は SCHEMA「アニメーション/演出 (v14)」
+PLAN.md:1422:### 事前登録する数値目標 (v14)
+.
+..
+.git
+.logs
+.prompts
+AGENTS.md
+ARCHITECTURE.md
+CHANGELOG.md
+CODEX_INSTRUCTION.md
+PLAN.md
+README.md
+SCHEMA.md
+assets
+index.html
+js
+legacy
+lib
+node_modules
+package.json
+tests
+tools
+---
+name: cloud-desktop
+description: Open an app in shared Chrome, test a user flow, inspect a Linux window, capture the screen, or hand control to the user. Diagnose missing Cloud desktop tools and Browser Use errors.
+---
+
+The Cloud desktop is the remote Cloud computer’s graphical interface, separate from the user’s Codex desktop app, web, or mobile client. You can interact with its shared Chrome session and Linux applications, inspect what is visibly rendered, or let the user watch and take control through the viewer. You can also use the project’s test runner, headless browser automation, or service-level checks.
+
+Choose the method that provides the evidence the task needs. Visible UI state or a native application may require the Cloud desktop. Repeatable assertions or a suite may be better served by automation. Combine methods when that helps diagnose or verify the result, and report what you actually observed. Honor any browser, tab, device, or test mode the user specifies. Cloud-local URLs can be opened inside shared Chrome without forwarding them to the user's device.
+
+## Open and inspect
+
+Use the running app if it is ready. To start it, follow the environment’s **Start skill** and its readiness check when available, or use the project’s usual command and verify it responds. When starting an app, avoid managed browser ports such as `8000` and `8085`, even if they appear free. If the app’s port conflicts, use the project’s supported port override and verify the app responds on the new port. For a UI fix, reproduce the problem when possible and repeat those steps after the change. Use the Linux desktop for native windows, file pickers, or flows that cross apps. For example, open an exported PDF to check its layout.
+
+For the Cloud desktop, follow the first-call instructions on the desktop JavaScript tool offered for this turn (usually `cua_repl.js`). To open a new tab in shared Chrome, use `await cua.createBrowserTab("cdp", url)` when offered. To find an existing tab, use `await cua.getState()` and follow the tool’s tab selection or claiming instructions. For a native window or a screenshot of the whole desktop, follow the same tool’s computer-use instructions. Inspect what loaded before reporting success.
+
+When the user asks to see a visual result, or an image or video would help communicate the outcome, capture or export the relevant visual to a file on the Cloud computer. Keep credentials and unrelated sensitive content out of shared captures. Verify the saved result and include it in the final chat reply using a supported inline media format or a clickable link to its absolute path. A screenshot visible only in a tool trace does not deliver the visual to the user.
+
+If the user requests a recording, use a recorder that can capture the chosen tab or window. Keep sign-in and credentials out of the footage. Play back the saved video to verify it shows the requested steps, then link the file in this chat.
+
+## Let the user watch or take over
+
+When the user wants to watch or interact with the Cloud desktop, open the viewer with `open_in_codex({"target":{"type":"cloud-desktop"}})` if offered. In supported Codex desktop chats, the user can also choose **New tab (+) → Desktop** in the right panel. For sign-in or another handoff, have the user select **Take over** and pause your input. After they select **Return control**, inspect the same screen before continuing. Closing the panel leaves the desktop running.
+
+## Preview or share an app
+
+If the user wants a preview or link to an app running on the Cloud computer, use this plugin’s `cloud-environment-runtime` Skill and read its Service previews reference. For a website the user wants to share with other people, use Codex Sites when available and set the intended audience through its publishing workflow.
+
+## If Browser Use can't load its permissions
+
+On `Browser Use could not read requirements` or `Cannot retrieve cloud browser requirements`, try using Chrome as a regular desktop app. Follow the computer-use instructions from the same JavaScript tool (usually `cua_repl.js`) to inspect the Chrome window and continue with the mouse and keyboard. Follow the tool's permissions. Never switch tools to get around a denied site or action.
+
+If the task needs a browser-only feature, tell the user which step is blocked and how to retry it. Check this Cloud computer’s internet settings. If internet access is off or ChatGPT is blocked, include the next step even when the user asks to keep settings unchanged. For example, “I can click and type in Chrome, but to inspect the page structure I need to check browser permissions with ChatGPT. If you want me to retry, allow `chatgpt.com` under **Internet access** in this Cloud environment’s settings. Other sites can stay blocked.”
+
+Leave settings unchanged unless the user wants help applying the change. Then follow [Environment changes](../runtime/references/environment-changes.md) to request approval. If access is already allowed, retry once without broadening it.
+
+If Chrome itself won't start, native windows may still work. If a page won't load, check the app's port or compare the same URL with the shell's configured HTTP client before suggesting a network change.
+
+## If you can't control the desktop
+
+Check `cloud_environment.environment_status({})` for the matching `environment_id` if available. Once the environment is running, check whether this chat offers its desktop JavaScript tool. If `capabilities[].remote_desktop.enabled` is explicitly `false`, explain that the desktop is disabled here and offer a project test. Respect any separate restriction on agent control.
+
+A missing desktop entry or `state: unknown` doesn't tell you whether the desktop works. Status can stay unknown after startup. Try the desktop tool or viewer when offered. Either can start an idle display. Check what opens instead of polling for readiness.
+
+If the tool is missing with no explicit restriction, check for these files in the Cloud shell.
+
+```sh
+ls -Ld /usr/local/bin/cloud-agent-browser-runtime \
+  /opt/codex/marketplaces/openai-bundled/plugins/unified-computer-use/.codex-plugin/plugin.json
+```
+
+- **“No such file or directory.”** If the user needs desktop control, offer a fresh environment in plain language. For example, “This Cloud environment may have been created before desktop control was available. To try it, start a new chat and choose **Cloud → Default**, or create a new environment with your project settings. Your work stays here, and the new chat has its own workspace.”
+- **Both files exist, or you can't inspect them.** The plugin can be installed without being enabled for this chat. If `observations_current` is true and status reports `browser_setup_failed`, explain that browser setup failed and suggest a new chat with the same environment, keeping this one open. Otherwise say “I can’t click or type on this Cloud computer in this chat.” Don't try to enable the plugin or recommend rebuilding.
+
+Lead with what you can still do in plain language. Keep internal tool names and file paths out of the explanation. If the viewer works, offer to open it and name the step they can do with **Take over**. If a project test can answer their question, run it and say what it verified. If still blocked, give them the failed step, short error and environment ID for support.
+
+exec
+/bin/bash -lc "sed -n '1393,1423p' PLAN.md
+sed -n '1090,1115p' SCHEMA.md
+sed -n '945,1005p' js/scenes/UIScene.js
+sed -n '520,590p;865,1010p;1300,1345p' js/scenes/WorldView.js
+sed -n '1490,1590p;1628,1745p' tests/regression.mjs
+cat package.json
+ls .logs
+cat .prompts/97-gpt-fixes-v14.md
+rg -n 'setDepth|quality|reduced' js/scenes/WorldView.js" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+### スコープ (v14) — 数値の正本は SCHEMA「アニメーション/演出 (v14)」
+A. **スプライトアニメーション**: 静止画が滑る印象の解消。
+   プレイヤー: 移動チルト＋ボブ、被弾スカッシュ、瞬き、髪の揺れ（procedural）。
+   敵: 種別ごとの移動サイクル（bob/waddle、既存 enemyPose を拡張）、攻撃・
+   被弾フリンチ、死亡スカッシュフェード（バーストの前に形が潰れる）。
+   ボス: アイドルの威嚇モーション。全て DATA.anim の定数で調整可能にし、
+   適応品質ガバナーで段階的に落とせること。
+B. **グラフィック**: 武器ごとの視覚アイデンティティ（弾・軌跡のシルエットと
+   色言語を武器別に定義し、最大密度でも判別可能に）、床テクスチャの
+   バリエーション＋焦げ/材料デカール（時間でフェード、上限つき）、
+   XPジェムのきらめき、進化/シナジー発動ビジュアル、奥義のフィールド側
+   エフェクト（カットインに加えて場にも残る効果）。
+C. **HUD**: HPバーのダメージゴースト（遅れて追従する白/赤バー）＋回復
+   フラッシュ、XPバーのレベルアップ接近シャイン、ボスHPバーのフェーズ
+   ティック、パッシブアイコンの Lv ピップ/残量表示、ダメージ数字の
+   タイポグラフィ統一（太さ・縁取り）、ミニマップ明瞭化、ビルドパネルの
+   開閉遷移。390×844 スクショで可読性を検証する。
+D. **演出拡張**: 武器進化モーメント（小バナー＋エフェクト、非ブロッキング・
+   入力を奪わない）、シナジー発見フラッシュ、ギミック初回コールアウト
+   （窯の初噴火・初ベント時に小さな吹き出し、ラン内1回だけ）、リザルトの
+   ビルドアイコン出現順アニメ（スタンプの押し印は既存を維持）。
+
+### 抑制ルール (v13 から継承・強化)
+- 演出/アニメは予告（charger 点滅・窯噴火リング・spitter の狙い）を隠さない。
+  アニメーション過多の監査を GPT レビューに含める。
+- 数値凍結: data-baseline-v7 差分ガードで武器/パッシブ/敵/湧き/経済の
+  ドリフトゼロを機械確認する。新規定数は DATA.anim / DATA.hud 等の
+  演出名前空間にのみ置く。
+
+### 事前登録する数値目標 (v14)
+**テレメトリ**（play-bot 30ラン・固定シード・T0 のみ。数値変更ゼロのため
+| anim.buildAura.alpha | 0.9 | アイコン不透明度上限。発光させない |
+| anim.buildAura.evolvedFrame | #ffd700 2px | 進化武器の金フレーム |
+| anim.buildAura.levelPips | アイコン下に Lv 数だけ点 | ビルドパネルの Lv 表示と一致させる |
+| anim.buildAura.passiveRing | 足元リング: 所持パッシブ主色の平均色、α0.35、粒子は最大 8 個 | パッシブの滲み表現 |
+- 対象外: okaki 衛星（実体が周回済み）。二重表示しない。
+- ガバナー連動: 品質段が下がったら bob 停止 → 粒子間引き → アイコンは残す
+  （成長の可視化が本質のため、最後まで消さない。ただし最大密度時は
+  alpha を 0.75 まで落として判別を優先する）。
+    const {visual,player} = world;
+    const remaining = Math.ceil(DATA.difficulty.duration-world.time);
+    const endless = world.mode === "endless";
+    const urgent = !endless && !this.gameplay.demo && remaining <= P.countdown;
+    const seconds = Math.floor(world.time);
+    const clock = endless ? [Math.floor(seconds/60),seconds%60].map(value =>
+      String(value).padStart(2,"0")).join(":") : this.gameplay.demo ? `${seconds}秒`
+      : urgent ? `あと${remaining}秒` : `${seconds} / ${DATA.difficulty.duration}秒`;
+    const terminal = world.phase === "clear" || world.phase === "defeat";
+    this.demoPanel?.root.setVisible(!this.gameplay.buildDetails && !terminal && (!world.game || world.phase === "playing"));
+    if (urgent && remaining !== this.remaining) this.clockPop = P.popLife;
+    this.remaining = remaining;
+    this.clockPop = Math.max(0,(this.clockPop ?? 0)-elapsed);
+    this.clock.setText(clock)
+      .setColor(urgent ? "#a53e50" : "#3a2f2a")
+      .setScale(urgent ? 1+P.popScale*Math.sin(Math.PI*this.clockPop/P.popLife) : 1);
+    if (this.hpWorld !== world) {
+      this.displayHp = visual.displayHp;
+      this.displayXp = visual.displayXp;
+      this.hpWorld = world;
+      this.hpGhost = this.previousHp = player.hp;
+      this.healAt = -Infinity;
+    }
+    this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
+    const needed = H.xpNeeded(world.level), fraction = clamp(world.xp/needed,0,1);
+    this.displayXp += (fraction-this.displayXp)*P.xpFollow;
+    this.hp.setText(`HP ${H.playerHpDisplay(world)}/${H.playerMaxHpDisplay(world)}`);
+    this.level.setText(`Lv ${world.level} ・ 星屑 ${world.xp}/${needed}`);
+    this.kills.setText(`撃破 ${world.kills}`);
+    this.syncBuildHud(world);
+    this.syncBuildEvents(world,time);
+    this.bars.clear();
+    if (player.hp > this.previousHp) {
+      this.healAt = time;
+      this.hpGhost = player.hp;
+    } else {
+      this.hpGhost = player.hp+(this.hpGhost-player.hp)*Math.exp(-hudStyle.ghostFollow*elapsed);
+    }
+    this.previousHp = player.hp;
+    bar(this.bars,108,69,306,16,clamp(this.displayHp/player.maxHp,0,1),
+      visual.hpFlash > 0 && !visual.reduced ? 0xffefe3 : 0xc45c72,
+      clamp(this.hpGhost/player.maxHp,0,1),hudStyle.ghostColor,hudStyle.ghostAlpha);
+    if (time-this.healAt < hudStyle.healFlashLife*1000 && !visual.reduced) {
+      this.bars.lineStyle(2,0x86db78).strokeRoundedRect(108,69,306,16,8);
+      this.bars.fillStyle(0x86db78,0.45).fillRect(110,71,302*clamp(this.displayHp/player.maxHp,0,1),12);
+    }
+    if (fraction >= P.xpGlow) this.bars.fillStyle(0xffd870,0.32).fillRoundedRect(325,100,237,23,9);
+    bar(this.bars,330,105,227,13,this.displayXp,fraction >= P.xpGlow ? 0xffd870 : 0x90a36d);
+    if (fraction >= 1-hudStyle.xpShineAt && !visual.reduced) {
+      const width = 223*this.displayXp;
+      const scan = (time%1000)/1000*(width+12)-12;
+      const left = Math.max(0,scan), right = Math.min(width,scan+12);
+      if (right > left) this.bars.fillStyle(0xffffff,0.45).fillRect(332+left,108,right-left,7);
+    }
+    const evolved = Array.from(world.enabled.values()).some(state => state.evolved);
+    const charge = clamp(world.ult.charge/world.ult.max,0,1);
+    this.ultLabel.setText(evolved ? "奥義" : "奥義 ・ 進化で解放").setAlpha(evolved ? 1 : 0.5);
+    this.ultBar.clear().setAlpha(evolved ? 1 : 0.5);
+    if (evolved) {
+      this.ultBar.fillStyle(0xffcb61,0.65*charge**4).fillRoundedRect(321,123,245,19,9);
+    }
+    if (this.overview) this.toggleOverview(world,false);
+    for (const view of this.obstacles) {
+      view.phase = undefined;
+      view.eruptAt = -Infinity;
+    }
+    this.camera.resetFX().centerOn(world.player.x,world.player.y);
+    this.camera.preRender();
+    this.particles.killAll();
+    this.fountain.killAll();
+    this.nextSmokeAt = world.time+smokeInterval;
+    for (const puff of this.smoke) {
+      puff.bornAt = -Infinity;
+      puff.image.setVisible(false);
+    }
+    for (const mote of this.motes) mote.setVisible(false);
+    this.landings = [
+      {type:"boss",spawnKey:"bossSpawnedAt"},
+      {type:"midboss",spawnKey:"midbossSpawnedAt"}
+    ];
+    this.fountainCursor = 0;
+    this.resetNumberGroups();
+    this.qualityLevel = 0;
+    this.frameEma = undefined;
+    this.lastFrameAt = undefined;
+    this.slowMs = this.fastMs = 0;
+    if (this.perfSplit) this.perfSplit.qualityLevel = this.qualityLevel;
+    this.burstIds.fill(0);
+    this.lastTrailAt = 0;
+    this.boss = null;
+    this.killedBoss = false;
+    this.shake = 0;
+    this.shakeAmplitude = 0;
+    this.densityLod = false;
+    this.level = world.level;
+    this.lastUltimate = null;
+    this.marimbaUntil = -Infinity;
+    this.reviveAt = null;
+    for (const fall of this.falls) {
+      fall.target = null;
+      fall.setVisible(false);
+    }
+  }
+
+  sync(pool,objects,paint) {
+    for (let i = 0; i < objects.length; i++) {
+      const item = objects[i], object = pool[i];
+      if (item.active) {
+        if (!object.active) object.setActive(true);
+        paint.call(this,object,item,i);
+      } else if (object.active) {
+        object.setActive(false).setVisible(false);
+      }
+    }
+  }
+
+  texture(name) { return this.scene.textures.exists(name) ? name : "__MISSING"; }
+
+  updateDrawBounds(player) {
+    const camera = this.camera;
+    const {width,height,zoomX,zoomY,scrollX,scrollY,lerp,shakeEffect} = camera;
+    const nextX = this.overview ? scrollX : camera.clampX(scrollX+(player.x-width/2-scrollX)*lerp.x);
+    const nextY = this.overview ? scrollY : camera.clampY(scrollY+(player.y-height/2-scrollY)*lerp.y);
+    const padX = 2+(shakeEffect.isRunning ? width*shakeEffect.intensity.x*camera.zoom/zoomX : 0);
+    const padY = 2+(shakeEffect.isRunning ? height*shakeEffect.intensity.y*camera.zoom/zoomY : 0);
+    const halfWidth = width/(2*zoomX), halfHeight = height/(2*zoomY);
+    // Phaser updates its follow scroll after the scene update.
+    this.drawLeft = Math.min(scrollX,nextX)+width/2-halfWidth-padX;
+    this.drawRight = Math.max(scrollX,nextX)+width/2+halfWidth+padX;
+    this.drawTop = Math.min(scrollY,nextY)+height/2-halfHeight-padY;
+    this.drawBottom = Math.max(scrollY,nextY)+height/2+halfHeight+padY;
+  }
+      commands[2] = mark.firstOpacity*fade;
+      commands[mark.secondAlpha] = mark.secondOpacity*fade;
+      output.push(...commands);
+    }
+  }
+
+  drawBuildAura(world) {
+    const {player,time} = world, g = this.aura.clear();
+    const config = anim.buildAura;
+    const {iconSize,orbitRadius,orbitHz,bobHz,bobPx,evolvedFrame,passiveRing} = config;
+    const weapons = this.buildWeapons;
+    weapons.length = 0;
+    for (const id of world.enabled.keys()) if (id !== "okaki") weapons.push(id);
+    const offsets = orbitOffsets[weapons.length];
+    const orbit = time*orbitHz*tau;
+    const orbitCos = Math.cos(orbit), orbitSin = Math.sin(orbit);
+    const float = this.motion && this.qualityLevel === 0;
+    const floatAngle = time*bobHz*tau;
+    const floatSin = float ? Math.sin(floatAngle) : 0;
+    const floatCos = float ? Math.cos(floatAngle) : 0;
+    const alpha = this.densityLod ? config.denseAlpha : config.alpha;
+    const size = iconSize/2;
+    for (let i = 0; i < this.buildIcons.length; i++) {
+      const image = this.buildIcons[i];
+      if (i >= weapons.length) {
+        image.setVisible(false);
+        continue;
+      }
+      const id = weapons[i], state = world.enabled.get(id);
+      const offset = offsets[i], bob = floatOffsets[i];
+      const dx = (orbitCos*offset.cos-orbitSin*offset.sin)*orbitRadius;
+      const dy = (orbitSin*offset.cos+orbitCos*offset.sin)*orbitRadius+
+        (floatSin*bob.cos+floatCos*bob.sin)*bobPx;
+      const x = player.x+dx, y = player.y+dy;
+      g.fillStyle(0x382b26,alpha*0.72).fillRoundedRect(x-size-2,y-size-2,iconSize+4,iconSize+4,4);
+      if (state.evolved) g.lineStyle(evolvedFrame.width,evolvedFrame.color,alpha)
+        .strokeRoundedRect(x-size-1,y-size-1,iconSize+2,iconSize+2,4);
+      display(image,buildIconKeys[id],x,y,iconSize,alpha);
+      for (let pip = 0; config.levelPips && pip < state.level; pip++) {
+        const px = x+(pip-(state.level-1)/2)*4;
+        g.fillStyle(INK,alpha).fillCircle(px,y+size+4,2);
+        g.fillStyle(0xfff6d2,alpha).fillCircle(px,y+size+4,1.25);
+      }
+    }
+
+    if (!world.passives.size) return;
+    let r = 0, green = 0, b = 0;
+    for (const id of world.passives.keys()) {
+      const rgb = passiveRing.colors[id];
+      r += (rgb >> 16)&255;
+      green += (rgb >> 8)&255;
+      b += rgb&255;
+    }
+    const n = world.passives.size;
+    const color = (Math.round(r/n)<<16)|(Math.round(green/n)<<8)|Math.round(b/n);
+    const y = player.y+P.footOffset;
+    g.lineStyle(2,color,passiveRing.alpha).strokeEllipse(player.x,y,64,24);
+    const count = world.visual.reduced || this.qualityLevel >= 3 ? 0
+      : this.densityLod || this.qualityLevel === 2 ? passiveRing.particles/2 : passiveRing.particles;
+    for (let i = 0; i < count; i++) {
+      const angle = time*0.9+i*tau/count;
+      g.fillStyle(color,passiveRing.alpha).fillCircle(player.x+Math.cos(angle)*32,y+Math.sin(angle)*12,1.5);
+    }
+  }
+
+  buildEffects(world) {
+    for (const [id,state] of world.enabled) {
+      if (!state.evolved) {
+        this.evolved.delete(id);
+        continue;
+      }
+      if (this.evolved.has(id)) continue;
+      this.evolved.add(id);
+      this.buildFlashes.push({at:world.time,life:DATA.show.evolutionBannerLife});
+    }
+    while (this.synergyCursor < world.synergyEvents.length) {
+      this.synergyCursor++;
+      this.buildFlashes.push({at:world.time,life:DATA.show.synergyFlashLife});
+    }
+    let kept = 0;
+    for (const flash of this.buildFlashes) {
+      const progress = (world.time-flash.at)/flash.life;
+      if (progress >= 1) continue;
+      this.buildFlashes[kept++] = flash;
+      ring(this.g,world.player.x,world.player.y,24+66*progress,anim.evolvedColor,0.85*(1-progress),3);
+    }
+    this.buildFlashes.length = kept;
+  }
+
+  shots(world) {
+    const {player,visual,time} = world, g = this.g;
+    for (let i = 0; i < world.shots.items.length; i++) {
+      const shot = world.shots.items[i], note = this.shotNotes[i];
+      const {x,y,angle,age,life,kind} = shot;
+      const noteVisible = shot.active && kind === "marimba";
+      if (note.visible !== noteVisible) note.setVisible(noteVisible);
+      if (this.missileSlots.delete(i) && !shot.active && kind === "arare" && age < life) {
+        const radius = (shot.ultCast ? DATA.ultimates.arare : shot.evolution)?.blastRadius;
+        if (radius) this.missileImpacts.push({x,y,radius,at:time,color:weaponColor("arare",true)});
+      }
+      if (!shot.active) continue;
+      const id = kind === "ultdrill" ? "senbei" : kind;
+      const {accent} = anim.weaponColors[id];
+      const color = weaponColor(id,shot.evolution || shot.ultCast || kind === "ultdrill");
+      const fade = clamp(1-age/life,0,1);
+      if (kind === "marimba") {
+        const key = color === anim.evolvedColor ? "fx-note-evolved" : "fx-note-marimba";
+        display(note,this.texture(key),x,y,P.noteSize);
+        const radius = 8+(age*24)%13;
+        ring(g,x,y,radius,color,0.55*fade,2);
+        ring(g,x,y,radius*0.7,accent,0.4*fade,1);
+      } else if (kind === "arare") {
+        this.missileSlots.add(i);
+        const radius = shot.missileChild ? 3 : 4;
+        for (let j = 1; j <= 3; j++) {
+          g.fillStyle(accent,0.43/j).fillCircle(x-Math.cos(angle)*j*5,y-Math.sin(angle)*j*5,radius+j/2);
+        }
+        g.fillStyle(INK).fillCircle(x,y,radius+1);
+        g.fillStyle(color).fillCircle(x,y,radius);
+      } else if (kind === "vacuum") {
+        const radius = shot.range*age/life;
+        ring(g,x,y,radius,color,fade,4);
+        g.fillStyle(accent,fade*0.8);
+        for (let j = 0; j < 12; j++) {
+          const a = j*0.77-age*14, r = radius*(1-j/15);
+          g.fillCircle(x+Math.cos(a)*r,y+Math.sin(a)*r,2.5-j/8);
+        }
+      } else if (kind === "laser") {
+        const sx = x-Math.sin(angle)*shot.offset, sy = y+Math.cos(angle)*shot.offset;
+        const ex = x+Math.cos(angle)*shot.length, ey = y+Math.sin(angle)*shot.length;
+        g.lineStyle(DATA.tuning.laserWidth*2,color,0.24*fade).lineBetween(sx,sy,ex,ey);
+        g.lineStyle(6,color,0.9*fade).lineBetween(sx,sy,ex,ey);
+        g.lineStyle(2,accent,fade).lineBetween(sx,sy,ex,ey);
+      } else if (kind === "sugar") {
+        const {range,spread} = shot.evolution ?? DATA.weapons.sugar;
+        wedge(g,player.x,player.y,range,player.angle,spread,color,0.22*fade);
+        for (let j = 1; j <= 13; j++) {
+          const a = player.angle+Math.sin(j*4.7)*spread*0.45;
+          const r = ((j*0.381+time*1.8)%1)*range;
+          g.fillStyle(j%2 ? color : accent[j%accent.length],0.85*fade)
+            .fillCircle(player.x+Math.cos(a)*r,player.y+Math.sin(a)*r,2);
+        }
+      } else if (kind === "senbei" || kind === "ultdrill") {
+        const radius = kind === "ultdrill" ? DATA.ultimates.senbei.radius : 13*(shot.evolution?.sizeScale ?? 1);
+        if (!visual.reduced && this.qualityLevel < 2) {
+          for (let j = shot.ghostCount-1; j >= 0; j--) {
+    if (!visual.reduced) {
+      if (this.qualityLevel < 2) {
+        if (world.movingPlayer && visual.trailAt > this.lastTrailAt) {
+          this.emitParticles(this.particles,1,x,y+P.footOffset);
+        }
+        for (const trail of visual.trails.items) if (trail.active) {
+          star(g,trail.x,trail.y,P.trailSize,world.time,GOLD,trail.life/P.trailLife);
+        }
+      }
+      if (visual.laserCharge > 0) {
+        const r = P.chargeRadius*visual.laserCharge;
+        g.fillStyle(weaponColor("laser",world.enabled.get("laser")?.evolved),visual.laserCharge*0.22).fillCircle(x,y,r*1.25);
+        g.fillStyle(anim.weaponColors.laser.accent,visual.laserCharge*P.chargeAlpha).fillCircle(x,y,r);
+      }
+      for (const p of visual.levelStars.items) if (p.active) {
+        star(over,p.x,p.y-(P.levelLife-p.life)*P.levelStarSpeed,P.trailSize,world.time,GOLD,p.life/P.levelLife);
+      }
+    }
+    this.lastTrailAt = visual.trailAt;
+    this.updateDrawBounds(player);
+    this.enemyCycles = this.motion && this.qualityLevel < 2 && !this.densityLod;
+    const idle = world.time*anim.bossIdle.hz*tau;
+    this.bossIdleAngle = Math.sin(idle)*anim.bossIdle.angle;
+    this.bossIdleScale = 1+Math.cos(idle)*anim.bossIdle.breath;
+    const warningHz = DATA.enemies.boss.blinkHz;
+    this.enemyWarningBright = Math.floor(world.time*warningHz*2)%2 === 0;
+    this.enemyWarningWave = Math.sin(world.time*warningHz*tau);
+    this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
+    this.sync(this.notes,visual.notes.items,this.note);
+    this.buildEffects(world);
+    this.shots(world);
+    this.satellites(world);
+    this.sync(this.enemies,world.enemies.items,this.enemy);
+    this.sync(this.bursts,world.bursts.items,this.burst);
+    this.drawDecals(world.time);
+    this.drawBuildAura(world);
+    let activeStars = 0;
+    for (const p of world.stars.items) {
+      if (!p.active || (this.qualityLevel >= 2 && activeStars++%2 !== 0)) continue;
+      star(over,p.x,p.y,4,p.angle,GOLD,p.life/p.maxLife);
+    }
+    this.sync(this.gems,world.dust.items,this.gem);
+    for (let i = this.gemGlowUsed; i < oldGemGlows; i++) this.gemGlows[i].setVisible(false);
+    for (let i = this.ultGlowUsed; i < oldUltGlows; i++) this.ultGlows[i].setVisible(false);
+    for (let i = this.frostUsed; i < oldFrost; i++) this.frost[i].setVisible(false);
+    this.sync(this.heals,world.heals.items,this.heal);
+  for (const mode of ['normal','endless']) {
+    await check('v14 integer HP after armored hits, healing and revive in '+mode,async () => {
+      const {page,errors} = await pageFor('demo');
+      try {
+        const result = await page.evaluate(mode => {
+          const H = Hoshikuzu, {DATA,gameplay} = H, {hud} = gameplay;
+          gameplay.begin(mode,true);
+          const {world} = gameplay, {player} = world;
+          // An odd max HP exercises the fractional revival path.
+          world.mods.revive = true;
+          world.mods.hpAdd = (player.maxHp%2 === 0 ? 1 : 0);
+          hud.demoPanel.grant(world,'armor');
+          const sample = () => {
+            hud.sync(world,performance.now(),DATA.simulation.step);
+            return {hp:player.hp,max:player.maxHp,label:hud.hp.text};
+          };
+          const damage = DATA.enemies.slime.contact+DATA.events.heal.amount;
+          const hit = amount => {
+            player.invulnerableUntil = world.time;
+            return H.hurtPlayer(world,amount);
+          };
+          const samples = [];
+          for (let i = 0; i < 2; i++) {
+            const hitApplied = hit(damage);
+            samples.push({...sample(),hitApplied});
+          }
+          const item = H.addHeal(world,player.x,player.y);
+          H.collectHeals(world);
+          samples.push(sample());
+          const revived = hit(player.maxHp*2);
+          samples.push(sample());
+          return {mode:world.mode,samples,healCollected:item && !item.active,
+            revived:revived && world.reviveUsed,phase:world.phase};
+        },mode);
+        assert.equal(result.mode,mode);
+        const [first,second,heal,revive] = result.samples;
+        assert.ok(first.hitApplied && second.hitApplied && first.hp > second.hp);
+        assert.equal(result.healCollected,true);
+        assert.ok(heal.hp > second.hp);
+        assert.equal(result.revived,true);
+        assert.equal(result.phase,'playing');
+        assert.equal(revive.hp,revive.max*context.Hoshikuzu.DATA.meta.nodes.revive.per);
+        for (const {hp,max,label} of result.samples) {
+          assert.equal(Number.isInteger(hp),false);
+          assert.ok(Number.isInteger(max));
+          assert.match(label,/^HP \d+\/\d+$/);
+          assert.equal(label,`HP ${Math.ceil(hp)}/${max}`);
+        }
+        assert.deepEqual(errors,[]);
+      } finally {
+        await page.close();
+      }
+    });
+  }
+
+  await check('v14 HP ghost bounds, convergence and green heal flash',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const result = await page.evaluate(() => {
+        const H = Hoshikuzu, {DATA,gameplay} = H, {hud} = gameplay;
+        gameplay.begin('normal',true);
+        const {world} = gameplay, {player} = world;
+        const step = DATA.simulation.step;
+        let now = performance.now();
+        const sync = () => hud.sync(world,now += step*1000,step);
+        sync();
+        const before = player.hp;
+        H.hurtPlayer(world,DATA.enemies.slime.contact);
+        sync();
+        const damaged = player.hp, ghost = hud.hpGhost;
+        for (let i = 0; i < Math.ceil(8/step); i++) sync();
+        const settled = hud.hpGhost;
+        H.addHeal(world,player.x,player.y);
+        H.collectHeals(world);
+        const colors = [], {bars} = hud, lineStyle = bars.lineStyle;
+        bars.lineStyle = function(width,color,...args) {
+          colors.push(color);
+          return lineStyle.call(this,width,color,...args);
+        };
+        try {
+          sync();
+        } finally {
+          delete bars.lineStyle;
+        }
+        return {before,damaged,ghost,settled,healed:player.hp,healGhost:hud.hpGhost,
+          healAge:now-hud.healAt,green:colors.includes(0x86db78)};
+      });
+      assert.ok(result.damaged < result.ghost && result.ghost <= result.before);
+      assert.ok(Math.abs(result.settled-result.damaged) < 0.01);
+      assert.ok(result.healed > result.damaged);
+      assert.equal(result.healGhost,result.healed);
+      assert.equal(result.healAge,0);
+      assert.equal(result.green,true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v14 player tilt, enemy bob, flinch and death squash',async () => {
+    const {page} = await pageFor('demo');
+    try {
+  await check('v14 evolution banner and synergy flash fire once',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const result = await page.evaluate(() => {
+        const {DATA,gameplay:{world,hud}} = Hoshikuzu, {demoPanel} = hud;
+        world.enabled.set('senbei',{level:DATA.maxLevel,evolved:false,next:Infinity});
+        for (let i = 0; i < DATA.synergies.drillFlame.level; i++) demoPanel.grant(world,'might');
+        const [evolution,synergy] = hud.discoveries;
+        const sample = () => [evolution,synergy].map(cue => ({
+          visible:cue.text.visible,text:cue.text.text,at:cue.at,queued:cue.queue.length
+        }));
+        const now = performance.now();
+        demoPanel.grant(world,'evolve-senbei');
+        let flashes = 0;
+        const {discoveryEdge} = hud, strokeRect = discoveryEdge.strokeRect;
+        discoveryEdge.strokeRect = function(...args) {
+          flashes++;
+          return strokeRect.apply(this,args);
+        };
+        try {
+          hud.sync(world,now,0);
+        } finally {
+          delete discoveryEdge.strokeRect;
+        }
+        const first = sample();
+        const later = now+(DATA.show.evolutionBannerLife+DATA.show.synergyFlashLife)*1000;
+        hud.sync(world,later,0);
+        const expired = sample();
+        // Reapply the same evolution in the same run.
+        world.enabled.get('senbei').evolved = false;
+        hud.sync(world,later+50,0);
+        demoPanel.grant(world,'evolve-senbei');
+        hud.sync(world,later+100,0);
+        return {first,expired,repeated:sample(),flashes,events:world.synergyEvents};
+      });
+      assert.deepEqual(result.first.map(({visible,text,queued}) => [visible,text,queued]),[
+        [true,context.Hoshikuzu.DATA.evolutions.senbei.name+' 進化！',0],
+        [true,context.Hoshikuzu.DATA.synergies.drillFlame.name,0]
+      ]);
+      assert.equal(result.flashes,2);
+      assert.deepEqual(result.events,['drillFlame']);
+      assert.deepEqual(result.expired,result.first.map(cue => ({...cue,visible:false})));
+      assert.deepEqual(result.repeated,result.expired);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v14 demo presets, orbit icons, gold frames and build-panel level pips',async () => {
+    const {page,errors} = await pageFor('demo');
+    try {
+      await tap(page,'tab-build');
+      await waitForDemoTab(page,'build',['demo-build-early','demo-build-full']);
+      for (const [preset,count] of [['early',2],['full',8],['early',2]]) {
+        await tap(page,'demo-build-'+preset,true);
+        await wait(page,count => Hoshikuzu.gameplay.world.enabled.size === count,count);
+        const actual = await page.evaluate(() => {
+          const {world,hud,renderWorld:view} = Hoshikuzu.gameplay;
+          const {aura} = view, frames = [], dots = [];
+          const {lineStyle,strokeRoundedRect,fillCircle} = aura;
+          let stroke;
+          aura.lineStyle = function(width,color,...args) {
+            stroke = {width,color};
+            return lineStyle.call(this,width,color,...args);
+          };
+          aura.strokeRoundedRect = function(x,y,w,h,...args) {
+            frames.push({x:x+w/2,y:y+h/2,...stroke});
+            return strokeRoundedRect.call(this,x,y,w,h,...args);
+          };
+          aura.fillCircle = function(x,y,radius,...args) {
+            dots.push({x,y,radius});
+            return fillCircle.call(this,x,y,radius,...args);
+          };
+          try {
+            view.drawBuildAura(world);
+          } finally {
+            delete aura.lineStyle;
+            delete aura.strokeRoundedRect;
+            delete aura.fillCircle;
+          }
+          const icons = view.buildIcons.filter(icon => icon.visible).map(icon => ({
+            id:icon.texture.key.slice('icon-'.length),
+            frame:frames.find(frame => Math.hypot(frame.x-icon.x,frame.y-icon.y) < 1e-6),
+            pips:dots.filter(dot => dot.radius === 1.25 && Math.abs(dot.y-icon.y-14) < 1e-6 &&
+              Math.abs(dot.x-icon.x) <= 8).length
+          }));
+          return {
+            weapons:[...world.enabled.keys()],passives:[...world.passives.values()],icons,frameCount:frames.length,
+            panel:hud.build.icons[0].map(({id,badge}) => [id,badge.text])
+          };
+        });
+        const full = preset === 'full';
+        const ids = full ? Object.keys(context.Hoshikuzu.DATA.weapons) : ['senbei','marimba'];
+        assert.deepEqual(actual.weapons,ids);
+        assert.deepEqual(actual.passives,full ? [5,5,5,5] : []);
+        const orbitIds = ids.filter(id => id !== 'okaki');
+        assert.deepEqual(actual.icons.map(({id}) => id),orbitIds);
+        assert.equal(actual.frameCount,full ? orbitIds.length : 0);
+        for (const {id,frame,pips} of actual.icons) {
+          if (full) assert.deepEqual([frame?.width,frame?.color],[2,0xffd700]);
+          else assert.equal(frame,undefined);
+          const panelLevel = actual.panel.find(([weapon]) => weapon === id)?.[1];
+          assert.equal(panelLevel,'Lv '+(full ? context.Hoshikuzu.DATA.maxLevel : ids.indexOf(id)+1));
+          assert.equal(pips,Number(panelLevel.slice(3)));
+        }
+        await tap(page,'demo-toggle');
+        await capture(page,'v14-build-'+preset+'-390x844');
+        await tap(page,'demo-toggle');
+      }
+      assert.deepEqual(errors,[]);
+      assert.equal(await banner(page),false);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v9 save defaults, earn, purchase limits, corrupt backup and reset',async () => {
+    const {page} = await pageFor();
+{
+  "dependencies": {
+    "puppeteer-core": "^26.0.0"
+  }
+}
+23-phaser-migration.log
+25-gpt-review-fixes-q5.log
+75-fix-demo-drag-v11.md
+76-gpt-review-fixes-v11.md
+85-economy-rescale-v12.md
+after-demo.png
+after-ingame6s.png
+after-levelup.png
+after-title.png
+audio-engine-harness-v8.mjs
+base-ingame6s.png
+base-title.png
+codex-run10.log
+codex-run11.log
+codex-run12.log
+codex-run13.log
+codex-run14.log
+codex-run15.log
+codex-run16.log
+codex-run17.log
+codex-run18.log
+codex-run19.log
+codex-run2.log
+codex-run20.log
+codex-run21.log
+codex-run22.log
+codex-run23.log
+codex-run24.log
+codex-run25.log
+codex-run26.log
+codex-run27.log
+codex-run28.log
+codex-run29.log
+codex-run3.log
+codex-run30-ws1.log
+codex-run31-ws2.log
+codex-run32-ws3.log
+codex-run33-fixtools.log
+codex-run34-fixgame.log
+codex-run35-playbot-telemetry.log
+codex-run36-sim-v8.log
+codex-run37-tuning1.log
+codex-run38-tuning2.log
+codex-run39-tuning3.log
+codex-run4.log
+codex-run40-render-v8.log
+codex-run41-audio-v8.log
+codex-run42-perf-density.log
+codex-run43-perf-fix.log
+codex-run44-density-lod.log
+codex-run45-review-fixes.log
+codex-run46-assets.log
+codex-run47-core.log
+codex-run48-fx.log
+codex-run49-ui.log
+codex-run5.log
+codex-run50-integration.log
+codex-run51-fixes.log
+codex-run52-fixes2.log
+codex-run53-perf.log
+codex-run54-perfguard.log
+codex-run55-saveguards.log
+codex-run56-count.log
+codex-run6.log
+codex-run7.log
+codex-run8.log
+codex-run9.log
+codex-runs.md
+dbg-bomb-retry.mjs
+dbg-buttons.mjs
+diag-entries.mjs
+gpt-review-2026-12-05.md
+gpt-review-fix-2026-12-05.md
+gpt-review-q1-2026-12-05.md
+gpt-review-q2-2026-12-05.md
+gpt-review-q2-2026-12-05.usage
+gpt-review-q3-2026-12-05.md
+gpt-review-q3-run.py
+gpt-review-q4-2026-12-05.txt
+gpt-review-q4-run.py
+gpt-review-q5-2026-12-05.txt
+gpt-review-q5-run.py
+gpt-review-q6-2026-12-05.txt
+gpt-review-q6-run.py
+gpt-review-q7-2026-12-05.txt
+gpt-review-q7-run.py
+gpt-review-v9-code.txt
+gpt-review-v9-full.txt
+gpt-review-v9-prompt.txt
+gpt-review-v9-result.txt
+http-server.log
+i10
+i10-integration.md
+i10-tuning.md
+i11
+i11-voice
+i12
+i9
+instruments-audio-after.json
+instruments-audio-baseline.json
+instruments-perf-after.json
+instruments-perf-after2.json
+instruments-perf-baseline.json
+instruments-perf-v8-density-final.json
+instruments-perf-v8-density-lod.json
+instruments-perf-v8-density-lod2.json
+instruments-perf-v8-density.json
+instruments-perf-v8-rep-final.json
+instruments-perf-v8-rep.json
+instruments-perf-v8-rep2.json
+instruments-perf-v9-density.json
+instruments-perf-v9-rep.json
+instruments-playbot-baseline.json
+instruments-playbot-v8-after-a.json
+instruments-playbot-v8-baseline.json
+instruments-playbot-v8-final.json
+instruments-playbot-v8-tune1.json
+instruments-playbot-v8-tune2.json
+instruments-playbot-v8-tune3.json
+measure-ult-perf.mjs
+perf-ab-v8.mjs
+perf-sim-probe-v8.mjs
+perf-v9-density.log
+perf-v9-rep.log
+perf-v9-rep2.log
+perf-v9-ult-measure.log
+perf-v9-ult-measure2.log
+perf-v9-ult.log
+perf-v9-ult2.log
+perf-v9-ult3.log
+playbot-v9-endless-max-tuned.json
+q3-review-fixes.md
+q4-review-fixes.md
+qa-http-save.mjs
+qa-live.mjs
+qa-repro-upgrade.mjs
+qa-save-corrupt.mjs
+qa-save-migration.mjs
+qa-upgrade-pause.mjs
+qa-v7.mjs
+qa-v8.mjs
+quality-loop-1.md
+quality-loop-10.md
+quality-loop-11-voice.md
+quality-loop-12.md
+quality-loop-2.md
+quality-loop-3.md
+quality-loop-4-verification.md
+quality-loop-4.md
+quality-loop-5-plan.md
+quality-loop-5.md
+quality-loop-6.md
+quality-loop-7.md
+quality-loop-8.md
+quality-loop-9.md
+regression-v9-final.log
+regression-v9-final2.log
+regression-v9-run.log
+regression-v9-run2.log
+regression-v9-run3.log
+regression-v9-run4.log
+regression-v9-run5.log
+regression-v9-run52-evidence.log
+review-fixes-v8.md
+sheetcheck-enemy-golem-walk.webp.json
+sheetcheck-enemy-slime-walk.webp.json
+sheetcheck-player-walk.webp.json
+shots-v6
+shots-v7
+shots-v7.mjs
+shots-v8
+shots-v9
+suno
+v3-demo-boss.png
+v3-demo-crow-elite.png
+v3-demo-rush.png
+v4-before-boss-spawn.png
+v4-demo-boss-intro.png
+v4-demo-boss-landed.png
+v4-demo-crow-warning.png
+v4-demo-evolved-orb.png
+v4-ingame-burst.png
+v4-ingame-levelup.png
+v5-demo-boss.png
+v5-ingame.png
+v5-levelup.png
+v5-lowhp.png
+v5-result.png
+v5-title.png
+verification-2026-12-05.md
+verification-fix-2026-12-05.md
+ws-core-v9.md
+# Codex 指示書 97 — GPTレビュー指摘の修正 (Issue #19、品質ループ第13回)
+
+あなたはこのリポジトリの実装者です。**コミットしないこと。**
+作業ディレクトリはこの worktree (hz-i13-integ) です。
+独立 GPT レビュー (gpt-6.2-sol) の実在を確認済みの指摘3件を修正します。
+
+## 所有ファイル
+- `js/scenes/UIScene.js`
+- `js/scenes/WorldView.js`
+- `tests/regression.mjs`（該当チェックの追加のみ）
+
+**凍結**: `js/simulation.js`, `js/data.js`, 他の scenes, `js/selftest.js`,
+`js/save.js`, `js/audio.js`, `tools/`。SCHEMA v14 の定数は変更しない。
+
+## 修正1: HPゴーストバーの復活時リセット (UIScene)
+現状: HP増減を `player.hp > this.previousHp` だけで判定しているため、
+復活（world.reviveAt が立つ）時に、復活先HPと前フレームHPの大小によって
+「被ダメの白トレイル残り」や「回復の緑フラッシュ」が誤って出る。
+- `world.reviveAt` の変化を観測したら、そのフレームで
+  `hpGhost = displayHp = player.hp` にリセットし、緑フラッシュは出さない。
+- 通常の回復（おにぎり等）での緑フラッシュと、被ダメ時のゴースト追従は
+  従来通り維持する。
+- 回帰追加: 復活を発火させ、ゴーストが復活HPに即一致し、緑フラッシュ
+  状態が立たないことを確認するチェックを v14 節に追加する。
+
+## 修正2: buildAura の描画深度 (WorldView)
+現状: aura グラフィクス depth 3.25 / アイコンコンテナ depth 3.5 が、
+武器グラフィクス (depth 1) より上にあり、浮遊アイコンが実弾や軌跡を覆う。
+- aura（足元リング＋粒子）とアイコンコンテナの深度を、武器グラフィクス
+  (depth 1) より下、床・デカール (depth -9 帯) より上に移す
+  （例: リング 0.6 / アイコン 0.7。具体値は既存の深度マップと矛盾しない
+  範囲で決め、報告に明記する）。
+- 予告（depth 9.5 帯）は従来通り最上位を維持する。プレイヤー本体や敵の
+  描画順は変えない。
+- 回帰追加: aura とアイコンの深度が武器グラフィクス未満であることを
+  確認するチェックを追加する（描画オブジェクトの depth 値で検証可）。
+
+## 修正3: 最低品質段と reduced での周回停止 (WorldView)
+現状: 品質段3（最低段）と reduced モーションでも buildAura の周回と
+進化/シナジーのフィールドリングが動き続ける。
+- 品質段3 または `visual.reduced` のとき: 周回角度を固定する
+  （アイコン自体は表示したまま静止させる。SCHEMA の「アイコンは残す」は
+  維持する）。進化/シナジーのフィールド側リング（WorldView の buildEffects）
+  は発火を抑制する（UIScene 側のバナー/フラッシュは対象外、従来通り）。
+- 段が戻ったら周回は現在時刻から自然に再開する（ジャンプさせないため
+  角度の基準を保持すること）。
+- 回帰追加: 品質段3を固定した状態で、周回アイコンの位置が時間経過で
+  変わらないことを確認するチェックを追加する。
+
+## 受け入れ条件
+- 回帰 全 PASS（追加分を含む件数を報告）、`?selftest` 全 PASS。
+- 報告に: 各修正の実装方法、深度の最終値、追加した回帰チェック名を含める。
+163:    group.add(object.setDepth(depth).setVisible(false).setActive(false));
+208:    this.qualityLocked = this.perfSplit !== null && params.has("lockQualityLevel0");
+213:      scene.textures.exists("bg-pattern") ? "bg-pattern" : "__WHITE").setOrigin(0).setAlpha(0.18).setDepth(-10);
+216:    this.floorMarks = scene.add.graphics().setDepth(-9);
+220:    this.aura = scene.add.graphics().setDepth(3.25);
+223:    scene.add.container(0,0,this.buildIcons).setDepth(3.5);
+225:    this.g = scene.add.graphics().setDepth(1);
+226:    this.glints = scene.add.graphics().setDepth(6.1);
+227:    this.warnings = scene.add.graphics().setDepth(9.5);
+228:    this.midbossGlow = scene.add.graphics().setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
+229:    this.over = scene.add.graphics().setDepth(9);
+230:    this.bombFlash = scene.add.graphics().setDepth(12).setScrollFactor(0);
+233:    this.player = scene.add.image(0,0,"__WHITE").setDepth(8);
+246:    this.levelup = scene.add.image(0,0,"__WHITE").setDepth(10);
+262:    this.revive = scene.add.image(0,0,"fx-levelup").setDepth(10);
+268:    this.snowVignette = scene.add.image(0,0,"snow-vignette").setOrigin(0).setScrollFactor(0).setDepth(12)
+284:    }).setDepth(7);
+293:    }).setDepth(8);
+304:    const floor = scene.add.graphics().setDepth(-9.5);
+317:      const image = scene.add.image(x,y,textures[type]).setDepth(-6).setDisplaySize(w || 76,h || 76);
+320:        view.crack = scene.add.graphics({x,y}).setDepth(-5).setVisible(false);
+326:        view.warning = scene.add.circle(x,y,radius,0xf54831,0.13).setDepth(-8);
+327:        view.wave = scene.add.circle(x,y,radius,0xffb047,0.22).setDepth(-7);
+329:          .setBlendMode(Phaser.BlendModes.ADD).setDepth(-5);
+334:      const marker = scene.add.circle(x,y,20,0x51382a).setStrokeStyle(3,0xb88358).setDepth(-8);
+335:      const grate = scene.add.graphics({x,y}).setDepth(-7);
+339:        .setBlendMode(Phaser.BlendModes.ADD).setDepth(-6);
+340:      const stars = Array.from({length:8},() => scene.add.image(x,y,"gold-particle").setDepth(6));
+361:          .setBlendMode(Phaser.BlendModes.ADD).setDepth(-6),
+362:        image:scene.add.image(x,y,"prop-lantern").setOrigin(0.5,0).setDepth(-5)
+380:    const ambient = !world.visual.reduced && this.qualityLevel < 2 && !this.densityLod;
+438:    const enhanced = !world.visual.reduced && this.qualityLevel < 2;
+459:        view.wave.setVisible(erupting && !world.visual.reduced);
+465:          if (!world.visual.reduced) ring(this.warnings,image.x,image.y,radius*scale,0xff8753,1-progress,5);
+477:      const count = world.visual.reduced || this.qualityLevel >= 3 ? 0 : this.qualityLevel === 2 ? 3 : stars.length;
+541:    this.qualityLevel = 0;
+545:    if (this.perfSplit) this.perfSplit.qualityLevel = this.qualityLevel;
+635:    if (this.qualityLevel === 0 && !this.densityLod && enemy.type === "crow") {
+717:      if (!this.world.visual.reduced && !this.densityLod) this.emitParticles(this.particles,8,item.x,item.y);
+739:    if (this.glowsEnabled && !this.densityLod && this.qualityLevel < 3) {
+780:    if (this.qualityLevel < 3 || !world.showNumbers) {
+881:    const float = this.motion && this.qualityLevel === 0;
+922:    const count = world.visual.reduced || this.qualityLevel >= 3 ? 0
+923:      : this.densityLod || this.qualityLevel === 2 ? passiveRing.particles/2 : passiveRing.particles;
+1009:        if (!visual.reduced && this.qualityLevel < 2) {
+1196:    if (this.qualityLocked) return;
+1203:    const level = clamp(this.qualityLevel+(this.slowMs >= 500 ? 1 : this.fastMs >= 3000 ? -1 : 0),0,3);
+1204:    if (level !== this.qualityLevel) {
+1205:      this.qualityLevel = level;
+1208:      if (this.perfSplit) this.perfSplit.qualityLevel = level;
+1217:    const limit = this.qualityLevel >= 2 ? particleLimit/2 : particleLimit;
+1229:      if (event.type !== "fountain" || world.visual.reduced) continue;
+1269:    this.glowsEnabled = !visual.reduced;
+1274:    this.snowfall(world.time,!visual.reduced);
+1275:    this.motion = Hoshikuzu.presentationFlags?.anim !== false && !visual.reduced && this.qualityLevel < 3;
+1282:    this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+1283:    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+1284:    const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
+1286:    if (world.level > this.level && !visual.reduced) {
+1290:    if (world.shakeEnabled !== false && !visual.reduced &&
+1300:    if (!visual.reduced) {
+1301:      if (this.qualityLevel < 2) {
+1320:    this.enemyCycles = this.motion && this.qualityLevel < 2 && !this.densityLod;
+1338:      if (!p.active || (this.qualityLevel >= 2 && activeStars++%2 !== 0)) continue;
+1361:    const sway = this.motion && this.qualityLevel === 0
+1384:      if (!visual.reduced) this.bombFlash.fillStyle(0xffffff,0.65*fade*fade)
+1387:    if (!visual.reduced && world.fireFlash > 0) ring(over,x,y,28,0xffffff,world.fireFlash/DATA.feel.fireFlash,3);
+1389:    this.levelup.setVisible(!visual.reduced && levelup.life > 0);
+
+exec
+/bin/bash -lc "rg -n 'buildFlashes|synergyCursor|evolved.clear|reset\\(' js/scenes/WorldView.js
+rg -n 'reviveAt' js/simulation.js
+head -n 115 tests/regression.mjs
+rg -n 'selftest|process.env|screenshots' tests/regression.mjs
+rg -n 'スコープE|ビルドの可視化|buildAura' PLAN.md
+which chromium chromium-browser google-chrome" in /home/hatch/workspace/hz-i13-integ
+ exited 1 in 0ms:
+298:    this.reset(world);
+505:  reset(world) {
+511:    this.buildFlashes = [];
+512:    this.synergyCursor = world.synergyEvents.length;
+938:      this.buildFlashes.push({at:world.time,life:DATA.show.evolutionBannerLife});
+940:    while (this.synergyCursor < world.synergyEvents.length) {
+941:      this.synergyCursor++;
+942:      this.buildFlashes.push({at:world.time,life:DATA.show.synergyFlashLife});
+945:    for (const flash of this.buildFlashes) {
+948:      this.buildFlashes[kept++] = flash;
+951:    this.buildFlashes.length = kept;
+117:    mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
+1777:      world.reviveAt = world.time;
+// node tests/regression.mjs [file-or-http-url]
+// Requires puppeteer-core and Chromium. Set PUPPETEER_EXECUTABLE_PATH and optionally HOSHIKUZU_SCREENSHOTS.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const load = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const simulationOnly = process.argv.includes("--simulation");
+const target = new URL(process.argv[2] && !simulationOnly ? process.argv[2] : new URL('../index.html',import.meta.url),pathToFileURL(process.cwd()+'/'));
+const baseline = JSON.parse(load('tests/data-baseline-v7.json'));
+const context = {};
+context.window = context;
+runInNewContext(load('js/data.js'),context);
+// Exclude later additions explicitly so the v7 comparison still covers every original entry.
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,anim,hud,
+  ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+for (const table of [balance.weapons,balance.evolutions]) {
+  delete table.arare;
+  delete table.okaki;
+}
+const enemyIdsV12 = ['charger','spitter','splitgolem','minigolem'];
+const enemiesV12 = Object.fromEntries(enemyIdsV12.map(id => [id,balance.enemies[id]]));
+for (const id of enemyIdsV12) delete balance.enemies[id];
+assert.deepStrictEqual(balance,baseline);
+console.log('PASS v7 balance snapshot');
+
+// v13 presentation constants (SCHEMA.md).
+assert.deepEqual(show.intro,{
+  bannerLife:1.5,bannerFadeIn:0.2,bannerFadeOut:0.3,bannerFontSize:54,bannerSubFontSize:22,
+  letterboxRatio:0.085,landShake:6,landRingStars:14,landRingSpeed:190,
+  endlessBannerLife:0.9,endlessLetterbox:false,endlessBannerScale:0.8,hpBarSlideSeconds:0.35,
+  subtitles:{midboss:'工房の窯を守る番人',boss:'焦げの王、工房に迫る'}
+});
+assert.deepEqual(show.palette,{blendSeconds:8});
+assert.deepEqual(show.props,{
+  smokeInterval:0.9,smokeLife:2.4,smokeCap:24,smokeRise:46,
+  motes:26,moteSize:[3,6],moteDrift:7,moteParallax:0.5,
+  lanternSway:0.07,lanternPeriod:3.4,lanternGlowMax:0.5,
+  lanternPositions:[{x:460,y:460},{x:2140,y:460},{x:460,y:2140},{x:2140,y:2140}]
+});
+assert.deepEqual(show.bookend,{
+  titleBobAmplitude:6,titleBobPeriod:3.2,titleSparkles:10,sceneFadeSeconds:0.25,
+  clearBeatLife:1.6,clearStars:42,clearBrightenAlpha:0.32,clearBanner:'クリア！',
+  gameoverBeatLife:1.4,gameoverDimAlpha:0.55,countUpSeconds:0.9,
+  levelEdgeLife:0.45,levelEdgeAlpha:0.45
+});
+const tintPhasesV13 = structuredClone(context.Hoshikuzu.DATA.presentation.tintPhases);
+assert.deepEqual(tintPhasesV13,[
+  {until:60,name:'morning',color:0x000000,alpha:0},
+  {until:120,name:'golden',color:0xd9a441,alpha:0.05},
+  {until:200,name:'amber',color:0xc96a2e,alpha:0.08},
+  {until:260,name:'dusk',color:0x6a3560,alpha:0.12},
+  {until:Infinity,name:'night',color:0x1d1440,alpha:0.17}
+]);
+console.log('PASS v13 show constants and five named tint phases');
+
+assert.equal(passives.slots,4);
+assert.equal(passives.offerWeight,2);
+assert.deepStrictEqual(Object.entries(passives).filter(([,passive]) => passive.max)
+  .map(([id,{max,per}]) => [id,max,per]),[
+  ['might',5,0.08],['speed',5,0.04],['armor',5,0.93],['magnet',5,18],['hp',5,20],['xp',5,0.06]
+]);
+assert.deepStrictEqual(Object.values(kiwami).map(card => card.per),[1.03,1.02,15,10,1.03,1.06]);
+assert.deepStrictEqual(endlessGrowth,{dustPerStep:50,mightPerStep:0.01});
+assert.deepStrictEqual(Object.entries(synergies).map(([id,{weapon,passive,level}]) => [id,weapon,passive,level]),[
+  ['drillFlame','senbei','might',5],['bigSuction','vacuum','magnet',5],['noteEye','marimba','xp',5],
+  ['ironWall','okaki','armor',5],['sonicArare','arare','speed',5]
+]);
+assert.deepStrictEqual(fountains,{
+  elite:{total:40,gems:[[5,4],[1,20]]},
+  midboss:{total:150,gems:[[25,2],[5,10],[1,50]]},
+  boss:{total:400,gems:[[25,4],[5,20],[1,200]]}
+});
+assert.deepStrictEqual(presentation.fountain,{life:0.7,rise:260});
+console.log('PASS v10 schema snapshot');
+
+assert.deepEqual(field.obstacles.map(({id,type,x,y,w,h,decorative}) =>
+  decorative ? [id,type,x,y] : [id,type,x,y,w,h]),[
+  ['kiln1','kiln',680,660,110,110],['kiln2','kiln',1960,720,110,110],['kiln3','kiln',1720,1980,110,110],
+  ['table1','table',1020,1010,150,80],['table4','table',1620,1620,150,80],
+  ['sack1','sack',420,1250,100,90],['sack2','sack',2180,1280,100,90],
+  ['sack3','sack',1250,420,100,90],['sack4','sack',1330,2180,100,90],
+  ['crateW1','crate',560,1560,64,64],['crateW2','crate',632,1560,64,64],['crateW3','crate',596,1492,64,64],
+  ['crateE1','crate',1956,1532,64,64],['crateE2','crate',2028,1532,64,64],['crateE3','crate',1992,1464,64,64],
+  ['crateN1','crate',1330,760,64,64],['crateN2','crate',1402,760,64,64],['crateN3','crate',1366,692,64,64],
+  ['sign1','sign',1150,1180],['sign2','sign',1480,1470]
+]);
+assert.deepEqual(field.crate,{hp:30,gems:3,gemValue:1,onigiriChance:0.10});
+assert.deepEqual(field.kilnGimmick,{period:40,offsetPerIndex:13,telegraph:2,radius:160,
+  enemyBaseDamage:85,playerDamage:25,knockback:260,crateDamage:150});
+assert.deepEqual(field.vents,[{id:'vent1',x:1830,y:1830},{id:'vent2',x:700,y:1420},{id:'vent3',x:900,y:2050}]);
+assert.deepEqual(field.ventGimmick,{period:56,offsetPerIndex:16,telegraph:1.5,eruptDuration:1.2,
+  gemCount:8,spreadRadius:100});
+const eastCrates = field.obstacles.filter(item => item.id.startsWith('crateE'));
+const boxGap = (a,b) => Math.hypot(
+  Math.max(0,Math.abs(a.x-b.x)-(a.w+b.w)/2),
+  Math.max(0,Math.abs(a.y-b.y)-(a.h+b.h)/2));
+for (const crate of eastCrates) {
+  for (const item of field.obstacles) {
+    if (item === crate || item.decorative) continue;
+    assert.ok(boxGap(crate,item) >= (item.id === 'sack2' ? 150 : 1),item.id+' vs '+crate.id);
+  }
+  for (const vent of field.vents) {
+    assert.ok(boxGap(crate,{...vent,w:0,h:0}) > field.ventGimmick.spreadRadius,vent.id+' vs '+crate.id);
+  }
+}
+console.log('PASS v11 field schema snapshot and east crate clearance');
+
+function fieldPhysics(H = globalThis.Hoshikuzu) {
+  const {DATA} = H, {width,height} = DATA.WORLD;
+  const world = H.createWorld(width,height,() => 0.5);
+  const obstacle = id => world.field.obstacles.find(item => item.id === id);
+511:  for (const script of ['diagnostics','selftest']) {
+699:  const world = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{});
+702:  const move = H.createAutopilot(H.selftestRandom());
+721:  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+730:const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+774:  if (!screenshots) return;
+775:  mkdirSync(screenshots,{recursive:true});
+776:  await page.screenshot({path:join(screenshots,name+'.png')});
+2173:  await check('?selftest autopilot finishes and reports 112/112 PASS',async () => {
+2174:    const {page,errors} = await pageFor('selftest');
+2180:    assert.equal(s.selftest.length,112);
+2181:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+2185:    await capture(page,'selftest-390x844');
+1432:### スコープ追加 E. ビルドの可視化（2026-12-08 小浜の追加指示 — Brotato 式）
+
+exec
+/bin/bash -lc "sed -n '1432,1458p' PLAN.md
+sed -n '500,518p' js/scenes/WorldView.js
+sed -n '1755,1788p' js/simulation.js
+sed -n '710,750p;2168,2205p' tests/regression.mjs
+ls -l /opt/hatch/bin/hatch-chromium-sandbox
+node -v" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+### スコープ追加 E. ビルドの可視化（2026-12-08 小浜の追加指示 — Brotato 式）
+- 狙いは模倣ではなく「強くなったのが見える」こと。ビルドが進むにつれて
+  プレイヤーの周りの見た目が賑やかになる。
+- **所持武器の浮遊表示**: 軌道を回る衛星武器（okaki）は既に実体があるので対象外。
+  それ以外の所持武器を、プレイヤー周囲に小さな浮遊アイコン/ミニスプライトとして
+  表示する（ゆっくり周回＋bob）。進化した武器は金色フレームで区別する。
+  武器が増えるほど周りが賑やかになる＝成長の可視化そのもの。
+- **パッシブの滲み**: 所持パッシブは足元リングの色・粒子で「積んでいるもの」が
+  滲む程度に表現する（HUD と二重でもよいが、フィールド側でも分かるのが狙い）。
+- 制約: 最大密度でもプレイヤーと敵の判別を邪魔しない（サイズ・透明度に上限、
+  適応品質ガバナー連動で間引き可）。既存のビルドパネル表示と矛盾しない
+  （同じ所持状態を同じ見た目で表す）。スプライトは既存アイコン流用を基本とし、
+  不足分のみ Codex imagegen で小さく作る。
+- QA 条件追加: スクショで「序盤（武器1〜2個）→終盤（フルビルド）」の見た目の
+  変化が一目で分かること。武器アイコンの周回が武器本体の弾・軌跡と混同
+  されないこと（アイコンは非発光・小型・半透明寄り）。
+    }
+    this.camera.preRender();
+    return enabled;
+  }
+
+  reset(world) {
+    this.decalCount = 0;
+    this.decalCursor = 0;
+    this.missileImpacts = [];
+    this.missileSlots = new Set();
+    this.evolved = new Set([...world.enabled].filter(([,state]) => state.evolved).map(([id]) => id));
+    this.buildFlashes = [];
+    this.synergyCursor = world.synergyEvents.length;
+    this.ultimateWaves = [];
+    this.blinkSeed = 1;
+    this.blinkAt = world.time+anim.blinkInterval.min+sample(this.blinkSeed*14191)*(
+      anim.blinkInterval.max-anim.blinkInterval.min);
+    this.playerMotionTime = world.time;
+    this.playerWalkTime = 0;
+  if (!world.game || world.time < player.invulnerableUntil) return false;
+  if (contact && !fieldDamage && world.synergies.has("ironWall") && world.time >= world.guardReadyAt) {
+    world.guardFlashAt = world.time;
+    world.guardReadyAt = world.time+DATA.synergies.ironWall.guardInterval;
+    return false;
+  }
+  const previousHp = player.hp;
+  player.hp = Math.max(0,player.hp-applyArmor(world,damage,contact));
+  if (player.hp < previousHp) world.haptics.add("hurt");
+  player.hurtAt = world.time;
+  visual.damage = presentation.faceDamage;
+  visual.hpFlash = presentation.hpFlash;
+  player.invulnerableUntil = world.time+DATA.player.invulnerability;
+  shakeWorld(world,DATA.feel.shake.amplitude);
+  world.soundEvents.add("hurt");
+  speak(world,"hit");
+  if (player.hp === 0) {
+    if (world.mods.revive && !world.reviveUsed) {
+      const {per,radius,invuln} = DATA.meta.nodes.revive;
+      player.hp = player.maxHp*per;
+      player.invulnerableUntil = world.time+invuln;
+      world.reviveUsed = true;
+      world.reviveAt = world.time;
+      world.enemyShots.clear();
+      for (const enemy of world.enemies.items) {
+        if (enemy.active && Math.hypot(enemy.x-player.x,enemy.y-player.y) <= radius) {
+          knockEnemy(enemy,player.x,player.y,DATA.feel.knockback,true);
+        }
+      }
+    } else {
+      setPhase(world,"defeat");
+    }
+  }
+  return true;
+  }
+  assert.equal(world.phase,'clear');
+  assert.equal(world.time,300);
+  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
+  assert.deepEqual(results.filter(result => !result.passed),[]);
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants');
+  process.exit(0);
+}
+
+const {default:puppeteer} = await import('puppeteer-core');
+const browser = await puppeteer.launch({
+  executablePath:process.env.PUPPETEER_EXECUTABLE_PATH || '/opt/hatch/bin/hatch-chromium-sandbox',
+  headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+});
+
+let failed = 0, passed = 1;
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
+const banner = page => page.$eval('#error',el => !el.hidden);
+const tally = page => page.evaluate(() => window.__hoshikuzuDebug.count);
+const screenshots = process.env.HOSHIKUZU_SCREENSHOTS;
+
+async function pageFor(query = '',width = 390,height = 844) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,hasTouch:true});
+  const external = [], errors = [];
+  page.on('request',request => {
+    const url = new URL(request.url());
+    if (['http:','https:'].includes(url.protocol) && url.origin !== target.origin) external.push(url.href);
+  });
+  page.on('pageerror',error => errors.push(error.message));
+  const url = new URL(target);
+  url.search = query;
+  await page.goto(url.href,{waitUntil:'load'});
+  await page.waitForFunction(() => window.__hoshikuzuDebug?.state || !document.querySelector('#error').hidden);
+  assert.equal(await banner(page),false,(await page.$eval('#error',el => el.textContent)));
+  return {page,external,errors};
+}
+
+async function tap(page,id,touch = false) {
+  await page.waitForFunction(id => window.__hoshikuzuDebug.button(id),{timeout:4000},id);
+        await page.close();
+      }
+    }
+  });
+
+  await check('?selftest autopilot finishes and reports 112/112 PASS',async () => {
+    const {page,errors} = await pageFor('selftest');
+    await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:90000});
+    const s = await state(page);
+    assert.equal(s.phase,'clear',s.report);
+    assert.equal(s.time,300);
+    assert.deepEqual(s.events,{rush:90,elite:180,boss:240});
+    assert.equal(s.selftest.length,112);
+    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
+    assert.match(s.report,/112\/112 PASS/);
+    assert.deepEqual(errors,[]);
+    assert.equal(await banner(page),false);
+    await capture(page,'selftest-390x844');
+    await page.close();
+  });
+} finally {
+  await browser.close();
+}
+console.log(`${passed}/${passed+failed} regression checks passed`);
+if (failed) process.exitCode = 1;
+-rwxr-xr-x 2 nobody nogroup 492648 Jan  1  1980 /opt/hatch/bin/hatch-chromium-sandbox
+v24.22.1
+
+exec
+/bin/bash -lc "python - <<'PY'
+from pathlib import Path
+p=Path('PLAN.md')
+s=p.read_text()
+i=s.index('### 抑制ルール (v13 から継承・強化)')
+s=s[:i]+'''### GPT レビュー反映 (Issue #19)
+- 復活時は HUD の HP 本体とゴーストを復活後の HP に即時同期し、回復フラッシュを解除する。
+- ビルドオーラと浮遊アイコンはデカールより手前、武器グラフィクスより奥に描画する。
+- 品質段3または reduced では周回位相を保持してアイコンを表示し、解除時は保持した位相から再開する。
+  同条件では進化・シナジーのフィールドリングを抑制し、HUD の通知は維持する。
+
+'''+s[i:]
+p.write_text(s)
+PY
+printf '%s\\n' 'Issue #19: 復活時の回復誤表示、浮遊アイコンによる弾の遮蔽、低品質・reduced 時の周回と発動リングを修正する。' > .logs/97-gpt-fixes-v14.md
+python - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text().replace('      this.hpWorld = world;','      this.hpWorld = world;\\n      this.lastHudReviveAt = world.reviveAt;')
+line='    this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;'
+s=s.replace(line,'''    const revived = world.reviveAt "'!== this.lastHudReviveAt;
+    this.lastHudReviveAt = world.reviveAt;
+    if (revived) {
+      this.displayHp = this.hpGhost = player.hp;
+      this.healAt = -Infinity;
+    } else {
+  '"'''+line+'''
+    }''')
+s=s.replace('    if (player.hp > this.previousHp) {','    if ("'!revived && player.hp > this.previousHp) {'"').replace('    } else {\\n      this.hpGhost = player.hp+', '    } else if ("'!revived) {'"\\n      this.hpGhost = player.hp+')
+p.write_text(s)
+p=Path('js/scenes/WorldView.js')
+s=p.read_text().replace('setDepth(3.25)','setDepth(0.6)').replace('setDepth(3.5)','setDepth(0.7)')
+s=s.replace('    this.buildFlashes = [];','''    this.buildFlashes = [];
+    this.auraOrbitTime = world.time;
+    this.auraSampleAt = world.time;
+    this.auraPaused = world.visual.reduced;''')
+s=s.replace('    const orbit = time*orbitHz*tau;','''    const paused = world.visual.reduced || this.qualityLevel >= 3;
+    // Skip the frame gap at either transition and resume from the held phase.
+    if ("'!paused && !this.auraPaused) this.auraOrbitTime += time-this.auraSampleAt;
+    this.auraSampleAt = time;
+    this.auraPaused = paused;
+    const orbit = this.auraOrbitTime*orbitHz*tau;'"''')
+s=s.replace('const float = this.motion &&','const float = "'!paused && this.motion &&'"')
+s=s.replace('const count = world.visual.reduced || this.qualityLevel >= 3 ? 0\\n      : this.densityLod','const count = paused ? 0\\n      : this.densityLod')
+s=s.replace('  buildEffects(world) {','''  buildEffects(world) {
+    const suppressed = world.visual.reduced || this.qualityLevel >= 3;
+    if (suppressed) this.buildFlashes.length = 0;''')
+s=s.replace('      this.buildFlashes.push(', '      if ("'!suppressed) this.buildFlashes.push('"')
+p.write_text(s)
+PY
+git diff --check" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+/bin/bash: line 1: python: command not found
+/bin/bash: line 16: python: command not found
+
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('PLAN.md')
+s=p.read_text()
+i=s.index('### 抑制ルール (v13 から継承・強化)')
+s=s[:i]+'''### GPT レビュー反映 (Issue #19)
+- 復活時は HUD の HP 本体とゴーストを復活後の HP に即時同期し、回復フラッシュを解除する。
+- ビルドオーラと浮遊アイコンはデカールより手前、武器グラフィクスより奥に描画する。
+- 品質段3または reduced では周回位相を保持してアイコンを表示し、解除時は保持した位相から再開する。
+  同条件では進化・シナジーのフィールドリングを抑制し、HUD の通知は維持する。
+
+'''+s[i:]
+p.write_text(s)
+PY
+printf '%s\\n' 'Issue #19: 復活時の回復誤表示、浮遊アイコンによる弾の遮蔽、低品質・reduced 時の周回と発動リングを修正する。' > .logs/97-gpt-fixes-v14.md
+python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text()
+line='    this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;'
+s=s.replace('      this.hpWorld = world;','      this.hpWorld = world;\\n      this.lastHudReviveAt = world.reviveAt;')
+s=s.replace(line,'''    const revived = world.reviveAt "'!== this.lastHudReviveAt;
+    this.lastHudReviveAt = world.reviveAt;
+    if (revived) {
+      this.displayHp = this.hpGhost = player.hp;
+      this.healAt = -Infinity;
+    } else {
+  '"'''+line+'''
+    }''')
+s=s.replace('    if (player.hp > this.previousHp) {','    if ("'!revived && player.hp > this.previousHp) {'"').replace('    } else {\\n      this.hpGhost = player.hp+', '    } else if ("'!revived) {'"\\n      this.hpGhost = player.hp+')
+p.write_text(s)
+p=Path('js/scenes/WorldView.js')
+s=p.read_text().replace('setDepth(3.25)','setDepth(0.6)').replace('setDepth(3.5)','setDepth(0.7)')
+s=s.replace('    this.buildFlashes = [];','''    this.buildFlashes = [];
+    this.auraOrbitTime = world.time;
+    this.auraSampleAt = world.time;
+    this.auraPaused = world.visual.reduced;''')
+s=s.replace('    const orbit = time*orbitHz*tau;','''    const paused = world.visual.reduced || this.qualityLevel >= 3;
+    // Skip the frame gap at either transition and resume from the held phase.
+    if ("'!paused && !this.auraPaused) this.auraOrbitTime += time-this.auraSampleAt;
+    this.auraSampleAt = time;
+    this.auraPaused = paused;
+    const orbit = this.auraOrbitTime*orbitHz*tau;'"''')
+s=s.replace('const float = this.motion &&','const float = "'!paused && this.motion &&'"')
+s=s.replace('const count = world.visual.reduced || this.qualityLevel >= 3 ? 0\\n      : this.densityLod','const count = paused ? 0\\n      : this.densityLod')
+s=s.replace('  buildEffects(world) {','''  buildEffects(world) {
+    const suppressed = world.visual.reduced || this.qualityLevel >= 3;
+    if (suppressed) this.buildFlashes.length = 0;''')
+s=s.replace('      this.buildFlashes.push(', '      if ("'!suppressed) this.buildFlashes.push('"')
+p.write_text(s)
+PY
+git diff --check" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 27ms:
+exec
+/bin/bash -lc "python3 - <<'PY'
+from pathlib import Path
+p=Path('js/scenes/UIScene.js')
+s=p.read_text().replace('this.lastHudReviveAt = world.reviveAt;\\n      this.hpGhost','this.lastHudReviveAt = null;\\n      this.hpGhost')
+start=s.index('    if ("'!revived && player.hp > this.previousHp)'"')
+end=s.index('    bar(this.bars',start)
+s=s[:start]+s[end:]
+start=s.index('      this.displayHp = player.hp === 0')
+end=s.index('    const needed',start)
+s=s[:start]+'''      this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
+      if (player.hp > this.previousHp) {
+        this.healAt = time;
+        this.hpGhost = player.hp;
+      } else {
+        this.hpGhost = player.hp+(this.hpGhost-player.hp)*Math.exp(-hudStyle.ghostFollow*elapsed);
+      }
+    }
+    this.previousHp = player.hp;
+'''+s[end:]
+p.write_text(s)
+p=Path('tests/regression.mjs')
+s=p.read_text()
+i=s.index(\"  await check('v14 player tilt\")
+s=s[:i]+'''  await check('v14 revive resets HP bars and clears the heal flash',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const samples = await page.evaluate(() => {
+        const {DATA,gameplay,hurtPlayer} = Hoshikuzu;
+        const {hud} = gameplay;
+        const step = DATA.simulation.step;
+        return [0.5,1.5].map(ratio => {
+          gameplay.begin('normal',true);
+          const {world} = gameplay, {player} = world;
+          world.mods.revive = true;
+          const reviveHp = player.maxHp*DATA.meta.nodes.revive.per;
+          const now = performance.now();
+          player.hp = reviveHp*ratio/2;
+          hud.sync(world,now,step);
+          player.hp *= 2;
+          hud.sync(world,now+step*1000,step);
+          const priorHp = player.hp, healing = Number.isFinite(hud.healAt);
+          player.invulnerableUntil = world.time;
+          hurtPlayer(world,player.maxHp);
+          hud.sync(world,now+2*step*1000,step);
+          return {priorHp,healing,revived:world.reviveAt === world.time,hp:player.hp,reviveHp,
+            display:hud.displayHp,ghost:hud.hpGhost,flashing:Number.isFinite(hud.healAt)};
+        });
+      });
+      assert.ok(samples[0].priorHp < samples[0].reviveHp && samples[1].priorHp > samples[1].reviveHp);
+      for (const {healing,revived,hp,reviveHp,display,ghost,flashing} of samples) {
+        assert.equal(healing,true);
+        assert.equal(revived,true);
+        assert.equal(hp,reviveHp);
+        assert.equal(display,hp);
+        assert.equal(ghost,hp);
+        assert.equal(flashing,false);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+'''+s[i:]
+i=s.index(\"  await check('v14 demo presets\")
+s=s[:i]+'''  await check('v14 build aura and icons render between decals and weapons',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const depths = await page.evaluate(() => {
+        const {floorMarks,aura,buildIcons,g,warnings} = Hoshikuzu.gameplay.renderWorld;
+        return [floorMarks.depth,aura.depth,buildIcons[0].parentContainer.depth,g.depth,warnings.depth];
+      });
+      const [decals,aura,icons,weapons,warnings] = depths;
+      assert.ok(decals < aura && aura < icons && icons < weapons && weapons < warnings);
+      assert.equal(warnings,9.5);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check('v14 build orbit and field rings pause at quality 3 and reduced motion',async () => {
+    const {page} = await pageFor('demo');
+    try {
+      const samples = await page.evaluate(() => {
+        const {gameplay} = Hoshikuzu;
+        return ['quality','reduced'].map(mode => {
+          gameplay.begin('normal',true);
+          const {world,renderWorld:view} = gameplay;
+          const sample = () => {
+            view.drawBuildAura(world);
+            const {x,y,visible} = view.buildIcons[0];
+            return {x,y,visible};
+          };
+          view.qualityLevel = 2;
+          const active = sample();
+          view.qualityLevel = mode === 'quality' ? 3 : 2;
+          world.visual.reduced = mode === 'reduced';
+          world.time += 1;
+          const frozen = sample();
+          world.enabled.get('senbei').evolved = true;
+          world.synergyEvents.push('drillFlame');
+          view.buildEffects(world);
+          const suppressed = view.buildFlashes.length;
+          world.time += 1;
+          const later = sample();
+          view.qualityLevel = 2;
+          world.visual.reduced = false;
+          world.time += 1;
+          const resumed = sample();
+          view.buildEffects(world);
+          const replayed = view.buildFlashes.length;
+          world.time += 1;
+          return {active,frozen,later,resumed,moving:sample(),suppressed,replayed};
+        });
+      });
+      for (const {active,frozen,later,resumed,moving,suppressed,replayed} of samples) {
+        assert.equal(frozen.visible,true);
+        assert.deepEqual(frozen,active);
+        assert.deepEqual(later,frozen);
+        assert.deepEqual(resumed,frozen);
+        assert.notDeepEqual(moving,resumed);
+        assert.equal(suppressed,0);
+        assert.equal(replayed,0);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+'''+s[i:]
+p.write_text(s)
+PY
+git diff --check
+HOSHIKUZU_SCREENSHOTS="'$(mktemp -d /tmp/hz-i13-shots.XXXXXX) node tests/regression.mjs > /tmp/hz-i13-97-regression.log 2>&1' in /home/hatch/workspace/hz-i13-integ
+exec
+/bin/bash -lc "git diff --stat
+git diff -- js/scenes/UIScene.js js/scenes/WorldView.js
+tail -n 16 /tmp/hz-i13-97-regression.log
+rg -n 'this.world =|renderWorld.reset|begin\\(|preset' js/scenes/GameplayScene.js
+ls -td /tmp/hz-i13-shots.* | head" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 1017ms:
+ PLAN.md                |   6 +++
+ js/scenes/UIScene.js   |  24 ++++++++----
+ js/scenes/WorldView.js |  24 ++++++++----
+ tests/regression.mjs   | 103 +++++++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 142 insertions(+), 15 deletions(-)
+diff --git a/js/scenes/UIScene.js b/js/scenes/UIScene.js
+index dad129c..1b184c8 100644
+--- a/js/scenes/UIScene.js
++++ b/js/scenes/UIScene.js
+@@ -962,10 +962,25 @@ class UIScene extends Phaser.Scene {
+       this.displayHp = visual.displayHp;
+       this.displayXp = visual.displayXp;
+       this.hpWorld = world;
++      this.lastHudReviveAt = null;
+       this.hpGhost = this.previousHp = player.hp;
+       this.healAt = -Infinity;
+     }
+-    this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
++    const revived = world.reviveAt !== this.lastHudReviveAt;
++    this.lastHudReviveAt = world.reviveAt;
++    if (revived) {
++      this.displayHp = this.hpGhost = player.hp;
++      this.healAt = -Infinity;
++    } else {
++      this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
++      if (player.hp > this.previousHp) {
++        this.healAt = time;
++        this.hpGhost = player.hp;
++      } else {
++        this.hpGhost = player.hp+(this.hpGhost-player.hp)*Math.exp(-hudStyle.ghostFollow*elapsed);
++      }
++    }
++    this.previousHp = player.hp;
+     const needed = H.xpNeeded(world.level), fraction = clamp(world.xp/needed,0,1);
+     this.displayXp += (fraction-this.displayXp)*P.xpFollow;
+     this.hp.setText(`HP ${H.playerHpDisplay(world)}/${H.playerMaxHpDisplay(world)}`);
+@@ -974,13 +989,6 @@ class UIScene extends Phaser.Scene {
+     this.syncBuildHud(world);
+     this.syncBuildEvents(world,time);
+     this.bars.clear();
+-    if (player.hp > this.previousHp) {
+-      this.healAt = time;
+-      this.hpGhost = player.hp;
+-    } else {
+-      this.hpGhost = player.hp+(this.hpGhost-player.hp)*Math.exp(-hudStyle.ghostFollow*elapsed);
+-    }
+-    this.previousHp = player.hp;
+     bar(this.bars,108,69,306,16,clamp(this.displayHp/player.maxHp,0,1),
+       visual.hpFlash > 0 && !visual.reduced ? 0xffefe3 : 0xc45c72,
+       clamp(this.hpGhost/player.maxHp,0,1),hudStyle.ghostColor,hudStyle.ghostAlpha);
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index ef67e59..25234b6 100644
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -217,10 +217,10 @@ class WorldView {
+     this.decals = [];
+     this.decalCursor = 0;
+     this.enemyTextures = new Map();
+-    this.aura = scene.add.graphics().setDepth(3.25);
++    this.aura = scene.add.graphics().setDepth(0.6);
+     this.buildIcons = pool(scene,buildIconCount,3.5);
+     // Keep icon coordinates in world space so their frames and pips share an origin.
+-    scene.add.container(0,0,this.buildIcons).setDepth(3.5);
++    scene.add.container(0,0,this.buildIcons).setDepth(0.7);
+     this.buildWeapons = [];
+     this.g = scene.add.graphics().setDepth(1);
+     this.glints = scene.add.graphics().setDepth(6.1);
+@@ -509,6 +509,9 @@ class WorldView {
+     this.missileSlots = new Set();
+     this.evolved = new Set([...world.enabled].filter(([,state]) => state.evolved).map(([id]) => id));
+     this.buildFlashes = [];
++    this.auraOrbitTime = world.time;
++    this.auraSampleAt = world.time;
++    this.auraPaused = world.visual.reduced;
+     this.synergyCursor = world.synergyEvents.length;
+     this.ultimateWaves = [];
+     this.blinkSeed = 1;
+@@ -876,9 +879,14 @@ class WorldView {
+     weapons.length = 0;
+     for (const id of world.enabled.keys()) if (id !== "okaki") weapons.push(id);
+     const offsets = orbitOffsets[weapons.length];
+-    const orbit = time*orbitHz*tau;
++    const paused = world.visual.reduced || this.qualityLevel >= 3;
++    // Skip the frame gap at either transition and resume from the held phase.
++    if (!paused && !this.auraPaused) this.auraOrbitTime += time-this.auraSampleAt;
++    this.auraSampleAt = time;
++    this.auraPaused = paused;
++    const orbit = this.auraOrbitTime*orbitHz*tau;
+     const orbitCos = Math.cos(orbit), orbitSin = Math.sin(orbit);
+-    const float = this.motion && this.qualityLevel === 0;
++    const float = !paused && this.motion && this.qualityLevel === 0;
+     const floatAngle = time*bobHz*tau;
+     const floatSin = float ? Math.sin(floatAngle) : 0;
+     const floatCos = float ? Math.cos(floatAngle) : 0;
+@@ -919,7 +927,7 @@ class WorldView {
+     const color = (Math.round(r/n)<<16)|(Math.round(green/n)<<8)|Math.round(b/n);
+     const y = player.y+P.footOffset;
+     g.lineStyle(2,color,passiveRing.alpha).strokeEllipse(player.x,y,64,24);
+-    const count = world.visual.reduced || this.qualityLevel >= 3 ? 0
++    const count = paused ? 0
+       : this.densityLod || this.qualityLevel === 2 ? passiveRing.particles/2 : passiveRing.particles;
+     for (let i = 0; i < count; i++) {
+       const angle = time*0.9+i*tau/count;
+@@ -928,6 +936,8 @@ class WorldView {
+   }
+ 
+   buildEffects(world) {
++    const suppressed = world.visual.reduced || this.qualityLevel >= 3;
++    if (suppressed) this.buildFlashes.length = 0;
+     for (const [id,state] of world.enabled) {
+       if (!state.evolved) {
+         this.evolved.delete(id);
+@@ -935,11 +945,11 @@ class WorldView {
+       }
+       if (this.evolved.has(id)) continue;
+       this.evolved.add(id);
+-      this.buildFlashes.push({at:world.time,life:DATA.show.evolutionBannerLife});
++      if (!suppressed) this.buildFlashes.push({at:world.time,life:DATA.show.evolutionBannerLife});
+     }
+     while (this.synergyCursor < world.synergyEvents.length) {
+       this.synergyCursor++;
+-      this.buildFlashes.push({at:world.time,life:DATA.show.synergyFlashLife});
++      if (!suppressed) this.buildFlashes.push({at:world.time,life:DATA.show.synergyFlashLife});
+     }
+     let kept = 0;
+     for (const flash of this.buildFlashes) {
+PASS v11 field schema snapshot and east crate clearance
+PASS v12 enemy schema and feedback constants
+PASS v12 hit-stop tiers, single-fire events and kill shakes
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 2.5.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS startup banner appears when data.js returns 404
+rg: js/scenes/GameplayScene.js: IO error for operation on js/scenes/GameplayScene.js: No such file or directory (os error 2)
+/tmp/hz-i13-shots.j54NRA
+
+codex
+3件の実装と回帰チェックを追加しました。実ブラウザで、復活前のHPが復活後より高い場合と低い場合、品質段3と reduced の両方での停止・再開を検証しています。
+exec
+/bin/bash -lc "tail -n 22 /tmp/hz-i13-97-regression.log
+rg -n 'renderWorld.reset|begin\\(mode|world.time =' js/scenes
+git status --short
+ls /tmp/hz-i13-shots.j54NRA | tail -n 15" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 625ms:
+PASS v7 balance snapshot
+PASS v13 show constants and five named tint phases
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS v12 enemy schema and feedback constants
+PASS v12 hit-stop tiers, single-fire events and kill shakes
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 2.5.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS startup banner appears when data.js returns 404
+js/scenes/TitleScene.js:37:        gameplay.begin(mode);
+js/scenes/GameScene.js:79:  begin(mode = this.world.mode, restartDemo = false) {
+js/scenes/GameScene.js:93:    this.renderWorld.reset(this.world);
+js/scenes/GameScene.js:107:    this.renderWorld.reset(this.world);
+ M PLAN.md
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M tests/regression.mjs
+?? .logs/97-gpt-fixes-v14.md
+?? .prompts/97-gpt-fixes-v14.md
+game-390x844.png
+title-390x844.png
+
+exec
+/bin/bash -lc "sed -n '75,115p' js/scenes/GameScene.js
+rg -n 'function pool|function ring|depth' js/scenes/WorldView.js | head -25
+ls -l /tmp/hz-i13-97-regression.log
+ps -eo pid,etime,pcpu,comm | rg 'node|chrom' | tail -n 14
+rg -n 'let failed|function check|"'^await check|''^  await check'"' tests/regression.mjs | head -30" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+    view.x = clamp(this.camera.scrollX,0,this.world.width-view.width);
+    view.y = clamp(this.camera.scrollY,0,this.world.height-view.height);
+  }
+
+  begin(mode = this.world.mode, restartDemo = false) {
+    if (this.world.phase === "playing" && !(this.demo && restartDemo)) return;
+    if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+    this.resetDrag();
+    this.buildDetails = false;
+    this.world = this.newWorld(mode);
+    this.runRecorded = false;
+    if (this.world.phase === "title") {
+      H.setPhase(this.world,"playing");
+      H.speak(this.world,"playing");
+    }
+    this.accumulator = 0;
+    this.nextIntensityUpdate = -Infinity;
+    this.updateSoundIntensity(this.time.now);
+    this.renderWorld.reset(this.world);
+    this.syncView();
+    this.pilot = this.selftest ? H.createAutopilot(H.selftestRandom(this.seed)) : null;
+    this.sound?.setLowHp(false);
+    this.sound?.stopVoice();
+    this.sound?.start(true);
+    if (this.world.phase === "upgrade") this.sound?.playVoice("levelup");
+    if (mode === "endless") this.sound?.playVoice("endless");
+  }
+
+  showTitle() {
+    this.resetDrag();
+    this.buildDetails = false;
+    this.world = this.newWorld();
+    this.renderWorld.reset(this.world);
+    this.syncView();
+  }
+
+  toggleVoice() {
+    save.settings = {voice:!save.data.settings.voice};
+    const {voice} = save.data.settings;
+    this.sound?.setVoiceEnabled(voice);
+    return voice;
+134:function ring(graphics,x,y,r,color,alpha,width) {
+155:function pool(scene,count,depth,number = false) {
+163:    group.add(object.setDepth(depth).setVisible(false).setActive(false));
+-rw-rw---- 1 root root 1163 Dec  7 17:50 /tmp/hz-i13-97-regression.log
+  29998       00:19  0.0 hatch-chromium-
+  30000       00:19 12.5 chrome
+  30002       00:19  0.0 chrome_crashpad
+  30006       00:19  0.2 chrome
+  30007       00:19  0.2 chrome
+  30009       00:19  0.1 chrome
+  30032       00:19  103 chrome
+  30034       00:19  0.7 chrome
+  30061       00:19  0.4 chrome
+  30086       00:18  0.3 chrome
+  30197       00:11  0.8 chrome
+  30210       00:08  7.4 chrome
+  30274       00:01  1.4 chrome
+153:function checkV12() {
+187:  function checkPause(world, duration, amplitude) {
+725:let failed = 0, passed = 1;
+768:async function check(name,test) {
+780:  await check('startup banner appears when data.js returns 404',async () => {
+798:  await check('FIT, filled margins, scroll lock, zero external requests and mobile HUD',async () => {
+836:  await check('keyboard after mute, camera follow, touch drag, rotation and world clamp',async () => {
+873:  await check('pointer capture failures, selected text removal, pause and real touch choice',async () => {
+907:  await check('nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner',async () => {
+939:  await check('demo fires every weapon and evolution and shows control/log states',async () => {
+963:  await check('demo encounters: boss warning/descent/bar, rush, elite, crow and pickup',async () => {
+1005:  await check('v8 demo buttons reach the simulation and bomb pickup detonates',async () => {
+1029:  await check('enemy density LOD uses separate entry and release thresholds',async () => {
+1100:  await check('defeat result and retry retain the Phaser pools',async () => {
+1123:  await check('v12 demo spawns the new enemies and previews damage feedback',async () => {
+1143:  await check('title version and renderer',async () => {
+1158:  await check('v13 normal boss intros show the correct names and fire once per spawn',async () => {
+1199:  await check('v13 touch dismisses and fades the intro while moving the player',async () => {
+1248:  await check('v13 endless second cycle uses the lightweight boss intro',async () => {
+1280:  await check('v13 demo palette jumps, auto mode and boundary interpolation',async () => {
+1332:  await check('v13 boss tint stays within dusk and night caps',async () => {
+1368:  await check('v13 title keyboard selects and starts unlocked endless mode',async () => {
+1399:  await check('v13 result count-up settles and awards master, keeper and shokunin stamps',async () => {
+1440:  await check('v14 SCHEMA animation, build aura, HUD and show constants',async () => {
+1545:  await check('v14 HP ghost bounds, convergence and green heal flash',async () => {
+1588:  await check('v14 revive resets HP bars and clears the heal flash',async () => {
+1627:  await check('v14 player tilt, enemy bob, flinch and death squash',async () => {
+1667:  await check('v14 evolution banner and synergy flash fire once',async () => {
+1715:  await check('v14 build aura and icons render between decals and weapons',async () => {
+1730:  await check('v14 build orbit and field rings pause at quality 3 and reduced motion',async () => {
+
+exec
+/bin/bash -lc "tail -n 18 /tmp/hz-i13-97-regression.log
+ls /tmp/hz-i13-shots.j54NRA | tail -n 20
+git diff --check
+sed -n '760,775p' tests/regression.mjs" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 19ms:
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS v12 enemy schema and feedback constants
+PASS v12 hit-stop tiers, single-fire events and kill shakes
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 2.5.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+game-1280x800.png
+game-390x844.png
+title-1280x800.png
+title-390x844.png
+  // The button map is populated before Phaser registers the hit targets.
+  await wait(page,(tab,ids) => {
+    const hud = Hoshikuzu.gameplay.hud;
+    return hud.demoPanel.selected === tab &&
+      ids.every(id => hud.input._list.includes(hud.buttons.get(id)?.background));
+  },tab,ids);
+}
+
+async function check(name,test) {
+  try { await test(); passed++; console.log('PASS '+name); }
+  catch (error) { failed++; console.error('FAIL '+name+'\n'+error.stack); }
+}
+
+async function capture(page,name) {
+  if (!screenshots) return;
+  mkdirSync(screenshots,{recursive:true});
+
+exec
+/bin/bash -lc "tail -n 15 /tmp/hz-i13-97-regression.log
+rg -n 'syncView\\(|updateQuality\\(' js/scenes/{GameScene,WorldView}.js
+sed -n '155,169p' js/scenes/WorldView.js
+git status --short" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 2.5.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+js/scenes/WorldView.js:1205:  updateQuality(now) {
+js/scenes/WorldView.js:1266:    this.updateQuality(performance.now());
+js/scenes/GameScene.js:38:      this.syncView();
+js/scenes/GameScene.js:72:  syncView() {
+js/scenes/GameScene.js:94:    this.syncView();
+js/scenes/GameScene.js:108:    this.syncView();
+js/scenes/GameScene.js:289:      this.syncView();
+function pool(scene,count,depth,number = false) {
+  const group = scene.add.group({maxSize:count});
+  const children = group.getChildren();
+  for (let i = 0; i < count; i++) {
+    const object = number ? scene.add.text(0,0,"",{
+      fontFamily:"sans-serif",fontStyle:"bold",fontSize:DATA.feel.numbers.fontSize,color:"#3a2f2a",
+      stroke:"#fff",strokeThickness:3
+    }).setOrigin(0.5,1) : scene.add.image(0,0,"__WHITE");
+    group.add(object.setDepth(depth).setVisible(false).setActive(false));
+  }
+  return children;
+}
+
+// Stable visual variations do not consume the simulation's random stream.
+function sample(seed) {
+ M PLAN.md
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M tests/regression.mjs
+?? .logs/97-gpt-fixes-v14.md
+?? .prompts/97-gpt-fixes-v14.md
+
+exec
+/bin/bash -lc "tail -n 12 /tmp/hz-i13-97-regression.log
+git diff --numstat
+rg -n 'world\\.time\\s*([+*/-]?=)' js | head -35
+ls -t /tmp/hz-i13-shots.j54NRA | head" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 123ms:
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 2.5.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+PASS nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+6	0	PLAN.md
+16	8	js/scenes/UIScene.js
+17	7	js/scenes/WorldView.js
+103	0	tests/regression.mjs
+js/simulation.js:1472:  world.time += dt;
+js/simulation.js:1474:    world.time = ++world.ticks * DATA.simulation.step;
+js/simulation.js:1477:        world.time = DATA.difficulty.duration;
+js/selftest.js:161:    world.time = world.ticks/60;
+js/selftest.js:173:    assert(world.phase === "clear" && world.time === 300 && world.ticks === 18000,
+js/selftest.js:284:    assert(world.phase === "clear" && world.time === 300 && world.ticks === 18000 &&
+js/selftest.js:354:    world.time = world.ticks*step;
+js/selftest.js:464:    world.time = 149;
+js/selftest.js:466:    world.time = 150;
+js/selftest.js:633:    world.time = split.unlock;
+js/selftest.js:747:    world.time = player.invulnerableUntil;
+js/selftest.js:754:    world.time = player.invulnerableUntil;
+js/selftest.js:761:    assert(world.phase === "upgrade" && world.time === 0 && world.draftPending === 2 &&
+js/selftest.js:764:    assert(world.time === 0 && world.enemies.used === 0,"ドラフト中にsimが進みました");
+js/selftest.js:770:    assert(world.phase === "playing" && world.time === 0 && world.level === 3 && world.draftPending === 0,
+upgrade-390x844.png
+game-1280x800.png
+title-1280x800.png
+game-390x844.png
+title-390x844.png
+
+exec
+/bin/bash -lc "rg -n 'revive:|defaultWeapon|starter' js/data.js js/simulation.js | head -30
+tail -n 12 /tmp/hz-i13-97-regression.log
+find /tmp/hz-i13-shots.j54NRA -maxdepth 1 -type f | wc -l" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+js/data.js:114:    revive:{name:"窯の加護",max:1,per:0.5,costs:[2031],radius:180,invuln:2},
+js/data.js:123:    clear:{cooldown:0},death:{cooldown:0},revive:{cooldown:0},endless:{cooldown:0}
+js/simulation.js:112:  const mods = {speedMul:1,magnetAdd:0,hpAdd:0,xpMul:1,armorMul:1,startLevel:0,revive:false,ultRateMul:1,
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 2.5.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+PASS nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+PASS demo fires every weapon and evolution and shows control/log states
+5
+
+exec
+/bin/bash -lc "cat >> .prompts/97-gpt-fixes-v14.md <<'EOF'
+
+## 実装時の記録
+- HP の大小だけでは復活と回復を区別できないため、"'`world.reviveAt` の変化を使った。回帰では復活前後で HP が増える場合と減る場合を両方再現した。
+- 描画順は Phaser のグラフィクスと親コンテナの depth で検証した。
+- 絶対時刻を直接角度に変換する方式では停止中の時間が再開時に反映されるため、周回が有効なフレーム間の経過時間を積算する方式にした。停止中の進化・シナジーは処理済みとして記録する。
+EOF
+tail -n 15 /tmp/hz-i13-97-regression.log
+git diff --check' in /home/hatch/workspace/hz-i13-integ
+ succeeded in 22ms:
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v12 v1 save compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 2.5.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+PASS nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+PASS demo fires every weapon and evolution and shows control/log states
+PASS demo encounters: boss warning/descent/bar, rush, elite, crow and pickup
+PASS v8 demo buttons reach the simulation and bomb pickup detonates
+
+exec
+/bin/bash -lc 'tail -n 22 /tmp/hz-i13-97-regression.log
+ls -t /tmp/hz-i13-shots.j54NRA | head -15' in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 2.5.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+PASS nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+PASS demo fires every weapon and evolution and shows control/log states
+PASS demo encounters: boss warning/descent/bar, rush, elite, crow and pickup
+PASS v8 demo buttons reach the simulation and bomb pickup detonates
+PASS enemy density LOD uses separate entry and release thresholds
+PASS defeat result and retry retain the Phaser pools
+PASS v12 demo spawns the new enemies and previews damage feedback
+PASS title version and renderer
+PASS v13 normal boss intros show the correct names and fire once per spawn
+PASS v13 touch dismisses and fades the intro while moving the player
+PASS v13 endless second cycle uses the lightweight boss intro
+PASS v13 demo palette jumps, auto mode and boundary interpolation
+PASS v13 boss tint stays within dusk and night caps
+PASS v13 title keyboard selects and starts unlocked endless mode
+boss-390x844.png
+upgrade-390x844.png
+game-1280x800.png
+title-1280x800.png
+game-390x844.png
+title-390x844.png
+
+exec
+/bin/bash -lc 'tail -n 27 /tmp/hz-i13-97-regression.log
+ls -t /tmp/hz-i13-shots.j54NRA | head -15' in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+PASS nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+PASS demo fires every weapon and evolution and shows control/log states
+PASS demo encounters: boss warning/descent/bar, rush, elite, crow and pickup
+PASS v8 demo buttons reach the simulation and bomb pickup detonates
+PASS enemy density LOD uses separate entry and release thresholds
+PASS defeat result and retry retain the Phaser pools
+PASS v12 demo spawns the new enemies and previews damage feedback
+PASS title version and renderer
+PASS v13 normal boss intros show the correct names and fire once per spawn
+PASS v13 touch dismisses and fades the intro while moving the player
+PASS v13 endless second cycle uses the lightweight boss intro
+PASS v13 demo palette jumps, auto mode and boundary interpolation
+PASS v13 boss tint stays within dusk and night caps
+PASS v13 title keyboard selects and starts unlocked endless mode
+PASS v13 result count-up settles and awards master, keeper and shokunin stamps
+PASS v14 SCHEMA animation, build aura, HUD and show constants
+PASS v14 integer HP after armored hits, healing and revive in normal
+PASS v14 integer HP after armored hits, healing and revive in endless
+PASS v14 HP ghost bounds, convergence and green heal flash
+PASS v14 revive resets HP bars and clears the heal flash
+PASS v14 player tilt, enemy bob, flinch and death squash
+PASS v14 evolution banner and synergy flash fire once
+PASS v14 build aura and icons render between decals and weapons
+PASS v14 build orbit and field rings pause at quality 3 and reduced motion
+boss-390x844.png
+upgrade-390x844.png
+game-1280x800.png
+title-1280x800.png
+game-390x844.png
+title-390x844.png
+
+codex
+Chromium で追加した3件がすべて PASS しました。通常回復の緑フラッシュと、HUD の進化・シナジー通知も既存の回帰チェックを通過しています。全回帰と `?selftest` の完了を確認します。
+exec
+/bin/bash -lc 'tail -n 21 /tmp/hz-i13-97-regression.log
+ls -t /tmp/hz-i13-shots.j54NRA | head -15' in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+PASS title version and renderer
+PASS v13 normal boss intros show the correct names and fire once per spawn
+PASS v13 touch dismisses and fades the intro while moving the player
+PASS v13 endless second cycle uses the lightweight boss intro
+PASS v13 demo palette jumps, auto mode and boundary interpolation
+PASS v13 boss tint stays within dusk and night caps
+PASS v13 title keyboard selects and starts unlocked endless mode
+PASS v13 result count-up settles and awards master, keeper and shokunin stamps
+PASS v14 SCHEMA animation, build aura, HUD and show constants
+PASS v14 integer HP after armored hits, healing and revive in normal
+PASS v14 integer HP after armored hits, healing and revive in endless
+PASS v14 HP ghost bounds, convergence and green heal flash
+PASS v14 revive resets HP bars and clears the heal flash
+PASS v14 player tilt, enemy bob, flinch and death squash
+PASS v14 evolution banner and synergy flash fire once
+PASS v14 build aura and icons render between decals and weapons
+PASS v14 build orbit and field rings pause at quality 3 and reduced motion
+PASS v14 demo presets, orbit icons, gold frames and build-panel level pips
+PASS v9 save defaults, earn, purchase limits, corrupt backup and reset
+PASS v9 meta, workshop, draft pause, revive and one result per run
+PASS v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles
+endless-cycle.png
+ultimate.png
+workshop.png
+v14-build-early-390x844.png
+v14-build-full-390x844.png
+boss-390x844.png
+upgrade-390x844.png
+game-1280x800.png
+title-1280x800.png
+game-390x844.png
+title-390x844.png
+
+exec
+/bin/bash -lc "tail -n 12 /tmp/hz-i13-97-regression.log
+rg -n '"'^FAIL'"' /tmp/hz-i13-97-regression.log" in /home/hatch/workspace/hz-i13-integ
+ exited 1 in 3ms:
+PASS v14 build orbit and field rings pause at quality 3 and reduced motion
+PASS v14 demo presets, orbit icons, gold frames and build-panel level pips
+PASS v9 save defaults, earn, purchase limits, corrupt backup and reset
+PASS v9 meta, workshop, draft pause, revive and one result per run
+PASS v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles
+PASS v11 diagnostic stats, upgrade card text and practice dummy damage agree
+PASS v11 obstacle collision, enemy detour and three-gem crate drop in Chromium
+PASS v11 demo touch drag from canvas center moves the player
+PASS v11 minimap hides a destroyed crate
+PASS v11 build details pause and resume simulation
+PASS v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent
+PASS v11 startup banner ignores opaque preboot errors and reports missing Phaser
+
+exec
+/bin/bash -lc "rg -n 'await check' tests/regression.mjs | tail -16
+ps -eo etime,pcpu,comm | rg 'node|chrome' | tail -14" in /home/hatch/workspace/hz-i13-integ
+ succeeded in 0ms:
+1627:  await check('v14 player tilt, enemy bob, flinch and death squash',async () => {
+1667:  await check('v14 evolution banner and synergy flash fire once',async () => {
+1715:  await check('v14 build aura and icons render between decals and weapons',async () => {
+1730:  await check('v14 build orbit and field rings pause at quality 3 and reduced motion',async () => {
+1779:  await check('v14 demo presets, orbit icons, gold frames and build-panel level pips',async () => {
+1847:  await check('v9 save defaults, earn, purchase limits, corrupt backup and reset',async () => {
+1901:  await check('v9 meta, workshop, draft pause, revive and one result per run',async () => {
+1959:  await check('v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles',async () => {
+2045:  await check('v11 diagnostic stats, upgrade card text and practice dummy damage agree',async () => {
+2103:  await check('v11 obstacle collision, enemy detour and three-gem crate drop in Chromium',async () => {
+2112:  await check('v11 demo touch drag from canvas center moves the player',async () => {
+2135:  await check('v11 minimap hides a destroyed crate',async () => {
+2156:  await check('v11 build details pause and resume simulation',async () => {
+2174:  await check('v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent',async () => {
+2244:  await check('v11 startup banner ignores opaque preboot errors and reports missing Phaser',async () => {
+2276:  await check('?selftest autopilot finishes and reports 112/112 PASS',async () => {
+      04:04  6.1 chrome
+      04:04  0.0 chrome_crashpad
+      04:03  0.0 chrome
+      04:03  0.0 chrome
+      04:03  0.0 chrome
+      04:03  112 chrome
+      04:03  0.1 chrome
+      04:03  0.0 chrome
+      04:03  0.0 chrome
+      03:55  0.2 chrome
+      01:03  0.0 chrome
+      01:03  0.0 chrome
+      00:18 40.2 chrome
+      00:17  0.1 chrome
+
+ succeeded in 280495ms:
+exec
+/bin/bash -lc 'tail -n 5 /tmp/hz-i13-97-regression.log
+git diff --check
+git status --short
+ls -l /tmp/hz-i13-shots.j54NRA/selftest-390x844.png' in /home/hatch/workspace/hz-i13-integ
+ succeeded in 458ms:
+PASS v11 build details pause and resume simulation
+PASS v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent
+PASS v11 startup banner ignores opaque preboot errors and reports missing Phaser
+PASS ?selftest autopilot finishes and reports 112/112 PASS
+41/41 regression checks passed
+ M PLAN.md
+ M js/scenes/UIScene.js
+ M js/scenes/WorldView.js
+ M tests/regression.mjs
+?? .logs/97-gpt-fixes-v14.md
+?? .prompts/97-gpt-fixes-v14.md
+-rw-rw---- 1 root root 336018 Dec  7 17:55 /tmp/hz-i13-shots.j54NRA/selftest-390x844.png
+
+codex
+Issue #19 の3件を修正しました。コミットは作成していません。
+
+| 修正 | 実装 | 追加した回帰チェック |
+|---|---|---|
+| 復活時のHP表示 | `world.reviveAt` の変化を検知したフレームで、HPバー本体とゴーストを復活後のHPに即時同期し、緑フラッシュを解除します。通常回復と被弾時のゴースト追従は既存の挙動を維持します。 | `v14 revive resets HP bars and clears the heal flash` |
+| ビルドオーラの描画順 | オーラを **0.6**、アイコンコンテナを **0.7** に設定しました。デカール **-9** より手前、武器グラフィクス **1** より奥です。予告は **9.5** のままです。 | `v14 build aura and icons render between decals and weapons` |
+| 周回とフィールドリング | 品質段3または reduced では周回位相を保持し、アイコンを表示したまま静止させます。解除後は保持した位相から再開します。進化・シナジーのフィールドリングは抑制し、HUD通知は維持します。 | `v14 build orbit and field rings pause at quality 3 and reduced motion` |
+
+Chromium で回帰 **41/41 PASS**（追加3件込み）、`?selftest` **112/112 PASS**。`?demo` では390×844の序盤・フルビルド画面を確認しました。[回帰ログ](/tmp/hz-i13-97-regression.log) · [序盤](/tmp/hz-i13-shots.j54NRA/v14-build-early-390x844.png) · [フルビルド](/tmp/hz-i13-shots.j54NRA/v14-build-full-390x844.png)
+tokens used
+87,335
+Issue #19 の3件を修正しました。コミットは作成していません。
+
+| 修正 | 実装 | 追加した回帰チェック |
+|---|---|---|
+| 復活時のHP表示 | `world.reviveAt` の変化を検知したフレームで、HPバー本体とゴーストを復活後のHPに即時同期し、緑フラッシュを解除します。通常回復と被弾時のゴースト追従は既存の挙動を維持します。 | `v14 revive resets HP bars and clears the heal flash` |
+| ビルドオーラの描画順 | オーラを **0.6**、アイコンコンテナを **0.7** に設定しました。デカール **-9** より手前、武器グラフィクス **1** より奥です。予告は **9.5** のままです。 | `v14 build aura and icons render between decals and weapons` |
+| 周回とフィールドリング | 品質段3または reduced では周回位相を保持し、アイコンを表示したまま静止させます。解除後は保持した位相から再開します。進化・シナジーのフィールドリングは抑制し、HUD通知は維持します。 | `v14 build orbit and field rings pause at quality 3 and reduced motion` |
+
+Chromium で回帰 **41/41 PASS**（追加3件込み）、`?selftest` **112/112 PASS**。`?demo` では390×844の序盤・フルビルド画面を確認しました。[回帰ログ](/tmp/hz-i13-97-regression.log) · [序盤](/tmp/hz-i13-shots.j54NRA/v14-build-early-390x844.png) · [フルビルド](/tmp/hz-i13-shots.j54NRA/v14-build-full-390x844.png)
+exit=0
