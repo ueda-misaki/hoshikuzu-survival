@@ -28,7 +28,44 @@ Hoshikuzu.DATA = {
     fountain:{life:0.7,rise:260},
     glow:{gemSize:34,ultSize:220,alpha:0.55}, bossAnim:{frameRate:5}
   },
+  anim: {
+    playerTiltMax:0.10, playerBobPx:2, playerBobHz:6,
+    hurtSquash:{scaleY:0.82,life:0.12},
+    blinkInterval:{min:2.8,max:4.6,life:0.12},
+    hairSway:{angle:0.06,hz:1.7,moveScale:1.6},
+    enemyBobHz:{slime:2.2,rice:3.4,golem:1.1,crow:5,charger:2.6,spitter:0.9,
+      splitgolem:1.3,minigolem:3.8,boss:0.8},
+    enemyBobPx:[1.5,3],
+    flinch:{life:0.10,distance:3}, deathSquash:0.16,
+    bossIdle:{angle:0.05,hz:0.8,breath:0.02},
+    weaponColors:{
+      senbei:{main:0xffd76a,accent:0xffffff},
+      marimba:{main:0x7ae0ff,accent:0xdaf7ff},
+      vacuum:{main:0xc9a7ff,accent:0xe6d6ff},
+      laser:{main:0xff8ac2,accent:0xffffff},
+      sugar:{main:0xffffff,accent:[0xffdde9,0xffedbd,0xd7f0ff,0xe7dbff]},
+      orb:{main:0x9dff70,accent:0xc7ea52},
+      arare:{main:0xffb35c,accent:0x977b6d},
+      okaki:{main:0x8ab8ff,accent:0xdbe9ff}
+    },
+    evolvedColor:0xffd700,
+    ultimateWave:{radius:260,life:0.45},
+    decals:{capacity:40,life:20},
+    buildAura:{
+      iconSize:20,orbitRadius:46,orbitHz:0.11,bobPx:2,bobHz:0.9,alpha:0.9,denseAlpha:0.75,
+      evolvedFrame:{color:0xffd700,width:2},levelPips:true,
+      passiveRing:{alpha:0.35,particles:8,colors:{
+        might:0xe89b44,speed:0xcd8c80,armor:0x9da479,magnet:0xba857f,hp:0xdd8290,xp:0xd88898
+      }}
+    }
+  },
+  hud: {
+    ghostFollow:1.6,ghostColor:0xffffff,ghostAlpha:0.55,healFlashLife:0.25,
+    xpShineAt:0.15,bossTicks:0.25,pipSize:5,
+    numberStyle:{weight:700,strokeWidth:3,strokeColor:"#3a2410"}
+  },
   show: {
+    evolutionBannerLife:1.1,synergyFlashLife:0.5,calloutLife:2.2,resultsRevealStep:0.09,
     intro:{
       bannerLife:1.5, bannerFadeIn:0.2, bannerFadeOut:0.3,
       bannerFontSize:54, bannerSubFontSize:22, letterboxRatio:0.085,
