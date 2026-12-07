@@ -1019,3 +1019,63 @@ DATA.feel.killStop / golemStop は v12 で参照を廃止する（値は v7
 - ティントの適用 alpha と公開値は現在フェーズの登録 alpha（cap）以下とする。ボス生存中は通常フェーズで補間後の alpha に最大 0.03 を加えて cap で制限し、night では最大 0.05 の下向き脈動を適用して cap−0.05〜cap に収める。
 - 登場のレターボックス帯の塗り alpha は 0.88、字幕背景は `rgba(81,51,38,0.66)` とする。文字のグリフと帯には遮蔽が残るが、通常登場は 1.5 秒で終了し、入力で即時にスキップできるため受容する。
 - 色と補間元の alpha は各フェーズ境界の前後 `blendSeconds / 2` ずつの区間で線形補間し、適用 alpha には上記の上限を使う。デモのフェーズ上書きは補間を省いて即時に反映し、ボス生存中の脈動は適用する。提灯グローも同じパレットと上書きを使う。
+
+## アニメーション/演出 (v14) — 品質ループ第13回で追加（この節が v14 演出定数の正本）
+
+前提: v14 の定数は新名前空間 `DATA.anim` / `DATA.hud` に置く。既存の数値
+名前空間（weapons/passives/enemies/difficulty/growth/meta 等）は一切変更しない。
+HP 表示の正本は `playerHpDisplay(world) = Math.ceil(world.player.hp)`。
+HP テキスト・ビルド詳細などプレイヤー可視の HP 数値は全てこれを経由する。
+sim 内部の hp は float のまま（バランス完全保存、PLAN v14 節0 参照）。
+
+### アニメーション (anim)
+| 定数 | 値 | 意味 |
+|---|---|---|
+| anim.playerTiltMax | 0.10 rad | 移動方向へのプレイヤー傾き上限 |
+| anim.playerBobPx | 2 px / 6 Hz | 移動時ボブ |
+| anim.hurtSquash | 0.82 / 0.12 秒 | 被弾時の縦スカッシュと復帰 |
+| anim.blinkInterval | 2.8〜4.6 秒 (乱数) | プレイヤー瞬き間隔。瞬き持続 0.12 秒 |
+| anim.hairSway | 0.06 rad / 1.7 Hz | 髪の揺れ（procedural、移動で増幅 ×1.6） |
+| anim.enemyBobHz | 種別表 (slime 2.2 / rice 3.4 / golem 1.1 / crow 5.0 / charger 2.6 / spitter 0.9 / splitgolem 1.3 / minigolem 3.8 / boss 0.8) | 敵移動サイクル周波数 |
+| anim.enemyBobPx | 1.5〜3 px (種別スケール追随) | 敵ボブ振幅 |
+| anim.flinch | 0.10 秒 / 後退 3 px | 敵の被弾フリンチ（sim 位置は変えない、描画オフセットのみ） |
+| anim.deathSquash | 0.16 秒 | 死亡時のスカッシュ→フェード（既存バーストと併走） |
+| anim.bossIdle | 0.05 rad / 0.8 Hz | ボスの威嚇アイドル（呼吸スケール 1±0.02 併用） |
+- 全アニメは描画側のみ。sim の位置・判定・タイミングは変更しない。
+- 適応品質ガバナー: 品質段が下がる順に hairSway → enemyBob → blink の順で停止し、
+  最低段では deathSquash と flinch のみ残す。
+
+### 武器ビジュアルアイデンティティ (anim.weaponColors — 色言語の正本)
+| 武器 | 主色 | 副次 | シルエット指針 |
+|---|---|---|---|
+| senbei 星煎餅 | #ffd76a | 白軌跡 | 回転する円盤＋残像 |
+| marimba | #7ae0ff | 音符粒子 | 波紋リング |
+| vacuum | #c9a7ff | 吸い込み渦 | 渦巻き粒子 |
+| laser | #ff8ac2 | 白芯 | 細線＋グロー芯 |
+| sugar 粉糖 | #ffffff | 淡虹 | 拡散スプレー |
+| orb オーブ | #9dff70 | 黄緑トレイル | 球＋尾 |
+| arare あられ | #ffb35c | 煙 | 小弾＋爆発円 |
+| okaki 衛星 | #8ab8ff | リング | 周回球＋軌道線 |
+- 進化時は主色を金 (#ffd700) に寄せ、発動瞬間にリングフラッシュを出す。
+- 奥義はフィールド側に主色の衝撃波リング（半径 260px / 0.45 秒）を追加する
+  （カットインは既存）。
+
+### HUD (hud)
+| 定数 | 値 | 意味 |
+|---|---|---|
+| hud.ghostFollow | 1.6 /秒 | HPゴーストバーの追従速度（遅延して減る） |
+| hud.ghostColor | #ffffff α0.55 | ゴースト色。回復時は緑フラッシュ 0.25 秒 |
+| hud.xpShineAt | 残り 15% 以内 | XPバーのシャイン開始 |
+| hud.bossTicks | 25% 刻み | ボスHPバーのフェーズティック位置 |
+| hud.pipSize | 5 px | パッシブ Lv ピップ |
+| hud.numberStyle | 700 / 縁 3px #3a2410 | ダメージ数字の統一タイポグラフィ |
+- デカール: 床の焦げ/材料デカールは上限 40 枚、寿命 20 秒でフェード、
+  敵・予告の下に描く（可読性を奪わない）。
+
+### 演出拡張 (show.v14 — DATA.show への追加キー)
+| 定数 | 値 | 意味 |
+|---|---|---|
+| show.evolutionBannerLife | 1.1 秒 | 進化バナー（上部小バナー、入力を奪わない） |
+| show.synergyFlashLife | 0.5 秒 | シナジー発見フラッシュ（画面端、主色は金） |
+| show.calloutLife | 2.2 秒 | ギミック初回コールアウト（ラン内ギミック種別ごとに1回） |
+| show.resultsRevealStep | 0.09 秒/個 | リザルトのビルドアイコン出現間隔 |
