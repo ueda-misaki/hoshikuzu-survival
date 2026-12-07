@@ -78,6 +78,23 @@ const enemyArt = {
   boss:{size:DATA.enemies.boss.size}
 };
 
+const [minBob,maxBob] = anim.enemyBobPx;
+for (const [type,art] of Object.entries(enemyArt)) {
+  art.hz = anim.enemyBobHz[bobFamily[type] ?? type];
+  art.bob = minBob+(maxBob-minBob)*clamp((art.size-32)/52,0,1);
+  art.phaseOffset = Array.from({length:DATA.limits.enemies},(_,index) => index/(art.hz*tau));
+  // Include the full rotated sprite, elite scale, glow, bob, shake and hit/recoil offsets.
+  art.cullRadius = Math.max(22,art.size*Math.max(1,DATA.events.elite.scale)*
+    (1+anim.bossIdle.breath)*Math.SQRT1_2+art.bob+2*anim.flinch.distance+
+    (DATA.enemies[type].warningShake ?? 0)+2);
+}
+const gemPhases = Array.from({length:DATA.limits.dust},(_,i) => sample((i+1)*14191));
+const buildIconKeys = Object.fromEntries(Object.keys(anim.weaponColors).map(id => [id,`icon-${id}`]));
+const buildIconCount = Object.keys(buildIconKeys).length-1;
+const orbitOffsets = Array.from({length:buildIconCount+1},(_,count) =>
+  Array.from({length:count},(_,i) => ({sin:Math.sin(i*tau/count),cos:Math.cos(i*tau/count)})));
+const floatOffsets = Array.from({length:buildIconCount},(_,i) => ({sin:Math.sin(i),cos:Math.cos(i)}));
+
 function bakeTint(textures,pose,tint,suffix = "-split") {
   const key = pose+suffix;
   if (!textures.exists(pose) || textures.exists(key)) return;
@@ -95,11 +112,16 @@ function bakeTint(textures,pose,tint,suffix = "-split") {
   texture.refresh();
 }
 
+const starPoints = Array.from({length:10},(_,i) => {
+  const angle = i*Math.PI/5, scale = i%2 ? 0.56 : 1;
+  return {x:Math.cos(angle)*scale,y:Math.sin(angle)*scale};
+});
+
 function star(graphics,x,y,r,angle,color,alpha = 1,outline = false) {
   graphics.fillStyle(color,alpha).beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = angle+i*Math.PI/5, size = i%2 ? r*0.56 : r;
-    graphics.lineTo(x+Math.cos(a)*size,y+Math.sin(a)*size);
+  const cos = Math.cos(angle)*r, sin = Math.sin(angle)*r;
+  for (const point of starPoints) {
+    graphics.lineTo(x+(cos*point.x-sin*point.y),y+(sin*point.x+cos*point.y));
   }
   graphics.closePath().fillPath();
   if (outline) graphics.lineStyle(1,INK,alpha).strokePath();
@@ -192,8 +214,14 @@ class WorldView {
     this.bg.setTileScale(320/this.bg.frame.width,320/this.bg.frame.height);
     bakeTable(scene);
     this.floorMarks = scene.add.graphics().setDepth(-9);
+    this.decals = [];
+    this.decalCursor = 0;
+    this.enemyTextures = new Map();
     this.aura = scene.add.graphics().setDepth(3.25);
-    this.buildIcons = pool(scene,Object.keys(anim.weaponColors).length-1,3.5);
+    this.buildIcons = pool(scene,buildIconCount,3.5);
+    // Keep icon coordinates in world space so their frames and pips share an origin.
+    scene.add.container(0,0,this.buildIcons).setDepth(3.5);
+    this.buildWeapons = [];
     this.g = scene.add.graphics().setDepth(1);
     this.glints = scene.add.graphics().setDepth(6.1);
     this.warnings = scene.add.graphics().setDepth(9.5);
@@ -475,7 +503,8 @@ class WorldView {
   }
 
   reset(world) {
-    this.decals = [];
+    this.decalCount = 0;
+    this.decalCursor = 0;
     this.missileImpacts = [];
     this.missileSlots = new Set();
     this.evolved = new Set([...world.enabled].filter(([,state]) => state.evolved).map(([id]) => id));
@@ -535,7 +564,7 @@ class WorldView {
     for (let i = 0; i < objects.length; i++) {
       const item = objects[i], object = pool[i];
       if (item.active) {
-        object.setActive(true);
+        if (!object.active) object.setActive(true);
         paint.call(this,object,item,i);
       } else if (object.active) {
         object.setActive(false).setVisible(false);
@@ -545,33 +574,70 @@ class WorldView {
 
   texture(name) { return this.scene.textures.exists(name) ? name : "__MISSING"; }
 
+  updateDrawBounds(player) {
+    const camera = this.camera;
+    const {width,height,zoomX,zoomY,scrollX,scrollY,lerp,shakeEffect} = camera;
+    const nextX = this.overview ? scrollX : camera.clampX(scrollX+(player.x-width/2-scrollX)*lerp.x);
+    const nextY = this.overview ? scrollY : camera.clampY(scrollY+(player.y-height/2-scrollY)*lerp.y);
+    const padX = 2+(shakeEffect.isRunning ? width*shakeEffect.intensity.x*camera.zoom/zoomX : 0);
+    const padY = 2+(shakeEffect.isRunning ? height*shakeEffect.intensity.y*camera.zoom/zoomY : 0);
+    const halfWidth = width/(2*zoomX), halfHeight = height/(2*zoomY);
+    // Phaser updates its follow scroll after the scene update.
+    this.drawLeft = Math.min(scrollX,nextX)+width/2-halfWidth-padX;
+    this.drawRight = Math.max(scrollX,nextX)+width/2+halfWidth+padX;
+    this.drawTop = Math.min(scrollY,nextY)+height/2-halfHeight-padY;
+    this.drawBottom = Math.max(scrollY,nextY)+height/2+halfHeight+padY;
+  }
+
+  offscreen(x,y,radius) {
+    return x+radius < this.drawLeft || x-radius > this.drawRight ||
+      y+radius < this.drawTop || y-radius > this.drawBottom;
+  }
+
+  enemyTexture(pose,variant) {
+    let variants = this.enemyTextures.get(pose);
+    if (!variants) {
+      variants = [this.texture(pose),this.texture(pose+"-flash"),
+        this.texture(pose+"-elite"),this.texture(pose+"-split")];
+      this.enemyTextures.set(pose,variants);
+    }
+    return variants[variant];
+  }
+
   enemy(image,enemy) {
     const world = this.world, g = this.g;
     const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
-    const stride = Math.hypot(enemy.moveX,enemy.moveY);
-    const moving = stride > 0;
-    const hz = anim.enemyBobHz[bobFamily[enemy.type] ?? enemy.type];
-    const cycle = this.motion && this.qualityLevel < 2 && !this.densityLod && moving;
+    // A spitter's warning can reach the player even when the spitter is offscreen.
+    if (enemy.type === "spitter" && !enemy.dummy && enemy.fireTimer <= 0.3) {
+      const {x:px,y:py} = world.player;
+      if (Math.hypot(px-enemy.x,py-enemy.y) <= data.fireRange) {
+        this.warnings.lineStyle(2,0xb54e38,0.55).lineBetween(enemy.x,enemy.y,px,py);
+      }
+    }
+    if (this.offscreen(enemy.x,enemy.y,art.cullRadius)) {
+      image.setVisible(false);
+      return;
+    }
+    const {hz} = art;
+    const cycle = this.enemyCycles && (enemy.moveX !== 0 || enemy.moveY !== 0);
     const walk = cycle ? this.enemyWalk[art.walk] : null;
-    const walkTime = cycle ? world.time-enemy.spawnedAt+enemy.index/(hz*tau) : 0;
+    const walkTime = cycle ? world.time-enemy.spawnedAt+art.phaseOffset[enemy.index] : 0;
     const phase = walkTime*hz*tau;
-    const [minBob,maxBob] = anim.enemyBobPx;
-    const bob = cycle ? (Math.cos(phase)-1)/2*(minBob+(maxBob-minBob)*clamp((art.size-32)/52,0,1)) : 0;
-    let angle = cycle ? Math.cos(phase)*animation.tilt*enemy.moveX/stride : 0;
+    const wave = cycle ? Math.cos(phase) : 1;
+    const bob = (wave-1)/2*art.bob;
+    let angle = cycle ? wave*animation.tilt*enemy.moveX/Math.hypot(enemy.moveX,enemy.moveY) : 0;
     let scale = this.motion && !this.densityLod
       ? P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1) : 1;
     if (this.motion && (enemy.type === "boss" || enemy.type === "midboss")) {
-      const idle = world.time*anim.bossIdle.hz*tau;
-      angle += Math.sin(idle)*anim.bossIdle.angle;
-      scale *= 1+Math.cos(idle)*anim.bossIdle.breath;
+      angle += this.bossIdleAngle;
+      scale *= this.bossIdleScale;
     }
     if (this.qualityLevel === 0 && !this.densityLod && enemy.type === "crow") {
       g.fillStyle(INK,0.24).fillEllipse(enemy.x,enemy.y+17,34,10);
     }
     const dashWarning = world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart;
     const burstWarning = enemy.type === "midboss" && enemy.burstWarnUntil > world.time;
-    const blinkHz = DATA.enemies.boss.blinkHz;
-    const bright = Math.floor(world.time*blinkHz*2)%2 === 0;
+    const bright = this.enemyWarningBright;
     const charge = enemy.type === "charger" ? enemy.charge : null;
     const chargeBright = charge?.phase === "windup" &&
       Math.floor(world.time*(data.windupHz ?? 8)*2)%2 === 0;
@@ -588,10 +654,10 @@ class WorldView {
       const dashing = world.time >= enemy.dashStart && world.time < enemy.dashEnd;
       frame = dashWarning ? 2 : dashing ? 3 : cycle ? animationFrame(this.bossWalk,walkTime,hz*this.bossWalk.frames.length) : 0;
     }
-    const key = pose+(flash ? "-flash" : enemy.elite ? "-elite" : art.tint ? "-split" : "");
+    const key = this.enemyTexture(pose,flash ? 1 : enemy.elite ? 2 : art.tint ? 3 : 0);
     if (burstWarning) this.midbossGlow.fillStyle(0xff7936,bright ? 0.44 : 0.16)
       .fillCircle(enemy.x,enemy.y+bob,art.size*0.48);
-    let x = enemy.x+(dashWarning ? Math.sin(world.time*blinkHz*tau)*data.warningShake : 0);
+    let x = enemy.x+(dashWarning ? this.enemyWarningWave*data.warningShake : 0);
     let y = enemy.y+bob;
     const {flinch} = anim;
     const hit = clamp(1-(world.time-enemy.hurtAt)/flinch.life,0,1);
@@ -606,23 +672,25 @@ class WorldView {
       const recoil = clamp(1-(world.time-enemy.lastShotAt)/flinch.life,0,1);
       x -= enemy.lastShotVx/data.shotSpeed*flinch.distance*recoil;
       y -= enemy.lastShotVy/data.shotSpeed*flinch.distance*recoil;
-      const {x:px,y:py} = world.player;
-      if (!enemy.dummy && enemy.fireTimer <= 0.3 && Math.hypot(px-enemy.x,py-enemy.y) <= data.fireRange) {
-        this.warnings.lineStyle(2,0xb54e38,0.55).lineBetween(enemy.x,enemy.y,px,py);
-      }
     }
     if (chargeBright || (bright && (dashWarning || burstWarning))) {
       ring(this.warnings,enemy.x,enemy.y,art.size*0.48,0xf16d38,0.85,2);
     }
-    display(image,this.texture(key),x,y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),1,angle,scale,scale,frame);
-    if (this.whiteout && !flash && this.scene.textures.exists(pose+"-flash")) {
-      const overlay = this.frost[this.frostUsed++];
-      display(overlay,pose+"-flash",image.x,image.y,art.size*(enemy.elite ? DATA.events.elite.scale : 1),
-        0.28,angle,scale,scale,frame);
+    const size = art.size*(enemy.elite ? DATA.events.elite.scale : 1);
+    display(image,key,x,y,size,1,angle,scale,scale,frame);
+    if (this.whiteout && !flash) {
+      const frost = this.enemyTexture(pose,1);
+      if (frost !== "__MISSING") {
+        display(this.frost[this.frostUsed++],frost,x,y,size,0.28,angle,scale,scale,frame);
+      }
     }
   }
 
   dissolve(image,item) {
+    if (this.offscreen(item.x,item.y,enemyArt[item.type].cullRadius)) {
+      image.setVisible(false);
+      return;
+    }
     const progress = clamp((P.dissolveLife-item.life)/anim.deathSquash,0,1);
     if (progress >= 1) {
       image.setVisible(false);
@@ -632,13 +700,17 @@ class WorldView {
     const fade = 1-clamp((progress-0.2)/0.8,0,1);
     const art = enemyArt[item.type];
     const pose = art.pose ?? (this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type]);
-    display(image,this.texture(pose+(item.elite ? "-elite" : art.tint ? "-split" : "")),item.x,item.y,
+    display(image,this.enemyTexture(pose,item.elite ? 2 : art.tint ? 3 : 0),item.x,item.y,
       art.size*(item.elite ? DATA.events.elite.scale : 1),fade,0,1+0.28*squash,1-0.55*squash);
   }
 
   burst(image,item,index) {
-    const progress = 1-item.life/DATA.v4.burstLife;
-    display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
+    if (this.offscreen(item.x,item.y,item.size*0.75)) {
+      image.setVisible(false);
+    } else {
+      const progress = 1-item.life/DATA.v4.burstLife;
+      display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
+    }
     if (item.serial !== this.burstIds[index]) {
       this.burstIds[index] = item.serial;
       this.addDecal(item.x,item.y,false);
@@ -653,9 +725,13 @@ class WorldView {
   }
 
   gem(image,item,index) {
+    if (this.offscreen(item.x,item.y,Math.max(item.size,P.glow.gemSize)/2+4)) {
+      image.setVisible(false);
+      return;
+    }
     display(image,this.texture("gem"),item.x,item.y,item.size);
     if (this.motion && !this.densityLod) {
-      const phase = (this.world.time*0.75+sample((index+1)*14191))%1;
+      const phase = (this.world.time*0.75+gemPhases[index])%1;
       const glint = Math.max(0,1-Math.abs(phase-0.5)*12);
       if (glint > 0) star(this.glints,item.x+item.size*0.2,item.y-item.size*0.25,4*glint,-Math.PI/2,
         0xffffff,0.65*glint);
@@ -745,22 +821,50 @@ class WorldView {
   }
 
   addDecal(x,y,scorch) {
-    if (this.decals.length >= anim.decals.capacity) this.decals.shift();
-    this.decals.push({x,y,scorch,at:this.world.time});
+    const slot = this.decalCursor;
+    this.decalCursor = (slot+1)%anim.decals.capacity;
+    this.decalCount = Math.min(this.decalCount+1,anim.decals.capacity);
+    const mark = this.decals[slot] ??= {commands:[]};
+    const g = this.floorMarks, output = g.commandBuffer;
+    const commands = mark.commands;
+    commands.length = 0;
+    mark.x = x;
+    mark.y = y;
+    mark.radius = scorch ? 85 : 13;
+    mark.at = this.world.time;
+    // Phaser's retained FILL_STYLE command is [opcode, color, alpha].
+    // Change the two fill alphas in place so overlapping paths fade as before.
+    g.commandBuffer = commands;
+    try {
+      mark.firstOpacity = scorch ? 0.23 : 0.24;
+      g.fillStyle(scorch ? 0x654136 : 0x976d4e,mark.firstOpacity)
+        .fillEllipse(x,y,scorch ? 170 : 25,scorch ? 136 : 13);
+      mark.secondAlpha = commands.length+2;
+      mark.secondOpacity = scorch ? 0.16 : 0.28;
+      if (scorch) {
+        g.fillStyle(0x44291f,mark.secondOpacity).fillEllipse(x-5,y+7,132,95);
+      } else {
+        g.fillStyle(0xb68c64,mark.secondOpacity).fillCircle(x+10,y+3,3).fillCircle(x-7,y-5,2);
+      }
+    } finally {
+      g.commandBuffer = output;
+    }
   }
 
   drawDecals(time) {
-    const g = this.floorMarks.clear();
-    while (this.decals.length && time-this.decals[0].at >= anim.decals.life) this.decals.shift();
-    for (const {x,y,scorch,at} of this.decals) {
-      const fade = 1-(time-at)/anim.decals.life;
-      if (scorch) {
-        g.fillStyle(0x654136,0.23*fade).fillEllipse(x,y,170,136);
-        g.fillStyle(0x44291f,0.16*fade).fillEllipse(x-5,y+7,132,95);
-      } else {
-        g.fillStyle(0x976d4e,0.24*fade).fillEllipse(x,y,25,13);
-        g.fillStyle(0xb68c64,0.28*fade).fillCircle(x+10,y+3,3).fillCircle(x-7,y-5,2);
-      }
+    const {capacity,life} = anim.decals;
+    const output = this.floorMarks.commandBuffer;
+    output.length = 0;
+    const first = (this.decalCursor+capacity-this.decalCount)%capacity;
+    for (let i = 0; i < this.decalCount; i++) {
+      const mark = this.decals[(first+i)%capacity];
+      const {commands,x,y,radius,at} = mark;
+      const age = time-at;
+      if (age >= life || this.offscreen(x,y,radius)) continue;
+      const fade = 1-age/life;
+      commands[2] = mark.firstOpacity*fade;
+      commands[mark.secondAlpha] = mark.secondOpacity*fade;
+      output.push(...commands);
     }
   }
 
@@ -768,23 +872,34 @@ class WorldView {
     const {player,time} = world, g = this.aura.clear();
     const config = anim.buildAura;
     const {iconSize,orbitRadius,orbitHz,bobHz,bobPx,evolvedFrame,passiveRing} = config;
-    const weapons = [...world.enabled].filter(([id]) => id !== "okaki");
-    const alpha = this.densityLod ? config.denseAlpha : config.alpha;
+    const weapons = this.buildWeapons;
+    weapons.length = 0;
+    for (const id of world.enabled.keys()) if (id !== "okaki") weapons.push(id);
+    const offsets = orbitOffsets[weapons.length];
+    const orbit = time*orbitHz*tau;
+    const orbitCos = Math.cos(orbit), orbitSin = Math.sin(orbit);
     const float = this.motion && this.qualityLevel === 0;
+    const floatAngle = time*bobHz*tau;
+    const floatSin = float ? Math.sin(floatAngle) : 0;
+    const floatCos = float ? Math.cos(floatAngle) : 0;
+    const alpha = this.densityLod ? config.denseAlpha : config.alpha;
     const size = iconSize/2;
-    for (const [i,image] of this.buildIcons.entries()) {
+    for (let i = 0; i < this.buildIcons.length; i++) {
+      const image = this.buildIcons[i];
       if (i >= weapons.length) {
         image.setVisible(false);
         continue;
       }
-      const [id,state] = weapons[i];
-      const angle = time*orbitHz*tau+i*tau/weapons.length;
-      const x = player.x+Math.cos(angle)*orbitRadius;
-      const y = player.y+Math.sin(angle)*orbitRadius+(float ? Math.sin(time*bobHz*tau+i)*bobPx : 0);
+      const id = weapons[i], state = world.enabled.get(id);
+      const offset = offsets[i], bob = floatOffsets[i];
+      const dx = (orbitCos*offset.cos-orbitSin*offset.sin)*orbitRadius;
+      const dy = (orbitSin*offset.cos+orbitCos*offset.sin)*orbitRadius+
+        (floatSin*bob.cos+floatCos*bob.sin)*bobPx;
+      const x = player.x+dx, y = player.y+dy;
       g.fillStyle(0x382b26,alpha*0.72).fillRoundedRect(x-size-2,y-size-2,iconSize+4,iconSize+4,4);
       if (state.evolved) g.lineStyle(evolvedFrame.width,evolvedFrame.color,alpha)
         .strokeRoundedRect(x-size-1,y-size-1,iconSize+2,iconSize+2,4);
-      display(image,`icon-${id}`,x,y,iconSize,alpha);
+      display(image,buildIconKeys[id],x,y,iconSize,alpha);
       for (let pip = 0; config.levelPips && pip < state.level; pip++) {
         const px = x+(pip-(state.level-1)/2)*4;
         g.fillStyle(INK,alpha).fillCircle(px,y+size+4,2);
@@ -826,11 +941,14 @@ class WorldView {
       this.synergyCursor++;
       this.buildFlashes.push({at:world.time,life:DATA.show.synergyFlashLife});
     }
-    this.buildFlashes = this.buildFlashes.filter(({at,life}) => world.time-at < life);
-    for (const {at,life} of this.buildFlashes) {
-      const progress = (world.time-at)/life;
+    let kept = 0;
+    for (const flash of this.buildFlashes) {
+      const progress = (world.time-flash.at)/flash.life;
+      if (progress >= 1) continue;
+      this.buildFlashes[kept++] = flash;
       ring(this.g,world.player.x,world.player.y,24+66*progress,anim.evolvedColor,0.85*(1-progress),3);
     }
+    this.buildFlashes.length = kept;
   }
 
   shots(world) {
@@ -838,7 +956,8 @@ class WorldView {
     for (let i = 0; i < world.shots.items.length; i++) {
       const shot = world.shots.items[i], note = this.shotNotes[i];
       const {x,y,angle,age,life,kind} = shot;
-      note.setVisible(shot.active && kind === "marimba");
+      const noteVisible = shot.active && kind === "marimba";
+      if (note.visible !== noteVisible) note.setVisible(noteVisible);
       if (this.missileSlots.delete(i) && !shot.active && kind === "arare" && age < life) {
         const radius = (shot.ultCast ? DATA.ultimates.arare : shot.evolution)?.blastRadius;
         if (radius) this.missileImpacts.push({x,y,radius,at:time,color:weaponColor("arare",true)});
@@ -908,11 +1027,16 @@ class WorldView {
         g.fillStyle(0xf8ffe6,0.85).fillCircle(x-radius/3,y-radius/3,radius/4);
       }
     }
-    this.missileImpacts = this.missileImpacts.filter(({at}) => time-at < 0.24);
-    for (const {x,y,radius,at,color} of this.missileImpacts) {
-      const progress = (time-at)/0.24;
+    let kept = 0;
+    for (const impact of this.missileImpacts) {
+      const {x,y,radius,at,color} = impact;
+      const age = time-at;
+      if (age >= 0.24) continue;
+      this.missileImpacts[kept++] = impact;
+      const progress = age/0.24;
       ring(g,x,y,radius*progress,color,0.8*(1-progress),3);
     }
+    this.missileImpacts.length = kept;
   }
 
   satellites(world) {
@@ -1026,11 +1150,16 @@ class WorldView {
     if (world.time < this.marimbaUntil) this.ultimateGlow(this.marimbaX,this.marimbaY,P.glow.ultSize/2);
     this.starfalls(world);
     const {radius,life} = anim.ultimateWave;
-    this.ultimateWaves = this.ultimateWaves.filter(({at}) => world.time-at < life);
-    for (const {x,y,at,weapon} of this.ultimateWaves) {
-      const progress = clamp((world.time-at)/life,0,1);
+    let kept = 0;
+    for (const wave of this.ultimateWaves) {
+      const {x,y,at,weapon} = wave;
+      const age = world.time-at;
+      if (age >= life) continue;
+      this.ultimateWaves[kept++] = wave;
+      const progress = clamp(age/life,0,1);
       ring(this.g,x,y,radius*progress,anim.weaponColors[weapon].main,0.9*(1-progress),5);
     }
+    this.ultimateWaves.length = kept;
   }
 
   snowfall(time,enabled) {
@@ -1187,6 +1316,14 @@ class WorldView {
       }
     }
     this.lastTrailAt = visual.trailAt;
+    this.updateDrawBounds(player);
+    this.enemyCycles = this.motion && this.qualityLevel < 2 && !this.densityLod;
+    const idle = world.time*anim.bossIdle.hz*tau;
+    this.bossIdleAngle = Math.sin(idle)*anim.bossIdle.angle;
+    this.bossIdleScale = 1+Math.cos(idle)*anim.bossIdle.breath;
+    const warningHz = DATA.enemies.boss.blinkHz;
+    this.enemyWarningBright = Math.floor(world.time*warningHz*2)%2 === 0;
+    this.enemyWarningWave = Math.sin(world.time*warningHz*tau);
     this.sync(this.dissolves,visual.dissolves.items,this.dissolve);
     this.sync(this.notes,visual.notes.items,this.note);
     this.buildEffects(world);
