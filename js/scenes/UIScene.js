@@ -587,7 +587,7 @@ class UIScene extends Phaser.Scene {
       ["速度",`${number(stats.speedPx)} px/s（${percent(stats.speedPct)}）`],
       ["接触被ダメ",percent(stats.damageTakenPct)],
       ["吸引半径",`${number(stats.magnetPx)} px`],
-      ["最大HP",number(stats.maxHp)],
+      ["最大HP",H.playerMaxHpDisplay(world)],
       ["XP",percent(stats.xpPct)],
       ["奥義チャージ",percent(stats.ultRatePct)]
     ];
@@ -833,7 +833,7 @@ class UIScene extends Phaser.Scene {
     this.displayHp = player.hp === 0 ? 0 : this.displayHp+(player.hp-this.displayHp)*P.hpFollow;
     const needed = H.xpNeeded(world.level), fraction = clamp(world.xp/needed,0,1);
     this.displayXp += (fraction-this.displayXp)*P.xpFollow;
-    this.hp.setText(`HP ${player.hp}/${player.maxHp}`);
+    this.hp.setText(`HP ${H.playerHpDisplay(world)}/${H.playerMaxHpDisplay(world)}`);
     this.level.setText(`Lv ${world.level} ・ 星屑 ${world.xp}/${needed}`);
     this.kills.setText(`撃破 ${world.kills}`);
     this.syncBuildHud(world);
