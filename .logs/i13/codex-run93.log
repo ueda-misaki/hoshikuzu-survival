@@ -131,9 +131,9 @@ exec
  succeeded in 0ms:
 ## v14 変更 (2026-12-08、品質ループ第13回 — グラフィック/アニメーション/HUD/演出強化＋HP小数バグ修正 Ver 2.5.0)
 
-- 一次入力は小浜のプレイ判定（2026-12-08、Issue #19）: 「ゲームプレイとしては
+- 一次入力は先輩のプレイ判定（2026-12-08、Issue #19）: 「ゲームプレイとしては
   合格ラインを超えてきた」。本回はシステム拡張ではなくポリッシュ専念。
-  加えて小浜が実機で発見した「HPが整数じゃなくなる」バグを P0 で直す。
+  加えて先輩が実機で発見した「HPが整数じゃなくなる」バグを P0 で直す。
 - 土台: Ver 2.4.0 の上に積む。**ゲームプレイ数値は全面凍結**。唯一の例外は
   HP 小数バグだが、修正は表示層のみで sim 数値への効果はゼロ（下記）。
 
@@ -144,7 +144,7 @@ exec
   復活 `player.hp = maxHp × meta.nodes.revive.per` も maxHp が奇数なら .5 を生む。
   回復量（heal.amount=30 / growth.heal=20）は整数で無実。
   そして UIScene の HP テキストが `player.hp` を無加工で文字列化していたため、
-  小数がそのまま画面に出た（小浜の目撃と一致）。
+  小数がそのまま画面に出た（先輩の目撃と一致）。
 - 層の決定: **sim は float のまま保持し、表示層で整数を保証する**。
   理由: sim 側で丸めると被ダメが最大 ±0.5/ヒット変動し、300秒で数百ヒットの
   累積がテレメトリ帯（死亡中央値・ボス撃破時間）を動かしうる。「バランスを
@@ -1103,7 +1103,7 @@ js/data.js:206:    killStop:0.04, golemStop:0.08, maxStop:0.09, hitFlash:0.08,
 PLAN.md:786:E. シナジー5種（進化×パッシブ最大Lv）。発動バナー＋SE＋金枠。
 PLAN.md:948:E. バランスガード: 通常0メタのテレメトリ帯は v10 の T0 帯をそのまま
 PLAN.md:1396:   敵: 種別ごとの移動サイクル（bob/waddle、既存 enemyPose を拡張）、攻撃・
-PLAN.md:1432:### スコープ追加 E. ビルドの可視化（2026-12-08 小浜の追加指示 — Brotato 式）
+PLAN.md:1432:### スコープ追加 E. ビルドの可視化（2026-12-08 先輩の追加指示 — Brotato 式）
 js/simulation.js:31:const effectPools = ["dissolves","trails","notes"];
 js/simulation.js:133:      dissolves:new Pool(DATA.limits.enemies), trails:new Pool(presentation.trailCapacity),
 js/simulation.js:246:function enemyBobPhase(world, enemy) {
@@ -1131,7 +1131,7 @@ regression.mjs
 exec
 /bin/bash -lc "sed -n '1432,1455p' PLAN.md; sed -n '240,325p' js/simulation.js; rg -n 'aim|telegraph|renderWorld.render|__' js/scenes/GameScene.js; rg -n 'color|show:|animation:' js/data.js; rg -n 'lastFired|arare.*(blast|explos)|charge.*telegraph|spitter.*aim|moveX|facing' js/simulation.js; head -50 tools/play-bot.mjs; ls /tmp; rg -n 'selftest|demo' index.html" in /home/hatch/workspace/hz-i13-anim
  succeeded in 0ms:
-### スコープ追加 E. ビルドの可視化（2026-12-08 小浜の追加指示 — Brotato 式）
+### スコープ追加 E. ビルドの可視化（2026-12-08 先輩の追加指示 — Brotato 式）
 - 狙いは模倣ではなく「強くなったのが見える」こと。ビルドが進むにつれて
   プレイヤーの周りの見た目が賑やかになる。
 - **所持武器の浮遊表示**: 軌道を回る衛星武器（okaki）は既に実体があるので対象外。
@@ -2036,7 +2036,7 @@ v24.22.1
 - 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
 - 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
 - 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
-- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、先輩の許可）からは
   index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
   増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
 - sim と render を混ぜない。固定タイムステップを崩さない。

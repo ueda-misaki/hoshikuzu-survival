@@ -961,7 +961,7 @@ ls: cannot access '.logs/i9': No such file or directory
 - 設計の正本は PLAN.md、数値の正本は SCHEMA.md。食い違う実装をしたら負け。
 - 設計変更は PLAN.md を先に直し、理由を .logs/ に1行残してからコードを変える。
 - 試したプロンプトと効いた/効かなかった指示は .prompts/ に残す。
-- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、小浜の許可）からは
+- ビルド不要が大前提。v1 は単一HTMLだったが、v2（品質ループ第1回、先輩の許可）からは
   index.html + assets/（同一オリジン相対パス）を許可する。外部（cross-origin）リクエストは
   増やさない。総ページ重量は 3MB 以下（PLAN v3 以降）。ライブラリ追加は PLAN.md に判断と根拠を書いてから。
 - sim と render を混ぜない。固定タイムステップを崩さない。

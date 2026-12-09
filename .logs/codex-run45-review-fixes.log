@@ -890,14 +890,14 @@ rg -n 'lodThreshold|shakeAmplitude' js" in /home/hatch/workspace/hoshikuzu-survi
   （UIScene のオーバーレイ、2秒かけて補間、低不透明度で可読性を守る）。
 
 ### 音 (v8) — 合成 BGM から Suno 実 BGM へ
-- 判断: 適応合成は第6回で計測目標を達成したが、小浜の判定は2回連続で
+- 判断: 適応合成は第6回で計測目標を達成したが、先輩の判定は2回連続で
   「しょぼい」。合成の天井と判断し、**Suno 生成の実 BGM に差し替える**。
 - 生成（小批・評価して選ぶ原則）: 3トラック × 2テイクを生成し、計測
   （LUFS/帯域/重心/オンセット密度/ループ自己相関）で選定した。
   選定結果: 通常 = take B（ループ相関と周期性が最良）、後半 = take A
   （オンセット密度 324/分・高帯域 43.3% で最も緊迫）、ボス = take B
   （推定 173 BPM・高帯域 43.0%・重心 3128Hz で最も攻撃的）。
-  ※ 選定は計測ベースであり、聴感の最終判定は小浜の実機プレイに属する。
+  ※ 選定は計測ベースであり、聴感の最終判定は先輩の実機プレイに属する。
 - ループ加工: tools/loop-process.mjs（新規）で相関最大の区間を探索し、
   継ぎ目クロスフェード＋ラウドネス正規化（-16 LUFS）＋ Vorbis 化する。
   検証指標: 継ぎ目相関 ≥ 0.5、クリック比 < 3、出力 LUFS -16±1。
@@ -919,7 +919,7 @@ rg -n 'lodThreshold|shakeAmplitude' js" in /home/hatch/workspace/hoshikuzu-survi
 | 候補 | 判定 | 理由 |
 |---|---|---|
 | Suno 生成（BGM/SE） | **採用** | 既存 Pro プランの枠内。「しょぼい」の直接の打ち手で、劇的改善が見込める唯一の現行手段 |
-| 実機クラウド検証 (BrowserStack / TestMu AI) | **判断に回す** | 全イテレーション共通の最大残課題「実機でしか確定しない」を自力で解消できる。無料枠はあるが（TestMu 無料 Live は実機 2分×月5回 — 300秒ランは検証不可、起動と序盤の確認のみ可）、本格利用は BrowserStack Live Desktop & Mobile $39/月（年払い）または TestMu Real Device Plus Live $39/月。アカウント作成・契約は小浜の判断と支払い手段の提供を待つ |
+| 実機クラウド検証 (BrowserStack / TestMu AI) | **判断に回す** | 全イテレーション共通の最大残課題「実機でしか確定しない」を自力で解消できる。無料枠はあるが（TestMu 無料 Live は実機 2分×月5回 — 300秒ランは検証不可、起動と序盤の確認のみ可）、本格利用は BrowserStack Live Desktop & Mobile $39/月（年払い）または TestMu Real Device Plus Live $39/月。アカウント作成・契約は先輩の判断と支払い手段の提供を待つ |
         const angle = i*tau/gems;
         dropDust(world,enemy,dust/gems,enemy.x+Math.cos(angle)*gemSpread,enemy.y+Math.sin(angle)*gemSpread);
       }

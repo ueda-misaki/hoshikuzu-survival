@@ -2604,7 +2604,7 @@ rg -n 'dummy' js/simulation.js | head -20" in /home/hatch/workspace/hoshikuzu-su
 .logs/codex-run49-ui.log:4141:        ["effects","エフェクト","reduced"]
 .logs/codex-run49-ui.log:4234:s=s.replace('235+i*130,1166,122,56','228+i*106,1166,100,56').replace('[2,\"effects\",\"エフェクト\"]','[2,\"effects\",\"演出\"],[3,\"v9\",\"奥義・ほか\"]').replace('{size:19});\\n    }\\n    button(scene,this.tabs,\"demo-log\"','{size:17});\\n    }\\n    button(scene,this.tabs,\"demo-log\"').replace('622,1166,132','639,1166,114').replace('    } else {\\n      const toggles','    } else if (tab === \"v9\") {\\n      this.openV9(add);\\n    } else {\\n      const toggles')
 .logs/codex-run49-ui.log:5564:false !== true
-12:  最終キャスティング (複数候補×同一ライン×小浜の耳) は別途。→ 暫定ボイスとして出荷する判断を PLAN v9 に記録。
+12:  最終キャスティング (複数候補×同一ライン×先輩の耳) は別途。→ 暫定ボイスとして出荷する判断を PLAN v9 に記録。
 16:PLAN v9 / SCHEMA v9 を先行記載 (奥義/メタ/エンドレス/ボイス/演出の数値正本)。
 19:- 指示50統合: PLAN v9 の既存契約に合わせ、奥義カットインとボイスの発火を同じ HUD イベントに揃え、周期中ボスの HP バー履歴を個体の最大 HP で初期化する。美咲ボイス素材は暫定版。
       } else {

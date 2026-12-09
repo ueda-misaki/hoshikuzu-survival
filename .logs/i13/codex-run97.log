@@ -1249,7 +1249,7 @@ function fieldPhysics(H = globalThis.Hoshikuzu) {
 2180:    assert.equal(s.selftest.length,112);
 2181:    assert.deepEqual(s.selftest.filter(result => !result.passed),[]);
 2185:    await capture(page,'selftest-390x844');
-1432:### スコープ追加 E. ビルドの可視化（2026-12-08 小浜の追加指示 — Brotato 式）
+1432:### スコープ追加 E. ビルドの可視化（2026-12-08 先輩の追加指示 — Brotato 式）
 
 exec
 /bin/bash -lc "sed -n '1432,1458p' PLAN.md
@@ -1259,7 +1259,7 @@ sed -n '710,750p;2168,2205p' tests/regression.mjs
 ls -l /opt/hatch/bin/hatch-chromium-sandbox
 node -v" in /home/hatch/workspace/hz-i13-integ
  succeeded in 0ms:
-### スコープ追加 E. ビルドの可視化（2026-12-08 小浜の追加指示 — Brotato 式）
+### スコープ追加 E. ビルドの可視化（2026-12-08 先輩の追加指示 — Brotato 式）
 - 狙いは模倣ではなく「強くなったのが見える」こと。ビルドが進むにつれて
   プレイヤーの周りの見た目が賑やかになる。
 - **所持武器の浮遊表示**: 軌道を回る衛星武器（okaki）は既に実体があるので対象外。

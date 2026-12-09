@@ -190,7 +190,7 @@ if (simulationOnly) {
   limits: {enemies:400, enemyShots:96, shots:256, dust:500},
   simulation: {step:1/60, maxFrame:0.1, playerRadius:18, dustSpeed:280, attractedSpeed:520, pickupRadius:12},
 
-前提: 本節は第7回で小浜の明示指示により再設計された層である。武器の基礎値、
+前提: 本節は第7回で先輩の明示指示により再設計された層である。武器の基礎値、
 操作、300秒は従来通り。曲線は制御点の線形補間で定義し、区間外は端点の値で固定する。
 
 ### スポーン間隔（秒）— DATA.difficulty.spawnPoints
