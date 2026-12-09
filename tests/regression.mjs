@@ -14,7 +14,7 @@ const context = {};
 context.window = context;
 runInNewContext(load('js/data.js'),context);
 // Exclude later additions explicitly so the v7 comparison still covers every original entry.
-const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,anim,hud,
+const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,anim,hud,graphics,
   ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
 assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
 for (const table of [balance.weapons,balance.evolutions]) {
@@ -453,8 +453,8 @@ function checkV12() {
   title.add = {container:() => ({add() {}}),rectangle:() => ({setStrokeStyle() {}})};
   title.textures = {exists:() => false};
   title.create({gameplay:{world:{phase:'title'}}});
-  assert.ok(labels.includes('Ver 2.5.0'));
-  console.log('PASS title scene emits the Ver 2.5.0 label');
+  assert.ok(labels.includes('Ver 3.0.0'));
+  console.log('PASS title scene emits the Ver 3.0.0 label');
 
   runInNewContext(load('js/scenes/DemoPanel.js'),context,{filename:'DemoPanel.js'});
   const panel = Object.assign(Object.create(H.DemoPanel.prototype),{
@@ -479,6 +479,45 @@ function checkV12() {
 
 runInNewContext(load('js/simulation.js'),context,{filename:'simulation.js'});
 checkV12();
+
+{
+  const Phaser = {WEBGL:2,Renderer:{WebGL:{Pipelines:{PostFXPipeline:class {}}}}};
+  const lightingContext = {Hoshikuzu:{...context.Hoshikuzu},Phaser};
+  runInNewContext(load('js/scenes/WorkshopLight.js'),lightingContext);
+  const {WorkshopLight,DATA} = lightingContext.Hoshikuzu;
+  const world = {time:0,visual:{reduced:false}};
+  for (const mode of ['registration error','missing grade','single grade','grade array']) {
+    const grade = {};
+    const camera = {
+      hasPostPipeline:false,
+      setPostPipeline() { this.hasPostPipeline = true; },
+      getPostPipeline() {
+        if (mode === 'missing grade') return null;
+        return mode === 'grade array' ? [grade] : grade;
+      }
+    };
+    const scene = {textures:{exists:() => true},game:{renderer:{
+      type:Phaser.WEBGL,
+      pipelines:{addPostPipeline() {
+        if (mode === 'registration error') throw new Error('injected registration failure');
+      }}
+    }}};
+    const lighting = new WorkshopLight(scene,camera);
+    const usable = mode === 'single grade' || mode === 'grade array';
+    assert.equal(camera.hasPostPipeline,usable,mode);
+    lighting.sync(world,'morning',0,1,1);
+    assert.equal(camera.hasPostPipeline,usable,mode);
+    if (usable) {
+      assert.equal(grade.state,DATA.graphics.light.phases[0]);
+      assert.equal(grade.pulse,DATA.graphics.light.pulse);
+      lighting.sync(world,'morning',DATA.graphics.light.fallbackQuality,0,0);
+      assert.equal(camera.hasPostPipeline,false,mode);
+      lighting.sync(world,'morning',0,0,0);
+      assert.equal(camera.hasPostPipeline,true,mode);
+    }
+  }
+  console.log('PASS WorkshopLight fallback and working post-pipeline setup');
+}
 
 if (simulationOnly) {
   for (const [protocol,expected] of [['file:',1],['http:',0],['https:',0]]) {
@@ -722,7 +761,7 @@ const browser = await puppeteer.launch({
   headless:true,pipe:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
 });
 
-let failed = 0, passed = 1;
+let failed = 0, passed = 2;
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
 const state = page => page.evaluate(() => window.__hoshikuzuDebug.state);
 const banner = page => page.$eval('#error',el => !el.hidden);
@@ -1147,7 +1186,7 @@ try {
       renderer:__hoshikuzuDebug.state.renderer,
       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
       version:Hoshikuzu.gameplay.title.children.list.some(group =>
-        group.list?.some(child => child.text === 'Ver 2.5.0'))
+        group.list?.some(child => child.text === 'Ver 3.0.0'))
     }));
     assert.equal(display.renderer,display.expected);
     assert.equal(display.version,true);

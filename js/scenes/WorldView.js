@@ -3,6 +3,7 @@
 {
 const {DATA, presentation:P, clamp, tau, enemyPose} = Hoshikuzu;
 const anim = DATA.anim;
+const motionStyle = DATA.graphics.motion;
 const bobFamily = {split:"slime",mini:"slime",midboss:"boss"};
 const props = DATA.show?.props ?? {};
 const {
@@ -199,6 +200,49 @@ function bakeTable(scene) {
   art.destroy();
 }
 
+function bakeWorkshopFloor(scene,width,height) {
+  if (scene.textures.exists("workshop-floor")) return;
+  const {size,marks,board,floor,joints,boards,wash:colors,flecks,scorchScale,dustScale} = DATA.graphics.field;
+  const texture = scene.textures.createCanvas("workshop-floor",size,size);
+  const ctx = texture.getContext();
+  const ground = ctx.createLinearGradient(0,0,size,size);
+  floor.forEach((color,index) => ground.addColorStop(index/(floor.length-1),color));
+  ctx.fillStyle = ground;
+  ctx.fillRect(0,0,size,size);
+  ctx.save();
+  ctx.scale(size/width,size/height);
+  // Stagger the joints and vary the wash across individual boards.
+  for (let y = 0; y < height; y += board) {
+    for (let x = -(y/board%3)*board; x < width; x += board*3) {
+      const tone = sample(x*2957+y*709);
+      ctx.fillStyle = boards[Number(tone > 0.5)];
+      ctx.fillRect(x,y,board*3-3,board-2);
+      ctx.strokeStyle = joints;
+      ctx.strokeRect(x,y,board*3,board);
+    }
+  }
+  for (const {x,y,w = 76,h = 76,type} of DATA.field.obstacles) {
+    const kiln = type === "kiln";
+    const radius = w*(kiln ? scorchScale : dustScale);
+    const wash = ctx.createRadialGradient(x,y+h*0.24,0,x,y+h*0.24,radius);
+    wash.addColorStop(0,colors[Number(!kiln)]);
+    wash.addColorStop(1,colors[2]);
+    ctx.fillStyle = wash;
+    ctx.fillRect(x-radius,y+h*0.24-radius,radius*2,radius*2);
+  }
+  for (let i = 1; i <= marks; i++) {
+    const source = DATA.field.obstacles[i%DATA.field.obstacles.length];
+    const spread = (source.w ?? 76)*(source.type === "kiln" ? 2 : 1.5);
+    const x = i%3 ? source.x+(sample(i*8723)-0.5)*spread : sample(i*2371)*width;
+    const y = i%3 ? source.y+(sample(i*3413)-0.3)*spread : sample(i*1117)*height;
+    const radius = 1+sample(i*7919)*4;
+    ctx.fillStyle = flecks[Number(i%4 === 0)];
+    ctx.fillRect(x,y,radius*2,radius);
+  }
+  ctx.restore();
+  texture.refresh();
+}
+
 class WorldView {
   constructor(scene,world) {
     const params = new URLSearchParams(location.search);
@@ -209,9 +253,16 @@ class WorldView {
     this.scene = scene;
     this.camera = scene.cameras.main;
     this.camera.setBounds(0,0,world.width,world.height).setBackgroundColor(0xf7f0e1);
+    this.lighting = new Hoshikuzu.WorkshopLight(scene,this.camera);
     this.bg = scene.add.tileSprite(0,0,world.width,world.height,
       scene.textures.exists("bg-pattern") ? "bg-pattern" : "__WHITE").setOrigin(0).setAlpha(0.18).setDepth(-10);
     this.bg.setTileScale(320/this.bg.frame.width,320/this.bg.frame.height);
+    if (this.lighting.webgl) {
+      bakeWorkshopFloor(scene,world.width,world.height);
+      this.ground = scene.add.image(0,0,"workshop-floor").setOrigin(0)
+        .setDisplaySize(world.width,world.height).setDepth(-9.75);
+      this.bg.setVisible(false);
+    }
     bakeTable(scene);
     this.floorMarks = scene.add.graphics().setDepth(-9);
     this.decals = [];
@@ -277,11 +328,15 @@ class WorldView {
     star(mote,16,16,15,0,GOLD);
     mote.generateTexture("gold-particle",32,32);
     mote.destroy();
-    this.particles = scene.add.particles(0,0,"gold-particle",{
+    Hoshikuzu.bakeWorkshopLight(scene.textures);
+    const particleArt = scene.game.renderer.type === Phaser.WEBGL ? "workshop-light" : "gold-particle";
+    this.particles = scene.add.particles(0,0,particleArt,{
       emitting:false,maxAliveParticles:particleLimit,
-      lifespan:420,speed:{min:22,max:95},scale:{start:0.18,end:0},alpha:{start:0.8,end:0},
+      lifespan:motionStyle.life,speed:{min:motionStyle.speedMin,max:motionStyle.speedMax},
+      scale:{start:particleArt === "workshop-light" ? motionStyle.particleScale : 0.18,end:0},
+      alpha:{start:0.8,end:0,ease:"Quad.Out"},tint:motionStyle.particleTint,
       rotate:{min:0,max:360}
-    }).setDepth(7);
+    }).setDepth(7).setBlendMode(particleArt === "workshop-light" ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
     // Phaser counts reserved particles toward maxParticles, even when they are dead.
     this.particles.reserve(particleLimit);
     const {life,rise} = P.fountain;
@@ -301,7 +356,8 @@ class WorldView {
   createField() {
     const scene = this.scene, field = DATA.field;
     const textures = {kiln:"prop-kiln",crate:"prop-crates",sack:"prop-sacks",table:"table",sign:"prop-sign"};
-    const floor = scene.add.graphics().setDepth(-9.5);
+    const floor = scene.add.graphics().setDepth(-9.5).setVisible(!this.ground);
+    this.legacyFloor = floor;
     const tile = 160, {width,height} = this.camera.getBounds();
     for (let y = 0; y < height; y += tile) {
       const offset = (y/tile%2)*tile/2;
@@ -315,12 +371,14 @@ class WorldView {
     this.obstacles = (field?.obstacles ?? []).map((obstacle,index) => {
       const {id,x,y,w,h} = obstacle, type = obstacleType(obstacle);
       const image = scene.add.image(x,y,textures[type]).setDepth(-6).setDisplaySize(w || 76,h || 76);
-      const view = {id,index,type,image};
+      const view = {id,index,type,image,contact:this.lighting.addShadow(x,y+(h ?? 76)*DATA.graphics.field.contactY,w ?? 76,h ?? 76)};
       if (type === "crate") {
         view.crack = scene.add.graphics({x,y}).setDepth(-5).setVisible(false);
         view.crack.lineStyle(2,0x392219).beginPath().moveTo(-w*0.24,-h*0.21)
           .lineTo(-w*0.07,-h*0.05).lineTo(-w*0.15,h*0.06).lineTo(w*0.12,h*0.19).strokePath();
       } else if (type === "kiln") {
+        const {kilnWidth,kiln} = DATA.graphics.light;
+        this.lighting.addSource(x,y+h*0.18,kilnWidth,kiln);
         const radius = field.kilnGimmick?.radius ?? 160;
         view.kilnIndex = kilnIndex++;
         view.warning = scene.add.circle(x,y,radius,0xf54831,0.13).setDepth(-8);
@@ -362,7 +420,12 @@ class WorldView {
         image:scene.add.image(x,y,"prop-lantern").setOrigin(0.5,0).setDepth(-5)
       }))
       : [];
-    for (const {image} of this.lanterns) image.setScale(64/image.height);
+    const {lanternWidth,lantern} = DATA.graphics.light;
+    for (const {image} of this.lanterns) {
+      image.setScale(64/image.height);
+      this.lighting.addShadow(image.x,image.y+57,56,38);
+      this.lighting.addSource(image.x,image.y+32,lanternWidth,lantern);
+    }
   }
 
   syncFieldDecor(world,paletteOverride) {
@@ -388,6 +451,8 @@ class WorldView {
           puff.bornAt = time;
           puff.x = kiln.x;
           puff.y = kiln.y-kiln.h*0.28;
+          puff.scrollX = this.camera.scrollX;
+          puff.scrollY = this.camera.scrollY;
         }
       }
     }
@@ -399,7 +464,10 @@ class WorldView {
         continue;
       }
       const progress = age/smokeLife;
-      display(puff.image,"glow-dot",puff.x,puff.y-age*smokeRise,24+44*progress,0.32*(1-progress));
+      const depth = this.lighting.webgl && this.qualityLevel === 0 ? DATA.graphics.field.smokeParallax : 1;
+      const drift = 1-depth;
+      display(puff.image,"glow-dot",puff.x+(age*smokeRise+this.camera.scrollX-puff.scrollX)*drift,
+        puff.y-age*smokeRise+(this.camera.scrollY-puff.scrollY)*drift,24+44*progress,0.32*(1-progress));
     }
     for (let i = 0; i < this.motes.length; i++) {
       const image = this.motes[i].setVisible(ambient);
@@ -442,6 +510,7 @@ class WorldView {
         const crate = stateAt(field?.obstacles,id,view.index);
         const alive = crate?.alive !== false;
         const damaged = crate?.hp < (DATA.field.crate?.hp ?? 30);
+        view.contact?.setVisible(alive);
         image.setVisible(alive).setTint(damaged ? 0x9d7c64 : 0xffffff);
         view.crack.setVisible(alive && damaged);
       } else if (type === "kiln") {
@@ -519,6 +588,12 @@ class WorldView {
       anim.blinkInterval.max-anim.blinkInterval.min);
     this.playerMotionTime = world.time;
     this.playerWalkTime = 0;
+    this.playerLean = this.playerLift = 0;
+    this.previousPoseAt = this.scene.time.now;
+    this.previousPoseWorldTime = world.time;
+    this.cameraCueAt = -Infinity;
+    this.cameraCueDirection = 1;
+    this.lightMidboss = null;
     this.target.setPosition(world.player.x,world.player.y);
     if (this.overview) this.toggleOverview(world,false);
     for (const view of this.obstacles) {
@@ -554,6 +629,8 @@ class WorldView {
     this.shakeAmplitude = 0;
     this.densityLod = false;
     this.level = world.level;
+    this.lightCueAt = -Infinity;
+    this.lightCast = null;
     this.lastUltimate = null;
     this.marimbaUntil = -Infinity;
     this.reviveAt = null;
@@ -630,7 +707,7 @@ class WorldView {
     const bob = (wave-1)/2*art.bob;
     let angle = cycle ? wave*animation.tilt*enemy.moveX/Math.hypot(enemy.moveX,enemy.moveY) : 0;
     let scale = this.motion && !this.densityLod
-      ? P.spawnScale+(1-P.spawnScale)*clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1) : 1;
+      ? P.spawnScale+(1-P.spawnScale)*Phaser.Math.Easing.Cubic.Out(clamp((world.time-enemy.spawnedAt)/P.spawnLife,0,1)) : 1;
     if (this.motion && (enemy.type === "boss" || enemy.type === "midboss")) {
       angle += this.bossIdleAngle;
       scale *= this.bossIdleScale;
@@ -699,7 +776,7 @@ class WorldView {
       image.setVisible(false);
       return;
     }
-    const squash = clamp(progress*3,0,1);
+    const squash = Phaser.Math.Easing.Quadratic.Out(clamp(progress*3,0,1));
     const fade = 1-clamp((progress-0.2)/0.8,0,1);
     const art = enemyArt[item.type];
     const pose = art.pose ?? (this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type]);
@@ -712,12 +789,12 @@ class WorldView {
       image.setVisible(false);
     } else {
       const progress = 1-item.life/DATA.v4.burstLife;
-      display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*progress),1-progress);
+      display(image,this.texture("fx-burst"),item.x,item.y,item.size*(0.65+0.85*Phaser.Math.Easing.Cubic.Out(progress)),(1-progress)**2);
     }
     if (item.serial !== this.burstIds[index]) {
       this.burstIds[index] = item.serial;
       this.addDecal(item.x,item.y,false);
-      if (!this.world.visual.reduced && !this.densityLod) this.emitParticles(this.particles,8,item.x,item.y);
+      if (!this.world.visual.reduced && !this.densityLod) this.emitParticles(this.particles,motionStyle.kill,item.x,item.y);
     }
   }
 
@@ -740,7 +817,10 @@ class WorldView {
         0xffffff,0.65*glint);
     }
     if (this.glowsEnabled && !this.densityLod && this.qualityLevel < 3) {
-      display(this.gemGlows[this.gemGlowUsed++],"glow-dot",item.x,item.y,P.glow.gemSize,P.glow.alpha);
+      const glow = this.gemGlows[this.gemGlowUsed++];
+      const luminous = this.lighting.webgl && this.qualityLevel < 2;
+      const pulse = luminous ? motionStyle.gemBase+motionStyle.gemPulse*Math.cos(this.world.time*tau+gemPhases[index]*tau) : 1;
+      display(glow,luminous ? "workshop-light" : "glow-dot",item.x,item.y,P.glow.gemSize,P.glow.alpha*pulse);
     }
   }
   heal(image,item) { display(image,this.texture("item-onigiri"),item.x,item.y,DATA.events.heal.size); }
@@ -1019,7 +1099,9 @@ class WorldView {
         if (!visual.reduced && this.qualityLevel < 2) {
           for (let j = shot.ghostCount-1; j >= 0; j--) {
             const ghost = shot.ghosts[j];
-            g.fillStyle(accent,P.senbeiGhostAlpha*(1-j/shot.ghosts.length)).fillCircle(ghost.x,ghost.y,radius);
+            const strength = 1-j/shot.ghosts.length;
+            g.fillStyle(color,P.senbeiGhostAlpha*strength).fillCircle(ghost.x,ghost.y,radius*(1+strength*motionStyle.ghostBloom));
+            g.fillStyle(accent,P.senbeiGhostAlpha*strength*strength).fillCircle(ghost.x,ghost.y,radius*strength);
           }
         }
         const rotation = age*P.senbeiSpin;
@@ -1031,7 +1113,11 @@ class WorldView {
       } else if (kind === "orb") {
         const radius = DATA.tuning.orbSize;
         const tangent = angle-Math.PI/2;
-        g.lineStyle(4,accent,0.75).lineBetween(x,y,x-Math.cos(tangent)*18,y-Math.sin(tangent)*18);
+        const tailX = x-Math.cos(tangent)*18, tailY = y-Math.sin(tangent)*18;
+        if (this.qualityLevel === 0 && !this.densityLod && !visual.reduced) {
+          g.lineStyle(motionStyle.orbTrailWidth,color,motionStyle.orbTrailAlpha).lineBetween(x,y,tailX,tailY);
+        }
+        g.lineStyle(4,accent,0.75).lineBetween(x,y,tailX,tailY);
         g.fillStyle(INK).fillCircle(x,y,radius+1);
         g.fillStyle(color).fillCircle(x,y,radius);
         g.fillStyle(0xf8ffe6,0.85).fillCircle(x-radius/3,y-radius/3,radius/4);
@@ -1071,7 +1157,8 @@ class WorldView {
 
   ultimateGlow(x,y,size = P.glow.ultSize,fade = 1) {
     if (!this.glowsEnabled || this.ultGlowUsed === this.ultGlows.length) return;
-    display(this.ultGlows[this.ultGlowUsed++],"glow-dot",x,y,size,P.glow.alpha*fade);
+    display(this.ultGlows[this.ultGlowUsed++],this.lighting.webgl && this.qualityLevel < 2
+      ? "workshop-light" : "glow-dot",x,y,size,P.glow.alpha*fade);
   }
 
   shockwave(x,y,radius,fade) {
@@ -1143,6 +1230,9 @@ class WorldView {
     if (ult.lastFired !== this.lastUltimate) {
       this.lastUltimate = ult.lastFired;
       if (ult.lastFired) {
+        if (!world.visual.reduced && !this.densityLod && this.qualityLevel < 2) {
+          this.emitParticles(this.particles,motionStyle.ultimate,player.x,player.y);
+        }
         this.ultimateWaves.push({x:player.x,y:player.y,at:ult.lastFired.at,weapon:ult.lastFired.weapon});
       }
       if (ult.lastFired?.weapon === "marimba") {
@@ -1254,12 +1344,17 @@ class WorldView {
       };
     }
     const render = this.render;
-    this.render = function (world) {
+    this.render = function (world,paletteOverride) {
       const start = performance.now();
-      render.call(this,world);
+      render.call(this,world,paletteOverride);
       split.renderMs += performance.now()-start;
       split.frames++;
     };
+  }
+
+  previewLightCue() {
+    this.lightCueAt = this.cameraCueAt = this.scene.time.now;
+    this.cameraCueDirection = 1;
   }
 
   render(world,paletteOverride) {
@@ -1271,6 +1366,22 @@ class WorldView {
     this.densityLod = this.densityLod
       ? world.enemies.used >= P.lodReleaseThreshold
       : world.enemies.used > P.lodThreshold;
+    const cast = world.ult.lastFired;
+    if (world.level > this.level || cast && this.lightCast !== cast) this.lightCueAt = this.scene.time.now;
+    const entering = world.boss && this.boss !== world.boss ||
+      world.midboss && this.lightMidboss !== world.midboss;
+    if (entering || cast && this.lightCast !== cast) {
+      this.cameraCueAt = this.scene.time.now;
+      this.cameraCueDirection = entering ? -1 : 1;
+    }
+    this.lightMidboss = world.midboss;
+    this.lightCast = cast;
+    const lightAge = (this.scene.time.now-this.lightCueAt)/1000;
+    const cue = Math.max(0,1-lightAge/DATA.graphics.light.pulseLife);
+    const framingAge = (this.scene.time.now-this.cameraCueAt)/1000;
+    const framing = Math.sin(Math.PI*clamp(framingAge/DATA.graphics.light.pulseLife,0,1));
+    this.lighting.sync(world,paletteOverride,this.densityLod ? 2 : this.qualityLevel,cue*cue,
+      this.overview ? 0 : framing*this.cameraCueDirection);
     this.syncFieldDecor(world,paletteOverride);
     const {visual,player} = world;
     const {x,y} = player, g = this.g.clear(), over = this.over.clear();
@@ -1294,7 +1405,7 @@ class WorldView {
     const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
     if (bossFlash) this.camera.flash(350,255,239,183,true);
     if (world.level > this.level && !visual.reduced) {
-      if (!bossFlash) this.camera.flash(280,255,243,194,true);
+      if (!bossFlash && !this.camera.hasPostPipeline) this.camera.flash(280,255,243,194,true);
       this.emitParticles(this.particles,32,x,y-18);
     }
     if (world.shakeEnabled !== false && !visual.reduced &&
@@ -1370,7 +1481,14 @@ class WorldView {
     const tilt = this.motion ? clamp(visual.tilt/P.dashTilt,-1,1)*anim.playerTiltMax : 0;
     const sway = this.motion && this.qualityLevel === 0
       ? Math.sin(time*hairSway.hz*tau)*hairSway.angle*(movingPlayer ? hairSway.moveScale : 1) : 0;
-    const hit = this.motion ? clamp(1-(time-player.hurtAt)/hurtSquash.life,0,1) : 0;
+    const hit = this.motion ? Phaser.Math.Easing.Quadratic.In(clamp(1-(time-player.hurtAt)/hurtSquash.life,0,1)) : 0;
+    const poseDelta = clamp(Math.max((this.scene.time.now-this.previousPoseAt)/1000,
+      time-this.previousPoseWorldTime),0,motionStyle.maxDelta);
+    this.previousPoseWorldTime = time;
+    this.previousPoseAt = this.scene.time.now;
+    const response = this.motion ? 1-Math.exp(-motionStyle.response*poseDelta) : 1;
+    this.playerLean += (tilt+sway-this.playerLean)*response;
+    this.playerLift += (bob-this.playerLift)*response;
     if (time >= this.blinkAt+blinkInterval.life) {
       this.blinkAt = time+blinkInterval.min+sample(++this.blinkSeed*14191)*(blinkInterval.max-blinkInterval.min);
     }
@@ -1379,10 +1497,10 @@ class WorldView {
     const blinkHz = invulnBlink.hz ?? 12;
     const alpha = time < player.invulnerableUntil && Math.floor(time*blinkHz*2)%2
       ? invulnBlink.minAlpha ?? invulnBlink.alphaMin ?? 0.35 : 1;
-    display(this.player,this.texture(pose),x,y-bob,56,alpha,tilt+sway,
+    display(this.player,this.texture(pose),x,y-this.playerLift,56,alpha,this.playerLean,
       1+0.12*hit,1+(hurtSquash.scaleY-1)*hit-0.07*blink*(1-hit),frame);
     over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+tilt)*29,
-      y-bob+Math.sin(player.angle+tilt)*29,3);
+      y-this.playerLift+Math.sin(player.angle+tilt)*29,3);
     const heal = world.healEffect/DATA.events.heal.effectLife;
     if (heal > 0) ring(over,x,y,24+(1-heal)*28,0x527541,heal,3);
     if (visual.bombLife > 0) {

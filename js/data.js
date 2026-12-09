@@ -285,3 +285,43 @@ Hoshikuzu.DATA = {
     ventGimmick:{period:56,offsetPerIndex:16,telegraph:1.5,eruptDuration:1.2,gemCount:8,spreadRadius:100}
   }
 };
+
+// v15 presentation only. See SCHEMA.md, グラフィック刷新 (v15).
+Hoshikuzu.DATA.graphics = {
+  light: {
+    phases:[
+      {angle:-0.9,length:0.25,exposure:1.06,color:0xffe8cb},
+      {angle:-0.3,length:0.38,exposure:1.02,color:0xffdba1},
+      {angle:0.4,length:0.58,exposure:0.94,color:0xffc392},
+      {angle:0.9,length:0.78,exposure:0.82,color:0xd9b2cd},
+      {angle:1.3,length:0.4,exposure:0.72,color:0xabb9ef}
+    ],
+    kiln:0xff973e, lantern:0xffc06a, kilnWidth:250, lanternWidth:210,
+    alphaMin:0.22, alphaMax:0.58, flicker:0.08, flickerRate:4.8,
+    vignette:0.19, pulse:0.22, pulseLife:0.65, fallbackQuality:2, gradientSize:128, framing:0.035, pan:0.008,
+    gradeMix:0.36, sideLight:0.1, edgeStart:0.15, edgeEnd:0.53,
+    glowStops:[[0,1],[0.28,0.7],[0.63,0.2],[1,0]],
+    groundAspect:0.74, wickScale:0.25, pulseColor:[1,0.74,0.44]
+  },
+  field:{
+    size:768,marks:390,board:128,shadow:0x30252e,shadowWidth:1.24,shadowHeight:0.32,
+    shadowAlpha:0.71,castAlpha:0.37,contactY:0.33,smokeParallax:0.86,
+    floor:["#e4ccb0","#f3dfbd","#dfb99a"],
+    joints:"rgba(112,73,51,0.11)", boards:["rgba(97,53,38,0.035)","rgba(255,249,220,0.15)"],
+    wash:["rgba(92,51,38,0.43)","rgba(255,245,198,0.42)","rgba(134,76,40,0)"],
+    flecks:["rgba(160,99,62,0.17)","rgba(255,248,203,0.8)"],
+    scorchScale:1.7,dustScale:0.9
+  },
+  motion:{
+    response:18,maxDelta:0.1,kill:8,ultimate:24,life:420,speedMin:22,speedMax:95,
+    particleScale:0.14,particleTint:[0xffdf9d,0xffa95c,0xfff5db],
+    gemBase:0.7,gemPulse:0.3,ghostBloom:0.25,orbTrailWidth:9,orbTrailAlpha:0.22
+  },
+  paper:{
+    ink:0x442f32,sheet:0xffefce,edge:0xc59055,night:0x382737,
+    radius:15,inset:6,drop:5,opacity:0.98,edgeAlpha:0.85,innerAlpha:0.39,dropAlpha:0.25,
+    highlight:0xfff8e5,highlightAlpha:0.65,overlayAlpha:0.89,cutinTint:0xffe8ce,
+    sparkle:{x:258,y:135,driftX:12,driftY:-19,alpha:0.8},
+    titlePeriod:4.8,titleGlow:{x:-140,y:38,toX:120,toY:-40,w:306,h:242,alpha:0.25,peak:0.5}
+  }
+};

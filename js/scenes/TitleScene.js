@@ -3,7 +3,8 @@
 {
 const H = Hoshikuzu;
 const {viewWidth,viewHeight} = H.DATA.WORLD;
-const version = "Ver 2.5.0";
+const version = "Ver 3.0.0";
+const paper = H.DATA.graphics.paper;
 const {titleBobAmplitude = 6,titleBobPeriod = 3.2,titleSparkles = 10,sceneFadeSeconds = 0.25} =
   H.DATA.show?.bookend ?? {};
 const save = window.HoshikuzuSave;
@@ -38,10 +39,11 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
         gameplay.cameras.main.fadeIn(sceneFadeSeconds*1000,58,47,42);
       };
       const root = this.add.container(0,0);
-      root.add(this.add.rectangle(viewWidth/2,viewHeight/2,viewWidth,viewHeight,0x3a2f2a,0.61));
-      root.add(this.add.rectangle(360,654,654,925,0xfff6e6,0.98).setStrokeStyle(3,0xb88857));
+      root.add(this.add.rectangle(viewWidth/2,viewHeight/2,viewWidth,viewHeight,paper.night,paper.overlayAlpha));
+      root.add(H.paperPanel?.(this,360,654,654,925) ??
+        this.add.rectangle(360,654,654,925,paper.sheet,0.98).setStrokeStyle(3,paper.edge));
       const text = (y,words,size,bold = false) => {
-        const item = H.label(this,360,y,words,size,"#513326",bold).setOrigin(0.5).setAlign("center").setWordWrapWidth(600);
+        const item = H.label(this,360,y,words,size,`#${paper.ink.toString(16)}`,bold).setOrigin(0.5).setAlign("center").setWordWrapWidth(600);
         root.add(item);
         return item;
       };
@@ -49,17 +51,29 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
       this.tweens.add({targets:heading,scale:1,duration:340,ease:"Cubic.Out"});
       text(294,"星煎餅工房を守ろう！",21);
       if (this.textures.exists("title")) {
-        const art = this.add.container(360,490,[this.add.image(0,0,"title").setDisplaySize(602,338.625)]);
+        const art = this.add.container(360,490,[
+          this.add.rectangle(0,0,612,350,paper.night).setStrokeStyle(2,paper.edge),
+          this.add.image(0,0,"title").setDisplaySize(602,338.625)
+        ]);
+        if (this.game.renderer.type === Phaser.WEBGL) {
+          const {x,y,toX,toY,w,h,alpha,peak} = paper.titleGlow;
+          const glow = this.add.image(x,y,"workshop-light").setDisplaySize(w,h)
+            .setTint(H.DATA.graphics.light.kiln).setBlendMode(Phaser.BlendModes.ADD).setAlpha(alpha);
+          art.add(glow);
+          this.tweens.add({targets:glow,x:toX,y:toY,alpha:peak,
+            duration:paper.titlePeriod*1000,ease:"Sine.InOut",yoyo:true,repeat:-1});
+        }
         root.add(art);
         this.tweens.add({targets:art,y:490+titleBobAmplitude,duration:titleBobPeriod*250,ease:"Sine.Out",
           onComplete:() => this.tweens.add({targets:art,y:490-titleBobAmplitude,duration:titleBobPeriod*500,
             ease:"Sine.InOut",yoyo:true,repeat:-1})});
+        const sparkle = paper.sparkle;
         for (let i = 0; i < titleSparkles; i++) {
           const angle = i*H.tau/titleSparkles;
-          const star = H.label(this,Math.cos(angle)*284,Math.sin(angle)*155,"✦",12+i%3*3,"#fff4cd")
-            .setOrigin(0.5).setAlpha(0);
+          const x = Math.cos(angle)*sparkle.x, y = Math.sin(angle)*sparkle.y;
+          const star = H.label(this,x,y,"✦",12+i%3*3,"#fff4cd").setOrigin(0.5).setAlpha(0);
           art.add(star);
-          this.tweens.add({targets:star,alpha:0.65,duration:520+i%3*90,delay:i*163,
+          this.tweens.add({targets:star,x:x+sparkle.driftX,y:y+sparkle.driftY,alpha:sparkle.alpha,duration:520+i%3*90,delay:i*163,
             hold:80,yoyo:true,repeat:-1,repeatDelay:420+i%4*240,ease:"Sine.InOut"});
         }
       }

@@ -6,6 +6,7 @@ const {DATA, presentation:P, clamp, tau} = H;
 const {viewWidth:W,viewHeight:V,mapInterval} = DATA.WORLD;
 const hudStyle = DATA.hud;
 const show = DATA.show;
+const paper = DATA.graphics.paper;
 const buildFade = 0.18;
 const ink = 0x3a2f2a;
 const cream = 0xfff6e6;
@@ -39,9 +40,20 @@ function label(scene,x,y,words,size = 24,color = "#3a2f2a",bold = false) {
   });
 }
 
+function paperPanel(scene,x,y,w,h) {
+  const g = scene.add.graphics({x:x-w/2,y:y-h/2});
+  const {radius,inset,drop,opacity,edgeAlpha,innerAlpha,dropAlpha} = paper;
+  g.fillStyle(paper.night,dropAlpha).fillRoundedRect(0,drop,w,h,radius);
+  g.fillStyle(paper.sheet,opacity).fillRoundedRect(0,0,w,h,radius);
+  g.lineStyle(2,paper.edge,edgeAlpha).strokeRoundedRect(0,0,w,h,radius);
+  g.lineStyle(1,paper.edge,innerAlpha).strokeRoundedRect(inset,inset,w-inset*2,h-inset*2,radius-inset);
+  g.fillStyle(paper.highlight,paper.highlightAlpha).fillRect(18,9,w-36,2);
+  return g;
+}
+
 function button(scene,parent,id,x,y,w,h,words,action,options = {}) {
   const background = scene.add.rectangle(0,0,w,h,options.color ?? 0xe9c675)
-    .setStrokeStyle(2,0x694935,0.7).setInteractive({useHandCursor:true});
+    .setStrokeStyle(2,paper.edge,0.9).setInteractive({useHandCursor:true});
   const name = label(scene,0,0,words,options.size ?? 26,options.textColor ?? "#3a2f2a",true).setOrigin(0.5);
   const group = scene.add.container(x,y,[background,name]);
   parent.add(group);
@@ -181,7 +193,7 @@ class UIScene extends Phaser.Scene {
       this.edge = this.add.graphics();
       this.dashEdge = this.add.rectangle(0,0,1,1,dashRed).setVisible(false);
       this.hud = this.add.container(0,0);
-      this.hud.add(this.add.rectangle(360,81,680,124,cream,0.96).setStrokeStyle(2,0x987452,0.65));
+      this.hud.add(paperPanel(this,360,81,680,124));
       this.ultBar = this.add.graphics();
       this.ultLabel = label(this,108,124,"",16,"#513326",true);
       this.bars = this.add.graphics();
@@ -297,7 +309,10 @@ class UIScene extends Phaser.Scene {
       .setOrigin(0.5).setStroke("#513326",8);
     this.introSubtitle = label(this,0,27,"",intro.bannerSubFontSize,"#ffe3a6",true)
       .setOrigin(0.5).setBackgroundColor("rgba(81,51,38,0.66)").setPadding(12,5);
-    this.introBanner = this.add.container(W/2,V*0.29,[this.introName,this.introSubtitle])
+    const rule = this.add.graphics();
+    rule.lineStyle(2,paper.edge,0.86).lineBetween(-228,53,228,53);
+    rule.lineStyle(1,paper.sheet,0.55).lineBetween(-164,57,164,57);
+    this.introBanner = this.add.container(W/2,V*0.29,[rule,this.introName,this.introSubtitle])
       .setDepth(13).setVisible(false);
     this.beatOverlay = this.add.rectangle(W/2,V/2,W,V,cream).setDepth(17).setVisible(false);
     this.beatBanner = label(this,W/2,V*0.32,bookend.clearBanner,62,"#fff6e6",true)
@@ -343,6 +358,7 @@ class UIScene extends Phaser.Scene {
     this.runBeat = {kind,holdsResult,world,startedAt:this.frameTime,skipped:false};
     if (kind === "clear" && !world.visual.reduced) {
       const view = this.gameplay.renderWorld;
+      view.previewLightCue();
       view.emitParticles(view.particles,bookend.clearStars,world.player.x,world.player.y);
     }
   }
@@ -454,7 +470,7 @@ class UIScene extends Phaser.Scene {
   syncPhaseTint(world) {
     this.phaseTintInfo = H.paletteAt(world,this.gameplay.presentationOverride?.palette);
     const {color,alpha} = this.phaseTintInfo;
-    this.phaseTint.setFillStyle(color,alpha);
+    this.phaseTint.setFillStyle(color,this.gameplay.renderWorld.camera.hasPostPipeline ? 0 : alpha);
   }
 
   syncMidbossBar(world) {
@@ -518,7 +534,7 @@ class UIScene extends Phaser.Scene {
 
   panel(y,h) {
     this.overlay.add(this.add.rectangle(W/2,V/2,W,V,ink,0.61));
-    this.overlay.add(this.add.rectangle(W/2,y,654,h,cream,0.98).setStrokeStyle(3,0xb88857));
+    this.overlay.add(paperPanel(this,W/2,y,654,h));
   }
 
   centered(y,words,size,color,bold) {
@@ -785,7 +801,9 @@ class UIScene extends Phaser.Scene {
     if (this.cutin.visible) {
       const progress = age/P.cutin.life;
       const slide = Math.min(1,progress*5,(1-progress)*5);
-      this.cutin.setX(W-W*P.cutin.widthRatio*Phaser.Math.Easing.Cubic.Out(slide));
+      const ease = Phaser.Math.Easing.Cubic.Out(slide);
+      this.cutin.setX(W-W*P.cutin.widthRatio*ease).setAlpha(ease);
+      this.cutinImage.setTint(paper.cutinTint);
     }
     if (world.mode === "endless" && world.endlessPassed300 && !this.passed300) {
       this.passed300 = true;
@@ -1131,5 +1149,5 @@ class UIScene extends Phaser.Scene {
   }
 }
 
-Object.assign(H,{UIScene,label,button});
+Object.assign(H,{UIScene,label,button,paperPanel});
 }

@@ -214,6 +214,26 @@ class DemoPanel {
       }
       add("demo-clear-beat",180,860,288,"クリア演出",() => scene.playRunBeat("clear"));
       add("demo-gameover-beat",520,860,288,"ゲームオーバー演出",() => scene.playRunBeat("defeat"));
+      const view = this.gameplay.renderWorld;
+      if (view?.lighting?.webgl) {
+        add("demo-light",180,922,288,"照明を切り替え",() => {
+          view.lighting.previewDisabled = !view.lighting.previewDisabled;
+          this.feedback.setText(view.lighting.previewDisabled ? "従来の色調" : "工房の照明");
+        });
+        add("demo-ground",520,922,288,"床を切り替え",() => {
+          const show = !view.ground.visible;
+          view.ground.setVisible(show);
+          view.bg.setVisible(!show);
+          view.legacyFloor.setVisible(!show);
+          this.feedback.setText(show ? "工房の床" : "従来の床");
+        });
+      }
+      if (view?.particles) add("demo-light-particles",180,984,288,"発光粒子を試す",() => {
+        const {x,y} = this.world.player;
+        view.emitParticles(view.particles,DATA.graphics.motion.ultimate,x,y);
+        view.previewLightCue();
+        this.feedback.setText(view.camera.hasPostPipeline ? "発光粒子とカメラの光" : "発光粒子");
+      });
     } else if (tab === "v9") {
       this.openV9(add);
     } else if (tab === "field") {
