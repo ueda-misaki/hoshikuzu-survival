@@ -389,7 +389,7 @@ function checkV12() {
     runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
   }
   const api = context.HoshikuzuSave, {key,version} = save;
-  assert.equal(version,1);
+  assert.equal(version,2);
   const defaults = JSON.parse(JSON.stringify(api.load()));
   assert.deepEqual(defaults.settings,{voice:true,vibrate:true});
   const legacy = {...defaults,settings:{voice:false}};
@@ -410,7 +410,7 @@ function checkV12() {
   assert.deepEqual(JSON.parse(JSON.stringify(api.load())),defaults);
   assert.ok([...storage].some(([id,value]) => id.startsWith(key+'-corrupt-') && value === broken));
   assert.deepEqual(JSON.parse(storage.get(key)),defaults);
-  console.log('PASS v12 v1 save compatibility, future version and corrupt backup');
+  console.log('PASS v16 settings compatibility, future version and corrupt backup');
 
   const gameplay = new H.GameScene();
   for (const [vibrate,visibilityState,expected] of [

@@ -27,6 +27,9 @@ class Pool {
 }
 
 const campaign = DATA.campaign;
+const branches = Object.fromEntries(Object.entries(campaign.branches).map(([id,change]) =>
+  [id,{...DATA.evolutions[id],...change}]));
+const evolutionFor = (world,id) => world.enabled?.get(id)?.branch === "B" ? branches[id] : DATA.evolutions[id];
 const secondStats = {...DATA.enemies.midboss,burstCount:14,burstEvery:5};
 const kingStats = {...DATA.enemies.midboss,burstCount:16,burstEvery:4};
 const chapterAt = t => t >= campaign.at[3] ? 3 : t >= campaign.at[2] ? 2 : Number(t >= campaign.at[1]);
@@ -117,6 +120,9 @@ function createWorld(width, height, random = Math.random, options = {}) {
     ...options.mods};
   const hp = DATA.player.hp+mods.hpAdd;
   return {
+    rerolls:campaign.rerolls,exclusions:campaign.exclusions,excluded:new Set(),
+    choices:[],choiceVersion:0,upgradeCandidates:[],
+    weaponStates:Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}])),
     stage:options.stage ?? 0,chapter:0,secondAt:null,supports:[],
     dash:{ready:0,end:0,queued:false},heat:null,nextHeat:campaign.heat.first,flow:1,
     field:createField(width,height),
@@ -645,6 +651,7 @@ const attacks = {
     if (!wave) return;
     wave.x = x;
     wave.y = y;
+    wave.evolution = evolution;
     wave.at = world.time+evolution.secondDelay;
     wave.damage = secondPulseDamage(damage,evolution);
   },
@@ -736,7 +743,7 @@ function fire(world, id, level, evolved = false) {
   if (id === "senbei" || id === "marimba" || id === "laser") {
     world.fireFlash = DATA.feel.fireFlash;
   }
-  const evolution = evolved ? DATA.evolutions[id] : undefined;
+  const evolution = evolved ? evolutionFor(world,id) : undefined;
   if (evolution) {
     for (const shot of world.shots.items) {
       if (shot.active && shot.kind === id && !shot.evolution && !shot.ultCast) world.shots.release(shot);
@@ -1800,7 +1807,7 @@ function simulate(world, dt, move, enabled) {
     ? clamp(1-(laser.next-world.time)/presentation.laserCharge,0,1) : 0;
   for (const wave of world.secondWaves.items) {
     if (!wave.active || world.time+1e-9 < wave.at) continue;
-    const evolution = DATA.evolutions.vacuum;
+    const evolution = wave.evolution ?? DATA.evolutions.vacuum;
     drumWave(world,wave.x,wave.y,wave.damage,evolution.range,evolution);
     world.secondWaves.release(wave);
   }
@@ -1972,11 +1979,11 @@ function createGame(width, height, random, lineCounts, options) {
   const world = createWorld(width,height,random,options);
   Object.assign(world, {
     game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
-    enabled:new Map(), choices:[], choiceVersion:0, upgradeCandidates:[], lineCounts:lineCounts ?? {}
+    enabled:new Map(), lineCounts:lineCounts ?? {}
   });
-  world.weaponStates = Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}]));
-  world.weaponStates.senbei.level = 1;
-  world.enabled.set("senbei",world.weaponStates.senbei);
+  const first = weaponIds.includes(options?.starter) ? options.starter : "senbei";
+  world.weaponStates[first].level = 1;
+  world.enabled.set(first,world.weaponStates[first]);
   world.draftPending = world.mods.startLevel;
   if (world.draftPending > 0) offerUpgrade(world);
   return world;
@@ -2371,24 +2378,38 @@ function checkLevel(world) {
   offerUpgrade(world);
 }
 
-function offerUpgrade(world) {
-  world.level++;
+function redraw(world,id) {
+  if (world.phase !== "upgrade") return false;
+  if (id != null) {
+    if (!world.exclusions || !world.choices.includes(id) || id.startsWith("kiwami-")) return false;
+    world.exclusions--;
+    world.excluded.add(id);
+  } else {
+    if (!world.rerolls) return false;
+    world.rerolls--;
+  }
+  offerUpgrade(world,true);
+  return true;
+}
+
+function offerUpgrade(world,refresh = false) {
+  if (!refresh) world.level++;
   const candidates = world.upgradeCandidates;
   candidates.length = 0;
   for (const id of weaponIds) {
     const state = world.enabled.get(id);
-    if (state?.evolved || state?.level >= DATA.maxLevel) continue;
+    if (world.excluded.has(id) || state?.evolved || state?.level >= DATA.maxLevel) continue;
     const weight = DATA.growth.focusWeights[state?.level] ?? 1;
     for (let i = 0; i < weight; i++) candidates.push(id);
   }
   const evolutionStart = candidates.length;
   for (let i = 0; i < weaponIds.length; i++) {
-    if (canEvolve(world.enabled.get(weaponIds[i]))) candidates.push(evolutionChoices[i]);
+    if (!world.excluded.has(evolutionChoices[i]) && canEvolve(world.enabled.get(weaponIds[i]))) candidates.push(evolutionChoices[i]);
   }
   const evolutionCount = candidates.length-evolutionStart;
   for (const id of passiveIds) {
     const level = world.passives.get(id) ?? 0;
-    if (level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
+    if (world.excluded.has(id) || level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
     for (let i = 0; i < DATA.passives.offerWeight; i++) candidates.push(id);
   }
   const reservedKiwami = Number(world.mode === "endless" && world.level >= 20);
@@ -2411,6 +2432,7 @@ function offerUpgrade(world) {
     world.choices.push(`kiwami-${kiwamiIds[world.kiwamiCursor]}`);
     world.kiwamiCursor = (world.kiwamiCursor+1)%kiwamiIds.length;
   }
+  if (refresh) return;
   const visual = world.visual;
   visual.happy = presentation.faceHappy;
   visual.levelFlash = presentation.levelLife;
@@ -2430,11 +2452,12 @@ function offerUpgrade(world) {
   setPhase(world,"upgrade");
 }
 
-function chooseUpgrade(world, id) {
+function chooseUpgrade(world, id, branch = "A") {
   if (world.phase !== "upgrade" || !world.choices.includes(id)) return;
   if (id.startsWith("evolve-")) {
     const state = world.enabled.get(id.slice("evolve-".length));
     if (!canEvolve(state)) return;
+    state.branch = branch === "B" ? "B" : "A";
     state.evolved = true;
     state.next = world.time;
   } else if (DATA.weapons[id]) {
@@ -2461,7 +2484,7 @@ function chooseUpgrade(world, id) {
     return;
   }
   setPhase(world,"playing");
-  checkLevel(world);
+  if (world.game) checkLevel(world);
 }
 
 function weaponCount(world,id,level,evolution) {
@@ -2497,7 +2520,7 @@ function describeWeapon(world,id) {
   if (!weapon) return null;
   const state = world.enabled?.get(id);
   const level = state?.level ?? 1;
-  const evolution = state?.evolved ? DATA.evolutions[id] : undefined;
+  const evolution = state?.evolved ? evolutionFor(world,id) : undefined;
   const rawDamage = weaponDamage(id,level,evolution);
   const multiplier = damageMultiplier(world);
   const damage = rawDamage*multiplier;
@@ -2537,7 +2560,7 @@ const playerHpDisplay = world => Math.max(0,Math.ceil(world.player.hp));
 const playerMaxHpDisplay = world => Math.round(world.player.maxHp);
 const displayNumber = value => String(Number(value.toFixed(2)));
 
-function describeOffer(world,offer) {
+function describeOffer(world,offer,branch = "A") {
   // Drafts store the card ID in world.choices.
   const card = typeof offer === "string" ? offer : offer?.id;
   if (typeof card !== "string") return null;
@@ -2545,7 +2568,7 @@ function describeOffer(world,offer) {
   const kiwami = card.startsWith("kiwami-");
   const id = evolution || kiwami ? card.slice(7) : card;
   const weapon = DATA.weapons[id];
-  const source = evolution ? DATA.evolutions[id] : kiwami ? DATA.kiwami[id] : weapon ?? DATA.passives[id];
+  const source = evolution ? (branch === "B" ? branches[id] : DATA.evolutions[id]) : kiwami ? DATA.kiwami[id] : weapon ?? DATA.passives[id];
   if (!source) return null;
   const next = {...world,enabled:new Map(world.enabled),passives:new Map(world.passives),
     kiwami:new Map(world.kiwami),synergies:new Set(world.synergies)};
@@ -2554,7 +2577,7 @@ function describeOffer(world,offer) {
   if (weapon && !kiwami) {
     kind = evolution ? "evolution" : current ? "upgrade" : "weapon";
     next.enabled.set(id,{level:evolution ? current?.level ?? DATA.maxLevel : (current?.level ?? 0)+1,
-      evolved:evolution});
+      evolved:evolution,branch});
     if (!current && !evolution) note = weaponMethods[id];
   } else {
     kind = kiwami ? "kiwami" : "passive";
@@ -2707,5 +2730,5 @@ function gameRecord(world, progress = 1) {
   return `生存 ${(time*progress).toFixed(1)}秒 ／ 撃破 ${Math.floor(world.kills*progress)}体 ／ Lv ${Math.floor(world.level*progress)}`;
 }
 
-Object.assign(Hoshikuzu,{stageEvent,spawnSecond,chapterAt,playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+Object.assign(Hoshikuzu,{redraw,evolutionFor,stageEvent,spawnSecond,chapterAt,playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
 }

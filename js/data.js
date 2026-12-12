@@ -10,7 +10,17 @@ Hoshikuzu.DATA = {
     dash:{speed:660,life:0.16,guard:0.3,cooldown:3,x:607,y:812,radius:74},
     heat:{first:12,every:8,warning:1.4,radius:90,damage:12},
     flow:{period:6,x:80,y:45}, aura:{radius:160,speed:1.18},
-    second:220
+    second:220, unlockDust:100,rerolls:2,exclusions:1,
+    branches:{
+      senbei:{name:"一閃星煎餅",damage:48,sizeScale:1.1},
+      vacuum:{name:"遠雷の大太鼓",damage:19,range:205},
+      marimba:{name:"追星の独奏",extraCount:0,turnRate:7,damage:28},
+      orb:{name:"八重星環",count:8,range:60,damage:20},
+      laser:{name:"一点焼成",count:1,damage:90},
+      sugar:{name:"粉雪の尾",range:180,spread:Math.PI/3,damage:14},
+      arare:{name:"大輪あられ",extraCount:1,blastRadius:82},
+      okaki:{name:"おかき三重盾",count:3,size:52,knockback:210}
+    }
   },
   WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
   presentation: {
@@ -127,7 +137,7 @@ Hoshikuzu.DATA = {
   endless:{spawnDecay:0.97,spawnFloor:0.12,hpGrowth:1.06,per:10,
     midbossEvery:240,midbossFirst:360,midbossHpScale:1.8,
     bossEvery:240,bossFirst:480,bossHpScale:2},
-  save:{key:"hoshikuzu-survival-save",version:1,recordsMax:5},
+  save:{key:"hoshikuzu-survival-save",version:2,recordsMax:5},
   voice:{gain:0.9,duck:0.6,lines:{
     levelup:{cooldown:10},ult:{cooldown:0},bosswarn:{cooldown:0},midbosswarn:{cooldown:0},
     clear:{cooldown:0},death:{cooldown:0},revive:{cooldown:0},endless:{cooldown:0}

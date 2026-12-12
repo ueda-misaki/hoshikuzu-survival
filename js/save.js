@@ -42,7 +42,8 @@
   }
 
   let data = defaults();
-  let readOnly = false;
+  let readOnly = false, pending = null;
+  const old = v => count(v) && v < version;
   const storage = () => api._storage ?? root.localStorage;
 
   function insertRecord(rec) {
@@ -58,6 +59,23 @@
 
   const api = {
     _storage:undefined,
+    get needsReset() { return pending !== null; },
+    confirmReset() {
+      if (pending === null) return false;
+      try {
+        const target = storage();
+        if (target.getItem(key) !== pending) {
+          api.load();
+          return false;
+        }
+        const clean = defaults();
+        target.setItem(key,JSON.stringify(clean));
+        data = clean;
+        pending = null;
+        readOnly = false;
+        return true;
+      } catch { return false; }
+    },
     get data() { return data; },
     get settings() { return data.settings; },
     set settings(value) {
@@ -75,9 +93,15 @@
       try { raw = storage()?.getItem(key); }
       catch { return data; }
       readOnly = false;
+      pending = null;
       if (raw == null) return data = defaults();
       try {
         let parsed = JSON.parse(raw);
+        if (old(parsed?.version)) {
+          pending = raw;
+          readOnly = true;
+          return data = defaults();
+        }
         if (count(parsed?.version) && parsed.version > version) {
           readOnly = true;
           return data = readOnlyView(parsed);
@@ -109,8 +133,14 @@
         const target = storage();
         if (!target) return false;
         let storedVersion;
-        try { storedVersion = JSON.parse(target.getItem(key))?.version; }
-        catch { /* A failed read or parse still permits a write attempt. */ }
+        const raw = target.getItem(key);
+        try { storedVersion = JSON.parse(raw)?.version; }
+        catch { /* load backs up malformed JSON before recovery. */ }
+        if (old(storedVersion)) {
+          pending = raw;
+          readOnly = true;
+          return false;
+        }
         if (typeof storedVersion === "number" && storedVersion > version) {
           readOnly = true;
           return false;

@@ -59,7 +59,7 @@ class GameScene extends Phaser.Scene {
     const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
     const sandbox = this.demo && !mode;
     const world = sandbox ? H.createWorld(size.width,size.height,random,{stage:this.stage})
-      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,stage:this.stage,mods:mode && !this.selftest ? save.mods() : undefined});
+      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,stage:this.stage,starter:this.selftest ? undefined : this.starter,mods:mode && !this.selftest ? save.mods() : undefined});
     world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
     if (sandbox) {
       world.enabled = new Map();
@@ -78,6 +78,7 @@ class GameScene extends Phaser.Scene {
   }
 
   begin(mode = this.world.mode, restartDemo = false) {
+    if (save.needsReset && !this.demo && !this.selftest) return;
     if (this.world.phase === "playing" && !(this.demo && restartDemo)) return;
     if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
     this.resetDrag();
@@ -259,10 +260,10 @@ class GameScene extends Phaser.Scene {
     };
   }
 
-  choose(id) {
+  choose(id,branch) {
     if (!id) return;
     const version = this.world.choiceVersion;
-    H.chooseUpgrade(this.world,id);
+    H.chooseUpgrade(this.world,id,branch);
     if (this.world.choiceVersion !== version) this.sound?.playVoice("levelup");
     this.accumulator = 0;
   }

@@ -520,13 +520,24 @@ class UIScene extends Phaser.Scene {
     return false;
   }
 
+  pick(id,branch = "A") {
+    if (this.excluding) {
+      if (H.redraw(this.gameplay.world,id)) this.excluding = false;
+      return;
+    }
+    this.gameplay.choose(id,branch);
+  }
+
   upgradeKey(key,shift) {
     if (this.gameplay.selftest) return false;
     const {choices} = this.gameplay.world;
     if (/^[123]$/.test(key)) {
-      this.gameplay.choose(choices[Number(key)-1]);
+      this.pick(choices[Number(key)-1]);
     } else if (key === "enter" || key === " ") {
-      this.gameplay.choose(choices[this.selectedChoice ?? 0]);
+      if (!this.excluding) this.pick(choices[this.selectedChoice ?? 0]);
+    } else if (key === "b") {
+      const id = choices[this.selectedChoice ?? 0];
+      if (!this.excluding && id?.startsWith("evolve-")) this.pick(id,"B");
     } else if (key === "tab" || key === "arrowup" || key === "arrowdown") {
       const previous = this.selectedChoice ?? 0;
       this.buttons.get(`choice-${previous}`)?.background.setStrokeStyle(2,0x694935,0.7);
@@ -564,13 +575,31 @@ class UIScene extends Phaser.Scene {
     if (phase === "title") {
       this.scene.launch("TitleScene",{gameplay:this.gameplay});
     } else if (phase === "upgrade" && !this.gameplay.selftest) {
+      this.excluding = false;
       this.panel(640,1136);
+      const reroll = button(this,this.overlay,"reroll",202,1157,276,64,"再抽選 ×"+world.rerolls,() => {
+        H.redraw(world);
+      },{size:22});
+      const exclude = button(this,this.overlay,"exclude",518,1157,276,64,"除外 ×"+world.exclusions,() => {
+        if (!world.exclusions) return;
+        this.excluding = !this.excluding;
+        exclude.name.setText(this.excluding ? "除外をやめる" : "除外 ×"+world.exclusions);
+        prompt.setText(this.excluding ? "除外する札をタップ（極みを除く）" : world.line);
+      },{size:22});
+      if (!world.rerolls) reroll.group.setAlpha(0.45);
+      if (!world.exclusions) exclude.group.setAlpha(0.45);
       this.centered(117,`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
-      this.centered(165,world.line,24);
+      const prompt = this.centered(165,world.line,24);
       const build = makeBuild(this,67,216,28);
       this.overlay.add(build.root);
       syncBuild(this,build,world);
       let descriptionY = 271;
+      const pairs = this.pairs(world);
+      if (pairs) {
+        const hint = label(this,67,descriptionY,pairs,17,"#185c66",true).setWordWrapWidth(580);
+        this.overlay.add(hint);
+        descriptionY += hint.height+6;
+      }
       for (const key of world.synergies) {
         const {name,effect} = DATA.synergies[key];
         const description = label(this,67,descriptionY,`${name}: ${effect}`,18).setWordWrapWidth(586);
@@ -588,6 +617,7 @@ class UIScene extends Phaser.Scene {
             `${config.name} ${level ? `Lv ${level+1} に強化` : "を取得"}`,
           rows:[],note:""
         };
+        if (evolved) return {id,evolved,key,offer,height:184};
         const rows = offer.rows.map(({label,now,next}) => {
           const value = next == null || next === "" ? now :
             now == null || now === "" || now === "—" ? next : `${now} → ${next}`;
@@ -602,19 +632,32 @@ class UIScene extends Phaser.Scene {
         return {id,evolved,kiwami,key,offer,body,note,height};
       });
       const total = offers.reduce((sum,{height}) => sum+height+14,0)-14;
-      let top = Math.max(descriptionY+8,1180-total);
+      let top = Math.max(descriptionY+8,1105-total);
       offers.forEach(({id,evolved,kiwami,key,offer,body,note,height},i) => {
+        if (evolved) {
+          for (const branch of ["A","B"]) {
+            const alt = branch === "B";
+            const info = H.describeOffer(world,id,branch);
+            const card = button(this,this.overlay,"choice-"+i+(alt ? "-b" : ""),alt ? 511 : 209,
+              top+height/2,288,height,branch+"  "+info.title,() => this.pick(id,branch),
+              {size:18,color:alt ? 0xa7e2db : 0xffdf99});
+            card.name.setY(-66);
+            if (card.name.width > 266) card.name.setScale(266/card.name.width);
+            const effects = info.rows.map(row => row.label+" "+row.next);
+            const summary = label(this,0,15,effects.join("\n"),17,"#172943").setOrigin(0.5).setAlign("center");
+            summary.setScale(Math.min(1,264/summary.width,116/summary.height));
+            card.group.add(summary);
+          }
+          top += height+14;
+          return;
+        }
         const choice = button(this,this.overlay,`choice-${i}`,360,top+height/2,590,height,offer.title,
-          () => this.gameplay.choose(id),{size:24});
+          () => this.pick(id),{size:24});
         const y = -height/2;
         choice.name.setOrigin(0,0).setPosition(-205,y+10).setWordWrapWidth(evolved ? 394 : 475);
         body.setY(y+47);
         note.setY(height/2-note.height-9);
         choice.group.add([this.add.image(-251,y+37,`icon-${kiwami ? "kiwami" : key}`).setDisplaySize(54,54),body,note]);
-        if (evolved) {
-          choice.group.add(label(this,244,y+24,"進化",18,"#513326",true).setBackgroundColor("#ffdf88")
-            .setPadding(11,5).setOrigin(0.5));
-        }
         top += height+14;
       });
     } else if (phase === "build-details") {
@@ -645,9 +688,19 @@ class UIScene extends Phaser.Scene {
     }
   }
 
+  pairs(world) {
+    return Object.entries(DATA.synergies).filter(([,p]) =>
+      world.enabled.has(p.weapon) || world.passives.has(p.passive) || world.choices.includes(p.weapon) || world.choices.includes(p.passive)
+    ).map(([key,p]) => (world.synergies.has(key) ? "★" : "◇")+
+      DATA.weapons[p.weapon].name+"進化 × "+DATA.passives[p.passive].name+
+      " "+(world.passives.get(p.passive) ?? 0)+"/"+p.level+" → "+p.name).join("\n");
+  }
+
   showBuildDetails(world) {
     const stats = H.effectiveStats(world);
-    this.panel(640,830);
+    this.panel(640,1060);
+    const hint = this.centered(192,this.pairs(world),18,"#185c66",true);
+    if (hint.height > 120) hint.setScale(120/hint.height);
     this.centered(282,"ビルド詳細",38,"#513326",true);
     const number = H.displayNumber;
     const percent = value => `${number(value)}%`;
@@ -673,7 +726,7 @@ class UIScene extends Phaser.Scene {
     });
     this.overlay.add(label(this,64,553,"武器",24,"#513326",true));
     for (const [i,{id,level,evolved,damage,dps}] of stats.weapons.entries()) {
-      const name = (evolved ? DATA.evolutions[id] : DATA.weapons[id]).name;
+      const name = (evolved ? H.evolutionFor(world,id) : DATA.weapons[id]).name;
       const y = 596+i*43;
       this.overlay.add([
         label(this,64,y,`${name} Lv${level}`,21),
@@ -896,7 +949,7 @@ class UIScene extends Phaser.Scene {
     for (const [id,state] of world.enabled) {
       if (!state.evolved || this.evolutionsSeen.has(id)) continue;
       this.evolutionsSeen.add(id);
-      evolution.queue.push(`${DATA.evolutions[id].name} 進化！`);
+      evolution.queue.push(`${H.evolutionFor(world,id).name} 進化！`);
     }
     for (const id of world.synergies) {
       if (this.synergiesSeen.has(id)) continue;

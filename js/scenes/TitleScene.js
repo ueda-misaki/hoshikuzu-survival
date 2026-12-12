@@ -47,6 +47,17 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
         root.add(item);
         return item;
       };
+      if (save.needsReset) {
+        text(440,"旧バージョンの記録があります",34,true);
+        text(570,"Ver 4 では星屑・強化・記録・設定をすべて初期化します。引き継ぎはできません。",26);
+        text(695,"残しておく場合は、このまま画面を閉じてください。",20);
+        const status = text(870,"",20);
+        H.button(this,root,"confirm-reset",360,790,490,72,"初期化して新しく始める",() => {
+          if (save.confirmReset() || !save.needsReset) this.scene.restart({gameplay});
+          else status.setText("保存できませんでした。記録を確認して再読込してください。");
+        });
+        return;
+      }
       const heading = text(240,"星屑サバイバル",52,true).setScale(0.9);
       this.tweens.add({targets:heading,scale:1,duration:340,ease:"Cubic.Out"});
       text(294,"星煎餅工房を守ろう！",21);
@@ -84,6 +95,17 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
         gameplay.stage = (gameplay.stage+1)%3;
         stage.name.setText(stageName());
       },{size:21});
+      const count = Math.min(H.weaponIds.length,1+Math.floor(save.data.totalDust/H.DATA.campaign.unlockDust));
+      let index = Math.max(0,H.weaponIds.slice(0,count).indexOf(gameplay.starter));
+      gameplay.starter = H.weaponIds[index];
+      const captionWeapon = () => H.DATA.weapons[gameplay.starter].name+"  ›";
+      const weapon = H.button(this,root,"starter",510,727,292,52,captionWeapon(),() => {
+        index = (index+1)%count;
+        gameplay.starter = H.weaponIds[index];
+        weapon.name.setText(captionWeapon());
+      },{size:19});
+      text(1098,count === H.weaponIds.length ? "初期武器をすべて解放！" :
+        "初期武器 "+count+"/8　次の解放まで星屑 "+Math.ceil(count*H.DATA.campaign.unlockDust-save.data.totalDust),18);
       const selectedColor = 0xf8d78a, idleColor = 0xe9c675;
       const start = H.button(this,root,"start",360,791,418,60,"ゲーム開始",
         () => begin("normal"),{color:selectedColor});
