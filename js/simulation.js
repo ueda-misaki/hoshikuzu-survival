@@ -123,7 +123,7 @@ function createWorld(width, height, random = Math.random, options = {}) {
     rerolls:campaign.rerolls,exclusions:campaign.exclusions,excluded:new Set(),
     choices:[],choiceVersion:0,upgradeCandidates:[],
     weaponStates:Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}])),
-    stage:options.stage ?? 0,chapter:0,firstAt:null,secondAt:null,supports:new Set(),
+    stage:options.stage ?? 0,chapter:0,firstAt:null,secondAt:null,golemOrder:0,supports:new Set(),
     dash:{ready:0,end:0,queued:false},heat:null,nextHeat:campaign.heat.first,flow:1,
     field:createField(width,height),
     mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
@@ -1484,9 +1484,23 @@ function stageEvent(world) {
   if (world.stage === 1) {
     const {x,y} = world.player;
     world.heat = {x,y,at:world.time+campaign.heat.warning};
-    world.nextHeat = world.time+campaign.heat.every;
     world.soundEvents.add("warn");
   } else attractDust(world);
+}
+
+function resetDemoStage(world, chapter) {
+  const {first,every} = campaign.heat;
+  world.heat = null;
+  world.nextHeat = first+Math.max(0,Math.ceil((world.time-first)/every))*every;
+  if (chapter !== undefined) {
+    world.chapter = 0;
+    world.rushStartedAt = null;
+    world.rushNext = Infinity;
+    world.rushEnd = 0;
+    if (chapter === 1) startRush(world);
+    for (const dust of world.dust.items) if (dust.active) dust.attracted = false;
+  }
+  updateStage(world);
 }
 
 function updateStage(world) {
@@ -1494,7 +1508,10 @@ function updateStage(world) {
   if (chapter === 1 && world.chapter === 0) stageEvent(world);
   world.chapter = chapter;
   if (world.stage === 1) {
-    if (world.time >= world.nextHeat) stageEvent(world);
+    if (world.time >= world.nextHeat) {
+      stageEvent(world);
+      world.nextHeat += campaign.heat.every;
+    }
     const h = world.heat;
     if (h && world.time >= h.at) {
       world.heat = null;
@@ -1611,7 +1628,7 @@ function simulate(world, dt, move, enabled) {
     let speed = !enemy.dummy || (world.moving && distance > enemy.radius + radius) ? type.speed : 0;
     if (!enemy.dummy && !isBoss(enemy.type)) {
       speed *= campaign.speed[world.chapter];
-      for (const source of world.supports) {
+      if (world.supports.size) for (const source of world.supports) {
         if (source !== enemy && (enemy.x-source.x)**2+(enemy.y-source.y)**2 <= campaign.aura.radius**2) {
           speed *= campaign.aura.speed;
           break;
@@ -2049,7 +2066,7 @@ function spawnEnemy(world, type) {
 function enterFromEdge(world, type, x, y, angle) {
   if (type !== "crow") {
     const enemy = addEnemy(world,type,x,y);
-    if (enemy && type === "golem" && world.time >= campaign.at[1] && enemy.order%2 === 0) {
+    if (enemy && type === "golem" && ++world.golemOrder%2 === 0 && world.time >= campaign.at[1]) {
       enemy.support = true;
       world.supports.add(enemy);
     }
@@ -2756,5 +2773,5 @@ function gameRecord(world, progress = 1) {
   return `生存 ${(time*progress).toFixed(1)}秒 ／ 撃破 ${Math.floor(world.kills*progress)}体 ／ Lv ${Math.floor(world.level*progress)}`;
 }
 
-Object.assign(Hoshikuzu,{redraw,evolutionFor,stageEvent,spawnSecond,chapterAt,playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+Object.assign(Hoshikuzu,{redraw,evolutionFor,stageEvent,resetDemoStage,spawnSecond,chapterAt,playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
 }

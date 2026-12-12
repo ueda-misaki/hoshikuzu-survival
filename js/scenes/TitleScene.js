@@ -26,7 +26,7 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
         gameplay.title = null;
       });
       window.addEventListener("storage",event => {
-        if (event.key !== H.DATA.save.key || leaving) return;
+        if (leaving || (event.key !== null && event.key !== H.DATA.save.key)) return;
         save.load();
         this.scene.restart({gameplay});
       },{signal:listeners.signal});
@@ -57,8 +57,10 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
         text(570,"Ver 4 では星屑・強化・記録・設定をすべて初期化します。引き継ぎはできません。",26);
         text(695,"残しておく場合は、このまま画面を閉じてください。",20);
         const status = text(870,"",20);
-        H.button(this,root,"confirm-reset",360,790,490,72,"初期化して新しく始める",() => {
-          if (save.confirmReset() || !save.needsReset) this.scene.restart({gameplay});
+        H.button(this,root,"confirm-reset",360,790,490,72,"初期化して新しく始める",async () => {
+          const reset = await save.confirmReset();
+          if (listeners.signal.aborted) return;
+          if (reset || !save.needsReset) this.scene.restart({gameplay});
           else status.setText("保存できませんでした。記録を確認して再読込してください。");
         });
         return;

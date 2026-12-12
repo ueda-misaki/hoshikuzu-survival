@@ -208,13 +208,12 @@ class DemoPanel {
       DATA.campaign.phases.forEach((name,i) => add("demo-phase-"+i,105+170*i,1041,157,name,() => {
         world.time = DATA.campaign.at[i];
         world.ticks = Math.round(world.time/DATA.simulation.step);
-        world.chapter = i;
-        if (i === 1) H.stageEvent(world);
+        H.resetDemoStage(world,i);
         this.feedback.setText(name);
       }));
       const stage = add("demo-stage",520,984,288,DATA.campaign.stages[world.stage],() => {
         world.stage = (world.stage+1)%3;
-        world.heat = null;
+        H.resetDemoStage(world);
         stage.name.setText(DATA.campaign.stages[world.stage]);
       });
       add("demo-gimmick",104,1098,157,"地形発動",() => {

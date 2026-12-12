@@ -1,0 +1,1937 @@
+diff --git a/PLAN.md b/PLAN.md
+index 091cdcc..ab6f3f3 100644
+--- a/PLAN.md
++++ b/PLAN.md
+@@ -1472,3 +1472,4 @@ D. **演出拡張**: 武器進化モーメント（小バナー＋エフェク
+ - 作業は `v4` ブランチで行い、main（Ver 3.0.0）は最後まで遊べる状態で残す。Codex Cloud は対話セッションで起動する（v15 実測: 非対話 exec --cloud は ChatGPT アプリのタスク一覧に出ない）。Cloud 冒頭で git identity を ueda-misaki に設定する（v15 で Cloud 側 Git 認証が別名義となり push 403 になった実測への対策）。
+ - 予算: 出荷ファイル合計は目安 5MB 以下・絶対上限 8MB（v14 実績上限）。iPhone Safari 60fps 目標。
+ - 受け入れ基準は V4_PLAN.md 第8節。完了宣言は実機（iPhone）確認後。
++- run7 詳細決定。0/90/180/240秒で切替、移動保持中のダッシュ、窯の足下予告、出荷場の星流、支援ゴーレム、220秒の第二窯番、王の半減弾幕を採用。全8系統のA/B進化、再抽選と除外、累計星屑による開始武器解放、旧版確認を実装する。
+diff --git a/README.md b/README.md
+index 1449cd6..9adde48 100644
+--- a/README.md
++++ b/README.md
+@@ -1,12 +1,24 @@
+ # 星屑サバイバル (hoshikuzu-survival)
+ 
+ 星煎餅工房を守る、5分で終わるミニ・ヴァンパイアサバイバーズ系ブラウザゲーム。
+-移動だけ、攻撃は自動。押し寄せる「焦げスライム」を「ありえない楽器」の武器で薙ぎ、
++攻撃は自動。押し寄せる「焦げスライム」を「ありえない楽器」の武器で薙ぎ、
+ 星屑（経験値）を拾ってレベルアップ、3択アップグレードで育てる。300秒生き残ればクリア。
+ 
++## Ver 4.0.0 の遊び方（v4 ブランチ）
++
++タイトルで舞台と初期武器を切り替えます。累計星屑100ごとに、選べる初期武器が増えます。旧版の記録は初期化の確認画面で止まります。以前の記録を残したい場合は、初期化せずに閉じてください。
++
++- WASD・矢印・ドラッグで移動し、Space でダッシュ。スマホでは移動の指を離さずに別の指で右下のダッシュを押せます。
++- 窯場では白と朱の円から離れ、星空の出荷場では流れてくる星屑を拾いましょう。220秒で第二窯番、240秒で王が登場します。
++- レベルアップ時に再抽選は2回、除外は1回まで。除外を押してから札を選ぶと、その走りでは以降出現しません。進化札は左右のA/Bを直接選べます。キーボードなら上下で札を選び、Enterで通常またはA、BキーでBに決定します。
++
++## 開発用
++
++`?demo` の「時間帯」で舞台、フェーズ、地形発動、ダッシュ、第二窯番、王の半減を確認できます。最初の窯番と王の召喚は「イベント」、分岐は「武器」にあります。自動プレイは `?selftest&stage=1&seed=20261205` のように指定します。stage は前庭・窯場・出荷場の順に0・1・2です。
++
+ - 設計の正本: [PLAN.md](PLAN.md) ／ 数値の正本: [SCHEMA.md](SCHEMA.md) ／ 構造の正本: [ARCHITECTURE.md](ARCHITECTURE.md) ／ 作業ルール: [AGENTS.md](AGENTS.md)
+ - v6 (品質ループ第5回) で **Phaser 3.90.0** に移行。Phaser は `lib/` に同梱し、
+-  外部リクエストゼロ・ビルド不要のまま GitHub Pages で公開。総重量 約1.74MB。
++  外部リクエストゼロ・ビルド不要のまま GitHub Pages で公開。
+   移行前の v4 は git タグ `v4-final` と `legacy/index-v4.html` に保全。
+ - 調整ページ: 公開URLに `?demo` を付けると武器テスト用ハーネスが開く。
+ - 自己検証: `?selftest` で自動プレイのスモークテスト結果を表示。
+diff --git a/SCHEMA.md b/SCHEMA.md
+index 0f11772..e198eb4 100644
+--- a/SCHEMA.md
++++ b/SCHEMA.md
+@@ -1133,9 +1133,11 @@ Ver 4.0.0 の新規数値はこの節に置く。設計の正本は V4_PLAN.md
+ | 性能 | iPhone Safari 60fps 目標。最大密度＋ボス戦で破綻しないこと |
+ | セーブ | version を上げる。旧セーブは自動移行せず、ゲーム内告知のうえ初期化（仕様詳細をここに追記する） |
+ 
+-### 詳細数値（Astra の詳細設計で追記）
+-- フェーズ境界秒・各フェーズのスポーン倍率と加速カーブ: （未記入 — 実装前に記入すること）
+-- 能動アクションのクールダウン／効果量: （未記入）
+-- ステージギミック（窯場の危険地帯周期、出荷場の流れの強さ等）: （未記入）
+-- 分岐進化の内容と数値、リロール／除外の回数とコスト: （未記入）
+-- 新規敵・中ボス・ラスボスの数値: （未記入）
++### run7 詳細
++- 開幕/中盤/クライマックス/決戦は0/90/180/240秒。既存曲線に対する出現頻度 1.08/1.12/1.24/1.32、一般敵速 1/1.02/1.07/1.1、武器威力 1/1.04/1.14/1.22。90秒のラッシュで前庭は全回収、他面は固有効果発動。
++- Space または右下。向き固定で速度660、0.16秒、無敵0.30秒、再使用3秒。窯場は12秒から8秒ごとに足下を1.4秒予告、半径90内へ12。出荷場は6秒ごとに反転、毎秒横80・縦は自機側へ45。中盤開始で吸引。
++- 90秒以後、通常出現のゴーレムのうち登場順が偶数の個体は半径160の一般敵を1.18倍速にする（重複なし）。窯番150秒、第二窯番220秒 HP1300・14方向5秒周期、王240秒 HP半分以下で16方向4秒周期。弾速、寿命、威力、予告は窯番と共通。
++- セーブ2。旧版は全項目引継ぎなし。告知確認まで保存停止、以後も保存直前に世代検査。未来版は読取専用。累計星屑100ごとに武器定義順に初期武器を1つ解放。再抽選2回・除外1回/走、無料。極みは除外不可。
++- Aは従来。Bの変更値は煎餅 威力48・サイズ1.1、ドラム 範囲205・威力19、マリンバ 追加0・旋回7・威力28、オーブ 8個・半径60・威力20、レーザー 1本・威力90、粉糖 射程180・角度60度・威力14、あられ 追加1・爆風半径82、おかき 3個・サイズ52・押し戻し210。
++- ダッシュ表示は720×1280基準で中心 (607,812)、半径74。警告の描画深度16、閃光13、ボムと雪12。予告線は外7・内3、予告円は外8・内4。ステージ環境色の不透明度は順に0.15/0.22/0.39。
++- 2026-12-12 run7 出荷対象80ファイル合計 **4,926,762 bytes**。index.html、js、lib（ライセンス込み）、assets（srcを除外）。描画を含む実機性能は未計測。
+diff --git a/V4_ART_DIRECTION.md b/V4_ART_DIRECTION.md
+new file mode 100644
+index 0000000..28ac536
+--- /dev/null
++++ b/V4_ART_DIRECTION.md
+@@ -0,0 +1,11 @@
++# 星屑サバイバル 4.0　星釉の工房
++
++焼き物の厚みを、濃紺 #172943 の太い輪郭、左上に一筆だけ置く象牙色の反射、右下の青い影で描く。小さくしても顔と手足、進行方向が分かる形を優先。粉糖の粒と星形の貫入をアクセントにする。基準画は最後の生成工程で選定。
++
++|場所|環境光|動き|
++|---|---|---|
++|工房前庭|浅葱 #40b9ae|風に揺れる細い光|
++|窯場|橙 #ff893e|噴出前に足元の熱が強まる|
++|星空の出荷場|群青 #334bb0|星屑と同じ向きに光が走る|
++
++HUD は白磁と紺の縁、強調は飴釉の金。攻撃予告は白の下線に朱 #e33827。粒子・閃光より前に描き、明滅がなくても位置と幅を読めるようにする。原画は assets/src/、ゲームは透過 WebP。基準外の素材は採用しない。
+diff --git a/index.html b/index.html
+index a14d530..77ae808 100644
+--- a/index.html
++++ b/index.html
+@@ -9,14 +9,14 @@ html,body,#game{position:fixed;inset:0;width:100%;height:100%;margin:0;overflow:
+ *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+ body{
+   --game-width:min(100vw,100vh * var(--game-aspect));
+-  background:linear-gradient(#49362e99,#49362e99),#96766a url("assets/bg-pattern.webp") repeat center / calc(var(--game-width) * var(--tile-fraction));
++  background:linear-gradient(#10253dac,#10253dac),#285369 url("assets/bg-pattern.webp") repeat center / calc(var(--game-width) * var(--tile-fraction));
+   color:#f7f0e1;font:18px sans-serif
+ }
+ canvas{display:block;outline:none}
+ #game::after{
+   content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+   width:var(--game-width);aspect-ratio:var(--game-aspect);pointer-events:none;
+-  box-shadow:inset 0 0 20px #3a2f2a65
++  box-shadow:inset 0 0 20px #17294365
+ }
+ #error{position:fixed;z-index:2;inset:1rem 1rem auto;padding:1rem;background:#852c3e;border-radius:8px}
+ </style>
+diff --git a/js/data.js b/js/data.js
+index 40ac920..85b1db1 100644
+--- a/js/data.js
++++ b/js/data.js
+@@ -2,6 +2,26 @@
+ 
+ window.Hoshikuzu = {};
+ Hoshikuzu.DATA = {
++  campaign:{
++    stages:["工房前庭","窯場","星空の出荷場"],
++    phases:["開幕","中盤イベント","クライマックス","ボス決戦"],
++    at:[0,90,180,240], frequency:[1.08,1.12,1.24,1.32],
++    speed:[1,1.02,1.07,1.1], power:[1,1.04,1.14,1.22],
++    dash:{speed:660,life:0.16,guard:0.3,cooldown:3,x:607,y:812,radius:74},
++    heat:{first:12,every:8,warning:1.4,radius:90,damage:12},
++    flow:{period:6,x:80,y:45}, aura:{radius:160,speed:1.18},
++    second:220, unlockDust:100,rerolls:2,exclusions:1,
++    branches:{
++      senbei:{name:"一閃星煎餅",damage:48,sizeScale:1.1},
++      vacuum:{name:"遠雷の大太鼓",damage:19,range:205},
++      marimba:{name:"追星の独奏",extraCount:0,turnRate:7,damage:28},
++      orb:{name:"八重星環",count:8,range:60,damage:20},
++      laser:{name:"一点焼成",count:1,damage:90},
++      sugar:{name:"粉雪の尾",range:180,spread:Math.PI/3,damage:14},
++      arare:{name:"大輪あられ",extraCount:1,blastRadius:82},
++      okaki:{name:"おかき三重盾",count:3,size:52,knockback:210}
++    }
++  },
+   WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
+   presentation: {
+     lodThreshold:100, lodReleaseThreshold:90,
+@@ -117,7 +137,7 @@ Hoshikuzu.DATA = {
+   endless:{spawnDecay:0.97,spawnFloor:0.12,hpGrowth:1.06,per:10,
+     midbossEvery:240,midbossFirst:360,midbossHpScale:1.8,
+     bossEvery:240,bossFirst:480,bossHpScale:2},
+-  save:{key:"hoshikuzu-survival-save",version:1,recordsMax:5},
++  save:{key:"hoshikuzu-survival-save",version:2,recordsMax:5},
+   voice:{gain:0.9,duck:0.6,lines:{
+     levelup:{cooldown:10},ult:{cooldown:0},bosswarn:{cooldown:0},midbosswarn:{cooldown:0},
+     clear:{cooldown:0},death:{cooldown:0},revive:{cooldown:0},endless:{cooldown:0}
+@@ -318,9 +338,9 @@ Hoshikuzu.DATA.graphics = {
+     gemBase:0.7,gemPulse:0.3,ghostBloom:0.25,orbTrailWidth:9,orbTrailAlpha:0.22
+   },
+   paper:{
+-    ink:0x442f32,sheet:0xffefce,edge:0xc59055,night:0x382737,
++    ink:0x172943,sheet:0xf1faf6,edge:0x285369,night:0x10253d,
+     radius:15,inset:6,drop:5,opacity:0.98,edgeAlpha:0.85,innerAlpha:0.39,dropAlpha:0.25,
+-    highlight:0xfff8e5,highlightAlpha:0.65,overlayAlpha:0.89,cutinTint:0xffe8ce,
++    highlight:0xffffff,highlightAlpha:0.65,overlayAlpha:0.89,cutinTint:0xe2fff8,
+     sparkle:{x:258,y:135,driftX:12,driftY:-19,alpha:0.8},
+     titlePeriod:4.8,titleGlow:{x:-140,y:38,toX:120,toY:-40,w:306,h:242,alpha:0.25,peak:0.5}
+   }
+diff --git a/js/save.js b/js/save.js
+index fb58e11..75e90ff 100644
+--- a/js/save.js
++++ b/js/save.js
+@@ -42,7 +42,8 @@
+   }
+ 
+   let data = defaults();
+-  let readOnly = false;
++  let readOnly = false, pending = null;
++  const old = v => count(v) && v < version;
+   const storage = () => api._storage ?? root.localStorage;
+ 
+   function insertRecord(rec) {
+@@ -58,6 +59,23 @@
+ 
+   const api = {
+     _storage:undefined,
++    get needsReset() { return pending !== null; },
++    confirmReset() {
++      if (pending === null) return false;
++      try {
++        const target = storage();
++        if (target.getItem(key) !== pending) {
++          api.load();
++          return false;
++        }
++        const clean = defaults();
++        target.setItem(key,JSON.stringify(clean));
++        data = clean;
++        pending = null;
++        readOnly = false;
++        return true;
++      } catch { return false; }
++    },
+     get data() { return data; },
+     get settings() { return data.settings; },
+     set settings(value) {
+@@ -75,9 +93,15 @@
+       try { raw = storage()?.getItem(key); }
+       catch { return data; }
+       readOnly = false;
++      pending = null;
+       if (raw == null) return data = defaults();
+       try {
+         let parsed = JSON.parse(raw);
++        if (old(parsed?.version)) {
++          pending = raw;
++          readOnly = true;
++          return data = defaults();
++        }
+         if (count(parsed?.version) && parsed.version > version) {
+           readOnly = true;
+           return data = readOnlyView(parsed);
+@@ -109,8 +133,14 @@
+         const target = storage();
+         if (!target) return false;
+         let storedVersion;
+-        try { storedVersion = JSON.parse(target.getItem(key))?.version; }
+-        catch { /* A failed read or parse still permits a write attempt. */ }
++        const raw = target.getItem(key);
++        try { storedVersion = JSON.parse(raw)?.version; }
++        catch { /* load backs up malformed JSON before recovery. */ }
++        if (old(storedVersion)) {
++          pending = raw;
++          readOnly = true;
++          return false;
++        }
+         if (typeof storedVersion === "number" && storedVersion > version) {
+           readOnly = true;
+           return false;
+diff --git a/js/scenes/DemoPanel.js b/js/scenes/DemoPanel.js
+index 0306b45..8ad8e80 100644
+--- a/js/scenes/DemoPanel.js
++++ b/js/scenes/DemoPanel.js
+@@ -98,7 +98,8 @@ class DemoPanel {
+           level.name.setText(`Lv ${next}`);
+         });
+         add(`weapon-${id}`,456,y,95,"発動",() => this.fire(id,this.levels.get(id),false));
+-        add(`evolve-${id}`,594,y,161,"進化を発動",() => this.fire(id,DATA.maxLevel,true),
++        add(`evolve-b-${id}`,641,y,82,"進化B",() => this.fire(id,DATA.maxLevel,true,"B"),{color:0x9bded9,size:17});
++        add(`evolve-${id}`,551,y,82,"進化A",() => this.fire(id,DATA.maxLevel,true),
+           {color:Number.parseInt(evolution.color.slice(1),16),textColor:"#fff6e6"});
+       });
+       add("stop",567,1111,220,"全武器を停止",() => {
+@@ -203,6 +204,31 @@ class DemoPanel {
+       this.feedback.setY(1120).setFontSize(17);
+       this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");
+     } else if (tab === "show") {
++      const world = this.world;
++      DATA.campaign.phases.forEach((name,i) => add("demo-phase-"+i,105+170*i,1041,157,name,() => {
++        world.time = DATA.campaign.at[i];
++        world.ticks = Math.round(world.time/DATA.simulation.step);
++        world.chapter = i;
++        if (i === 1) H.stageEvent(world);
++        this.feedback.setText(name);
++      }));
++      const stage = add("demo-stage",520,984,288,DATA.campaign.stages[world.stage],() => {
++        world.stage = (world.stage+1)%3;
++        world.heat = null;
++        stage.name.setText(DATA.campaign.stages[world.stage]);
++      });
++      add("demo-gimmick",104,1098,157,"地形発動",() => {
++        if (world.stage === 2) {
++          for (let i=0;i<10;i++) H.dropDust(world,{x:world.player.x-260+i*24,y:world.player.y+125},1);
++        } else H.stageEvent(world);
++      });
++      add("demo-dash",274,1098,157,"ダッシュ",() => {world.dash.queued = true;});
++      add("demo-second",444,1098,157,"第二窯番",() => H.spawnSecond(world));
++      add("demo-rage",614,1098,157,"王・半減",() => {
++        const king = world.boss || H.spawnBoss(world);
++        if (king) king.hp = king.maxHp/2;
++      });
++      this.feedback.setY(635);
+       const palettes = [
+         ["morning","朝"],["golden","金色"],["amber","琥珀"],["dusk","宵"],["night","夜工房"],[null,"自動に戻す"]
+       ];
+@@ -431,7 +457,7 @@ class DemoPanel {
+     this.feedback.setText(full ? "フルビルドを適用しました" : "序盤ビルドを適用しました");
+   }
+ 
+-  grant(world,id) {
++  grant(world,id,branch) {
+     const {phase,choices,draftPending,xp} = world;
+     world.phase = "upgrade";
+     world.choices = [id];
+@@ -439,7 +465,7 @@ class DemoPanel {
+     // The test pick should leave any pending XP for the regular simulation step.
+     world.xp = 0;
+     try {
+-      H.chooseUpgrade(world,id);
++      H.chooseUpgrade(world,id,branch);
+     } finally {
+       world.xp = xp;
+       world.phase = phase;
+@@ -529,7 +555,7 @@ class DemoPanel {
+         `${DATA.weapons[id].name} 奥義発動`,() => this.castUltimate(id),{size:15});
+     });
+     const editMeta = (change,caption) => () => {
+-      if (Object.isFrozen(save.data)) {
++      if (save.needsReset || Object.isFrozen(save.data)) {
+         this.feedback.setText("セーブデータは読み取り専用です");
+         return;
+       }
+@@ -584,10 +610,10 @@ class DemoPanel {
+     this.feedback.setText(DATA.ultimates[id].name);
+   }
+ 
+-  fire(id,level,evolved) {
+-    const world = this.world, weapon = DATA.weapons[id], evolution = DATA.evolutions[id];
++  fire(id,level,evolved,branch = "A") {
++    const world = this.world, weapon = DATA.weapons[id], evolution = branch === "B" ? DATA.campaign.branches[id] : DATA.evolutions[id];
+     world.commands.push(() => {
+-      if (world.enabled.has(id) && world.enabled.get(id).evolved !== evolved) {
++      if (world.enabled.has(id) && (world.enabled.get(id).evolved !== evolved || world.enabled.get(id).branch !== branch)) {
+         for (const shot of world.shots.items) {
+           if (shot.active && shot.kind === id) world.shots.release(shot);
+         }
+@@ -596,7 +622,7 @@ class DemoPanel {
+       const state = world.weaponStates?.[id] ?? {};
+       Object.assign(state,{level,evolved:false,next:world.time+(weapon.interval ?? Infinity)});
+       world.enabled.set(id,state);
+-      if (evolved) this.grant(world,`evolve-${id}`);
++      if (evolved) this.grant(world,`evolve-${id}`,branch);
+       H.fire(world,id,level,evolved);
+       state.next = world.time+(weapon.interval ?? Infinity);
+     });
+diff --git a/js/scenes/GameScene.js b/js/scenes/GameScene.js
+index f7f83a4..d1aedae 100644
+--- a/js/scenes/GameScene.js
++++ b/js/scenes/GameScene.js
+@@ -27,6 +27,7 @@ class GameScene extends Phaser.Scene {
+       this.demo = H.query.has("demo");
+       this.selftest = H.query.has("selftest");
+       this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
++      this.stage = [0,1,2].includes(Number(H.query.get("stage"))) ? Number(H.query.get("stage")) : 0;
+       save.load();
+       this.sound = this.selftest ? null : H.setupSound(H.recordError);
+       this.sound?.setVoiceEnabled(save.data.settings.voice);
+@@ -57,8 +58,8 @@ class GameScene extends Phaser.Scene {
+   newWorld(mode) {
+     const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
+     const sandbox = this.demo && !mode;
+-    const world = sandbox ? H.createWorld(size.width,size.height,random)
+-      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,mods:mode && !this.selftest ? save.mods() : undefined});
++    const world = sandbox ? H.createWorld(size.width,size.height,random,{stage:this.stage})
++      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,stage:this.stage,starter:this.selftest ? undefined : this.starter,mods:mode && !this.selftest ? save.mods() : undefined});
+     world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
+     if (sandbox) {
+       world.enabled = new Map();
+@@ -77,6 +78,7 @@ class GameScene extends Phaser.Scene {
+   }
+ 
+   begin(mode = this.world.mode, restartDemo = false) {
++    if (save.needsReset && !this.demo && !this.selftest) return;
+     if (this.world.phase === "playing" && !(this.demo && restartDemo)) return;
+     if (this.scene.isActive("TitleScene")) this.scene.stop("TitleScene");
+     this.resetDrag();
+@@ -187,6 +189,12 @@ class GameScene extends Phaser.Scene {
+         this.begin();
+         return;
+       }
++      if (key === " " && this.world.phase === "playing" && !this.buildDetails) {
++        event.preventDefault();
++        if (!event.repeat) this.world.dash.queued = true;
++        return;
++      }
++      if (this.world.phase === "upgrade" && event.repeat) return;
+       if (this.world.phase === "upgrade" && this.hud?.upgradeKey(key,event.shiftKey)) {
+         event.preventDefault();
+         return;
+@@ -198,13 +206,18 @@ class GameScene extends Phaser.Scene {
+     listen(window,"keyup",event => held.delete(event.key.toLowerCase()));
+     listen(window,"blur",() => { held.clear(); pointer = null; });
+     listen(canvas,"pointerdown",event => {
+-      if (pointer || event.button !== 0) return;
++      if (event.button !== 0) return;
+       window.getSelection()?.removeAllRanges();
+       if (this.world.phase !== "playing" || this.buildDetails) return;
+       const rect = canvas.getBoundingClientRect();
+       const x = (event.clientX-rect.left)*size.viewWidth/rect.width;
+       const y = (event.clientY-rect.top)*size.viewHeight/rect.height;
+-      if (this.hud?.blocksPointer(x,y)) return;
++      const dash = DATA.campaign.dash;
++      if (!this.hud?.demoPanel?.expanded && Math.hypot(x-dash.x,y-dash.y) <= dash.radius) {
++        this.world.dash.queued = true;
++        return;
++      }
++      if (pointer || this.hud?.blocksPointer(x,y)) return;
+       pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
+       this.sound?.start(this.world.game);
+       try { canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic or inactive pointer. */ }
+@@ -248,10 +261,10 @@ class GameScene extends Phaser.Scene {
+     };
+   }
+ 
+-  choose(id) {
++  choose(id,branch) {
+     if (!id) return;
+     const version = this.world.choiceVersion;
+-    H.chooseUpgrade(this.world,id);
++    H.chooseUpgrade(this.world,id,branch);
+     if (this.world.choiceVersion !== version) this.sound?.playVoice("levelup");
+     this.accumulator = 0;
+   }
+@@ -295,7 +308,7 @@ class GameScene extends Phaser.Scene {
+           this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
+         const warning = world.midboss?.burstWarnUntil;
+         // Keep the encounter cue tied to midboss timing and play field telegraphs too.
+-        world.soundEvents.delete("warn");
++        if (!world.heat && !world.boss?.enraged) world.soundEvents.delete("warn");
+         const fieldWarning = world.soundEvents.delete("fieldWarn");
+         if (fieldWarning || (warning > world.time && warning !== previousWarning)) world.soundEvents.add("warn");
+         this.updateSoundIntensity(time);
+diff --git a/js/scenes/TitleScene.js b/js/scenes/TitleScene.js
+index b9fee0d..4ec5284 100644
+--- a/js/scenes/TitleScene.js
++++ b/js/scenes/TitleScene.js
+@@ -3,7 +3,7 @@
+ {
+ const H = Hoshikuzu;
+ const {viewWidth,viewHeight} = H.DATA.WORLD;
+-const version = "Ver 3.0.0";
++const version = "Ver 4.0.0";
+ const paper = H.DATA.graphics.paper;
+ const {titleBobAmplitude = 6,titleBobPeriod = 3.2,titleSparkles = 10,sceneFadeSeconds = 0.25} =
+   H.DATA.show?.bookend ?? {};
+@@ -25,6 +25,11 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
+         listeners.abort();
+         gameplay.title = null;
+       });
++      window.addEventListener("storage",event => {
++        if (event.key !== H.DATA.save.key || leaving) return;
++        save.load();
++        this.scene.restart({gameplay});
++      },{signal:listeners.signal});
+       let leaving = false;
+       const lockTitle = () => {
+         if (leaving) return false;
+@@ -47,6 +52,17 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
+         root.add(item);
+         return item;
+       };
++      if (save.needsReset) {
++        text(440,"旧バージョンの記録があります",34,true);
++        text(570,"Ver 4 では星屑・強化・記録・設定をすべて初期化します。引き継ぎはできません。",26);
++        text(695,"残しておく場合は、このまま画面を閉じてください。",20);
++        const status = text(870,"",20);
++        H.button(this,root,"confirm-reset",360,790,490,72,"初期化して新しく始める",() => {
++          if (save.confirmReset() || !save.needsReset) this.scene.restart({gameplay});
++          else status.setText("保存できませんでした。記録を確認して再読込してください。");
++        });
++        return;
++      }
+       const heading = text(240,"星屑サバイバル",52,true).setScale(0.9);
+       this.tweens.add({targets:heading,scale:1,duration:340,ease:"Cubic.Out"});
+       text(294,"星煎餅工房を守ろう！",21);
+@@ -77,12 +93,29 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
+             hold:80,yoyo:true,repeat:-1,repeatDelay:420+i%4*240,ease:"Sine.InOut"});
+         }
+       }
+-      text(688,"WASD・矢印キー・ドラッグで移動。攻撃はおまかせ！",22);
++      text(685,"矢印・WASD・ドラッグで移動　Space・右下でダッシュ",19);
++      gameplay.stage ??= 0;
++      const stageName = () => "舞台  " + H.DATA.campaign.stages[gameplay.stage]+"  ›";
++      const stage = H.button(this,root,"stage",211,727,292,52,stageName(),() => {
++        gameplay.stage = (gameplay.stage+1)%3;
++        stage.name.setText(stageName());
++      },{size:21});
++      const count = Math.min(H.weaponIds.length,1+Math.floor(save.data.totalDust/H.DATA.campaign.unlockDust));
++      let index = Math.max(0,H.weaponIds.slice(0,count).indexOf(gameplay.starter));
++      gameplay.starter = H.weaponIds[index];
++      const captionWeapon = () => H.DATA.weapons[gameplay.starter].name+"  ›";
++      const weapon = H.button(this,root,"starter",510,727,292,52,captionWeapon(),() => {
++        index = (index+1)%count;
++        gameplay.starter = H.weaponIds[index];
++        weapon.name.setText(captionWeapon());
++      },{size:19});
++      text(1098,count === H.weaponIds.length ? "初期武器をすべて解放！" :
++        "初期武器 "+count+"/8　次の解放まで星屑 "+Math.ceil(count*H.DATA.campaign.unlockDust-save.data.totalDust),18);
+       const selectedColor = 0xf8d78a, idleColor = 0xe9c675;
+-      const start = H.button(this,root,"start",360,768,418,68,"ゲーム開始",
++      const start = H.button(this,root,"start",360,791,418,60,"ゲーム開始",
+         () => begin("normal"),{color:selectedColor});
+       const {unlocked,records} = save.data.endless;
+-      const endless = H.button(this,root,"endless",360,848,418,65,"エンドレス",
++      const endless = H.button(this,root,"endless",360,857,418,56,"エンドレス",
+         () => begin("endless"),{color:unlocked ? idleColor : 0xc8c0b6});
+       if (!unlocked) {
+         endless.enabled = false;
+diff --git a/js/scenes/UIScene.js b/js/scenes/UIScene.js
+index a345cc9..01ef9bd 100644
+--- a/js/scenes/UIScene.js
++++ b/js/scenes/UIScene.js
+@@ -8,7 +8,7 @@ const hudStyle = DATA.hud;
+ const show = DATA.show;
+ const paper = DATA.graphics.paper;
+ const buildFade = 0.18;
+-const ink = 0x3a2f2a;
++const ink = paper.ink;
+ const cream = 0xfff6e6;
+ const gold = 0xd9a441;
+ const pink = 0xb75066;
+@@ -33,7 +33,7 @@ const lineEdges = [
+   {x:W/2,y:V-12,dx:0,dy:-1},{x:12,y:V/2,dx:1,dy:0}
+ ];
+ 
+-function label(scene,x,y,words,size = 24,color = "#3a2f2a",bold = false) {
++function label(scene,x,y,words,size = 24,color = "#172943",bold = false) {
+   return scene.add.text(x,y,words,{
+     fontFamily:'"Hiragino Sans","Noto Sans CJK JP",sans-serif',
+     fontSize:size,color,fontStyle:bold ? "bold" : ""
+@@ -54,7 +54,7 @@ function paperPanel(scene,x,y,w,h) {
+ function button(scene,parent,id,x,y,w,h,words,action,options = {}) {
+   const background = scene.add.rectangle(0,0,w,h,options.color ?? 0xe9c675)
+     .setStrokeStyle(2,paper.edge,0.9).setInteractive({useHandCursor:true});
+-  const name = label(scene,0,0,words,options.size ?? 26,options.textColor ?? "#3a2f2a",true).setOrigin(0.5);
++  const name = label(scene,0,0,words,options.size ?? 26,options.textColor ?? "#172943",true).setOrigin(0.5);
+   const group = scene.add.container(x,y,[background,name]);
+   parent.add(group);
+   let pressed = null, downX = 0, downY = 0;
+@@ -95,7 +95,7 @@ function bossBar(graphics,hp,max,ghost,color) {
+ }
+ 
+ function arrow(graphics,x,y,dx,dy) {
+-  graphics.fillStyle(0xa53e50).lineStyle(2,0xf7f0e1).beginPath().moveTo(x+dx*8,y+dy*8)
++  graphics.fillStyle(0xe33827).lineStyle(3,0xffffff).beginPath().moveTo(x+dx*8,y+dy*8)
+     .lineTo(x-dx*6+dy*7,y-dy*6-dx*7).lineTo(x-dx*6-dy*7,y-dy*6+dx*7)
+     .closePath().fillPath().strokePath();
+ }
+@@ -195,12 +195,12 @@ class UIScene extends Phaser.Scene {
+       this.hud = this.add.container(0,0);
+       this.hud.add(paperPanel(this,360,81,680,124));
+       this.ultBar = this.add.graphics();
+-      this.ultLabel = label(this,108,124,"",16,"#513326",true);
++      this.ultLabel = label(this,108,124,"",16,"#172943",true);
+       this.bars = this.add.graphics();
+       this.hud.add(this.bars);
+-      this.hp = label(this,107,33,"",26,"#3a2f2a",true);
++      this.hp = label(this,107,33,"",26,"#172943",true);
+       this.level = label(this,107,98,"",21);
+-      this.clock = label(this,473,32,"",32,"#3a2f2a",true).setOrigin(0.5,0);
++      this.clock = label(this,473,32,"",32,"#172943",true).setOrigin(0.5,0);
+       this.kills = label(this,678,101,"",24).setOrigin(1,0);
+       this.combo = label(this,680,295,"",37,"#a53e50",true).setOrigin(1,0).setStroke("#fff6e6",4);
+       this.face = this.add.image(66,79,"face-normal").setDisplaySize(65,65);
+@@ -220,11 +220,11 @@ class UIScene extends Phaser.Scene {
+       this.midbossHistory = new Float64Array(Math.round(P.bossGhostDelay/DATA.simulation.step)+1);
+       this.dashWarning = label(this,652,208,"突進！",32,"#fff6e6",true).setOrigin(1,0)
+         .setBackgroundColor("#9b263a").setPadding(12,4).setVisible(false);
+-      this.crowWarnings = this.add.graphics();
++      this.crowWarnings = this.add.graphics().setDepth(15);
+       this.warning = label(this,360,197,"警告：大焦げゴーレム王が近づいている！",28,"#fff6e6",true)
+         .setOrigin(0.5).setBackgroundColor("#963f50").setPadding(17,10);
+       this.rush = label(this,360,252,"米粒ラッシュ！",26,"#fff6e6",true).setOrigin(0.5)
+-        .setBackgroundColor("#775039").setPadding(15,8);
++        .setBackgroundColor("#285369").setPadding(15,8);
+       this.linesWarning = this.eventBanner("ラッシュライン 接近！");
+       this.ringWarning = this.eventBanner("包囲リング 接近！");
+       this.midbossWarning = this.eventBanner("窯番ゴーレム あらわる！");
+@@ -250,6 +250,11 @@ class UIScene extends Phaser.Scene {
+         if (type === "crate") this.mapCrates.set(id,block);
+         if (type === "kiln") this.mapKilns.push({id,block,index:this.mapKilns.length});
+       }
++      const dash = DATA.campaign.dash;
++      const rim = this.add.circle(0,0,dash.radius,0x172943,0.88).setStrokeStyle(4,0xa6f7e6);
++      this.dashText = label(this,0,0,"",23,"#fff9e4",true).setOrigin(0.5);
++      this.dashDial = this.add.container(dash.x,dash.y,[rim,this.dashText]);
++      this.chapterLabel = label(this,22,177,"",19,"#ffffff",true).setBackgroundColor("#172943").setPadding(8,4);
+       this.minimap = this.add.graphics();
+       this.mapLabel = label(this,532,0,"マップ",20,"#fff6e6",true);
+       this.mapBoss = this.add.circle(0,0,6,0xfa5464).setStrokeStyle(1,cream).setVisible(false);
+@@ -306,7 +311,7 @@ class UIScene extends Phaser.Scene {
+       this.add.rectangle(0,V,W,bandHeight,ink,0.88).setOrigin(0)
+     ]).setVisible(false);
+     this.introName = label(this,0,-22,"",intro.bannerFontSize,"#fff6e6",true)
+-      .setOrigin(0.5).setStroke("#513326",8);
++      .setOrigin(0.5).setStroke("#172943",8);
+     this.introSubtitle = label(this,0,27,"",intro.bannerSubFontSize,"#ffe3a6",true)
+       .setOrigin(0.5).setBackgroundColor("rgba(81,51,38,0.66)").setPadding(12,5);
+     const rule = this.add.graphics();
+@@ -403,7 +408,7 @@ class UIScene extends Phaser.Scene {
+   startBossIntro(world,id,time) {
+     const light = world.mode === "endless" && (world.endless?.[`${id}Cycle`] ?? 0) >= 2;
+     this.bossIntro = {id,startedAt:time,dismissed:false,light};
+-    this.introName.setText(DATA.enemies[id].name);
++    this.introName.setText(world[id]?.second ? "星釉の窯番" : DATA.enemies[id].name);
+     this.introSubtitle.setText(intro.subtitles?.[id] ?? "");
+     this.introBanner.setScale(light ? intro.endlessBannerScale : 1);
+   }
+@@ -425,6 +430,7 @@ class UIScene extends Phaser.Scene {
+         opacity = slide*fade;
+       }
+     }
++    this.introBanner.setRotation(-0.04*(1-slide));
+     this.introBanner.setVisible(opacity > 0).setAlpha(opacity);
+     this.introBands.setVisible(opacity > 0 && !state?.light).setAlpha(opacity);
+     const bandOffset = slide*V*intro.letterboxRatio;
+@@ -448,7 +454,7 @@ class UIScene extends Phaser.Scene {
+ 
+   eventBanner(words) {
+     return label(this,W/2,252,words,26,"#fff6e6",true).setOrigin(0.5)
+-      .setBackgroundColor("#775039").setPadding(15,8).setVisible(false);
++      .setBackgroundColor("#285369").setPadding(15,8).setVisible(false);
+   }
+ 
+   syncEventWarnings(world,warnings,rush) {
+@@ -477,7 +483,7 @@ class UIScene extends Phaser.Scene {
+     const midboss = world.midboss, stats = DATA.enemies.midboss;
+     const active = Boolean(midboss?.active);
+     const visible = active && !world.boss?.active && !H.bossEntering(world,midboss);
+-    this.midboss.setVisible(visible);
++    this.midboss.setText(midboss?.second ? "星釉の窯番" : stats.name).setVisible(visible);
+     this.midbossBar.clear().setVisible(visible);
+     if (!active) {
+       this.midbossTracked = null;
+@@ -515,13 +521,24 @@ class UIScene extends Phaser.Scene {
+     return false;
+   }
+ 
++  pick(id,branch = "A") {
++    if (this.excluding) {
++      if (H.redraw(this.gameplay.world,id)) this.excluding = false;
++      return;
++    }
++    this.gameplay.choose(id,branch);
++  }
++
+   upgradeKey(key,shift) {
+     if (this.gameplay.selftest) return false;
+     const {choices} = this.gameplay.world;
+     if (/^[123]$/.test(key)) {
+-      this.gameplay.choose(choices[Number(key)-1]);
++      this.pick(choices[Number(key)-1]);
+     } else if (key === "enter" || key === " ") {
+-      this.gameplay.choose(choices[this.selectedChoice ?? 0]);
++      if (!this.excluding) this.pick(choices[this.selectedChoice ?? 0]);
++    } else if (key === "b") {
++      const id = choices[this.selectedChoice ?? 0];
++      if (!this.excluding && id?.startsWith("evolve-")) this.pick(id,"B");
+     } else if (key === "tab" || key === "arrowup" || key === "arrowdown") {
+       const previous = this.selectedChoice ?? 0;
+       this.buttons.get(`choice-${previous}`)?.background.setStrokeStyle(2,0x694935,0.7);
+@@ -559,17 +576,37 @@ class UIScene extends Phaser.Scene {
+     if (phase === "title") {
+       this.scene.launch("TitleScene",{gameplay:this.gameplay});
+     } else if (phase === "upgrade" && !this.gameplay.selftest) {
++      this.excluding = false;
+       this.panel(640,1136);
+-      this.centered(117,`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
+-      this.centered(165,world.line,24);
++      const reroll = button(this,this.overlay,"reroll",202,1157,276,64,"再抽選 ×"+world.rerolls,() => {
++        H.redraw(world);
++      },{size:22});
++      const exclude = button(this,this.overlay,"exclude",518,1157,276,64,"除外 ×"+world.exclusions,() => {
++        if (!world.exclusions) return;
++        this.excluding = !this.excluding;
++        exclude.name.setText(this.excluding ? "除外をやめる" : "除外 ×"+world.exclusions);
++        prompt.setText(this.excluding ? "除外する札をタップ（極みを除く）" : world.line);
++      },{size:22});
++      if (!world.rerolls) reroll.group.setAlpha(0.45);
++      if (!world.exclusions) exclude.group.setAlpha(0.45);
++      this.centered(117,`レベルアップ！ Lv ${world.level}`,40,"#172943",true);
++      const prompt = this.centered(165,world.line,24);
+       const build = makeBuild(this,67,216,28);
+       this.overlay.add(build.root);
+       syncBuild(this,build,world);
+       let descriptionY = 271;
++      const descriptions = this.add.container(67,descriptionY);
++      this.overlay.add(descriptions);
++      const pairs = this.pairs(world);
++      if (pairs) {
++        const hint = label(this,0,0,pairs,17,"#185c66",true).setWordWrapWidth(580);
++        descriptions.add(hint);
++        descriptionY += hint.height+6;
++      }
+       for (const key of world.synergies) {
+         const {name,effect} = DATA.synergies[key];
+-        const description = label(this,67,descriptionY,`${name}: ${effect}`,18).setWordWrapWidth(586);
+-        this.overlay.add(description);
++        const description = label(this,0,descriptionY-271,`${name}: ${effect}`,18).setWordWrapWidth(586);
++        descriptions.add(description);
+         descriptionY += description.height+5;
+       }
+       const offers = world.choices.map(id => {
+@@ -583,6 +620,7 @@ class UIScene extends Phaser.Scene {
+             `${config.name} ${level ? `Lv ${level+1} に強化` : "を取得"}`,
+           rows:[],note:""
+         };
++        if (evolved) return {id,evolved,key,offer,height:184};
+         const rows = offer.rows.map(({label,now,next}) => {
+           const value = next == null || next === "" ? now :
+             now == null || now === "" || now === "—" ? next : `${now} → ${next}`;
+@@ -590,26 +628,41 @@ class UIScene extends Phaser.Scene {
+         });
+         const body = label(this,-205,0,rows.join("\n"),19).setLineSpacing(3).setWordWrapWidth(475);
+         const synergy = offer.note?.startsWith("シナジー発動:");
+-        const note = label(this,-205,0,offer.note ?? "",17,synergy ? "#ffe3a6" : "#513326",synergy)
++        const note = label(this,-205,0,offer.note ?? "",17,synergy ? "#ffe3a6" : "#172943",synergy)
+           .setWordWrapWidth(475);
+         if (synergy) note.setBackgroundColor("#62462d").setPadding(4,2);
+         const height = Math.max(126,60+body.height+(offer.note ? note.height+8 : 0));
+         return {id,evolved,kiwami,key,offer,body,note,height};
+       });
+       const total = offers.reduce((sum,{height}) => sum+height+14,0)-14;
+-      let top = Math.max(descriptionY+8,1180-total);
++      let top = 1105-total;
++      descriptions.setScale(Math.min(1,(top-279)/Math.max(1,descriptionY-271)));
+       offers.forEach(({id,evolved,kiwami,key,offer,body,note,height},i) => {
++        if (evolved) {
++          for (const branch of ["A","B"]) {
++            const alt = branch === "B";
++            const info = H.describeOffer(world,id,branch);
++            const card = button(this,this.overlay,"choice-"+i+(alt ? "-b" : ""),alt ? 511 : 209,
++              top+height/2,288,height,branch+"  "+info.title,() => this.pick(id,branch),
++              {size:18,color:alt ? 0xa7e2db : 0xffdf99});
++            card.name.setY(-66);
++            if (card.name.width > 266) card.name.setScale(266/card.name.width);
++            const effects = info.rows.map(row => row.label+" "+row.next);
++            if (info.note) effects.unshift("★ "+info.note.split("—")[0]);
++            const summary = label(this,0,15,effects.join("\n"),17,"#172943").setOrigin(0.5).setAlign("center");
++            summary.setScale(Math.min(1,264/summary.width,116/summary.height));
++            card.group.add(summary);
++          }
++          top += height+14;
++          return;
++        }
+         const choice = button(this,this.overlay,`choice-${i}`,360,top+height/2,590,height,offer.title,
+-          () => this.gameplay.choose(id),{size:24});
++          () => this.pick(id),{size:24});
+         const y = -height/2;
+         choice.name.setOrigin(0,0).setPosition(-205,y+10).setWordWrapWidth(evolved ? 394 : 475);
+         body.setY(y+47);
+         note.setY(height/2-note.height-9);
+         choice.group.add([this.add.image(-251,y+37,`icon-${kiwami ? "kiwami" : key}`).setDisplaySize(54,54),body,note]);
+-        if (evolved) {
+-          choice.group.add(label(this,244,y+24,"進化",18,"#513326",true).setBackgroundColor("#ffdf88")
+-            .setPadding(11,5).setOrigin(0.5));
+-        }
+         top += height+14;
+       });
+     } else if (phase === "build-details") {
+@@ -619,7 +672,7 @@ class UIScene extends Phaser.Scene {
+       this.panel(645,594);
+       const endless = world.mode === "endless";
+       this.centered(417,endless ? "エンドレス 結果" : phase === "clear" ? "工房防衛クリア！" :
+-        "ゲームオーバー",43,"#513326",true);
++        "ゲームオーバー",43,"#172943",true);
+       const rank = endless ? (world.endlessPassed300 ? `${DATA.difficulty.duration}秒突破！` : "次はもっと遠くへ！")
+         : world.bossDefeated ? "工房防衛成功！" : phase === "clear" ? "守りきった！" : "次は守る！";
+       this.rank = this.centered(483,rank,38,"#a53e50",true)
+@@ -640,10 +693,20 @@ class UIScene extends Phaser.Scene {
+     }
+   }
+ 
++  pairs(world) {
++    return Object.entries(DATA.synergies).filter(([,p]) =>
++      world.enabled.has(p.weapon) || world.passives.has(p.passive) || world.choices.includes(p.weapon) || world.choices.includes(p.passive)
++    ).map(([key,p]) => (world.synergies.has(key) ? "★" : "◇")+
++      DATA.weapons[p.weapon].name+"進化 × "+DATA.passives[p.passive].name+
++      " "+(world.passives.get(p.passive) ?? 0)+"/"+p.level+" → "+p.name).join("\n");
++  }
++
+   showBuildDetails(world) {
+     const stats = H.effectiveStats(world);
+-    this.panel(640,830);
+-    this.centered(282,"ビルド詳細",38,"#513326",true);
++    this.panel(640,1060);
++    const hint = this.centered(192,this.pairs(world),18,"#185c66",true);
++    if (hint.height > 120) hint.setScale(120/hint.height);
++    this.centered(282,"ビルド詳細",38,"#172943",true);
+     const number = H.displayNumber;
+     const percent = value => `${number(value)}%`;
+     const values = [
+@@ -662,13 +725,13 @@ class UIScene extends Phaser.Scene {
+       const x = 64+i%2*303, y = 326+Math.floor(i/2)*53;
+       this.overlay.add([
+         this.add.rectangle(x+145,y+20,290,45,0xf3e3cb),
+-        label(this,x+10,y,name,19,"#513326",true),
++        label(this,x+10,y,name,19,"#172943",true),
+         label(this,x+278,y+1,String(value),19).setOrigin(1,0)
+       ]);
+     });
+-    this.overlay.add(label(this,64,553,"武器",24,"#513326",true));
++    this.overlay.add(label(this,64,553,"武器",24,"#172943",true));
+     for (const [i,{id,level,evolved,damage,dps}] of stats.weapons.entries()) {
+-      const name = (evolved ? DATA.evolutions[id] : DATA.weapons[id]).name;
++      const name = (evolved ? H.evolutionFor(world,id) : DATA.weapons[id]).name;
+       const y = 596+i*43;
+       this.overlay.add([
+         label(this,64,y,`${name} Lv${level}`,21),
+@@ -682,6 +745,11 @@ class UIScene extends Phaser.Scene {
+ 
+   map(world,time) {
+     const overview = this.gameplay.renderWorld.overview;
++    const playing = world.phase === "playing" && !this.gameplay.buildDetails;
++    const wait = world.dash.ready-world.time;
++    this.dashDial.setVisible(playing && !this.demoPanel?.expanded).setAlpha(wait > 0 ? 0.58 : 1);
++    this.dashText.setText(wait > 0 ? wait.toFixed(1) : "ダッシュ");
++    this.chapterLabel.setVisible(playing && !this.gameplay.demo && !this.warning.visible && !this.midbossWarning.visible).setText(DATA.campaign.stages[world.stage]+"  ·  "+DATA.campaign.phases[world.chapter]);
+     const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded && !overview ? 469 : 933, size = 148;
+     this.mapBackground.setVisible(!overview);
+     this.mapField.setVisible(!overview);
+@@ -802,7 +870,7 @@ class UIScene extends Phaser.Scene {
+       const progress = age/P.cutin.life;
+       const slide = Math.min(1,progress*5,(1-progress)*5);
+       const ease = Phaser.Math.Easing.Cubic.Out(slide);
+-      this.cutin.setX(W-W*P.cutin.widthRatio*ease).setAlpha(ease);
++      this.cutin.setX(W-W*P.cutin.widthRatio*ease).setAlpha(ease).setRotation(-0.06*ease).setScale(0.88+0.12*ease);
+       this.cutinImage.setTint(paper.cutinTint);
+     }
+     if (world.mode === "endless" && world.endlessPassed300 && !this.passed300) {
+@@ -886,7 +954,7 @@ class UIScene extends Phaser.Scene {
+     for (const [id,state] of world.enabled) {
+       if (!state.evolved || this.evolutionsSeen.has(id)) continue;
+       this.evolutionsSeen.add(id);
+-      evolution.queue.push(`${DATA.evolutions[id].name} 進化！`);
++      evolution.queue.push(`${H.evolutionFor(world,id).name} 進化！`);
+     }
+     for (const id of world.synergies) {
+       if (this.synergiesSeen.has(id)) continue;
+@@ -974,7 +1042,7 @@ class UIScene extends Phaser.Scene {
+     this.remaining = remaining;
+     this.clockPop = Math.max(0,(this.clockPop ?? 0)-elapsed);
+     this.clock.setText(clock)
+-      .setColor(urgent ? "#a53e50" : "#3a2f2a")
++      .setColor(urgent ? "#a53e50" : "#172943")
+       .setScale(urgent ? 1+P.popScale*Math.sin(Math.PI*this.clockPop/P.popLife) : 1);
+     if (this.hpWorld !== world) {
+       this.displayHp = visual.displayHp;
+@@ -1040,7 +1108,7 @@ class UIScene extends Phaser.Scene {
+     this.syncMidbossBar(world);
+     this.warning.setVisible(status.warning);
+     this.rush.setVisible(status.rush);
+-    this.boss.setVisible(status.boss);
++    this.boss.setText(world.boss?.enraged ? "大焦げゴーレム王・紅蓮" : DATA.enemies.boss.name).setVisible(status.boss);
+     this.bossBar.clear().setVisible(status.boss);
+     const boss = world.boss, bossData = DATA.enemies.boss;
+     const dashWarning = world.phase === "playing" && status.boss &&
+diff --git a/js/scenes/WorkshopLight.js b/js/scenes/WorkshopLight.js
+index bbd352e..2346f6d 100644
+--- a/js/scenes/WorkshopLight.js
++++ b/js/scenes/WorkshopLight.js
+@@ -112,7 +112,7 @@ class WorkshopLight {
+       .setDepth(-6.5).setTint(color).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+     const wick = this.scene.add.image(x,y,"workshop-light").setDisplaySize(width*light.wickScale,width*light.wickScale)
+       .setDepth(-4.5).setTint(color).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+-    this.sources.push({pool,wick});
++    this.sources.push({pool,wick,color});
+   }
+ 
+   addShadow(x,y,w,h) {
+@@ -147,11 +147,14 @@ class WorkshopLight {
+     this.grade.cameraCue = quality === 0 ? cameraCue : 0;
+     const night = H.clamp((light.phases[0].exposure-state.exposure)/
+       (light.phases[0].exposure-light.phases.at(-1).exposure),0,1);
+-    for (const [index,{pool,wick}] of this.sources.entries()) {
++    for (const [index,{pool,wick,color}] of this.sources.entries()) {
++      const tint = world.stage === 2 ? 0x829aff : world.stage === 1 ? 0xff893e : color;
++      pool.setTint(tint);
++      wick.setTint(tint);
+       pool.setVisible(true);
+       wick.setVisible(quality === 0);
+       const flicker = Math.sin(world.time*light.flickerRate+index)*light.flicker;
+-      const brightness = Phaser.Math.Linear(light.alphaMin,light.alphaMax,night)+flicker;
++      const brightness = Phaser.Math.Linear(light.alphaMin,light.alphaMax,night)+flicker+(world.heat ? 0.12 : 0);
+       pool.setAlpha(H.clamp(brightness,light.alphaMin,light.alphaMax));
+       wick.setAlpha(light.alphaMin+flicker);
+     }
+diff --git a/js/scenes/WorldView.js b/js/scenes/WorldView.js
+index 830abea..b134edd 100644
+--- a/js/scenes/WorldView.js
++++ b/js/scenes/WorldView.js
+@@ -275,7 +275,10 @@ class WorldView {
+     this.buildWeapons = [];
+     this.g = scene.add.graphics().setDepth(1);
+     this.glints = scene.add.graphics().setDepth(6.1);
+-    this.warnings = scene.add.graphics().setDepth(9.5);
++    this.air = scene.add.graphics().setDepth(-8.8);
++    this.screenLight = scene.add.rectangle(360,640,720,1280,0xffefc6,0)
++      .setScrollFactor(0).setDepth(13);
++    this.warnings = scene.add.graphics().setDepth(16);
+     this.midbossGlow = scene.add.graphics().setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
+     this.over = scene.add.graphics().setDepth(9);
+     this.bombFlash = scene.add.graphics().setDepth(12).setScrollFactor(0);
+@@ -527,7 +530,7 @@ class WorldView {
+         view.warning.setVisible(warning).setAlpha(warning ? pulse : 0);
+         view.wave.setVisible(erupting && !world.visual.reduced);
+         const radius = DATA.field.kilnGimmick.radius;
+-        if (warning) ring(this.warnings,image.x,image.y,radius,0xe44235,pulse,4);
++        if (warning) this.dangerRing(image.x,image.y,radius);
+         if (erupting) {
+           const scale = 0.38+0.87*progress;
+           view.wave.setAlpha(1-progress).setScale(scale);
+@@ -684,6 +687,46 @@ class WorldView {
+     return variants[variant];
+   }
+ 
++  stageLight(world) {
++    const {stage,time,heat,view} = world;
++    const {x,y,width,height} = this.overview || !view
++      ? {x:0,y:0,width:world.width,height:world.height} : view;
++    const air = this.air.clear();
++    const color = [0x40b9ae,0xff893e,0x334bb0][stage];
++    air.fillStyle(color,[0.15,0.22,0.39][stage]).fillRect(0,0,world.width,world.height);
++    if (heat) {
++      const t = 1-clamp((heat.at-time)/DATA.campaign.heat.warning,0,1);
++      air.fillStyle(0xff5e25,0.25+t*0.4).fillCircle(heat.x,heat.y,DATA.campaign.heat.radius);
++      air.fillStyle(0xfff4c7,0.65).fillCircle(heat.x,heat.y,DATA.campaign.heat.radius*t);
++    }
++    if (world.visual.reduced || this.qualityLevel > 1 || this.densityLod) return;
++    for (let i=0;i<18;i++) {
++      const u = (i*0.618+time*0.034)%1, v = i*0.423%1;
++      if (stage === 2) {
++        const period = DATA.campaign.flow.period;
++        const travel = period-Math.abs(time%(period*2)-period);
++        const px = x+(i*119+travel*DATA.campaign.flow.x)%width, py = y+height*v;
++        air.lineStyle(2,0xc1dcff,0.6).lineBetween(px-31*world.flow,py,px,py);
++        air.fillStyle(0xfffcdf,0.9).fillCircle(px,py,3);
++      } else if (stage === 1) {
++        air.fillStyle(0xffeb99,1-u).fillCircle(x+width*v+9*Math.sin(i+time*3),y+height*(1-u),3);
++      } else {
++        const px = x+u*width, py = y+height*v+8*Math.sin(i+time);
++        air.lineStyle(2,0xffffff,0.45).lineBetween(px,py,px+24,py-4);
++      }
++    }
++  }
++
++  dangerRing(x,y,radius) {
++    this.warnings.lineStyle(8,0xffffff).strokeCircle(x,y,radius)
++      .lineStyle(4,0xe33827).strokeCircle(x,y,radius);
++  }
++
++  dangerLine(x,y,px,py) {
++    this.warnings.lineStyle(7,0xffffff).lineBetween(x,y,px,py)
++      .lineStyle(3,0xe33827).lineBetween(x,y,px,py);
++  }
++
+   enemy(image,enemy) {
+     const world = this.world, g = this.g;
+     const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
+@@ -691,9 +734,21 @@ class WorldView {
+     if (enemy.type === "spitter" && !enemy.dummy && enemy.fireTimer <= 0.3) {
+       const {x:px,y:py} = world.player;
+       if (Math.hypot(px-enemy.x,py-enemy.y) <= data.fireRange) {
+-        this.warnings.lineStyle(2,0xb54e38,0.55).lineBetween(enemy.x,enemy.y,px,py);
++        this.dangerLine(enemy.x,enemy.y,px,py);
+       }
+     }
++    if (enemy.charge?.phase === "windup" || (enemy.type === "boss" &&
++        world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart)) {
++      const angle = Math.atan2(world.player.y-enemy.y,world.player.x-enemy.x);
++      const reach = data.dashSpeed*data.dashLife;
++      this.dangerLine(enemy.x,enemy.y,enemy.x+Math.cos(angle)*reach,enemy.y+Math.sin(angle)*reach);
++      this.dangerRing(enemy.x,enemy.y,enemy.radius);
++    }
++    if (enemy.burstWarnUntil > world.time) this.dangerRing(enemy.x,enemy.y,enemy.radius+16);
++    if (enemy.support) {
++      ring(g,enemy.x,enemy.y,DATA.campaign.aura.radius,0x46efda,0.6,3);
++      ring(g,enemy.x,enemy.y,enemy.radius+6,0x46efda,1,5);
++    }
+     if (this.offscreen(enemy.x,enemy.y,art.cullRadius)) {
+       image.setVisible(false);
+       return;
+@@ -758,6 +813,9 @@ class WorldView {
+     }
+     const size = art.size*(enemy.elite ? DATA.events.elite.scale : 1);
+     display(image,key,x,y,size,1,angle,scale,scale,frame);
++    if (enemy.second || enemy.enraged) {
++      ring(g,x,y,enemy.radius+9,enemy.second ? 0x78e1ff : 0xff5634,0.85,5);
++    }
+     if (this.whiteout && !flash) {
+       const frost = this.enemyTexture(pose,1);
+       if (frost !== "__MISSING") {
+@@ -781,7 +839,7 @@ class WorldView {
+     const art = enemyArt[item.type];
+     const pose = art.pose ?? (this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type]);
+     display(image,this.enemyTexture(pose,item.elite ? 2 : art.tint ? 3 : 0),item.x,item.y,
+-      art.size*(item.elite ? DATA.events.elite.scale : 1),fade,0,1+0.28*squash,1-0.55*squash);
++      art.size*(item.elite ? DATA.events.elite.scale : 1),fade,progress*0.28,1+0.34*squash,1-0.65*squash);
+   }
+ 
+   burst(image,item,index) {
+@@ -1360,7 +1418,9 @@ class WorldView {
+   render(world,paletteOverride) {
+     this.updateQuality(performance.now());
+     this.world = world;
++    this.stageLight(world);
+     this.warnings.clear();
++    if (world.heat) this.dangerRing(world.heat.x,world.heat.y,DATA.campaign.heat.radius);
+     this.glints.clear();
+     this.syncField(world);
+     this.densityLod = this.densityLod
+@@ -1401,11 +1461,17 @@ class WorldView {
+     }
+     this.target.setPosition(x,y);
+     this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
+-    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
++    const arrival = world.boss && this.boss !== world.boss;
++    const rage = world.boss?.enraged && !this.raging;
++    this.raging = world.boss?.enraged;
+     const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
+-    if (bossFlash) this.camera.flash(350,255,239,183,true);
++    if (arrival || rage || bossFlash || world.level > this.level) {
++      this.lightStart = this.scene.time.now;
++      this.screenLight.setFillStyle(rage ? 0xff6438 : arrival ? 0x172943 : 0xffefc6);
++    }
++    this.screenLight.setAlpha(visual.reduced ? 0 : 0.42*clamp(1-(this.scene.time.now-(this.lightStart ?? -Infinity))/350,0,1));
+     if (world.level > this.level && !visual.reduced) {
+-      if (!bossFlash && !this.camera.hasPostPipeline) this.camera.flash(280,255,243,194,true);
++
+       this.emitParticles(this.particles,32,x,y-18);
+     }
+     if (world.shakeEnabled !== false && !visual.reduced &&
+@@ -1476,7 +1542,7 @@ class WorldView {
+     const pose = walk?.key ?? (attackPose ? "player-pose2" : "player");
+     const frame = walk ? animationFrame(walk,this.playerWalkTime) : undefined;
+     const {time,movingPlayer} = world;
+-    const bob = this.motion && movingPlayer ? anim.playerBobPx*Math.sin(this.playerWalkTime*anim.playerBobHz*tau) : 0;
++    const bob = this.motion && movingPlayer ? anim.playerBobPx*(1-Math.cos(this.playerWalkTime*anim.playerBobHz*tau)) : 0;
+     const {hairSway,hurtSquash,blinkInterval} = anim;
+     const tilt = this.motion ? clamp(visual.tilt/P.dashTilt,-1,1)*anim.playerTiltMax : 0;
+     const sway = this.motion && this.qualityLevel === 0
+@@ -1497,7 +1563,16 @@ class WorldView {
+     const blinkHz = invulnBlink.hz ?? 12;
+     const alpha = time < player.invulnerableUntil && Math.floor(time*blinkHz*2)%2
+       ? invulnBlink.minAlpha ?? invulnBlink.alphaMin ?? 0.35 : 1;
+-    display(this.player,this.texture(pose),x,y-this.playerLift,56,alpha,this.playerLean,
++    const thrust = this.motion && attacking ? Math.sin(Math.PI*attackAge/P.poseInterval) : 0;
++    if (time < world.dash.end) {
++      const {x:dx,y:dy} = world.dash;
++      for (const d of [-13,0,13]) {
++        const sx = x-d*dy, sy = y+d*dx;
++        over.lineStyle(d ? 3 : 6,d ? 0x172943 : 0xfaffeb,0.86)
++          .lineBetween(sx-dx*77,sy-dy*77,sx-dx*20,sy-dy*20);
++      }
++    }
++    display(this.player,this.texture(pose),x+Math.cos(player.angle)*thrust*4,y-this.playerLift+hit*5,56,alpha,this.playerLean,
+       1+0.12*hit,1+(hurtSquash.scaleY-1)*hit-0.07*blink*(1-hit),frame);
+     over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+tilt)*29,
+       y-this.playerLift+Math.sin(player.angle+tilt)*29,3);
+diff --git a/js/simulation.js b/js/simulation.js
+index dfaed67..7ef6ea6 100644
+--- a/js/simulation.js
++++ b/js/simulation.js
+@@ -26,6 +26,13 @@ class Pool {
+   }
+ }
+ 
++const campaign = DATA.campaign;
++const branches = Object.fromEntries(Object.entries(campaign.branches).map(([id,change]) =>
++  [id,{...DATA.evolutions[id],...change}]));
++const evolutionFor = (world,id) => world.enabled?.get(id)?.branch === "B" ? branches[id] : DATA.evolutions[id];
++const secondStats = {...DATA.enemies.midboss,burstCount:14,burstEvery:5};
++const kingStats = {...DATA.enemies.midboss,burstCount:16,burstEvery:4};
++const chapterAt = t => t >= campaign.at[3] ? 3 : t >= campaign.at[2] ? 2 : Number(t >= campaign.at[1]);
+ const presentation = DATA.presentation;
+ const juice = DATA.juice;
+ const effectPools = ["dissolves","trails","notes"];
+@@ -99,7 +106,7 @@ function recalculatePlayer(world) {
+ }
+ 
+ function damageMultiplier(world) {
+-  return (world.mods.mightMul ?? 1)*(1+passiveBonus(world,"might"))*kiwamiMultiplier(world,"might")*
++  return campaign.power[world.chapter]*(world.mods.mightMul ?? 1)*(1+passiveBonus(world,"might"))*kiwamiMultiplier(world,"might")*
+     (1+resonanceBonus(world));
+ }
+ 
+@@ -113,6 +120,11 @@ function createWorld(width, height, random = Math.random, options = {}) {
+     ...options.mods};
+   const hp = DATA.player.hp+mods.hpAdd;
+   return {
++    rerolls:campaign.rerolls,exclusions:campaign.exclusions,excluded:new Set(),
++    choices:[],choiceVersion:0,upgradeCandidates:[],
++    weaponStates:Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}])),
++    stage:options.stage ?? 0,chapter:0,firstAt:null,secondAt:null,supports:new Set(),
++    dash:{ready:0,end:0,queued:false},heat:null,nextHeat:campaign.heat.first,flow:1,
+     field:createField(width,height),
+     mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
+     passives:new Map(), kiwami:new Map(), kiwamiCursor:0, resonanceSteps:0,
+@@ -172,6 +184,7 @@ function addEnemy(world, type, x, y, options) {
+   const maxHp = isBoss(type) ? hp*(options?.hpScale ?? 1) :
+     hp*scaleAt(world.time)*(elite ? stats.hpMultiplier : 1);
+   const angle = Math.atan2(world.player.y-y,world.player.x-x);
++  enemy.second = enemy.enraged = enemy.support = false;
+   enemy.type = type;
+   enemy.index = index;
+   enemy.order = ++world.enemyOrder;
+@@ -340,7 +353,7 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
+       const x = clamp(enemy.x,0,world.width), y = clamp(enemy.y,0,world.height);
+       if (!addBomb(world,x,y)) addHeal(world,x,y);
+     } else if (enemy.type === "midboss") {
+-      world.midboss = null;
++      if (world.midboss === enemy) world.midboss = world.enemies.items.find(e => e !== enemy && e.active && e.type === "midboss") ?? null;
+       world.midbossDefeated = true;
+     }
+   } else {
+@@ -638,6 +651,7 @@ const attacks = {
+     if (!wave) return;
+     wave.x = x;
+     wave.y = y;
++    wave.evolution = evolution;
+     wave.at = world.time+evolution.secondDelay;
+     wave.damage = secondPulseDamage(damage,evolution);
+   },
+@@ -729,7 +743,7 @@ function fire(world, id, level, evolved = false) {
+   if (id === "senbei" || id === "marimba" || id === "laser") {
+     world.fireFlash = DATA.feel.fireFlash;
+   }
+-  const evolution = evolved ? DATA.evolutions[id] : undefined;
++  const evolution = evolved ? evolutionFor(world,id) : undefined;
+   if (evolution) {
+     for (const shot of world.shots.items) {
+       if (shot.active && shot.kind === id && !shot.evolution && !shot.ultCast) world.shots.release(shot);
+@@ -1466,6 +1480,41 @@ function fireDueWeapon(state, id) {
+   state.next += DATA.weapons[id].interval ?? Infinity;
+ }
+ 
++function stageEvent(world) {
++  if (world.stage === 1) {
++    const {x,y} = world.player;
++    world.heat = {x,y,at:world.time+campaign.heat.warning};
++    world.nextHeat = world.time+campaign.heat.every;
++    world.soundEvents.add("warn");
++  } else attractDust(world);
++}
++
++function updateStage(world) {
++  const chapter = chapterAt(world.time);
++  if (chapter === 1 && world.chapter === 0) stageEvent(world);
++  world.chapter = chapter;
++  if (world.stage === 1) {
++    if (world.time >= world.nextHeat) stageEvent(world);
++    const h = world.heat;
++    if (h && world.time >= h.at) {
++      world.heat = null;
++      if (Math.hypot(h.x-world.player.x,h.y-world.player.y) <= campaign.heat.radius)
++        hurtPlayer(world,campaign.heat.damage,false,true);
++    }
++  }
++  world.flow = Math.floor(world.time/campaign.flow.period)%2 ? -1 : 1;
++}
++
++function spawnSecond(world) {
++  if (world.secondAt !== null) return false;
++  const enemy = spawnMidboss(world,{cycle:true,second:true,hpScale:1.3});
++  if (!enemy) return false;
++  enemy.second = true;
++  enemy.nextBurst = enemy.entryEnd+secondStats.burstEvery;
++  world.secondAt = world.time;
++  return enemy;
++}
++
+ function simulate(world, dt, move, enabled) {
+   if (world.game && world.phase !== "playing") return;
+   updateEffects(world,dt);
+@@ -1486,10 +1535,11 @@ function simulate(world, dt, move, enabled) {
+     if (world.time >= DATA.events.elite.start && world.eliteSpawnedAt === null) spawnElite(world);
+     if (world.time >= DATA.enemies.boss.unlock && world.bossSpawnedAt === null) spawnBoss(world);
+     if (world.time >= DATA.enemies.midboss.unlock && world.midbossSpawnedAt === null) spawnMidboss(world);
++    if (world.time >= campaign.second && world.time < DATA.difficulty.duration && world.secondAt === null) spawnSecond(world);
+     scheduleWaves(world);
+     if (world.time >= world.nextSpawn && spawnEnemy(world)) {
+       const intervalAt = world.mode === "endless" ? endlessSpawnIntervalAt : spawnIntervalAt;
+-      world.nextSpawn = world.time+intervalAt(world.time);
++      world.nextSpawn = world.time+intervalAt(world.time)/campaign.frequency[chapterAt(world.time)];
+     }
+   }
+   for (const warning of world.crowWarnings.items) {
+@@ -1504,10 +1554,19 @@ function simulate(world, dt, move, enabled) {
+     }
+   }
+   const player = world.player;
++  const {dash} = world, config = campaign.dash;
++  if (dash.queued && world.time >= dash.ready) {
++    const angle = move.x || move.y ? Math.atan2(move.y,move.x) : player.angle;
++    Object.assign(dash,{x:Math.cos(angle),y:Math.sin(angle),end:world.time+config.life,ready:world.time+config.cooldown});
++    player.invulnerableUntil = Math.max(player.invulnerableUntil,world.time+config.guard);
++  }
++  dash.queued = false;
++  const dashing = world.time < dash.end;
++  if (dashing) move = dash;
+   const length = Math.hypot(move.x,move.y);
+   world.movingPlayer = length > 0;
+   const radius = DATA.simulation.playerRadius;
+-  const speed = player.speed ?? DATA.player.speed;
++  const speed = dashing ? config.speed : player.speed ?? DATA.player.speed;
+   if (length) {
+     player.angle = Math.atan2(move.y,move.x);
+     // Endless speed upgrades can eventually move farther than a crate in one tick.
+@@ -1534,6 +1593,12 @@ function simulate(world, dt, move, enabled) {
+     }
+   }
+   if (world.time-visual.lastKill > presentation.comboWindow) visual.combo = 0;
++  updateStage(world);
++  if (world.phase === "defeat") return;
++  // Demo cleanup may release pooled enemies without going through strike.
++  for (const source of world.supports) {
++    if (!source.active || !source.support) world.supports.delete(source);
++  }
+   updateRush(world);
+   if (world.linesWavesLeft && world.time >= world.linesNextWave) spawnLineWave(world);
+   const whiteout = world.ult.casts.some(cast => cast.weapon === "sugar");
+@@ -1544,6 +1609,15 @@ function simulate(world, dt, move, enabled) {
+     const distance = Math.hypot(dx,dy);
+     const type = DATA.enemies[enemy.type];
+     let speed = !enemy.dummy || (world.moving && distance > enemy.radius + radius) ? type.speed : 0;
++    if (!enemy.dummy && !isBoss(enemy.type)) {
++      speed *= campaign.speed[world.chapter];
++      for (const source of world.supports) {
++        if (source !== enemy && (enemy.x-source.x)**2+(enemy.y-source.y)**2 <= campaign.aura.radius**2) {
++          speed *= campaign.aura.speed;
++          break;
++        }
++      }
++    }
+     if (world.time < enemy.slowUntil) speed *= DATA.evolutions.sugar.slowScale;
+     let directionX = distance ? dx/distance : 0;
+     let directionY = distance ? dy/distance : 0;
+@@ -1569,8 +1643,13 @@ function simulate(world, dt, move, enabled) {
+         continue;
+       }
+       if (enemy.type === "midboss") {
+-        updateMidbossBurst(world,enemy,type);
++        updateMidbossBurst(world,enemy,enemy.second ? secondStats : type);
+       } else {
++        if (!enemy.enraged && enemy.hp <= enemy.maxHp/2) {
++          enemy.enraged = true;
++          enemy.nextBurst = world.time;
++        }
++        if (enemy.enraged) updateMidbossBurst(world,enemy,kingStats);
+         if (world.time >= enemy.nextSummon) {
+           summonMinions(world,enemy);
+           enemy.nextSummon += type.summonEvery;
+@@ -1730,7 +1809,7 @@ function simulate(world, dt, move, enabled) {
+     ? clamp(1-(laser.next-world.time)/presentation.laserCharge,0,1) : 0;
+   for (const wave of world.secondWaves.items) {
+     if (!wave.active || world.time+1e-9 < wave.at) continue;
+-    const evolution = DATA.evolutions.vacuum;
++    const evolution = wave.evolution ?? DATA.evolutions.vacuum;
+     drumWave(world,wave.x,wave.y,wave.damage,evolution.range,evolution);
+     world.secondWaves.release(wave);
+   }
+@@ -1902,11 +1981,11 @@ function createGame(width, height, random, lineCounts, options) {
+   const world = createWorld(width,height,random,options);
+   Object.assign(world, {
+     game:true, phase:"title", ticks:0, kills:0, level:1, nextSpawn:0,
+-    enabled:new Map(), choices:[], choiceVersion:0, upgradeCandidates:[], lineCounts:lineCounts ?? {}
++    enabled:new Map(), lineCounts:lineCounts ?? {}
+   });
+-  world.weaponStates = Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}]));
+-  world.weaponStates.senbei.level = 1;
+-  world.enabled.set("senbei",world.weaponStates.senbei);
++  const first = weaponIds.includes(options?.starter) ? options.starter : "senbei";
++  world.weaponStates[first].level = 1;
++  world.enabled.set(first,world.weaponStates[first]);
+   world.draftPending = world.mods.startLevel;
+   if (world.draftPending > 0) offerUpgrade(world);
+   return world;
+@@ -1916,7 +1995,8 @@ function hasSpawnRoom(world) {
+   let reserved = 0;
+   if (world.game) {
+     const endless = world.mode === "endless";
+-    reserved = Number(world.eliteSpawnedAt === null)+
++    reserved = Number(world.secondAt === null && world.time < campaign.second)+
++      Number(world.eliteSpawnedAt === null)+
+       Number(endless ? !world.boss : world.bossSpawnedAt === null)+
+       Number(endless ? !world.midboss : world.midbossSpawnedAt === null);
+   }
+@@ -1967,7 +2047,14 @@ function spawnEnemy(world, type) {
+ }
+ 
+ function enterFromEdge(world, type, x, y, angle) {
+-  if (type !== "crow") return addEnemy(world,type,x,y);
++  if (type !== "crow") {
++    const enemy = addEnemy(world,type,x,y);
++    if (enemy && type === "golem" && world.time >= campaign.at[1] && enemy.order%2 === 0) {
++      enemy.support = true;
++      world.supports.add(enemy);
++    }
++    return enemy;
++  }
+   const warning = world.crowWarnings.take();
+   if (!warning) return false;
+   warning.x = x;
+@@ -2008,7 +2095,7 @@ function spawnBoss(world, options) {
+ }
+ 
+ function spawnMidboss(world, options) {
+-  if (world.midboss || (!options?.cycle && world.midbossSpawnedAt !== null) || world.player.hp <= 0) return false;
++  if ((world.midboss && !options?.second) || (!options?.cycle && world.midbossSpawnedAt !== null) || world.player.hp <= 0) return false;
+   const stats = DATA.enemies.midboss, view = world.view;
+   const top = view?.y ?? 0;
+   const x = view ? view.x+view.width/2 : world.width/2;
+@@ -2019,6 +2106,7 @@ function spawnMidboss(world, options) {
+   enemy.entryEnd = world.time+stats.entry;
+   enemy.nextBurst = enemy.entryEnd+stats.burstEvery;
+   world.midboss = enemy;
++  if (!options?.cycle) world.firstAt = world.time;
+   world.midbossSpawnedAt = world.time;
+   speak(world,"midboss");
+   return enemy;
+@@ -2259,6 +2347,10 @@ function collectDust(world, dt) {
+   const {dustSpeed,attractedSpeed,pickupRadius} = DATA.simulation;
+   for (const dust of world.dust.items) {
+     if (!dust.active) continue;
++    if (world.stage === 2 && !dust.attracted) {
++      dust.x = clamp(dust.x+campaign.flow.x*world.flow*dt,0,world.width);
++      dust.y += clamp(player.y-dust.y,-campaign.flow.y*dt,campaign.flow.y*dt);
++    }
+     const dx = player.x-dust.x, dy = player.y-dust.y;
+     const distance = Math.hypot(dx,dy);
+     if (!dust.attracted && distance > player.magnet) continue;
+@@ -2292,24 +2384,38 @@ function checkLevel(world) {
+   offerUpgrade(world);
+ }
+ 
+-function offerUpgrade(world) {
+-  world.level++;
++function redraw(world,id) {
++  if (world.phase !== "upgrade") return false;
++  if (id != null) {
++    if (!world.exclusions || !world.choices.includes(id) || id.startsWith("kiwami-")) return false;
++    world.exclusions--;
++    world.excluded.add(id);
++  } else {
++    if (!world.rerolls) return false;
++    world.rerolls--;
++  }
++  offerUpgrade(world,true);
++  return true;
++}
++
++function offerUpgrade(world,refresh = false) {
++  if (!refresh) world.level++;
+   const candidates = world.upgradeCandidates;
+   candidates.length = 0;
+   for (const id of weaponIds) {
+     const state = world.enabled.get(id);
+-    if (state?.evolved || state?.level >= DATA.maxLevel) continue;
++    if (world.excluded.has(id) || state?.evolved || state?.level >= DATA.maxLevel) continue;
+     const weight = DATA.growth.focusWeights[state?.level] ?? 1;
+     for (let i = 0; i < weight; i++) candidates.push(id);
+   }
+   const evolutionStart = candidates.length;
+   for (let i = 0; i < weaponIds.length; i++) {
+-    if (canEvolve(world.enabled.get(weaponIds[i]))) candidates.push(evolutionChoices[i]);
++    if (!world.excluded.has(evolutionChoices[i]) && canEvolve(world.enabled.get(weaponIds[i]))) candidates.push(evolutionChoices[i]);
+   }
+   const evolutionCount = candidates.length-evolutionStart;
+   for (const id of passiveIds) {
+     const level = world.passives.get(id) ?? 0;
+-    if (level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
++    if (world.excluded.has(id) || level >= DATA.passives[id].max || (!level && world.passives.size >= DATA.passives.slots)) continue;
+     for (let i = 0; i < DATA.passives.offerWeight; i++) candidates.push(id);
+   }
+   const reservedKiwami = Number(world.mode === "endless" && world.level >= 20);
+@@ -2332,6 +2438,7 @@ function offerUpgrade(world) {
+     world.choices.push(`kiwami-${kiwamiIds[world.kiwamiCursor]}`);
+     world.kiwamiCursor = (world.kiwamiCursor+1)%kiwamiIds.length;
+   }
++  if (refresh) return;
+   const visual = world.visual;
+   visual.happy = presentation.faceHappy;
+   visual.levelFlash = presentation.levelLife;
+@@ -2351,11 +2458,12 @@ function offerUpgrade(world) {
+   setPhase(world,"upgrade");
+ }
+ 
+-function chooseUpgrade(world, id) {
++function chooseUpgrade(world, id, branch = "A") {
+   if (world.phase !== "upgrade" || !world.choices.includes(id)) return;
+   if (id.startsWith("evolve-")) {
+     const state = world.enabled.get(id.slice("evolve-".length));
+     if (!canEvolve(state)) return;
++    state.branch = branch === "B" ? "B" : "A";
+     state.evolved = true;
+     state.next = world.time;
+   } else if (DATA.weapons[id]) {
+@@ -2382,7 +2490,7 @@ function chooseUpgrade(world, id) {
+     return;
+   }
+   setPhase(world,"playing");
+-  checkLevel(world);
++  if (world.game) checkLevel(world);
+ }
+ 
+ function weaponCount(world,id,level,evolution) {
+@@ -2418,7 +2526,7 @@ function describeWeapon(world,id) {
+   if (!weapon) return null;
+   const state = world.enabled?.get(id);
+   const level = state?.level ?? 1;
+-  const evolution = state?.evolved ? DATA.evolutions[id] : undefined;
++  const evolution = state?.evolved ? evolutionFor(world,id) : undefined;
+   const rawDamage = weaponDamage(id,level,evolution);
+   const multiplier = damageMultiplier(world);
+   const damage = rawDamage*multiplier;
+@@ -2458,7 +2566,7 @@ const playerHpDisplay = world => Math.max(0,Math.ceil(world.player.hp));
+ const playerMaxHpDisplay = world => Math.round(world.player.maxHp);
+ const displayNumber = value => String(Number(value.toFixed(2)));
+ 
+-function describeOffer(world,offer) {
++function describeOffer(world,offer,branch = "A") {
+   // Drafts store the card ID in world.choices.
+   const card = typeof offer === "string" ? offer : offer?.id;
+   if (typeof card !== "string") return null;
+@@ -2466,7 +2574,7 @@ function describeOffer(world,offer) {
+   const kiwami = card.startsWith("kiwami-");
+   const id = evolution || kiwami ? card.slice(7) : card;
+   const weapon = DATA.weapons[id];
+-  const source = evolution ? DATA.evolutions[id] : kiwami ? DATA.kiwami[id] : weapon ?? DATA.passives[id];
++  const source = evolution ? (branch === "B" ? branches[id] : DATA.evolutions[id]) : kiwami ? DATA.kiwami[id] : weapon ?? DATA.passives[id];
+   if (!source) return null;
+   const next = {...world,enabled:new Map(world.enabled),passives:new Map(world.passives),
+     kiwami:new Map(world.kiwami),synergies:new Set(world.synergies)};
+@@ -2475,7 +2583,7 @@ function describeOffer(world,offer) {
+   if (weapon && !kiwami) {
+     kind = evolution ? "evolution" : current ? "upgrade" : "weapon";
+     next.enabled.set(id,{level:evolution ? current?.level ?? DATA.maxLevel : (current?.level ?? 0)+1,
+-      evolved:evolution});
++      evolved:evolution,branch});
+     if (!current && !evolution) note = weaponMethods[id];
+   } else {
+     kind = kiwami ? "kiwami" : "passive";
+@@ -2564,6 +2672,25 @@ function createAutopilot(random) {
+   let heading = 0, nextDecision = 0;
+   const move = {x:0,y:0};
+   return world => {
++    if (world.heat && world.heat.at-world.time <= 0.2 &&
++        Math.hypot(world.player.x-world.heat.x,world.player.y-world.heat.y) < campaign.heat.radius)
++      world.dash.queued = true;
++    // Use the same dash request as manual play when a collision is imminent.
++    if (world.time >= world.dash.ready && world.time >= world.player.invulnerableUntil) {
++      const {x,y} = world.player, r = DATA.simulation.playerRadius;
++      for (const e of world.enemies.items) {
++        if (e.active && (x-e.x)**2+(y-e.y)**2 < (e.radius+r+7)**2) {
++          world.dash.queued = true;
++          break;
++        }
++      }
++      for (const b of world.enemyShots.items) {
++        if (b.active && (x-b.x-b.vx*0.06)**2+(y-b.y-b.vy*0.06)**2 < (b.radius+r+3)**2) {
++          world.dash.queued = true;
++          break;
++        }
++      }
++    }
+     if (world.time < nextDecision) return move;
+     nextDecision = world.time+0.10;
+     // Follow a loose circuit so the AI keeps moving when no threat is nearby.
+@@ -2590,6 +2717,7 @@ function createAutopilot(random) {
+       const edge = Math.min(x,y,width-x,height-y);
+       let score = Math.min(edge,100)*0.34+Math.cos(angle-goal)*65;
+       if (edge < 18) score -= 100;
++      if (world.heat) score -= 3*Math.max(0,campaign.heat.radius+20-Math.hypot(x-world.heat.x,y-world.heat.y));
+       if (target) score -= Math.hypot(target.x-x,target.y-y)*0.15;
+       for (const enemy of world.enemies.items) {
+         if (!enemy.active) continue;
+@@ -2628,5 +2756,5 @@ function gameRecord(world, progress = 1) {
+   return `生存 ${(time*progress).toFixed(1)}秒 ／ 撃破 ${Math.floor(world.kills*progress)}体 ／ Lv ${Math.floor(world.level*progress)}`;
+ }
+ 
+-Object.assign(Hoshikuzu,{playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
++Object.assign(Hoshikuzu,{redraw,evolutionFor,stageEvent,spawnSecond,chapterAt,playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+ }
+diff --git a/tests/regression.mjs b/tests/regression.mjs
+index 23f3217..8037b63 100644
+--- a/tests/regression.mjs
++++ b/tests/regression.mjs
+@@ -14,7 +14,7 @@ const context = {};
+ context.window = context;
+ runInNewContext(load('js/data.js'),context);
+ // Exclude later additions explicitly so the v7 comparison still covers every original entry.
+-const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,anim,hud,graphics,
++const {campaign,WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,anim,hud,graphics,
+   ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
+ assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
+ for (const table of [balance.weapons,balance.evolutions]) {
+@@ -389,9 +389,27 @@ function checkV12() {
+     runInNewContext(load('js/'+script+'.js'),context,{filename:script+'.js'});
+   }
+   const api = context.HoshikuzuSave, {key,version} = save;
+-  assert.equal(version,1);
++  assert.equal(version,2);
+   const defaults = JSON.parse(JSON.stringify(api.load()));
+   assert.deepEqual(defaults.settings,{voice:true,vibrate:true});
++  const v1 = JSON.stringify({...defaults,version:1,dust:77});
++  storage.set(key,v1);
++  assert.equal(api.save(),false,'another tab wrote an older save');
++  assert.ok(api.needsReset);
++  api.load();
++  assert.ok(api.needsReset);
++  api.settings = {voice:false};
++  assert.equal(api.earn({dust:1,time:1}),false);
++  assert.equal(api.resetAll(),false);
++  assert.equal(storage.get(key),v1);
++  const changed = JSON.stringify({version:1,dust:99});
++  storage.set(key,changed);
++  assert.equal(api.confirmReset(),false);
++  assert.equal(storage.get(key),changed);
++  assert.equal(api.confirmReset(),true);
++  assert.deepEqual(JSON.parse(storage.get(key)),defaults);
++  assert.equal(api.needsReset,false);
++  console.log('PASS v16 old save confirmation, stale tabs and blocked writes');
+   const legacy = {...defaults,settings:{voice:false}};
+   storage.set(key,JSON.stringify(legacy));
+   assert.deepEqual({...api.load().settings},{voice:false,vibrate:true});
+@@ -410,7 +428,7 @@ function checkV12() {
+   assert.deepEqual(JSON.parse(JSON.stringify(api.load())),defaults);
+   assert.ok([...storage].some(([id,value]) => id.startsWith(key+'-corrupt-') && value === broken));
+   assert.deepEqual(JSON.parse(storage.get(key)),defaults);
+-  console.log('PASS v12 v1 save compatibility, future version and corrupt backup');
++  console.log('PASS v16 settings compatibility, future version and corrupt backup');
+ 
+   const gameplay = new H.GameScene();
+   for (const [vibrate,visibilityState,expected] of [
+@@ -445,7 +463,7 @@ function checkV12() {
+   H.label = (scene,x,y,text) => { labels.push(text); return label; };
+   H.button = (scene,group,id,x,y,w,h,caption,action) => {
+     actions.set(id,action);
+-    return {background:{disableInteractive() {}},group:{setAlpha() {}}};
++    return {name:label,background:{disableInteractive() {}},group:{setAlpha() {}}};
+   };
+   const title = new H.TitleScene();
+   title.events = {once() {}};
+@@ -453,8 +471,8 @@ function checkV12() {
+   title.add = {container:() => ({add() {}}),rectangle:() => ({setStrokeStyle() {}})};
+   title.textures = {exists:() => false};
+   title.create({gameplay:{world:{phase:'title'}}});
+-  assert.ok(labels.includes('Ver 3.0.0'));
+-  console.log('PASS title scene emits the Ver 3.0.0 label');
++  assert.ok(labels.includes('Ver 4.0.0'));
++  console.log('PASS title scene emits the Ver 4.0.0 label');
+ 
+   runInNewContext(load('js/scenes/DemoPanel.js'),context,{filename:'DemoPanel.js'});
+   const panel = Object.assign(Object.create(H.DemoPanel.prototype),{
+@@ -472,6 +490,35 @@ function checkV12() {
+   assert.equal(panel.world.player.hp,hp-H.DATA.enemies.slime.contact);
+   assert.equal(panel.world.haptics.has('hurt'),true);
+   console.log('PASS v12 demo event callbacks spawn all four enemies and preview damage');
++  panel.world.enabled = new Map();
++  panel.world.phase = 'playing';
++  panel.world.level = 1;
++  panel.fire('senbei',H.DATA.maxLevel,true);
++  tick(panel.world);
++  assert.ok(panel.world.enabled.get('senbei').evolved);
++  assert.equal(panel.world.phase,'playing');
++  console.log('PASS v16 demo-only evolution returns to play');
++  panel.open('weapons');
++  actions.get('evolve-b-senbei')();
++  tick(panel.world);
++  assert.equal(panel.world.enabled.get('senbei').branch,'B');
++  panel.open('show');
++  actions.get('demo-stage')();
++  actions.get('demo-gimmick')();
++  assert.ok(panel.world.heat);
++  actions.get('demo-stage')();
++  actions.get('demo-gimmick')();
++  assert.equal(panel.world.stage,2);
++  assert.ok(panel.world.dust.used>=10);
++  actions.get('demo-phase-2')();
++  actions.get('demo-second')();
++  actions.get('demo-rage')();
++  actions.get('demo-dash')();
++  tick(panel.world);
++  assert.equal(panel.world.chapter,2);
++  assert.ok(panel.world.midboss.second && panel.world.dash.ready>180);
++  assert.equal(panel.world.boss.hp,panel.world.boss.maxHp/2);
++  console.log('PASS v16 demo branch B, stage switches, phase, dash and boss controls');
+   delete H.recordError;
+   delete H.label;
+   delete H.button;
+@@ -480,6 +527,133 @@ function checkV12() {
+ runInNewContext(load('js/simulation.js'),context,{filename:'simulation.js'});
+ checkV12();
+ 
++{
++  const H = context.Hoshikuzu;
++  const make = (stage = 0,starter) => {
++    const w = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{},{stage,starter});
++    H.setPhase(w,'playing');
++    w.nextSpawn = Infinity;
++    return w;
++  };
++  const step = (w,x=0) => H.simulate(w,H.DATA.simulation.step,{x,y:0},w.enabled);
++  assert.deepEqual([0,89.99,90,179.99,180,239.99,240].map(H.chapterAt),[0,0,1,1,2,2,3]);
++  const run = make();
++  const start = run.player.x;
++  run.dash.queued = true;
++  step(run,1);
++  const ready = run.dash.ready;
++  assert.ok(run.player.x-start > 10 && !H.hurtPlayer(run,10));
++  run.dash.queued = true;
++  step(run,-1);
++  assert.equal(run.dash.ready,ready);
++  assert.ok(run.player.x-start > 20);
++  for (const escape of [false,true]) {
++    const w = make(1);
++    H.stageEvent(w);
++    assert.ok(w.heat && w.player.hp===100);
++    for (let i=0;i<85;i++) step(w,Number(escape));
++    assert.equal(w.player.hp,escape ? 100 : 88);
++    assert.equal(w.heat,null);
++  }
++  const dock = make(2);
++  H.dropDust(dock,{x:900,y:900},1);
++  step(dock);
++  assert.ok(dock.dust.items[0].x>900 && dock.dust.items[0].y>900);
++  dock.ticks = 360;
++  const before = dock.dust.items[0].x;
++  step(dock);
++  assert.ok(dock.dust.items[0].x < before);
++  const first = H.spawnMidboss(run), second = H.spawnSecond(run);
++  assert.ok(first.active && second.second && second.maxHp===1300);
++  assert.equal(H.spawnSecond(run),false);
++  const king = H.spawnBoss(run);
++  king.entryEnd = 0;
++  king.y = 800;
++  king.hp = king.maxHp/2;
++  step(run);
++  assert.ok(king.enraged && king.burstWarnUntil>run.time);
++  for (let i=0;i<49;i++) step(run);
++  assert.equal(run.enemyShots.used,16);
++  console.log('PASS v16 chapters, dash, kiln escape, flow reversal, both guards and king barrage');
++
++  const workshop = make();
++  workshop.time = 100;
++  workshop.ticks = 6000;
++  H.addEnemy(workshop,'slime',30,30);
++  const support = H.spawnEnemy(workshop,'golem');
++  assert.ok(support.support);
++  Object.assign(support,{x:1450,y:1360});
++  const ally = H.addEnemy(workshop,'slime',1420,1300);
++  step(workshop);
++  const distance = 1420-ally.x;
++  assert.ok(Math.abs(distance*60-55*1.02*1.18)<1e-6);
++  workshop.enemies.release(support);
++  const oldX = ally.x;
++  step(workshop);
++  assert.ok(Math.abs((oldX-ally.x)*60-55*1.02)<1e-6);
++  console.log('PASS v16 support aura and removal');
++
++  const draft = make();
++  draft.xp = H.xpNeeded(1);
++  H.checkLevel(draft);
++  const excluded = draft.choices[0];
++  assert.ok(H.redraw(draft,excluded));
++  assert.ok(!draft.choices.includes(excluded));
++  assert.ok(!H.redraw(draft,draft.choices[0]));
++  for (let i=0;i<2;i++) {
++    assert.ok(H.redraw(draft));
++    assert.ok(!draft.choices.includes(excluded));
++  }
++  assert.ok(!H.redraw(draft));
++  assert.equal(draft.level,2);
++  for (const id of H.weaponIds) {
++    const w = make(0,id);
++    assert.equal(w.enabled.size,1);
++    w.enabled.get(id).level = H.DATA.maxLevel;
++    w.xp = H.xpNeeded(w.level);
++    H.checkLevel(w);
++    const card = 'evolve-'+id;
++    assert.equal(w.choices[0],card);
++    const a = H.describeOffer(w,card), b = H.describeOffer(w,card,'B');
++    assert.notDeepEqual(a.rows,b.rows);
++    H.chooseUpgrade(w,card,'B');
++    H.fire(w,id,H.DATA.maxLevel,true);
++    const config = id==='okaki' ? w.okaki.evolution : w.shots.items.find(s=>s.active)?.evolution;
++    assert.equal(config?.name,b.title,id);
++    assert.equal(w.phase,'playing');
++  }
++  console.log('PASS v16 limited redraw/exclusion, all starters and eight branch comparisons and casts');
++  runInNewContext(load('js/scenes/UIScene.js'),context);
++  const hud = new H.UIScene(), game = new H.GameScene();
++  const listeners = {}, canvas = {
++    setAttribute() {},setPointerCapture() {},
++    getBoundingClientRect:()=>({left:0,top:0,width:720,height:1280}),
++    addEventListener:(key,handler)=> { listeners[key] = handler; }
++  };
++  Object.assign(context,{addEventListener:canvas.addEventListener,getSelection:()=>null});
++  Object.assign(game,{game:{canvas},events:{once() {}},world:make(),hud,scene:{isActive:()=>false}});
++  Object.assign(hud,{gameplay:game,buttons:new Map()});
++  game.setupControls();
++  const pointer = (pointerId,clientX,clientY) => ({pointerId,clientX,clientY,button:0});
++  listeners.pointerdown(pointer(1,210,700));
++  listeners.pointermove(pointer(1,150,700));
++  listeners.pointerdown(pointer(2,campaign.dash.x,campaign.dash.y));
++  listeners.pointerup(pointer(2,campaign.dash.x,campaign.dash.y));
++  assert.equal(game.readMove().x,-60);
++  assert.ok(game.world.dash.queued);
++  step(game.world,game.readMove().x);
++  assert.ok(game.world.player.x<1300);
++  assert.ok(campaign.dash.y+campaign.dash.radius < 933-32);
++  game.world = draft;
++  hud.excluding = true;
++  hud.upgradeKey('enter');
++  assert.equal(draft.phase,'upgrade');
++  assert.equal(draft.choices.length,3);
++  console.log('PASS v16 two pointer IDs, retained drag, map clearance and Enter exclusion guard');
++
++}
++
++
+ {
+   const Phaser = {WEBGL:2,Renderer:{WebGL:{Pipelines:{PostFXPipeline:class {}}}}};
+   const lightingContext = {Hoshikuzu:{...context.Hoshikuzu},Phaser};
+@@ -749,9 +923,9 @@ if (simulationOnly) {
+   }
+   assert.equal(world.phase,'clear');
+   assert.equal(world.time,300);
+-  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
++  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.firstAt,world.eliteSpawnedAt,world.ringStartedAt,world.secondAt,world.bossSpawnedAt],[90,120,150,180,200,220,240]);
+   assert.deepEqual(results.filter(result => !result.passed),[]);
+-  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants');
++  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/220/240 and live simulation invariants');
+   process.exit(0);
+ }
+ 
+@@ -1186,7 +1360,7 @@ try {
+       renderer:__hoshikuzuDebug.state.renderer,
+       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
+       version:Hoshikuzu.gameplay.title.children.list.some(group =>
+-        group.list?.some(child => child.text === 'Ver 3.0.0'))
++        group.list?.some(child => child.text === 'Ver 4.0.0'))
+     }));
+     assert.equal(display.renderer,display.expected);
+     assert.equal(display.version,true);
+@@ -1296,20 +1470,22 @@ try {
+         world.nextSpawn = Infinity;
+         world.enabled.clear();
+         // Seed the completed cycle, then let the fixed-step sim schedule the second spawn.
++        const hud = Hoshikuzu.gameplay.hud;
++        const sync = hud.syncBossIntro.bind(hud);
++        hud.syncBossIntro = time => {
++          sync(time);
++          if (hud.bossIntro?.id==='boss' && hud.introBanner.visible) {
++            window.lightSample ??= {light:hud.bossIntro.light,bands:hud.introBands.visible,scale:hud.introBanner.scaleX};
++          }
++        };
+         world.endless.bossCycle = 1;
+         world.endless.midbossCycle = 2;
+         world.midbossSpawnedAt ??= DATA.enemies.midboss.unlock;
+         const seconds = DATA.endless.bossFirst+DATA.endless.bossEvery;
+         world.ticks = Math.round(seconds/DATA.simulation.step)-1;
+       });
+-      await wait(page,() => {
+-        const {world,hud} = Hoshikuzu.gameplay;
+-        return world.endless.bossCycle === 2 && hud.bossIntro?.id === 'boss' && hud.introBanner.visible;
+-      });
+-      assert.deepEqual(await page.evaluate(() => {
+-        const {hud} = Hoshikuzu.gameplay;
+-        return {light:hud.bossIntro.light,bands:hud.introBands.visible,scale:hud.introBanner.scaleX};
+-      }),{light:true,bands:false,scale:show.intro.endlessBannerScale});
++      await wait(page,() => Hoshikuzu.gameplay.world.endless.bossCycle===2 && window.lightSample);
++      assert.deepEqual(await page.evaluate(() => window.lightSample),{light:true,bands:false,scale:show.intro.endlessBannerScale});
+       assert.deepEqual(errors,[]);
+     } finally {
+       await page.close();
+@@ -1760,7 +1936,11 @@ try {
+       });
+       const [decals,aura,icons,weapons,warnings] = depths;
+       assert.ok(decals < aura && aura < icons && icons < weapons && weapons < warnings);
+-      assert.equal(warnings,9.5);
++      assert.equal(warnings,16);
++      assert.ok(await page.evaluate(() => {
++        const v = Hoshikuzu.gameplay.renderWorld;
++        return [v.bombFlash,v.screenLight,v.snowVignette,v.particles].filter(Boolean).every(fx=>fx.depth<v.warnings.depth);
++      }));
+     } finally {
+       await page.close();
+     }
+@@ -2312,8 +2492,74 @@ try {
+     }
+   });
+ 
+-  await check('?selftest autopilot finishes and reports 112/112 PASS',async () => {
+-    const {page,errors} = await pageFor('selftest');
++  await check('v16 stage selection, dash, phase events, evolution and exclusion',async () => {
++    for (const stage of [0,1,2]) {
++      const {page,errors,external} = await pageFor('diagnostics');
++      try {
++        await wait(page,() => __hoshikuzuDebug.button('start'));
++        if (!stage) await capture(page,'v16-title');
++        for (let i=0;i<stage;i++) await tap(page,'stage',true);
++        await tap(page,'start',true);
++        await wait(page,() => Hoshikuzu.gameplay.world.time>0.5);
++        assert.equal(await page.evaluate(()=>Hoshikuzu.gameplay.world.stage),stage);
++        await capture(page,'v16-stage-'+stage);
++        await page.keyboard.press('Space');
++        await wait(page,()=>Hoshikuzu.gameplay.world.dash.ready>0);
++        if (stage!==1) continue;
++        for (const t of [90,180,220,240]) {
++          await page.evaluate(t=>{
++            const {world:w}=Hoshikuzu.gameplay;
++            w.ticks = Math.round(t/Hoshikuzu.DATA.simulation.step)-1;
++            w.player.invulnerableUntil = 301;
++          },t);
++          await wait(page,t=>Hoshikuzu.gameplay.world.time>=t+0.4,t);
++          await capture(page,'v16-t'+t);
++        }
++        await page.evaluate(()=>{
++          const H=Hoshikuzu, w=H.gameplay.world;
++          w.enabled.get('senbei').level=H.DATA.maxLevel;
++          w.passives.set('might',5);
++          w.xp=H.xpNeeded(w.level);
++          H.checkLevel(w);
++        });
++        await wait(page,()=>__hoshikuzuDebug.button('choice-0-b'));
++        await capture(page,'v16-branches');
++        await tap(page,'exclude',true);
++        await page.keyboard.press('Enter');
++        assert.equal((await state(page)).phase,'upgrade');
++        await tap(page,'exclude',true);
++        await tap(page,'choice-0-b',true);
++        await wait(page,()=>Hoshikuzu.gameplay.world.enabled.get('senbei').branch==='B');
++        await page.evaluate(()=>Hoshikuzu.gameplay.world.ticks=17999);
++        await wait(page,()=>__hoshikuzuDebug.button('retry'));
++        await sleep(1100);
++        await capture(page,'v16-result');
++      } finally {
++        await page.evaluate(()=>HoshikuzuSave.resetAll());
++        await page.close();
++        assert.deepEqual(errors,[]);
++        assert.deepEqual(external,[]);
++      }
++    }
++  });
++
++  await check('v16 legacy confirmation blocks keyboard start and saves',async () => {
++    const {page} = await pageFor('diagnostics');
++    try {
++      await page.evaluate(()=>localStorage.setItem(Hoshikuzu.DATA.save.key,JSON.stringify({version:1,dust:73})));
++      await page.reload();
++      await wait(page,()=>window.__hoshikuzuDebug?.button('confirm-reset'));
++      await page.keyboard.press('Enter');
++      assert.equal((await state(page)).phase,'title');
++      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(Hoshikuzu.DATA.save.key)).dust),73);
++      await tap(page,'confirm-reset',true);
++      await wait(page,()=>__hoshikuzuDebug.button('start'));
++      assert.equal(await page.evaluate(()=>HoshikuzuSave.data.dust),0);
++    } finally { await page.close(); }
++  });
++  for (const stage of [0,1,2]) for (let seed=20261205;seed<=20261207;seed++)
++  await check(`?selftest stage ${stage} seed ${seed} finishes and reports 112/112 PASS`,async () => {
++    const {page,errors} = await pageFor(`selftest&stage=${stage}&seed=${seed}`);
+     await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:90000});
+     const s = await state(page);
+     assert.equal(s.phase,'clear',s.report);
+@@ -2324,7 +2570,7 @@ try {
+     assert.match(s.report,/112\/112 PASS/);
+     assert.deepEqual(errors,[]);
+     assert.equal(await banner(page),false);
+-    await capture(page,'selftest-390x844');
++    await capture(page,`selftest-${stage}-${seed}-390x844`);
+     await page.close();
+   });
+ } finally {
+diff --git a/tools/v16-matrix.mjs b/tools/v16-matrix.mjs
+new file mode 100644
+index 0000000..7b58cbb
+--- /dev/null
++++ b/tools/v16-matrix.mjs
+@@ -0,0 +1,30 @@
++// Node-only companion to the browser selftest. No Phaser or HUD assertions.
++import {readFileSync} from 'node:fs';
++import {runInThisContext} from 'node:vm';
++import assert from 'node:assert/strict';
++const events = new EventTarget();
++Object.assign(globalThis,{window:globalThis,document:{getElementById:()=>({hidden:true})},HTMLScriptElement:class {},
++  ErrorEvent:class extends Event { constructor(type,{message}) { super(type); this.message = message; } },
++  addEventListener:events.addEventListener.bind(events),dispatchEvent:events.dispatchEvent.bind(events)});
++for (const name of ['data','save','simulation','diagnostics','selftest']) {
++  runInThisContext(readFileSync(new URL('../js/'+name+'.js',import.meta.url),'utf8'),{filename:name+'.js'});
++}
++const H = Hoshikuzu, {width,height,viewWidth,viewHeight,cameraLerp} = H.DATA.WORLD;
++for (const stage of [0,1,2]) for (let seed = H.DATA.selftest.seed;seed < H.DATA.selftest.seed+3;seed++) {
++  const results = [...H.runGameAssertions({injectError:true}),...H.checkEvolutions(),...H.checkWeaponLevels()];
++  const w = H.createGame(width,height,H.selftestRandom(seed),{},{stage});
++  w.view = {x:(width-viewWidth)/2,y:(height-viewHeight)/2,width:viewWidth,height:viewHeight};
++  H.setPhase(w,'playing');
++  const move = H.createAutopilot(H.selftestRandom(seed));
++  let accumulator = 0;
++  for (let i=0;i<1200 && w.phase==='playing';i++) {
++    const {view,player} = w;
++    view.x = H.clamp(view.x+(player.x-view.width/2-view.x)*cameraLerp,0,width-view.width);
++    view.y = H.clamp(view.y+(player.y-view.height/2-view.y)*cameraLerp,0,height-view.height);
++    accumulator = H.advanceWorld(w,1/60,accumulator,move,w.enabled,true);
++  }
++  const failures = results.filter(r=>!r.passed);
++  console.log(JSON.stringify({stage,seed,time:w.time,phase:w.phase,checks:results.length,failures}));
++  if (w.phase!=='clear' || failures.length) process.exitCode = 1;
++  assert.equal(w.stage,stage);
++}
+diff --git a/tools/v16-performance.mjs b/tools/v16-performance.mjs
+new file mode 100644
+index 0000000..2a0bda0
+--- /dev/null
++++ b/tools/v16-performance.mjs
+@@ -0,0 +1,46 @@
++// Headless simulation timing, excluding Phaser, GPU and frame pacing.
++import {join} from 'node:path';
++import {readFileSync} from 'node:fs';
++import {compileFunction} from 'node:vm';
++import assert from 'node:assert/strict';
++function load(ref) {
++  const read = file => ref ? readFileSync(join(ref,'js',file+'.js'),'utf8') :
++    readFileSync(new URL('../js/'+file+'.js',import.meta.url),'utf8');
++  const H = {};
++  compileFunction(read('data').replace('window.Hoshikuzu = {};',''),['Hoshikuzu'])(H);
++  compileFunction(read('simulation'),['Hoshikuzu'])(H);
++  return H;
++}
++function bench(H) {
++  const w = H.createWorld(2600,2600,H.selftestRandom());
++  w.view = {x:940,y:660,width:720,height:1280};
++  w.time = 240;
++  w.moving = true;
++  w.enabled = new Map(['senbei','vacuum','laser','sugar'].map(id=>[id,{level:3,next:0}]));
++  for (let i=0;i<150;i++) {
++    const a = i*Math.PI*(3-Math.sqrt(5)), r = 120*Math.sqrt((i+0.5)/150);
++    assert.ok(H.addDummy(w,'slime',1300+r*Math.cos(a),1300+r*Math.sin(a)));
++  }
++  assert.ok(H.spawnBoss(w,{hpScale:100}));
++  const ms = [];
++  for (let i=0;i<1800;i++) {
++    const move = {x:Math.cos(i/60*2),y:Math.sin(i/60*2)};
++    const start = performance.now();
++    H.simulate(w,1/60,move,w.enabled);
++    if (i>=300) ms.push(performance.now()-start);
++    w.soundEvents.clear();
++  }
++  assert.ok(w.boss && w.enemies.used>=151);
++  return ms;
++}
++assert.ok(process.argv[2],'Pass a directory containing js from d4d0c5d');
++const games = {v3:load(process.argv[2]),v4:load()};
++const times = {v3:[],v4:[]};
++for (let i=0;i<5;i++) for (const id of i%2 ? ['v4','v3'] : ['v3','v4']) {
++  const samples = bench(games[id]);
++  if (i) times[id].push(...samples);
++}
++for (const [id,ms] of Object.entries(times)) {
++  ms.sort((a,b)=>a-b);
++  console.log(JSON.stringify({id,n:ms.length,medianMs:ms[ms.length/2],p95Ms:ms[ms.length*0.95]}));
++}

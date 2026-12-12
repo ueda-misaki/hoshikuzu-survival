@@ -3,6 +3,8 @@
 {
 const {DATA, presentation:P, clamp, tau, enemyPose} = Hoshikuzu;
 const anim = DATA.anim;
+const stageColors = [0x40b9ae,0xff893e,0x334bb0];
+const stageAlphas = [0.15,0.22,0.39];
 const motionStyle = DATA.graphics.motion;
 const bobFamily = {split:"slime",mini:"slime",midboss:"boss"};
 const props = DATA.show?.props ?? {};
@@ -692,8 +694,8 @@ class WorldView {
     const {x,y,width,height} = this.overview || !view
       ? {x:0,y:0,width:world.width,height:world.height} : view;
     const air = this.air.clear();
-    const color = [0x40b9ae,0xff893e,0x334bb0][stage];
-    air.fillStyle(color,[0.15,0.22,0.39][stage]).fillRect(0,0,world.width,world.height);
+    const color = stageColors[stage];
+    air.fillStyle(color,stageAlphas[stage]).fillRect(0,0,world.width,world.height);
     if (heat) {
       const t = 1-clamp((heat.at-time)/DATA.campaign.heat.warning,0,1);
       air.fillStyle(0xff5e25,0.25+t*0.4).fillCircle(heat.x,heat.y,DATA.campaign.heat.radius);
@@ -745,7 +747,7 @@ class WorldView {
       this.dangerRing(enemy.x,enemy.y,enemy.radius);
     }
     if (enemy.burstWarnUntil > world.time) this.dangerRing(enemy.x,enemy.y,enemy.radius+16);
-    if (enemy.support) {
+    if (enemy.support && !this.offscreen(enemy.x,enemy.y,DATA.campaign.aura.radius+2)) {
       ring(g,enemy.x,enemy.y,DATA.campaign.aura.radius,0x46efda,0.6,3);
       ring(g,enemy.x,enemy.y,enemy.radius+6,0x46efda,1,5);
     }

@@ -410,6 +410,44 @@ function checkV12() {
   assert.deepEqual(JSON.parse(storage.get(key)),defaults);
   assert.equal(api.needsReset,false);
   console.log('PASS v16 old save confirmation, stale tabs and blocked writes');
+  const tab = {Hoshikuzu:H,localStorage:context.localStorage};
+  runInNewContext(load('js/save.js'),tab);
+  const other = tab.HoshikuzuSave;
+  other.load();
+  const record = {seconds:330,kills:45,level:12,date:'2026-12-12'};
+  assert.ok(other.earn({dust:42,time:330,endlessRecord:record}));
+  const winner = storage.get(key);
+  assert.equal(api.earn({dust:8,time:100}),false);
+  assert.equal(storage.get(key),winner);
+  assert.equal(api.data.dust,42);
+  assert.deepEqual({...api.data.endless.records[0]},record);
+  assert.ok(api.earn({dust:1,time:1}));
+  assert.equal(JSON.parse(storage.get(key)).dust,43);
+  console.log('PASS v16 same-version stale result preserves dust and endless record');
+
+  for (const when of ['after check','after write']) {
+    storage.set(key,v1);
+    api.load();
+    let checked = false;
+    api._storage = {
+      getItem(id) {
+        const value = storage.get(id);
+        if (!checked && when === 'after check') storage.set(key,winner);
+        checked = true;
+        return value;
+      },
+      setItem(id,value) {
+        storage.set(id,value);
+        if (when === 'after write') storage.set(key,winner);
+      }
+    };
+    assert.equal(api.confirmReset(),false,when);
+    assert.equal(api.needsReset,false);
+    assert.equal(api.data.dust,42);
+    assert.equal(storage.get(key),winner);
+    api._storage = undefined;
+  }
+  console.log('PASS v16 reset detects competing v2 after comparison and after write');
   const legacy = {...defaults,settings:{voice:false}};
   storage.set(key,JSON.stringify(legacy));
   assert.deepEqual({...api.load().settings},{voice:false,vibrate:true});
@@ -456,7 +494,10 @@ function checkV12() {
   console.log('PASS v12 simultaneous boss and hurt vibrate once with the boss pattern');
 
   const labels = [], actions = new Map();
-  Object.assign(context,{AbortController,addEventListener() {}});
+  let onStorage;
+  Object.assign(context,{AbortController,addEventListener(type,fn) {
+    if (type === 'storage') onStorage = fn;
+  }});
   H.recordError = (type,error) => { throw error; };
   const label = {setOrigin() { return this; },setAlign() { return this; },
     setWordWrapWidth() { return this; },setScale() { return this; },setY() { return this; },setFontSize() { return this; },setText() {}};
@@ -473,6 +514,18 @@ function checkV12() {
   title.create({gameplay:{world:{phase:'title'}}});
   assert.ok(labels.includes('Ver 4.0.0'));
   console.log('PASS title scene emits the Ver 4.0.0 label');
+  let restarts = 0;
+  title.scene = {restart() { restarts++; }};
+  storage.set(key,v1);
+  onStorage({key});
+  assert.ok(api.needsReset);
+  storage.clear();
+  onStorage({key:'unrelated'});
+  assert.ok(api.needsReset);
+  onStorage({key:null});
+  assert.equal(api.needsReset,false);
+  assert.equal(restarts,2);
+  console.log('PASS v16 title reloads pending reset on other-tab clear');
 
   runInNewContext(load('js/scenes/DemoPanel.js'),context,{filename:'DemoPanel.js'});
   const panel = Object.assign(Object.create(H.DemoPanel.prototype),{
@@ -506,10 +559,32 @@ function checkV12() {
   actions.get('demo-stage')();
   actions.get('demo-gimmick')();
   assert.ok(panel.world.heat);
+  actions.get('demo-phase-1')();
+  assert.equal(panel.world.heat.at,91.4);
+  assert.equal(panel.world.nextHeat,92);
+  assert.equal(panel.world.rushStartedAt,90);
+  actions.get('demo-phase-0')();
+  assert.equal(panel.world.heat,null);
+  assert.equal(panel.world.nextHeat,12);
+  assert.equal(panel.world.rushStartedAt,null);
+  assert.equal(panel.world.rushNext,Infinity);
+  actions.get('demo-phase-2')();
+  assert.equal(panel.world.heat.at,181.4);
+  assert.equal(panel.world.nextHeat,188);
+  actions.get('demo-phase-3')();
+  assert.equal(panel.world.heat,null);
+  assert.equal(panel.world.nextHeat,244);
   actions.get('demo-stage')();
   actions.get('demo-gimmick')();
   assert.equal(panel.world.stage,2);
   assert.ok(panel.world.dust.used>=10);
+  actions.get('demo-phase-1')();
+  assert.equal(panel.world.flow,-1);
+  assert.ok(panel.world.dust.items[0].attracted);
+  actions.get('demo-phase-0')();
+  assert.equal(panel.world.flow,1);
+  assert.equal(panel.world.dust.items[0].attracted,false);
+  console.log('PASS v16 demo phase rewind restores heat, rush and dock flow');
   actions.get('demo-phase-2')();
   actions.get('demo-second')();
   actions.get('demo-rage')();
@@ -555,6 +630,18 @@ checkV12();
     assert.equal(w.player.hp,escape ? 100 : 88);
     assert.equal(w.heat,null);
   }
+  const kiln = make(1);
+  kiln.ticks = 84*60-1;
+  kiln.nextHeat = 84;
+  const warnings = [];
+  for (let i=0;i<=16*60;i++) {
+    const before = kiln.heat;
+    step(kiln);
+    if (kiln.heat && kiln.heat !== before) warnings.push(kiln.time);
+  }
+  assert.deepEqual(warnings,[84,90,92,100]);
+  assert.equal(kiln.nextHeat,108);
+  console.log('PASS v16 kiln midgame warning preserves periodic schedule');
   const dock = make(2);
   H.dropDust(dock,{x:900,y:900},1);
   step(dock);
@@ -579,9 +666,12 @@ checkV12();
   const workshop = make();
   workshop.time = 100;
   workshop.ticks = 6000;
-  H.addEnemy(workshop,'slime',30,30);
+  assert.equal(H.spawnEnemy(workshop,'golem').support,false);
+  H.spawnEnemy(workshop,'slime');
   const support = H.spawnEnemy(workshop,'golem');
   assert.ok(support.support);
+  H.spawnEnemy(workshop,'rice');
+  assert.equal(H.spawnEnemy(workshop,'golem').support,false);
   Object.assign(support,{x:1450,y:1360});
   const ally = H.addEnemy(workshop,'slime',1420,1300);
   step(workshop);

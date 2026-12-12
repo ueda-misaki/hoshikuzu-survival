@@ -43,8 +43,25 @@
 
   let data = defaults();
   let readOnly = false, pending = null;
+  // Use the exact stored snapshot, including fields unknown to this build.
+  let snapshot = null;
   const old = v => count(v) && v < version;
   const storage = () => api._storage ?? root.localStorage;
+
+  function conflict() {
+    readOnly = true;
+    api.load();
+    return false;
+  }
+
+  function write(target,expected,value) {
+    const next = JSON.stringify(value);
+    if (target.getItem(key) !== expected) return conflict();
+    target.setItem(key,next);
+    if (target.getItem(key) !== next) return conflict();
+    snapshot = next;
+    return true;
+  }
 
   function insertRecord(rec) {
     if (!rec) return false;
@@ -61,20 +78,23 @@
     _storage:undefined,
     get needsReset() { return pending !== null; },
     confirmReset() {
-      if (pending === null) return false;
-      try {
-        const target = storage();
-        if (target.getItem(key) !== pending) {
-          api.load();
-          return false;
-        }
-        const clean = defaults();
-        target.setItem(key,JSON.stringify(clean));
-        data = clean;
-        pending = null;
-        readOnly = false;
-        return true;
-      } catch { return false; }
+      const expected = pending;
+      if (expected === null) return false;
+      const reset = () => {
+        try {
+          const target = storage();
+          if (pending !== expected || target.getItem(key) !== expected) return conflict();
+          const clean = defaults();
+          if (!write(target,expected,clean)) return false;
+          data = clean;
+          pending = null;
+          readOnly = false;
+          return true;
+        } catch { return false; }
+      };
+      // Only a confirmed reset may replace an old save. Serialize competing confirmations.
+      const locks = root.navigator?.locks;
+      return locks ? locks.request(key,reset).catch(() => false) : reset();
     },
     get data() { return data; },
     get settings() { return data.settings; },
@@ -94,6 +114,7 @@
       catch { return data; }
       readOnly = false;
       pending = null;
+      snapshot = raw;
       if (raw == null) return data = defaults();
       try {
         let parsed = JSON.parse(raw);
@@ -132,21 +153,7 @@
       try {
         const target = storage();
         if (!target) return false;
-        let storedVersion;
-        const raw = target.getItem(key);
-        try { storedVersion = JSON.parse(raw)?.version; }
-        catch { /* load backs up malformed JSON before recovery. */ }
-        if (old(storedVersion)) {
-          pending = raw;
-          readOnly = true;
-          return false;
-        }
-        if (typeof storedVersion === "number" && storedVersion > version) {
-          readOnly = true;
-          return false;
-        }
-        target.setItem(key,JSON.stringify(data));
-        return true;
+        return write(target,snapshot,data);
       } catch { return false; }
     },
     earn(result) {
@@ -161,8 +168,7 @@
       }
       if (result.died) data.stats.deaths++;
       insertRecord(result.endlessRecord);
-      api.save();
-      return true;
+      return api.save();
     },
     buy(id) {
       if (readOnly || !hasOwn(nodes,id)) return false;
@@ -171,14 +177,12 @@
       if (level >= max || data.dust < costs[level]) return false;
       data.dust -= costs[level];
       data.nodes[id]++;
-      api.save();
-      return true;
+      return api.save();
     },
     resetAll() {
       if (readOnly) return false;
       data = defaults();
-      api.save();
-      return true;
+      return api.save();
     },
     mods() {
       const level = data.nodes;
@@ -191,8 +195,7 @@
     },
     recordEndless(rec) {
       if (readOnly || !insertRecord(rec)) return false;
-      api.save();
-      return true;
+      return api.save();
     }
   };
   root.HoshikuzuSave = api;
