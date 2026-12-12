@@ -1,0 +1,53 @@
+PASS v7 balance snapshot
+PASS v13 show constants and five named tint phases
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS v12 enemy schema and feedback constants
+PASS v12 hit-stop tiers, single-fire events and kill shakes
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v16 old save confirmation, stale tabs and blocked writes
+PASS v16 settings compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 4.0.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS v16 demo-only evolution returns to play
+PASS v16 demo branch B, stage switches, phase, dash and boss controls
+PASS v16 chapters, dash, kiln escape, flow reversal, both guards and king barrage
+PASS v16 support aura and removal
+PASS v16 limited redraw/exclusion, all starters and eight branch comparisons and casts
+PASS v16 two pointer IDs, retained drag, map clearance and Enter exclusion guard
+PASS WorkshopLight fallback and working post-pipeline setup
+file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Target.setDiscoverTargets): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at #onClose (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:221:25)
+    at Socket.<anonymous> (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/node/PipeTransport.js:28:30)
+    at Socket.emit (node:events:526:24)
+    at Pipe.<anonymous> (node:net:362:12) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at Connection.send (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:118:21)
+      at TargetManager.initialize (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/cdp/TargetManager.js:109:32)
+      at CdpBrowser._attach (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:100:35)
+      at CdpBrowser._create (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/cdp/Browser.js:34:23)
+      at ChromeLauncher.launch (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/node/BrowserLauncher.js:215:48)
+      at async ChromeLauncher.launch (file:///home/hatch/workspace/tools/capture/node_modules/puppeteer-core/lib/puppeteer/node/ChromeLauncher.js:39:16)
+}
+
+Node.js v24.22.1
+[1212/065324.606052:ERROR:base/debug/stack_trace_posix.cc:887] Failed to parse the contents of /proc/self/maps
+[1212/065324.607049:FATAL:content/browser/sandbox_host_linux.cc:41] Check failed: . shutdown: Operation not permitted (1)
+hatch-chromium-sandbox: unshare: Operation not permitted (os error 1)

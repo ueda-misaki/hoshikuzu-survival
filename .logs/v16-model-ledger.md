@@ -20,3 +20,5 @@
 - 描画とUI実装 | Astra | 色光とモーション。画像生成・表示なし。
 - 音源棚卸し・圧縮 | Astra + 既設 ffmpeg/ffprobe | 新規作曲なし。
 - 基盤・回帰・計測 | Astra | Node v24.22.1、既存 puppeteer-core、Chrome headless shell 160.0.8195.19。追加インストールなし。自動操縦の窯予告・接触・飛来弾への対応を調整。比較ボットの方針は固定。
+- 検証 | Astra | Node回帰、9走、v3/v4各30走、150体＋王のsim比較。実ブラウザはOSのshutdown/unshare拒否。別モデルのレビューなし。
+- 素材生成 | 未実施 | 実ブラウザの検証未完。画像ツールは未使用。対象は v16-outstanding.md。

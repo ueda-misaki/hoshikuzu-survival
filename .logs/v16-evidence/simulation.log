@@ -1,0 +1,39 @@
+PASS v7 balance snapshot
+PASS v13 show constants and five named tint phases
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS v12 enemy schema and feedback constants
+PASS v12 hit-stop tiers, single-fire events and kill shakes
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v16 old save confirmation, stale tabs and blocked writes
+PASS v16 settings compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 4.0.0 label
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS v16 demo-only evolution returns to play
+PASS v16 demo branch B, stage switches, phase, dash and boss controls
+PASS v16 chapters, dash, kiln escape, flow reversal, both guards and king barrage
+PASS v16 support aura and removal
+PASS v16 limited redraw/exclusion, all starters and eight branch comparisons and casts
+PASS v16 two pointer IDs, retained drag, map clearance and Enter exclusion guard
+PASS WorkshopLight fallback and working post-pipeline setup
+PASS file selects CANVAS and HTTP(S) selects Phaser AUTO
+PASS 109 simulation assertions, weapon checks and evolutions; world clamp
+PASS v11 inline startup banner policy
+PASS v11 demo callbacks: kiln warning and eruption; configured gems per vent
+PASS v11 player collision, enemy detour and crate drops
+PASS head-on table1 detour for rice
+PASS head-on table1 detour for boss
+PASS evolved vacuum DPS includes the rounded second pulse and firepower multiplier
+PASS sugar ultimate damages a visible crate and respects cover
+PASS v8 curve monotonicity, line edge and spacing, and ring corner clamp
+PASS boss lands below the HP bar while the camera follows downward movement
+PASS drill return hit, delayed vacuum wave, and combo expiry
+PASS 300-second autopilot; encounters at 90/120/150/180/200/220/240 and live simulation invariants
