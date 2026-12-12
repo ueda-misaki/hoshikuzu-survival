@@ -1,0 +1,50 @@
+PASS v7 balance snapshot
+PASS v13 show constants and five named tint phases
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS v12 enemy schema and feedback constants
+PASS v12 hit-stop tiers, single-fire events and kill shakes
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v16 old save confirmation, stale tabs and blocked writes
+PASS v16 same-version stale result preserves dust and endless record
+PASS v16 reset detects competing v2 after comparison and after write
+PASS v16 settings compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 4.0.0 label
+PASS v16 title reloads pending reset on other-tab clear
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS v16 demo-only evolution returns to play
+PASS v16 demo phase rewind restores heat, rush and dock flow
+PASS v16 demo branch B, stage switches, phase, dash and boss controls
+PASS v16 kiln midgame warning preserves periodic schedule
+PASS v16 chapters, dash, kiln escape, flow reversal, both guards and king barrage
+PASS v16 support aura and removal
+PASS v16 limited redraw/exclusion, all starters and eight branch comparisons and casts
+PASS v16 two pointer IDs, retained drag, map clearance and Enter exclusion guard
+PASS WorkshopLight fallback and working post-pipeline setup
+node:internal/modules/package_json_reader:331
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+        ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'puppeteer-core' imported from /home/hatch/workspace/hoshikuzu-survival-v4/tests/regression.mjs
+    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)
+    at packageResolve (node:internal/modules/esm/resolve:784:25)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+    at #resolve (node:internal/modules/esm/loader:687:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+    at node:internal/modules/esm/loader:636:32 {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v24.22.1

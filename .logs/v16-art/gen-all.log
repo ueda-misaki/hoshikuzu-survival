@@ -1,0 +1,19 @@
+skip player
+OK player-pose2 /home/hatch/.codex/generated_images/01a26933-a105-7252-9723-4d6352211d2f/exec-7a5b56ff-ac95-44ad-9b52-2f333606b35c.png
+OK player-walk /home/hatch/.codex/generated_images/01a26934-c9a9-7ab1-be60-590e1a391592/exec-b5488651-7ce7-4341-8f0c-b6234a506364.png
+OK face-normal /home/hatch/.codex/generated_images/01a26935-e6c4-7910-84fa-e249e88891fb/exec-400a180d-a189-4f87-9bb2-6824a7b5e2f7.png
+OK face-happy /home/hatch/.codex/generated_images/01a26936-c577-72c2-994c-b076fd67e23f/exec-bbd6054b-4227-49fd-86dd-81ed8d00aa9d.png
+OK face-damage /home/hatch/.codex/generated_images/01a26937-908f-7eb0-8e93-cf4ee0b43014/exec-395f8def-2c72-4aed-9ebc-cc08ae2fd41b.png
+OK enemy-slime /home/hatch/.codex/generated_images/01a26938-96aa-7303-8f45-4ef26deae0ef/exec-daa763ec-80eb-43cc-96f3-2d79e2f4958f.png
+OK enemy-slime-pose2 /home/hatch/.codex/generated_images/01a26939-6023-7543-85f1-a008711fbb57/exec-a1cf26f5-c7a2-4a2e-8c70-b030dedb93cc.png
+OK enemy-slime-walk /home/hatch/.codex/generated_images/01a2693a-2f17-72e1-9fd5-cdc4ecd80f3f/exec-f4adba63-ba58-4e74-b178-af2528e214e7.png
+OK enemy-rice /home/hatch/.codex/generated_images/01a2693b-058c-77c3-b017-b1c4b05a11bb/exec-a4d3f76a-8037-421a-bea6-2aca1a7a3198.png
+OK enemy-golem /home/hatch/.codex/generated_images/01a2693b-f782-73d1-985d-2af1e02c0880/exec-55b7b58c-cc19-46b9-b32b-64627f187754.png
+OK enemy-golem-walk /home/hatch/.codex/generated_images/01a2693c-e177-73b0-86c8-daceb2829b94/exec-1bf1623e-49dc-47dc-8d13-ddee71360153.png
+OK enemy-crow /home/hatch/.codex/generated_images/01a2693d-befe-7631-a890-1d151ee8e89a/exec-e4818546-7728-480c-a804-864aa3dc87e9.png
+OK enemy-charger /home/hatch/.codex/generated_images/01a2693e-88e0-73b3-8ee0-085bc4bd8e5c/exec-478ece59-3264-4a2b-b1b6-f3e4e71dc43d.png
+OK enemy-spitter /home/hatch/.codex/generated_images/01a2693f-5ba1-7983-825f-c55facc8474c/exec-f3b99af1-57d9-45f9-82f9-e685a549b14e.png
+OK enemy-splitgolem /home/hatch/.codex/generated_images/01a26940-4afe-78a1-981c-2edcbcc286fe/exec-5291b834-0149-43e8-991e-9c144526b961.png
+OK enemy-midboss /home/hatch/.codex/generated_images/01a26941-1c79-7ad1-bf7b-7bbd86576feb/exec-678bff26-8e3e-43d6-a8b6-8c52a1c89524.png
+OK enemy-boss /home/hatch/.codex/generated_images/01a26941-f78d-70f0-aac9-613dd2cd4a1c/exec-fa287ba8-bd6a-40b4-a115-78bf133d313c.png
+OK enemy-boss-walk /home/hatch/.codex/generated_images/01a26942-b40e-7360-9f06-7ad06473180a/exec-6843b2ff-d660-49b2-9830-872fa1906693.png

@@ -1,0 +1,82 @@
+PASS v7 balance snapshot
+PASS v13 show constants and five named tint phases
+PASS v10 schema snapshot
+PASS v11 field schema snapshot and east crate clearance
+PASS v12 enemy schema and feedback constants
+PASS v12 hit-stop tiers, single-fire events and kill shakes
+PASS v12 charger windup, fixed dash heading, timeout and table stun
+PASS v12 splitgolem children are spaced 120 degrees apart
+PASS v12 splitgolem spawns three children and minigolem does not split
+PASS v12 spitter spacing and enemy projectile cover
+PASS v12 spitter second shot follows fireInterval within one step
+PASS v12 gem speed grows toward the center of the pickup radius
+PASS v12 three gems collected in one step advance the pickup pitch ladder
+PASS v16 old save confirmation, stale tabs and blocked writes
+PASS v16 same-version stale result preserves dust and endless record
+PASS v16 reset detects competing v2 after comparison and after write
+PASS v16 settings compatibility, future version and corrupt backup
+PASS v12 vibration on damage follows settings and page visibility
+PASS v12 simultaneous boss and hurt vibrate once with the boss pattern
+PASS title scene emits the Ver 4.0.0 label
+PASS v16 title reloads pending reset on other-tab clear
+PASS v12 demo event callbacks spawn all four enemies and preview damage
+PASS v16 demo-only evolution returns to play
+PASS v16 demo phase rewind restores heat, rush and dock flow
+PASS v16 demo branch B, stage switches, phase, dash and boss controls
+PASS v16 kiln midgame warning preserves periodic schedule
+PASS v16 chapters, dash, kiln escape, flow reversal, both guards and king barrage
+PASS v16 support aura and removal
+PASS v16 limited redraw/exclusion, all starters and eight branch comparisons and casts
+PASS v16 two pointer IDs, retained drag, map clearance and Enter exclusion guard
+PASS WorkshopLight fallback and working post-pipeline setup
+PASS startup banner appears when data.js returns 404
+PASS FIT, filled margins, scroll lock, zero external requests and mobile HUD
+PASS keyboard after mute, camera follow, touch drag, rotation and world clamp
+PASS pointer capture failures, selected text removal, pause and real touch choice
+PASS nonfatal error/rejection ring buffer keeps playing; frame failure stops and shows banner
+PASS demo fires every weapon and evolution and shows control/log states
+PASS demo encounters: boss warning/descent/bar, rush, elite, crow and pickup
+PASS v8 demo buttons reach the simulation and bomb pickup detonates
+PASS enemy density LOD uses separate entry and release thresholds
+PASS defeat result and retry retain the Phaser pools
+PASS v12 demo spawns the new enemies and previews damage feedback
+PASS title version and renderer
+PASS v13 normal boss intros show the correct names and fire once per spawn
+PASS v13 touch dismisses and fades the intro while moving the player
+PASS v13 endless second cycle uses the lightweight boss intro
+PASS v13 demo palette jumps, auto mode and boundary interpolation
+PASS v13 boss tint stays within dusk and night caps
+PASS v13 title keyboard selects and starts unlocked endless mode
+PASS v13 result count-up settles and awards master, keeper and shokunin stamps
+PASS v14 SCHEMA animation, build aura, HUD and show constants
+PASS v14 integer HP after armored hits, healing and revive in normal
+PASS v14 integer HP after armored hits, healing and revive in endless
+PASS v14 HP ghost bounds, convergence and green heal flash
+PASS v14 revive resets HP bars and clears the heal flash
+PASS v14 player tilt, enemy bob, flinch and death squash
+PASS v14 evolution banner and synergy flash fire once
+PASS v14 build aura and icons render between decals and weapons
+PASS v14 build orbit and field rings pause at quality 3 and reduced motion
+PASS v14 demo presets, orbit icons, gold frames and build-panel level pips
+PASS v9 save defaults, earn, purchase limits, corrupt backup and reset
+PASS v9 meta, workshop, draft pause, revive and one result per run
+PASS v9 demo ultimate, cut-in, voice controls, meta and endless boss cycles
+PASS v11 diagnostic stats, upgrade card text and practice dummy damage agree
+PASS v11 obstacle collision, enemy detour and three-gem crate drop in Chromium
+PASS v11 demo touch drag from canvas center moves the player
+PASS v11 minimap hides a destroyed crate
+PASS v11 build details pause and resume simulation
+PASS v11 demo minimap and field buttons show obstacles, kiln eruption and configured gems per vent
+PASS v11 startup banner ignores opaque preboot errors and reports missing Phaser
+PASS v16 stage selection, dash, phase events, evolution and exclusion
+PASS v16 legacy confirmation blocks keyboard start and saves
+PASS ?selftest stage 0 seed 20261205 finishes and reports 112/112 PASS
+PASS ?selftest stage 0 seed 20261206 finishes and reports 112/112 PASS
+PASS ?selftest stage 0 seed 20261207 finishes and reports 112/112 PASS
+PASS ?selftest stage 1 seed 20261205 finishes and reports 112/112 PASS
+PASS ?selftest stage 1 seed 20261206 finishes and reports 112/112 PASS
+PASS ?selftest stage 1 seed 20261207 finishes and reports 112/112 PASS
+PASS ?selftest stage 2 seed 20261205 finishes and reports 112/112 PASS
+PASS ?selftest stage 2 seed 20261206 finishes and reports 112/112 PASS
+PASS ?selftest stage 2 seed 20261207 finishes and reports 112/112 PASS
+52/52 regression checks passed

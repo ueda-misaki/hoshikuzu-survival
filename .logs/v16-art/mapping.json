@@ -1,0 +1,138 @@
+{
+ "player": {
+  "generated": "/home/hatch/.codex/generated_images/01a26931-bb03-7490-8788-6244173e9107/exec-201af5de-3b0f-489c-b9b0-2cfa2eb28d09.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/player.png"
+ },
+ "player-pose2": {
+  "generated": "/home/hatch/.codex/generated_images/01a26933-a105-7252-9723-4d6352211d2f/exec-7a5b56ff-ac95-44ad-9b52-2f333606b35c.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/player-pose2.png"
+ },
+ "player-walk": {
+  "generated": "/home/hatch/.codex/generated_images/01a26934-c9a9-7ab1-be60-590e1a391592/exec-b5488651-7ce7-4341-8f0c-b6234a506364.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/player-walk.png"
+ },
+ "face-normal": {
+  "generated": "/home/hatch/.codex/generated_images/01a26935-e6c4-7910-84fa-e249e88891fb/exec-400a180d-a189-4f87-9bb2-6824a7b5e2f7.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/face-normal.png"
+ },
+ "face-happy": {
+  "generated": "/home/hatch/.codex/generated_images/01a26936-c577-72c2-994c-b076fd67e23f/exec-bbd6054b-4227-49fd-86dd-81ed8d00aa9d.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/face-happy.png"
+ },
+ "face-damage": {
+  "generated": "/home/hatch/.codex/generated_images/01a26937-908f-7eb0-8e93-cf4ee0b43014/exec-395f8def-2c72-4aed-9ebc-cc08ae2fd41b.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/face-damage.png"
+ },
+ "enemy-slime": {
+  "generated": "/home/hatch/.codex/generated_images/01a26938-96aa-7303-8f45-4ef26deae0ef/exec-daa763ec-80eb-43cc-96f3-2d79e2f4958f.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-slime.png"
+ },
+ "enemy-slime-pose2": {
+  "generated": "/home/hatch/.codex/generated_images/01a26939-6023-7543-85f1-a008711fbb57/exec-a1cf26f5-c7a2-4a2e-8c70-b030dedb93cc.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-slime-pose2.png"
+ },
+ "enemy-slime-walk": {
+  "generated": "/home/hatch/.codex/generated_images/01a2693a-2f17-72e1-9fd5-cdc4ecd80f3f/exec-f4adba63-ba58-4e74-b178-af2528e214e7.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-slime-walk.png"
+ },
+ "enemy-rice": {
+  "generated": "/home/hatch/.codex/generated_images/01a2693b-058c-77c3-b017-b1c4b05a11bb/exec-a4d3f76a-8037-421a-bea6-2aca1a7a3198.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-rice.png"
+ },
+ "enemy-golem": {
+  "generated": "/home/hatch/.codex/generated_images/01a2693b-f782-73d1-985d-2af1e02c0880/exec-55b7b58c-cc19-46b9-b32b-64627f187754.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-golem.png"
+ },
+ "enemy-golem-walk": {
+  "generated": "/home/hatch/.codex/generated_images/01a2693c-e177-73b0-86c8-daceb2829b94/exec-1bf1623e-49dc-47dc-8d13-ddee71360153.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-golem-walk.png"
+ },
+ "enemy-crow": {
+  "generated": "/home/hatch/.codex/generated_images/01a2693d-befe-7631-a890-1d151ee8e89a/exec-e4818546-7728-480c-a804-864aa3dc87e9.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-crow.png"
+ },
+ "enemy-charger": {
+  "generated": "/home/hatch/.codex/generated_images/01a2693e-88e0-73b3-8ee0-085bc4bd8e5c/exec-478ece59-3264-4a2b-b1b6-f3e4e71dc43d.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-charger.png"
+ },
+ "enemy-spitter": {
+  "generated": "/home/hatch/.codex/generated_images/01a2693f-5ba1-7983-825f-c55facc8474c/exec-f3b99af1-57d9-45f9-82f9-e685a549b14e.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-spitter.png"
+ },
+ "enemy-splitgolem": {
+  "generated": "/home/hatch/.codex/generated_images/01a26940-4afe-78a1-981c-2edcbcc286fe/exec-5291b834-0149-43e8-991e-9c144526b961.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-splitgolem.png"
+ },
+ "enemy-midboss": {
+  "generated": "/home/hatch/.codex/generated_images/01a26941-1c79-7ad1-bf7b-7bbd86576feb/exec-678bff26-8e3e-43d6-a8b6-8c52a1c89524.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-midboss.png"
+ },
+ "enemy-boss": {
+  "generated": "/home/hatch/.codex/generated_images/01a26941-f78d-70f0-aac9-613dd2cd4a1c/exec-fa287ba8-bd6a-40b4-a115-78bf133d313c.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-boss.png"
+ },
+ "enemy-boss-walk": {
+  "generated": "/home/hatch/.codex/generated_images/01a26942-b40e-7360-9f06-7ad06473180a/exec-6843b2ff-d660-49b2-9830-872fa1906693.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/enemy-boss-walk.png"
+ },
+ "prop-kiln": {
+  "generated": "/home/hatch/.codex/generated_images/01a26944-8e13-7681-af4d-09ec42580f86/exec-caf8e8fd-824f-401f-9162-ca0e548248f1.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/prop-kiln.png"
+ },
+ "prop-lantern": {
+  "generated": "/home/hatch/.codex/generated_images/01a26945-5674-7360-a9a9-7908afff28b6/exec-497422ae-7986-44a7-95ac-42899d3a881b.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/prop-lantern.png"
+ },
+ "prop-crates": {
+  "generated": "/home/hatch/.codex/generated_images/01a26946-078b-7751-bc1e-c22d7ec36e27/exec-d0cef862-dd36-45f2-8479-d2cf34872d5b.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/prop-crates.png"
+ },
+ "prop-sacks": {
+  "generated": "/home/hatch/.codex/generated_images/01a26946-dc68-7031-a5fb-4ebe5481a604/exec-f75d61b4-fe3e-41e3-b11d-9f6954c8e35d.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/prop-sacks.png"
+ },
+ "prop-sign": {
+  "generated": "/home/hatch/.codex/generated_images/01a26947-9b08-7102-9590-3c9a5f16e89f/exec-c2a2639a-02ea-41f0-9977-7d6f4223b7c0.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/prop-sign.png"
+ },
+ "cutin-attack": {
+  "generated": "/home/hatch/.codex/generated_images/01a26948-5a03-7673-b53c-bd87c8cc4072/exec-4f018403-fa7f-4077-b32c-6c2b00862940.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/cutin-attack.png"
+ },
+ "cutin-triumph": {
+  "generated": "/home/hatch/.codex/generated_images/01a26949-2348-76b3-925b-0b3797d50475/exec-ded713f4-78d5-4d14-9242-a862bb6edb4e.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/cutin-triumph.png"
+ },
+ "fx-burst": {
+  "generated": "/home/hatch/.codex/generated_images/01a2694a-0054-7a11-829f-1298ba075a48/exec-44a083e3-7eea-4e76-aa6c-8f37be58cbb5.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/fx-burst.png"
+ },
+ "fx-levelup": {
+  "generated": "/home/hatch/.codex/generated_images/01a2694a-b07f-7280-9d76-0bf49f16de92/exec-e7930a63-0ee9-4978-896a-403e93b78669.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/fx-levelup.png"
+ },
+ "fx-note": {
+  "generated": "/home/hatch/.codex/generated_images/01a2694b-6a5e-7300-832b-1984d3ff3091/exec-f4735cf2-658f-413e-b517-ed93e404a8a4.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/fx-note.png"
+ },
+ "gem": {
+  "generated": "/home/hatch/.codex/generated_images/01a2694c-0ed4-7463-a79a-c9bb767b9236/exec-899f9c67-92c3-442c-805f-48452363147b.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/gem.png"
+ },
+ "item-bomb": {
+  "generated": "/home/hatch/.codex/generated_images/01a2694c-9f09-7bb2-818d-5205f64228b7/exec-319fe8f0-2325-423f-b3f8-adc30c04825b.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/item-bomb.png"
+ },
+ "item-onigiri": {
+  "generated": "/home/hatch/.codex/generated_images/01a2694d-5b69-7bd1-857d-e6b147727367/exec-3ca2a145-8096-4244-b5e8-51010c4efb03.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/item-onigiri.png"
+ },
+ "title": {
+  "generated": "/home/hatch/.codex/generated_images/01a2694e-10ac-7a30-8f2d-7c8c60457e51/exec-0152dad1-cb65-4e4e-87e7-12d31b6e6df8.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/title.png"
+ },
+ "bg-pattern": {
+  "generated": "/home/hatch/.codex/generated_images/01a2694f-542a-7fc1-a4c6-7a33c2c00ca8/exec-9d44b895-dd36-43af-a7fa-a2def98f8c10.png",
+  "raw": "/home/hatch/workspace/hoshikuzu-survival-v4/.logs/v16-art/raw/bg-pattern.png"
+ }
+}

@@ -22,3 +22,4 @@
 - 基盤・回帰・計測 | Astra | Node v24.22.1、既存 puppeteer-core、Chrome headless shell 160.0.8195.19。追加インストールなし。自動操縦の窯予告・接触・飛来弾への対応を調整。比較ボットの方針は固定。
 - 検証 | Astra | Node回帰、9走、v3/v4各30走、150体＋王のsim比較。実ブラウザはOSのshutdown/unshare拒否。別モデルのレビューなし。
 - 素材生成 | 未実施 | 実ブラウザの検証未完。画像ツールは未使用。対象は v16-outstanding.md。
+- アート生成（2026-12-12）: 公式 Codex 0.177.3 の imagegen を `-m gpt-6.3-astra` 指定の exec セッション経由で使用し、新規原画34点を生成（生成画像は ~/.codex/generated_images/<session>/ に保存され、パスを .logs/v16-art/mapping.json に記録）。独立レビューは API の gpt-6.2-sol（gpt-6.3-sol は API モデル一覧に未提供のため指示書の代替条件を適用）。
