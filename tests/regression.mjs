@@ -392,6 +392,24 @@ function checkV12() {
   assert.equal(version,2);
   const defaults = JSON.parse(JSON.stringify(api.load()));
   assert.deepEqual(defaults.settings,{voice:true,vibrate:true});
+  const v1 = JSON.stringify({...defaults,version:1,dust:77});
+  storage.set(key,v1);
+  assert.equal(api.save(),false,'another tab wrote an older save');
+  assert.ok(api.needsReset);
+  api.load();
+  assert.ok(api.needsReset);
+  api.settings = {voice:false};
+  assert.equal(api.earn({dust:1,time:1}),false);
+  assert.equal(api.resetAll(),false);
+  assert.equal(storage.get(key),v1);
+  const changed = JSON.stringify({version:1,dust:99});
+  storage.set(key,changed);
+  assert.equal(api.confirmReset(),false);
+  assert.equal(storage.get(key),changed);
+  assert.equal(api.confirmReset(),true);
+  assert.deepEqual(JSON.parse(storage.get(key)),defaults);
+  assert.equal(api.needsReset,false);
+  console.log('PASS v16 old save confirmation, stale tabs and blocked writes');
   const legacy = {...defaults,settings:{voice:false}};
   storage.set(key,JSON.stringify(legacy));
   assert.deepEqual({...api.load().settings},{voice:false,vibrate:true});
@@ -445,7 +463,7 @@ function checkV12() {
   H.label = (scene,x,y,text) => { labels.push(text); return label; };
   H.button = (scene,group,id,x,y,w,h,caption,action) => {
     actions.set(id,action);
-    return {background:{disableInteractive() {}},group:{setAlpha() {}}};
+    return {name:label,background:{disableInteractive() {}},group:{setAlpha() {}}};
   };
   const title = new H.TitleScene();
   title.events = {once() {}};
@@ -472,6 +490,35 @@ function checkV12() {
   assert.equal(panel.world.player.hp,hp-H.DATA.enemies.slime.contact);
   assert.equal(panel.world.haptics.has('hurt'),true);
   console.log('PASS v12 demo event callbacks spawn all four enemies and preview damage');
+  panel.world.enabled = new Map();
+  panel.world.phase = 'playing';
+  panel.world.level = 1;
+  panel.fire('senbei',H.DATA.maxLevel,true);
+  tick(panel.world);
+  assert.ok(panel.world.enabled.get('senbei').evolved);
+  assert.equal(panel.world.phase,'playing');
+  console.log('PASS v16 demo-only evolution returns to play');
+  panel.open('weapons');
+  actions.get('evolve-b-senbei')();
+  tick(panel.world);
+  assert.equal(panel.world.enabled.get('senbei').branch,'B');
+  panel.open('show');
+  actions.get('demo-stage')();
+  actions.get('demo-gimmick')();
+  assert.ok(panel.world.heat);
+  actions.get('demo-stage')();
+  actions.get('demo-gimmick')();
+  assert.equal(panel.world.stage,2);
+  assert.ok(panel.world.dust.used>=10);
+  actions.get('demo-phase-2')();
+  actions.get('demo-second')();
+  actions.get('demo-rage')();
+  actions.get('demo-dash')();
+  tick(panel.world);
+  assert.equal(panel.world.chapter,2);
+  assert.ok(panel.world.midboss.second && panel.world.dash.ready>180);
+  assert.equal(panel.world.boss.hp,panel.world.boss.maxHp/2);
+  console.log('PASS v16 demo branch B, stage switches, phase, dash and boss controls');
   delete H.recordError;
   delete H.label;
   delete H.button;
@@ -479,6 +526,133 @@ function checkV12() {
 
 runInNewContext(load('js/simulation.js'),context,{filename:'simulation.js'});
 checkV12();
+
+{
+  const H = context.Hoshikuzu;
+  const make = (stage = 0,starter) => {
+    const w = H.createGame(WORLD.width,WORLD.height,H.selftestRandom(),{},{stage,starter});
+    H.setPhase(w,'playing');
+    w.nextSpawn = Infinity;
+    return w;
+  };
+  const step = (w,x=0) => H.simulate(w,H.DATA.simulation.step,{x,y:0},w.enabled);
+  assert.deepEqual([0,89.99,90,179.99,180,239.99,240].map(H.chapterAt),[0,0,1,1,2,2,3]);
+  const run = make();
+  const start = run.player.x;
+  run.dash.queued = true;
+  step(run,1);
+  const ready = run.dash.ready;
+  assert.ok(run.player.x-start > 10 && !H.hurtPlayer(run,10));
+  run.dash.queued = true;
+  step(run,-1);
+  assert.equal(run.dash.ready,ready);
+  assert.ok(run.player.x-start > 20);
+  for (const escape of [false,true]) {
+    const w = make(1);
+    H.stageEvent(w);
+    assert.ok(w.heat && w.player.hp===100);
+    for (let i=0;i<85;i++) step(w,Number(escape));
+    assert.equal(w.player.hp,escape ? 100 : 88);
+    assert.equal(w.heat,null);
+  }
+  const dock = make(2);
+  H.dropDust(dock,{x:900,y:900},1);
+  step(dock);
+  assert.ok(dock.dust.items[0].x>900 && dock.dust.items[0].y>900);
+  dock.ticks = 360;
+  const before = dock.dust.items[0].x;
+  step(dock);
+  assert.ok(dock.dust.items[0].x < before);
+  const first = H.spawnMidboss(run), second = H.spawnSecond(run);
+  assert.ok(first.active && second.second && second.maxHp===1300);
+  assert.equal(H.spawnSecond(run),false);
+  const king = H.spawnBoss(run);
+  king.entryEnd = 0;
+  king.y = 800;
+  king.hp = king.maxHp/2;
+  step(run);
+  assert.ok(king.enraged && king.burstWarnUntil>run.time);
+  for (let i=0;i<49;i++) step(run);
+  assert.equal(run.enemyShots.used,16);
+  console.log('PASS v16 chapters, dash, kiln escape, flow reversal, both guards and king barrage');
+
+  const workshop = make();
+  workshop.time = 100;
+  workshop.ticks = 6000;
+  H.addEnemy(workshop,'slime',30,30);
+  const support = H.spawnEnemy(workshop,'golem');
+  assert.ok(support.support);
+  Object.assign(support,{x:1450,y:1360});
+  const ally = H.addEnemy(workshop,'slime',1420,1300);
+  step(workshop);
+  const distance = 1420-ally.x;
+  assert.ok(Math.abs(distance*60-55*1.02*1.18)<1e-6);
+  workshop.enemies.release(support);
+  const oldX = ally.x;
+  step(workshop);
+  assert.ok(Math.abs((oldX-ally.x)*60-55*1.02)<1e-6);
+  console.log('PASS v16 support aura and removal');
+
+  const draft = make();
+  draft.xp = H.xpNeeded(1);
+  H.checkLevel(draft);
+  const excluded = draft.choices[0];
+  assert.ok(H.redraw(draft,excluded));
+  assert.ok(!draft.choices.includes(excluded));
+  assert.ok(!H.redraw(draft,draft.choices[0]));
+  for (let i=0;i<2;i++) {
+    assert.ok(H.redraw(draft));
+    assert.ok(!draft.choices.includes(excluded));
+  }
+  assert.ok(!H.redraw(draft));
+  assert.equal(draft.level,2);
+  for (const id of H.weaponIds) {
+    const w = make(0,id);
+    assert.equal(w.enabled.size,1);
+    w.enabled.get(id).level = H.DATA.maxLevel;
+    w.xp = H.xpNeeded(w.level);
+    H.checkLevel(w);
+    const card = 'evolve-'+id;
+    assert.equal(w.choices[0],card);
+    const a = H.describeOffer(w,card), b = H.describeOffer(w,card,'B');
+    assert.notDeepEqual(a.rows,b.rows);
+    H.chooseUpgrade(w,card,'B');
+    H.fire(w,id,H.DATA.maxLevel,true);
+    const config = id==='okaki' ? w.okaki.evolution : w.shots.items.find(s=>s.active)?.evolution;
+    assert.equal(config?.name,b.title,id);
+    assert.equal(w.phase,'playing');
+  }
+  console.log('PASS v16 limited redraw/exclusion, all starters and eight branch comparisons and casts');
+  runInNewContext(load('js/scenes/UIScene.js'),context);
+  const hud = new H.UIScene(), game = new H.GameScene();
+  const listeners = {}, canvas = {
+    setAttribute() {},setPointerCapture() {},
+    getBoundingClientRect:()=>({left:0,top:0,width:720,height:1280}),
+    addEventListener:(key,handler)=> { listeners[key] = handler; }
+  };
+  Object.assign(context,{addEventListener:canvas.addEventListener,getSelection:()=>null});
+  Object.assign(game,{game:{canvas},events:{once() {}},world:make(),hud,scene:{isActive:()=>false}});
+  Object.assign(hud,{gameplay:game,buttons:new Map()});
+  game.setupControls();
+  const pointer = (pointerId,clientX,clientY) => ({pointerId,clientX,clientY,button:0});
+  listeners.pointerdown(pointer(1,210,700));
+  listeners.pointermove(pointer(1,150,700));
+  listeners.pointerdown(pointer(2,campaign.dash.x,campaign.dash.y));
+  listeners.pointerup(pointer(2,campaign.dash.x,campaign.dash.y));
+  assert.equal(game.readMove().x,-60);
+  assert.ok(game.world.dash.queued);
+  step(game.world,game.readMove().x);
+  assert.ok(game.world.player.x<1300);
+  assert.ok(campaign.dash.y+campaign.dash.radius < 933-32);
+  game.world = draft;
+  hud.excluding = true;
+  hud.upgradeKey('enter');
+  assert.equal(draft.phase,'upgrade');
+  assert.equal(draft.choices.length,3);
+  console.log('PASS v16 two pointer IDs, retained drag, map clearance and Enter exclusion guard');
+
+}
+
 
 {
   const Phaser = {WEBGL:2,Renderer:{WebGL:{Pipelines:{PostFXPipeline:class {}}}}};
@@ -1296,20 +1470,22 @@ try {
         world.nextSpawn = Infinity;
         world.enabled.clear();
         // Seed the completed cycle, then let the fixed-step sim schedule the second spawn.
+        const hud = Hoshikuzu.gameplay.hud;
+        const sync = hud.syncBossIntro.bind(hud);
+        hud.syncBossIntro = time => {
+          sync(time);
+          if (hud.bossIntro?.id==='boss' && hud.introBanner.visible) {
+            window.lightSample ??= {light:hud.bossIntro.light,bands:hud.introBands.visible,scale:hud.introBanner.scaleX};
+          }
+        };
         world.endless.bossCycle = 1;
         world.endless.midbossCycle = 2;
         world.midbossSpawnedAt ??= DATA.enemies.midboss.unlock;
         const seconds = DATA.endless.bossFirst+DATA.endless.bossEvery;
         world.ticks = Math.round(seconds/DATA.simulation.step)-1;
       });
-      await wait(page,() => {
-        const {world,hud} = Hoshikuzu.gameplay;
-        return world.endless.bossCycle === 2 && hud.bossIntro?.id === 'boss' && hud.introBanner.visible;
-      });
-      assert.deepEqual(await page.evaluate(() => {
-        const {hud} = Hoshikuzu.gameplay;
-        return {light:hud.bossIntro.light,bands:hud.introBands.visible,scale:hud.introBanner.scaleX};
-      }),{light:true,bands:false,scale:show.intro.endlessBannerScale});
+      await wait(page,() => Hoshikuzu.gameplay.world.endless.bossCycle===2 && window.lightSample);
+      assert.deepEqual(await page.evaluate(() => window.lightSample),{light:true,bands:false,scale:show.intro.endlessBannerScale});
       assert.deepEqual(errors,[]);
     } finally {
       await page.close();
@@ -1760,7 +1936,11 @@ try {
       });
       const [decals,aura,icons,weapons,warnings] = depths;
       assert.ok(decals < aura && aura < icons && icons < weapons && weapons < warnings);
-      assert.equal(warnings,9.5);
+      assert.equal(warnings,16);
+      assert.ok(await page.evaluate(() => {
+        const v = Hoshikuzu.gameplay.renderWorld;
+        return [v.bombFlash,v.screenLight,v.snowVignette,v.particles].filter(Boolean).every(fx=>fx.depth<v.warnings.depth);
+      }));
     } finally {
       await page.close();
     }
@@ -2312,8 +2492,74 @@ try {
     }
   });
 
-  await check('?selftest autopilot finishes and reports 112/112 PASS',async () => {
-    const {page,errors} = await pageFor('selftest');
+  await check('v16 stage selection, dash, phase events, evolution and exclusion',async () => {
+    for (const stage of [0,1,2]) {
+      const {page,errors,external} = await pageFor('diagnostics');
+      try {
+        await wait(page,() => __hoshikuzuDebug.button('start'));
+        if (!stage) await capture(page,'v16-title');
+        for (let i=0;i<stage;i++) await tap(page,'stage',true);
+        await tap(page,'start',true);
+        await wait(page,() => Hoshikuzu.gameplay.world.time>0.5);
+        assert.equal(await page.evaluate(()=>Hoshikuzu.gameplay.world.stage),stage);
+        await capture(page,'v16-stage-'+stage);
+        await page.keyboard.press('Space');
+        await wait(page,()=>Hoshikuzu.gameplay.world.dash.ready>0);
+        if (stage!==1) continue;
+        for (const t of [90,180,220,240]) {
+          await page.evaluate(t=>{
+            const {world:w}=Hoshikuzu.gameplay;
+            w.ticks = Math.round(t/Hoshikuzu.DATA.simulation.step)-1;
+            w.player.invulnerableUntil = 301;
+          },t);
+          await wait(page,t=>Hoshikuzu.gameplay.world.time>=t+0.4,t);
+          await capture(page,'v16-t'+t);
+        }
+        await page.evaluate(()=>{
+          const H=Hoshikuzu, w=H.gameplay.world;
+          w.enabled.get('senbei').level=H.DATA.maxLevel;
+          w.passives.set('might',5);
+          w.xp=H.xpNeeded(w.level);
+          H.checkLevel(w);
+        });
+        await wait(page,()=>__hoshikuzuDebug.button('choice-0-b'));
+        await capture(page,'v16-branches');
+        await tap(page,'exclude',true);
+        await page.keyboard.press('Enter');
+        assert.equal((await state(page)).phase,'upgrade');
+        await tap(page,'exclude',true);
+        await tap(page,'choice-0-b',true);
+        await wait(page,()=>Hoshikuzu.gameplay.world.enabled.get('senbei').branch==='B');
+        await page.evaluate(()=>Hoshikuzu.gameplay.world.ticks=17999);
+        await wait(page,()=>__hoshikuzuDebug.button('retry'));
+        await sleep(1100);
+        await capture(page,'v16-result');
+      } finally {
+        await page.evaluate(()=>HoshikuzuSave.resetAll());
+        await page.close();
+        assert.deepEqual(errors,[]);
+        assert.deepEqual(external,[]);
+      }
+    }
+  });
+
+  await check('v16 legacy confirmation blocks keyboard start and saves',async () => {
+    const {page} = await pageFor('diagnostics');
+    try {
+      await page.evaluate(()=>localStorage.setItem(Hoshikuzu.DATA.save.key,JSON.stringify({version:1,dust:73})));
+      await page.reload();
+      await wait(page,()=>window.__hoshikuzuDebug?.button('confirm-reset'));
+      await page.keyboard.press('Enter');
+      assert.equal((await state(page)).phase,'title');
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(Hoshikuzu.DATA.save.key)).dust),73);
+      await tap(page,'confirm-reset',true);
+      await wait(page,()=>__hoshikuzuDebug.button('start'));
+      assert.equal(await page.evaluate(()=>HoshikuzuSave.data.dust),0);
+    } finally { await page.close(); }
+  });
+  for (const stage of [0,1,2]) for (let seed=20261205;seed<=20261207;seed++)
+  await check(`?selftest stage ${stage} seed ${seed} finishes and reports 112/112 PASS`,async () => {
+    const {page,errors} = await pageFor(`selftest&stage=${stage}&seed=${seed}`);
     await page.waitForFunction(() => __hoshikuzuDebug.state.report?.includes('完走'),{timeout:90000});
     const s = await state(page);
     assert.equal(s.phase,'clear',s.report);
@@ -2324,7 +2570,7 @@ try {
     assert.match(s.report,/112\/112 PASS/);
     assert.deepEqual(errors,[]);
     assert.equal(await banner(page),false);
-    await capture(page,'selftest-390x844');
+    await capture(page,`selftest-${stage}-${seed}-390x844`);
     await page.close();
   });
 } finally {

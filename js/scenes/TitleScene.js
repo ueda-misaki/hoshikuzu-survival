@@ -25,6 +25,11 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
         listeners.abort();
         gameplay.title = null;
       });
+      window.addEventListener("storage",event => {
+        if (event.key !== H.DATA.save.key || leaving) return;
+        save.load();
+        this.scene.restart({gameplay});
+      },{signal:listeners.signal});
       let leaving = false;
       const lockTitle = () => {
         if (leaving) return false;
@@ -88,7 +93,7 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
             hold:80,yoyo:true,repeat:-1,repeatDelay:420+i%4*240,ease:"Sine.InOut"});
         }
       }
-      text(685,"矢印・WASD・ドラッグで移動　空白キー・右手でダッシュ",19);
+      text(685,"矢印・WASD・ドラッグで移動　Space・右下でダッシュ",19);
       gameplay.stage ??= 0;
       const stageName = () => "舞台  " + H.DATA.campaign.stages[gameplay.stage]+"  ›";
       const stage = H.button(this,root,"stage",211,727,292,52,stageName(),() => {

@@ -95,7 +95,7 @@ function bossBar(graphics,hp,max,ghost,color) {
 }
 
 function arrow(graphics,x,y,dx,dy) {
-  graphics.fillStyle(0xa53e50).lineStyle(2,0xf7f0e1).beginPath().moveTo(x+dx*8,y+dy*8)
+  graphics.fillStyle(0xe33827).lineStyle(3,0xffffff).beginPath().moveTo(x+dx*8,y+dy*8)
     .lineTo(x-dx*6+dy*7,y-dy*6-dx*7).lineTo(x-dx*6-dy*7,y-dy*6+dx*7)
     .closePath().fillPath().strokePath();
 }
@@ -220,7 +220,7 @@ class UIScene extends Phaser.Scene {
       this.midbossHistory = new Float64Array(Math.round(P.bossGhostDelay/DATA.simulation.step)+1);
       this.dashWarning = label(this,652,208,"突進！",32,"#fff6e6",true).setOrigin(1,0)
         .setBackgroundColor("#9b263a").setPadding(12,4).setVisible(false);
-      this.crowWarnings = this.add.graphics();
+      this.crowWarnings = this.add.graphics().setDepth(15);
       this.warning = label(this,360,197,"警告：大焦げゴーレム王が近づいている！",28,"#fff6e6",true)
         .setOrigin(0.5).setBackgroundColor("#963f50").setPadding(17,10);
       this.rush = label(this,360,252,"米粒ラッシュ！",26,"#fff6e6",true).setOrigin(0.5)
@@ -595,16 +595,18 @@ class UIScene extends Phaser.Scene {
       this.overlay.add(build.root);
       syncBuild(this,build,world);
       let descriptionY = 271;
+      const descriptions = this.add.container(67,descriptionY);
+      this.overlay.add(descriptions);
       const pairs = this.pairs(world);
       if (pairs) {
-        const hint = label(this,67,descriptionY,pairs,17,"#185c66",true).setWordWrapWidth(580);
-        this.overlay.add(hint);
+        const hint = label(this,0,0,pairs,17,"#185c66",true).setWordWrapWidth(580);
+        descriptions.add(hint);
         descriptionY += hint.height+6;
       }
       for (const key of world.synergies) {
         const {name,effect} = DATA.synergies[key];
-        const description = label(this,67,descriptionY,`${name}: ${effect}`,18).setWordWrapWidth(586);
-        this.overlay.add(description);
+        const description = label(this,0,descriptionY-271,`${name}: ${effect}`,18).setWordWrapWidth(586);
+        descriptions.add(description);
         descriptionY += description.height+5;
       }
       const offers = world.choices.map(id => {
@@ -633,7 +635,8 @@ class UIScene extends Phaser.Scene {
         return {id,evolved,kiwami,key,offer,body,note,height};
       });
       const total = offers.reduce((sum,{height}) => sum+height+14,0)-14;
-      let top = Math.max(descriptionY+8,1105-total);
+      let top = 1105-total;
+      descriptions.setScale(Math.min(1,(top-279)/Math.max(1,descriptionY-271)));
       offers.forEach(({id,evolved,kiwami,key,offer,body,note,height},i) => {
         if (evolved) {
           for (const branch of ["A","B"]) {
@@ -645,6 +648,7 @@ class UIScene extends Phaser.Scene {
             card.name.setY(-66);
             if (card.name.width > 266) card.name.setScale(266/card.name.width);
             const effects = info.rows.map(row => row.label+" "+row.next);
+            if (info.note) effects.unshift("★ "+info.note.split("—")[0]);
             const summary = label(this,0,15,effects.join("\n"),17,"#172943").setOrigin(0.5).setAlign("center");
             summary.setScale(Math.min(1,264/summary.width,116/summary.height));
             card.group.add(summary);

@@ -98,7 +98,8 @@ class DemoPanel {
           level.name.setText(`Lv ${next}`);
         });
         add(`weapon-${id}`,456,y,95,"発動",() => this.fire(id,this.levels.get(id),false));
-        add(`evolve-${id}`,594,y,161,"進化を発動",() => this.fire(id,DATA.maxLevel,true),
+        add(`evolve-b-${id}`,641,y,82,"進化B",() => this.fire(id,DATA.maxLevel,true,"B"),{color:0x9bded9,size:17});
+        add(`evolve-${id}`,551,y,82,"進化A",() => this.fire(id,DATA.maxLevel,true),
           {color:Number.parseInt(evolution.color.slice(1),16),textColor:"#fff6e6"});
       });
       add("stop",567,1111,220,"全武器を停止",() => {
@@ -456,7 +457,7 @@ class DemoPanel {
     this.feedback.setText(full ? "フルビルドを適用しました" : "序盤ビルドを適用しました");
   }
 
-  grant(world,id) {
+  grant(world,id,branch) {
     const {phase,choices,draftPending,xp} = world;
     world.phase = "upgrade";
     world.choices = [id];
@@ -464,7 +465,7 @@ class DemoPanel {
     // The test pick should leave any pending XP for the regular simulation step.
     world.xp = 0;
     try {
-      H.chooseUpgrade(world,id);
+      H.chooseUpgrade(world,id,branch);
     } finally {
       world.xp = xp;
       world.phase = phase;
@@ -554,7 +555,7 @@ class DemoPanel {
         `${DATA.weapons[id].name} 奥義発動`,() => this.castUltimate(id),{size:15});
     });
     const editMeta = (change,caption) => () => {
-      if (Object.isFrozen(save.data)) {
+      if (save.needsReset || Object.isFrozen(save.data)) {
         this.feedback.setText("セーブデータは読み取り専用です");
         return;
       }
@@ -609,10 +610,10 @@ class DemoPanel {
     this.feedback.setText(DATA.ultimates[id].name);
   }
 
-  fire(id,level,evolved) {
-    const world = this.world, weapon = DATA.weapons[id], evolution = DATA.evolutions[id];
+  fire(id,level,evolved,branch = "A") {
+    const world = this.world, weapon = DATA.weapons[id], evolution = branch === "B" ? DATA.campaign.branches[id] : DATA.evolutions[id];
     world.commands.push(() => {
-      if (world.enabled.has(id) && world.enabled.get(id).evolved !== evolved) {
+      if (world.enabled.has(id) && (world.enabled.get(id).evolved !== evolved || world.enabled.get(id).branch !== branch)) {
         for (const shot of world.shots.items) {
           if (shot.active && shot.kind === id) world.shots.release(shot);
         }
@@ -621,7 +622,7 @@ class DemoPanel {
       const state = world.weaponStates?.[id] ?? {};
       Object.assign(state,{level,evolved:false,next:world.time+(weapon.interval ?? Infinity)});
       world.enabled.set(id,state);
-      if (evolved) this.grant(world,`evolve-${id}`);
+      if (evolved) this.grant(world,`evolve-${id}`,branch);
       H.fire(world,id,level,evolved);
       state.next = world.time+(weapon.interval ?? Infinity);
     });

@@ -194,6 +194,7 @@ class GameScene extends Phaser.Scene {
         if (!event.repeat) this.world.dash.queued = true;
         return;
       }
+      if (this.world.phase === "upgrade" && event.repeat) return;
       if (this.world.phase === "upgrade" && this.hud?.upgradeKey(key,event.shiftKey)) {
         event.preventDefault();
         return;

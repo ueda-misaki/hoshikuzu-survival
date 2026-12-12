@@ -123,7 +123,7 @@ function createWorld(width, height, random = Math.random, options = {}) {
     rerolls:campaign.rerolls,exclusions:campaign.exclusions,excluded:new Set(),
     choices:[],choiceVersion:0,upgradeCandidates:[],
     weaponStates:Object.fromEntries(weaponIds.map(id => [id,{level:0,next:0,evolved:false}])),
-    stage:options.stage ?? 0,chapter:0,secondAt:null,supports:[],
+    stage:options.stage ?? 0,chapter:0,firstAt:null,secondAt:null,supports:new Set(),
     dash:{ready:0,end:0,queued:false},heat:null,nextHeat:campaign.heat.first,flow:1,
     field:createField(width,height),
     mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
@@ -1595,8 +1595,10 @@ function simulate(world, dt, move, enabled) {
   if (world.time-visual.lastKill > presentation.comboWindow) visual.combo = 0;
   updateStage(world);
   if (world.phase === "defeat") return;
-  world.supports.length = 0;
-  for (const e of world.enemies.items) if (e.active && e.support) world.supports.push(e);
+  // Demo cleanup may release pooled enemies without going through strike.
+  for (const source of world.supports) {
+    if (!source.active || !source.support) world.supports.delete(source);
+  }
   updateRush(world);
   if (world.linesWavesLeft && world.time >= world.linesNextWave) spawnLineWave(world);
   const whiteout = world.ult.casts.some(cast => cast.weapon === "sugar");
@@ -1993,7 +1995,8 @@ function hasSpawnRoom(world) {
   let reserved = 0;
   if (world.game) {
     const endless = world.mode === "endless";
-    reserved = Number(world.eliteSpawnedAt === null)+
+    reserved = Number(world.secondAt === null && world.time < campaign.second)+
+      Number(world.eliteSpawnedAt === null)+
       Number(endless ? !world.boss : world.bossSpawnedAt === null)+
       Number(endless ? !world.midboss : world.midbossSpawnedAt === null);
   }
@@ -2046,7 +2049,10 @@ function spawnEnemy(world, type) {
 function enterFromEdge(world, type, x, y, angle) {
   if (type !== "crow") {
     const enemy = addEnemy(world,type,x,y);
-    if (enemy && type === "golem" && world.time >= campaign.at[1] && enemy.order%2 === 0) enemy.support = true;
+    if (enemy && type === "golem" && world.time >= campaign.at[1] && enemy.order%2 === 0) {
+      enemy.support = true;
+      world.supports.add(enemy);
+    }
     return enemy;
   }
   const warning = world.crowWarnings.take();
@@ -2666,6 +2672,25 @@ function createAutopilot(random) {
   let heading = 0, nextDecision = 0;
   const move = {x:0,y:0};
   return world => {
+    if (world.heat && world.heat.at-world.time <= 0.2 &&
+        Math.hypot(world.player.x-world.heat.x,world.player.y-world.heat.y) < campaign.heat.radius)
+      world.dash.queued = true;
+    // Use the same dash request as manual play when a collision is imminent.
+    if (world.time >= world.dash.ready && world.time >= world.player.invulnerableUntil) {
+      const {x,y} = world.player, r = DATA.simulation.playerRadius;
+      for (const e of world.enemies.items) {
+        if (e.active && (x-e.x)**2+(y-e.y)**2 < (e.radius+r+7)**2) {
+          world.dash.queued = true;
+          break;
+        }
+      }
+      for (const b of world.enemyShots.items) {
+        if (b.active && (x-b.x-b.vx*0.06)**2+(y-b.y-b.vy*0.06)**2 < (b.radius+r+3)**2) {
+          world.dash.queued = true;
+          break;
+        }
+      }
+    }
     if (world.time < nextDecision) return move;
     nextDecision = world.time+0.10;
     // Follow a loose circuit so the AI keeps moving when no threat is nearby.
@@ -2692,6 +2717,7 @@ function createAutopilot(random) {
       const edge = Math.min(x,y,width-x,height-y);
       let score = Math.min(edge,100)*0.34+Math.cos(angle-goal)*65;
       if (edge < 18) score -= 100;
+      if (world.heat) score -= 3*Math.max(0,campaign.heat.radius+20-Math.hypot(x-world.heat.x,y-world.heat.y));
       if (target) score -= Math.hypot(target.x-x,target.y-y)*0.15;
       for (const enemy of world.enemies.items) {
         if (!enemy.active) continue;
