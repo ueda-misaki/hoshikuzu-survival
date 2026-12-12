@@ -14,7 +14,7 @@ const context = {};
 context.window = context;
 runInNewContext(load('js/data.js'),context);
 // Exclude later additions explicitly so the v7 comparison still covers every original entry.
-const {WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,anim,hud,graphics,
+const {campaign,WORLD,presentation,ultimates,meta,endless,save,voice,passives,kiwami,endlessGrowth,synergies,fountains,field,juice,show,anim,hud,graphics,
   ...balance} = JSON.parse(JSON.stringify(context.Hoshikuzu.DATA));
 assert.deepStrictEqual(Object.keys(balance.weapons),[...Object.keys(baseline.weapons),'arare','okaki']);
 for (const table of [balance.weapons,balance.evolutions]) {
@@ -453,8 +453,8 @@ function checkV12() {
   title.add = {container:() => ({add() {}}),rectangle:() => ({setStrokeStyle() {}})};
   title.textures = {exists:() => false};
   title.create({gameplay:{world:{phase:'title'}}});
-  assert.ok(labels.includes('Ver 3.0.0'));
-  console.log('PASS title scene emits the Ver 3.0.0 label');
+  assert.ok(labels.includes('Ver 4.0.0'));
+  console.log('PASS title scene emits the Ver 4.0.0 label');
 
   runInNewContext(load('js/scenes/DemoPanel.js'),context,{filename:'DemoPanel.js'});
   const panel = Object.assign(Object.create(H.DemoPanel.prototype),{
@@ -749,9 +749,9 @@ if (simulationOnly) {
   }
   assert.equal(world.phase,'clear');
   assert.equal(world.time,300);
-  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.midbossSpawnedAt,world.eliteSpawnedAt,world.ringStartedAt,world.bossSpawnedAt],[90,120,150,180,200,240]);
+  assert.deepEqual([world.rushStartedAt,world.linesStartedAt,world.firstAt,world.eliteSpawnedAt,world.ringStartedAt,world.secondAt,world.bossSpawnedAt],[90,120,150,180,200,220,240]);
   assert.deepEqual(results.filter(result => !result.passed),[]);
-  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/240 and live simulation invariants');
+  console.log('PASS 300-second autopilot; encounters at 90/120/150/180/200/220/240 and live simulation invariants');
   process.exit(0);
 }
 
@@ -1186,7 +1186,7 @@ try {
       renderer:__hoshikuzuDebug.state.renderer,
       expected:location.protocol === 'file:' ? Phaser.CANVAS : Phaser.WEBGL,
       version:Hoshikuzu.gameplay.title.children.list.some(group =>
-        group.list?.some(child => child.text === 'Ver 3.0.0'))
+        group.list?.some(child => child.text === 'Ver 4.0.0'))
     }));
     assert.equal(display.renderer,display.expected);
     assert.equal(display.version,true);

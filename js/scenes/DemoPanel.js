@@ -203,6 +203,31 @@ class DemoPanel {
       this.feedback.setY(1120).setFontSize(17);
       this.feedback.setText("フィールドをクリック／タップするとダミーを置けます。");
     } else if (tab === "show") {
+      const world = this.world;
+      DATA.campaign.phases.forEach((name,i) => add("demo-phase-"+i,105+170*i,1041,157,name,() => {
+        world.time = DATA.campaign.at[i];
+        world.ticks = Math.round(world.time/DATA.simulation.step);
+        world.chapter = i;
+        if (i === 1) H.stageEvent(world);
+        this.feedback.setText(name);
+      }));
+      const stage = add("demo-stage",520,984,288,DATA.campaign.stages[world.stage],() => {
+        world.stage = (world.stage+1)%3;
+        world.heat = null;
+        stage.name.setText(DATA.campaign.stages[world.stage]);
+      });
+      add("demo-gimmick",104,1098,157,"地形発動",() => {
+        if (world.stage === 2) {
+          for (let i=0;i<10;i++) H.dropDust(world,{x:world.player.x-260+i*24,y:world.player.y+125},1);
+        } else H.stageEvent(world);
+      });
+      add("demo-dash",274,1098,157,"ダッシュ",() => {world.dash.queued = true;});
+      add("demo-second",444,1098,157,"第二窯番",() => H.spawnSecond(world));
+      add("demo-rage",614,1098,157,"王・半減",() => {
+        const king = world.boss || H.spawnBoss(world);
+        if (king) king.hp = king.maxHp/2;
+      });
+      this.feedback.setY(635);
       const palettes = [
         ["morning","朝"],["golden","金色"],["amber","琥珀"],["dusk","宵"],["night","夜工房"],[null,"自動に戻す"]
       ];

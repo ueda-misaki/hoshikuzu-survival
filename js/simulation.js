@@ -26,6 +26,10 @@ class Pool {
   }
 }
 
+const campaign = DATA.campaign;
+const secondStats = {...DATA.enemies.midboss,burstCount:14,burstEvery:5};
+const kingStats = {...DATA.enemies.midboss,burstCount:16,burstEvery:4};
+const chapterAt = t => t >= campaign.at[3] ? 3 : t >= campaign.at[2] ? 2 : Number(t >= campaign.at[1]);
 const presentation = DATA.presentation;
 const juice = DATA.juice;
 const effectPools = ["dissolves","trails","notes"];
@@ -99,7 +103,7 @@ function recalculatePlayer(world) {
 }
 
 function damageMultiplier(world) {
-  return (world.mods.mightMul ?? 1)*(1+passiveBonus(world,"might"))*kiwamiMultiplier(world,"might")*
+  return campaign.power[world.chapter]*(world.mods.mightMul ?? 1)*(1+passiveBonus(world,"might"))*kiwamiMultiplier(world,"might")*
     (1+resonanceBonus(world));
 }
 
@@ -113,6 +117,8 @@ function createWorld(width, height, random = Math.random, options = {}) {
     ...options.mods};
   const hp = DATA.player.hp+mods.hpAdd;
   return {
+    stage:options.stage ?? 0,chapter:0,secondAt:null,supports:[],
+    dash:{ready:0,end:0,queued:false},heat:null,nextHeat:campaign.heat.first,flow:1,
     field:createField(width,height),
     mode, mods, xpCarry:0, dustCollected:0, reviveUsed:false, reviveAt:null,
     passives:new Map(), kiwami:new Map(), kiwamiCursor:0, resonanceSteps:0,
@@ -172,6 +178,7 @@ function addEnemy(world, type, x, y, options) {
   const maxHp = isBoss(type) ? hp*(options?.hpScale ?? 1) :
     hp*scaleAt(world.time)*(elite ? stats.hpMultiplier : 1);
   const angle = Math.atan2(world.player.y-y,world.player.x-x);
+  enemy.second = enemy.enraged = enemy.support = false;
   enemy.type = type;
   enemy.index = index;
   enemy.order = ++world.enemyOrder;
@@ -340,7 +347,7 @@ function strike(world, enemy, damage, x = world.player.x, y = world.player.y,
       const x = clamp(enemy.x,0,world.width), y = clamp(enemy.y,0,world.height);
       if (!addBomb(world,x,y)) addHeal(world,x,y);
     } else if (enemy.type === "midboss") {
-      world.midboss = null;
+      if (world.midboss === enemy) world.midboss = world.enemies.items.find(e => e !== enemy && e.active && e.type === "midboss") ?? null;
       world.midbossDefeated = true;
     }
   } else {
@@ -1466,6 +1473,41 @@ function fireDueWeapon(state, id) {
   state.next += DATA.weapons[id].interval ?? Infinity;
 }
 
+function stageEvent(world) {
+  if (world.stage === 1) {
+    const {x,y} = world.player;
+    world.heat = {x,y,at:world.time+campaign.heat.warning};
+    world.nextHeat = world.time+campaign.heat.every;
+    world.soundEvents.add("warn");
+  } else attractDust(world);
+}
+
+function updateStage(world) {
+  const chapter = chapterAt(world.time);
+  if (chapter === 1 && world.chapter === 0) stageEvent(world);
+  world.chapter = chapter;
+  if (world.stage === 1) {
+    if (world.time >= world.nextHeat) stageEvent(world);
+    const h = world.heat;
+    if (h && world.time >= h.at) {
+      world.heat = null;
+      if (Math.hypot(h.x-world.player.x,h.y-world.player.y) <= campaign.heat.radius)
+        hurtPlayer(world,campaign.heat.damage,false,true);
+    }
+  }
+  world.flow = Math.floor(world.time/campaign.flow.period)%2 ? -1 : 1;
+}
+
+function spawnSecond(world) {
+  if (world.secondAt !== null) return false;
+  const enemy = spawnMidboss(world,{cycle:true,second:true,hpScale:1.3});
+  if (!enemy) return false;
+  enemy.second = true;
+  enemy.nextBurst = enemy.entryEnd+secondStats.burstEvery;
+  world.secondAt = world.time;
+  return enemy;
+}
+
 function simulate(world, dt, move, enabled) {
   if (world.game && world.phase !== "playing") return;
   updateEffects(world,dt);
@@ -1486,10 +1528,11 @@ function simulate(world, dt, move, enabled) {
     if (world.time >= DATA.events.elite.start && world.eliteSpawnedAt === null) spawnElite(world);
     if (world.time >= DATA.enemies.boss.unlock && world.bossSpawnedAt === null) spawnBoss(world);
     if (world.time >= DATA.enemies.midboss.unlock && world.midbossSpawnedAt === null) spawnMidboss(world);
+    if (world.time >= campaign.second && world.time < DATA.difficulty.duration && world.secondAt === null) spawnSecond(world);
     scheduleWaves(world);
     if (world.time >= world.nextSpawn && spawnEnemy(world)) {
       const intervalAt = world.mode === "endless" ? endlessSpawnIntervalAt : spawnIntervalAt;
-      world.nextSpawn = world.time+intervalAt(world.time);
+      world.nextSpawn = world.time+intervalAt(world.time)/campaign.frequency[chapterAt(world.time)];
     }
   }
   for (const warning of world.crowWarnings.items) {
@@ -1504,10 +1547,19 @@ function simulate(world, dt, move, enabled) {
     }
   }
   const player = world.player;
+  const {dash} = world, config = campaign.dash;
+  if (dash.queued && world.time >= dash.ready) {
+    const angle = move.x || move.y ? Math.atan2(move.y,move.x) : player.angle;
+    Object.assign(dash,{x:Math.cos(angle),y:Math.sin(angle),end:world.time+config.life,ready:world.time+config.cooldown});
+    player.invulnerableUntil = Math.max(player.invulnerableUntil,world.time+config.guard);
+  }
+  dash.queued = false;
+  const dashing = world.time < dash.end;
+  if (dashing) move = dash;
   const length = Math.hypot(move.x,move.y);
   world.movingPlayer = length > 0;
   const radius = DATA.simulation.playerRadius;
-  const speed = player.speed ?? DATA.player.speed;
+  const speed = dashing ? config.speed : player.speed ?? DATA.player.speed;
   if (length) {
     player.angle = Math.atan2(move.y,move.x);
     // Endless speed upgrades can eventually move farther than a crate in one tick.
@@ -1534,6 +1586,10 @@ function simulate(world, dt, move, enabled) {
     }
   }
   if (world.time-visual.lastKill > presentation.comboWindow) visual.combo = 0;
+  updateStage(world);
+  if (world.phase === "defeat") return;
+  world.supports.length = 0;
+  for (const e of world.enemies.items) if (e.active && e.support) world.supports.push(e);
   updateRush(world);
   if (world.linesWavesLeft && world.time >= world.linesNextWave) spawnLineWave(world);
   const whiteout = world.ult.casts.some(cast => cast.weapon === "sugar");
@@ -1544,6 +1600,15 @@ function simulate(world, dt, move, enabled) {
     const distance = Math.hypot(dx,dy);
     const type = DATA.enemies[enemy.type];
     let speed = !enemy.dummy || (world.moving && distance > enemy.radius + radius) ? type.speed : 0;
+    if (!enemy.dummy && !isBoss(enemy.type)) {
+      speed *= campaign.speed[world.chapter];
+      for (const source of world.supports) {
+        if (source !== enemy && (enemy.x-source.x)**2+(enemy.y-source.y)**2 <= campaign.aura.radius**2) {
+          speed *= campaign.aura.speed;
+          break;
+        }
+      }
+    }
     if (world.time < enemy.slowUntil) speed *= DATA.evolutions.sugar.slowScale;
     let directionX = distance ? dx/distance : 0;
     let directionY = distance ? dy/distance : 0;
@@ -1569,8 +1634,13 @@ function simulate(world, dt, move, enabled) {
         continue;
       }
       if (enemy.type === "midboss") {
-        updateMidbossBurst(world,enemy,type);
+        updateMidbossBurst(world,enemy,enemy.second ? secondStats : type);
       } else {
+        if (!enemy.enraged && enemy.hp <= enemy.maxHp/2) {
+          enemy.enraged = true;
+          enemy.nextBurst = world.time;
+        }
+        if (enemy.enraged) updateMidbossBurst(world,enemy,kingStats);
         if (world.time >= enemy.nextSummon) {
           summonMinions(world,enemy);
           enemy.nextSummon += type.summonEvery;
@@ -1967,7 +2037,11 @@ function spawnEnemy(world, type) {
 }
 
 function enterFromEdge(world, type, x, y, angle) {
-  if (type !== "crow") return addEnemy(world,type,x,y);
+  if (type !== "crow") {
+    const enemy = addEnemy(world,type,x,y);
+    if (enemy && type === "golem" && world.time >= campaign.at[1] && enemy.order%2 === 0) enemy.support = true;
+    return enemy;
+  }
   const warning = world.crowWarnings.take();
   if (!warning) return false;
   warning.x = x;
@@ -2008,7 +2082,7 @@ function spawnBoss(world, options) {
 }
 
 function spawnMidboss(world, options) {
-  if (world.midboss || (!options?.cycle && world.midbossSpawnedAt !== null) || world.player.hp <= 0) return false;
+  if ((world.midboss && !options?.second) || (!options?.cycle && world.midbossSpawnedAt !== null) || world.player.hp <= 0) return false;
   const stats = DATA.enemies.midboss, view = world.view;
   const top = view?.y ?? 0;
   const x = view ? view.x+view.width/2 : world.width/2;
@@ -2019,6 +2093,7 @@ function spawnMidboss(world, options) {
   enemy.entryEnd = world.time+stats.entry;
   enemy.nextBurst = enemy.entryEnd+stats.burstEvery;
   world.midboss = enemy;
+  if (!options?.cycle) world.firstAt = world.time;
   world.midbossSpawnedAt = world.time;
   speak(world,"midboss");
   return enemy;
@@ -2259,6 +2334,10 @@ function collectDust(world, dt) {
   const {dustSpeed,attractedSpeed,pickupRadius} = DATA.simulation;
   for (const dust of world.dust.items) {
     if (!dust.active) continue;
+    if (world.stage === 2 && !dust.attracted) {
+      dust.x = clamp(dust.x+campaign.flow.x*world.flow*dt,0,world.width);
+      dust.y += clamp(player.y-dust.y,-campaign.flow.y*dt,campaign.flow.y*dt);
+    }
     const dx = player.x-dust.x, dy = player.y-dust.y;
     const distance = Math.hypot(dx,dy);
     if (!dust.attracted && distance > player.magnet) continue;
@@ -2628,5 +2707,5 @@ function gameRecord(world, progress = 1) {
   return `生存 ${(time*progress).toFixed(1)}秒 ／ 撃破 ${Math.floor(world.kills*progress)}体 ／ Lv ${Math.floor(world.level*progress)}`;
 }
 
-Object.assign(Hoshikuzu,{playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
+Object.assign(Hoshikuzu,{stageEvent,spawnSecond,chapterAt,playerHpDisplay,playerMaxHpDisplay,displayNumber,triggerFieldTelegraphs,describeOffer,describeWeapon,effectiveStats,Pool,eliteOptions,lines,enemyBobPhase,enemyPose,checkLevel,collectHeals,dropDust,evolutionChoice,presentation,weaponIds,enemySpriteNames,tau,clamp,damageAt,spawnIntervalAt,hpScaleAt,endlessSpawnIntervalAt,endlessHpScaleAt,gainXp,hurtPlayer,createWorld,createGame,addEnemy,addDummy,bossEntering,strike,advanceWorld,updateVisualFrame,simulate,spawnEnemy,spawnBoss,spawnMidboss,spawnElite,startRush,startLines,startRing,addBomb,addHeal,xpNeeded,setPhase,speak,commentaryLine,chooseUpgrade,growthChoices,fire,selftestRandom,createAutopilot,autopilotUpgrade,bossResult,gameRecord});
 }

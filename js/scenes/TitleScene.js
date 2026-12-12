@@ -3,7 +3,7 @@
 {
 const H = Hoshikuzu;
 const {viewWidth,viewHeight} = H.DATA.WORLD;
-const version = "Ver 3.0.0";
+const version = "Ver 4.0.0";
 const paper = H.DATA.graphics.paper;
 const {titleBobAmplitude = 6,titleBobPeriod = 3.2,titleSparkles = 10,sceneFadeSeconds = 0.25} =
   H.DATA.show?.bookend ?? {};
@@ -77,12 +77,18 @@ H.TitleScene = class TitleScene extends Phaser.Scene {
             hold:80,yoyo:true,repeat:-1,repeatDelay:420+i%4*240,ease:"Sine.InOut"});
         }
       }
-      text(688,"WASD・矢印キー・ドラッグで移動。攻撃はおまかせ！",22);
+      text(685,"矢印・WASD・ドラッグで移動　空白キー・右手でダッシュ",19);
+      gameplay.stage ??= 0;
+      const stageName = () => "舞台  " + H.DATA.campaign.stages[gameplay.stage]+"  ›";
+      const stage = H.button(this,root,"stage",211,727,292,52,stageName(),() => {
+        gameplay.stage = (gameplay.stage+1)%3;
+        stage.name.setText(stageName());
+      },{size:21});
       const selectedColor = 0xf8d78a, idleColor = 0xe9c675;
-      const start = H.button(this,root,"start",360,768,418,68,"ゲーム開始",
+      const start = H.button(this,root,"start",360,791,418,60,"ゲーム開始",
         () => begin("normal"),{color:selectedColor});
       const {unlocked,records} = save.data.endless;
-      const endless = H.button(this,root,"endless",360,848,418,65,"エンドレス",
+      const endless = H.button(this,root,"endless",360,857,418,56,"エンドレス",
         () => begin("endless"),{color:unlocked ? idleColor : 0xc8c0b6});
       if (!unlocked) {
         endless.enabled = false;

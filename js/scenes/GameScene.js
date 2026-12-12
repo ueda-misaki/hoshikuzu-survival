@@ -27,6 +27,7 @@ class GameScene extends Phaser.Scene {
       this.demo = H.query.has("demo");
       this.selftest = H.query.has("selftest");
       this.seed = Number(H.query.get("seed") ?? DATA.selftest.seed);
+      this.stage = [0,1,2].includes(Number(H.query.get("stage"))) ? Number(H.query.get("stage")) : 0;
       save.load();
       this.sound = this.selftest ? null : H.setupSound(H.recordError);
       this.sound?.setVoiceEnabled(save.data.settings.voice);
@@ -57,8 +58,8 @@ class GameScene extends Phaser.Scene {
   newWorld(mode) {
     const random = this.selftest ? H.selftestRandom(this.seed) : Math.random;
     const sandbox = this.demo && !mode;
-    const world = sandbox ? H.createWorld(size.width,size.height,random)
-      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,mods:mode && !this.selftest ? save.mods() : undefined});
+    const world = sandbox ? H.createWorld(size.width,size.height,random,{stage:this.stage})
+      : H.createGame(size.width,size.height,random,this.lineCounts,{mode,stage:this.stage,mods:mode && !this.selftest ? save.mods() : undefined});
     world.view = {x:0,y:0,width:size.viewWidth,height:size.viewHeight};
     if (sandbox) {
       world.enabled = new Map();
@@ -187,6 +188,11 @@ class GameScene extends Phaser.Scene {
         this.begin();
         return;
       }
+      if (key === " " && this.world.phase === "playing" && !this.buildDetails) {
+        event.preventDefault();
+        if (!event.repeat) this.world.dash.queued = true;
+        return;
+      }
       if (this.world.phase === "upgrade" && this.hud?.upgradeKey(key,event.shiftKey)) {
         event.preventDefault();
         return;
@@ -198,13 +204,18 @@ class GameScene extends Phaser.Scene {
     listen(window,"keyup",event => held.delete(event.key.toLowerCase()));
     listen(window,"blur",() => { held.clear(); pointer = null; });
     listen(canvas,"pointerdown",event => {
-      if (pointer || event.button !== 0) return;
+      if (event.button !== 0) return;
       window.getSelection()?.removeAllRanges();
       if (this.world.phase !== "playing" || this.buildDetails) return;
       const rect = canvas.getBoundingClientRect();
       const x = (event.clientX-rect.left)*size.viewWidth/rect.width;
       const y = (event.clientY-rect.top)*size.viewHeight/rect.height;
-      if (this.hud?.blocksPointer(x,y)) return;
+      const dash = DATA.campaign.dash;
+      if (!this.hud?.demoPanel?.expanded && Math.hypot(x-dash.x,y-dash.y) <= dash.radius) {
+        this.world.dash.queued = true;
+        return;
+      }
+      if (pointer || this.hud?.blocksPointer(x,y)) return;
       pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0,dragged:false};
       this.sound?.start(this.world.game);
       try { canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic or inactive pointer. */ }
@@ -295,7 +306,7 @@ class GameScene extends Phaser.Scene {
           this.pilot ?? this.readMove,world.enabled,Boolean(this.pilot));
         const warning = world.midboss?.burstWarnUntil;
         // Keep the encounter cue tied to midboss timing and play field telegraphs too.
-        world.soundEvents.delete("warn");
+        if (!world.heat && !world.boss?.enraged) world.soundEvents.delete("warn");
         const fieldWarning = world.soundEvents.delete("fieldWarn");
         if (fieldWarning || (warning > world.time && warning !== previousWarning)) world.soundEvents.add("warn");
         this.updateSoundIntensity(time);

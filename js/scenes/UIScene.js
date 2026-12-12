@@ -250,6 +250,11 @@ class UIScene extends Phaser.Scene {
         if (type === "crate") this.mapCrates.set(id,block);
         if (type === "kiln") this.mapKilns.push({id,block,index:this.mapKilns.length});
       }
+      const dash = DATA.campaign.dash;
+      const rim = this.add.circle(0,0,dash.radius,0x172943,0.88).setStrokeStyle(4,0xa6f7e6);
+      this.dashText = label(this,0,0,"",23,"#fff9e4",true).setOrigin(0.5);
+      this.dashDial = this.add.container(dash.x,dash.y,[rim,this.dashText]);
+      this.chapterLabel = label(this,22,177,"",19,"#ffffff",true).setBackgroundColor("#172943").setPadding(8,4);
       this.minimap = this.add.graphics();
       this.mapLabel = label(this,532,0,"マップ",20,"#fff6e6",true);
       this.mapBoss = this.add.circle(0,0,6,0xfa5464).setStrokeStyle(1,cream).setVisible(false);
@@ -403,7 +408,7 @@ class UIScene extends Phaser.Scene {
   startBossIntro(world,id,time) {
     const light = world.mode === "endless" && (world.endless?.[`${id}Cycle`] ?? 0) >= 2;
     this.bossIntro = {id,startedAt:time,dismissed:false,light};
-    this.introName.setText(DATA.enemies[id].name);
+    this.introName.setText(world[id]?.second ? "星釉の窯番" : DATA.enemies[id].name);
     this.introSubtitle.setText(intro.subtitles?.[id] ?? "");
     this.introBanner.setScale(light ? intro.endlessBannerScale : 1);
   }
@@ -477,7 +482,7 @@ class UIScene extends Phaser.Scene {
     const midboss = world.midboss, stats = DATA.enemies.midboss;
     const active = Boolean(midboss?.active);
     const visible = active && !world.boss?.active && !H.bossEntering(world,midboss);
-    this.midboss.setVisible(visible);
+    this.midboss.setText(midboss?.second ? "星釉の窯番" : stats.name).setVisible(visible);
     this.midbossBar.clear().setVisible(visible);
     if (!active) {
       this.midbossTracked = null;
@@ -682,6 +687,11 @@ class UIScene extends Phaser.Scene {
 
   map(world,time) {
     const overview = this.gameplay.renderWorld.overview;
+    const playing = world.phase === "playing" && !this.gameplay.buildDetails;
+    const wait = world.dash.ready-world.time;
+    this.dashDial.setVisible(playing && !this.demoPanel?.expanded).setAlpha(wait > 0 ? 0.58 : 1);
+    this.dashText.setText(wait > 0 ? wait.toFixed(1) : "ダッシュ");
+    this.chapterLabel.setVisible(playing && !this.gameplay.demo).setText(DATA.campaign.stages[world.stage]+"  ·  "+DATA.campaign.phases[world.chapter]);
     const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded && !overview ? 469 : 933, size = 148;
     this.mapBackground.setVisible(!overview);
     this.mapField.setVisible(!overview);

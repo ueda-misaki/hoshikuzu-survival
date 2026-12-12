@@ -2,6 +2,16 @@
 
 window.Hoshikuzu = {};
 Hoshikuzu.DATA = {
+  campaign:{
+    stages:["工房前庭","窯場","星空の出荷場"],
+    phases:["開幕","中盤イベント","クライマックス","ボス決戦"],
+    at:[0,90,180,240], frequency:[1.08,1.12,1.24,1.32],
+    speed:[1,1.02,1.07,1.1], power:[1,1.04,1.14,1.22],
+    dash:{speed:660,life:0.16,guard:0.3,cooldown:3,x:607,y:812,radius:74},
+    heat:{first:12,every:8,warning:1.4,radius:90,damage:12},
+    flow:{period:6,x:80,y:45}, aura:{radius:160,speed:1.18},
+    second:220
+  },
   WORLD: {width:2600, height:2600, viewWidth:720, viewHeight:1280, cameraLerp:0.08, mapInterval:100, bossHudClearance:218},
   presentation: {
     lodThreshold:100, lodReleaseThreshold:90,

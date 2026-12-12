@@ -275,7 +275,7 @@ class WorldView {
     this.buildWeapons = [];
     this.g = scene.add.graphics().setDepth(1);
     this.glints = scene.add.graphics().setDepth(6.1);
-    this.warnings = scene.add.graphics().setDepth(9.5);
+    this.warnings = scene.add.graphics().setDepth(16);
     this.midbossGlow = scene.add.graphics().setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
     this.over = scene.add.graphics().setDepth(9);
     this.bombFlash = scene.add.graphics().setDepth(12).setScrollFactor(0);
@@ -527,7 +527,7 @@ class WorldView {
         view.warning.setVisible(warning).setAlpha(warning ? pulse : 0);
         view.wave.setVisible(erupting && !world.visual.reduced);
         const radius = DATA.field.kilnGimmick.radius;
-        if (warning) ring(this.warnings,image.x,image.y,radius,0xe44235,pulse,4);
+        if (warning) this.dangerRing(image.x,image.y,radius);
         if (erupting) {
           const scale = 0.38+0.87*progress;
           view.wave.setAlpha(1-progress).setScale(scale);
@@ -684,6 +684,16 @@ class WorldView {
     return variants[variant];
   }
 
+  dangerRing(x,y,radius) {
+    this.warnings.lineStyle(8,0xffffff).strokeCircle(x,y,radius)
+      .lineStyle(4,0xe33827).strokeCircle(x,y,radius);
+  }
+
+  dangerLine(x,y,px,py) {
+    this.warnings.lineStyle(7,0xffffff).lineBetween(x,y,px,py)
+      .lineStyle(3,0xe33827).lineBetween(x,y,px,py);
+  }
+
   enemy(image,enemy) {
     const world = this.world, g = this.g;
     const data = DATA.enemies[enemy.type], art = enemyArt[enemy.type], animation = DATA.animation;
@@ -691,8 +701,20 @@ class WorldView {
     if (enemy.type === "spitter" && !enemy.dummy && enemy.fireTimer <= 0.3) {
       const {x:px,y:py} = world.player;
       if (Math.hypot(px-enemy.x,py-enemy.y) <= data.fireRange) {
-        this.warnings.lineStyle(2,0xb54e38,0.55).lineBetween(enemy.x,enemy.y,px,py);
+        this.dangerLine(enemy.x,enemy.y,px,py);
       }
+    }
+    if (enemy.charge?.phase === "windup" || (enemy.type === "boss" &&
+        world.time >= enemy.dashStart-data.warning && world.time < enemy.dashStart)) {
+      const angle = Math.atan2(world.player.y-enemy.y,world.player.x-enemy.x);
+      const reach = data.dashSpeed*data.dashLife;
+      this.dangerLine(enemy.x,enemy.y,enemy.x+Math.cos(angle)*reach,enemy.y+Math.sin(angle)*reach);
+      this.dangerRing(enemy.x,enemy.y,enemy.radius);
+    }
+    if (enemy.burstWarnUntil > world.time) this.dangerRing(enemy.x,enemy.y,enemy.radius+16);
+    if (enemy.support) {
+      ring(g,enemy.x,enemy.y,DATA.campaign.aura.radius,0x46efda,0.6,3);
+      ring(g,enemy.x,enemy.y,enemy.radius+6,0x46efda,1,5);
     }
     if (this.offscreen(enemy.x,enemy.y,art.cullRadius)) {
       image.setVisible(false);
@@ -1361,6 +1383,7 @@ class WorldView {
     this.updateQuality(performance.now());
     this.world = world;
     this.warnings.clear();
+    if (world.heat) this.dangerRing(world.heat.x,world.heat.y,DATA.campaign.heat.radius);
     this.glints.clear();
     this.syncField(world);
     this.densityLod = this.densityLod

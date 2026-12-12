@@ -15,3 +15,4 @@
 ## run7 ローカル
 起動ログ v16-local-run7.log 冒頭の指定は gpt-6.3-astra / CLI 0.177.3。以下の Astra 表記はこの指定を指す。バックエンドの独立確認なし。
 - 調査・企画詳細化 | Astra | v4 f63cf07、比較元 d4d0c5d。既存 Node、puppeteer-core と Chrome headless shell を利用。
+- 戦闘・ステージ・操作実装 | Astra | 固定刻みで効果処理。
