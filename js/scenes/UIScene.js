@@ -8,7 +8,7 @@ const hudStyle = DATA.hud;
 const show = DATA.show;
 const paper = DATA.graphics.paper;
 const buildFade = 0.18;
-const ink = 0x3a2f2a;
+const ink = paper.ink;
 const cream = 0xfff6e6;
 const gold = 0xd9a441;
 const pink = 0xb75066;
@@ -33,7 +33,7 @@ const lineEdges = [
   {x:W/2,y:V-12,dx:0,dy:-1},{x:12,y:V/2,dx:1,dy:0}
 ];
 
-function label(scene,x,y,words,size = 24,color = "#3a2f2a",bold = false) {
+function label(scene,x,y,words,size = 24,color = "#172943",bold = false) {
   return scene.add.text(x,y,words,{
     fontFamily:'"Hiragino Sans","Noto Sans CJK JP",sans-serif',
     fontSize:size,color,fontStyle:bold ? "bold" : ""
@@ -54,7 +54,7 @@ function paperPanel(scene,x,y,w,h) {
 function button(scene,parent,id,x,y,w,h,words,action,options = {}) {
   const background = scene.add.rectangle(0,0,w,h,options.color ?? 0xe9c675)
     .setStrokeStyle(2,paper.edge,0.9).setInteractive({useHandCursor:true});
-  const name = label(scene,0,0,words,options.size ?? 26,options.textColor ?? "#3a2f2a",true).setOrigin(0.5);
+  const name = label(scene,0,0,words,options.size ?? 26,options.textColor ?? "#172943",true).setOrigin(0.5);
   const group = scene.add.container(x,y,[background,name]);
   parent.add(group);
   let pressed = null, downX = 0, downY = 0;
@@ -195,12 +195,12 @@ class UIScene extends Phaser.Scene {
       this.hud = this.add.container(0,0);
       this.hud.add(paperPanel(this,360,81,680,124));
       this.ultBar = this.add.graphics();
-      this.ultLabel = label(this,108,124,"",16,"#513326",true);
+      this.ultLabel = label(this,108,124,"",16,"#172943",true);
       this.bars = this.add.graphics();
       this.hud.add(this.bars);
-      this.hp = label(this,107,33,"",26,"#3a2f2a",true);
+      this.hp = label(this,107,33,"",26,"#172943",true);
       this.level = label(this,107,98,"",21);
-      this.clock = label(this,473,32,"",32,"#3a2f2a",true).setOrigin(0.5,0);
+      this.clock = label(this,473,32,"",32,"#172943",true).setOrigin(0.5,0);
       this.kills = label(this,678,101,"",24).setOrigin(1,0);
       this.combo = label(this,680,295,"",37,"#a53e50",true).setOrigin(1,0).setStroke("#fff6e6",4);
       this.face = this.add.image(66,79,"face-normal").setDisplaySize(65,65);
@@ -224,7 +224,7 @@ class UIScene extends Phaser.Scene {
       this.warning = label(this,360,197,"警告：大焦げゴーレム王が近づいている！",28,"#fff6e6",true)
         .setOrigin(0.5).setBackgroundColor("#963f50").setPadding(17,10);
       this.rush = label(this,360,252,"米粒ラッシュ！",26,"#fff6e6",true).setOrigin(0.5)
-        .setBackgroundColor("#775039").setPadding(15,8);
+        .setBackgroundColor("#285369").setPadding(15,8);
       this.linesWarning = this.eventBanner("ラッシュライン 接近！");
       this.ringWarning = this.eventBanner("包囲リング 接近！");
       this.midbossWarning = this.eventBanner("窯番ゴーレム あらわる！");
@@ -311,7 +311,7 @@ class UIScene extends Phaser.Scene {
       this.add.rectangle(0,V,W,bandHeight,ink,0.88).setOrigin(0)
     ]).setVisible(false);
     this.introName = label(this,0,-22,"",intro.bannerFontSize,"#fff6e6",true)
-      .setOrigin(0.5).setStroke("#513326",8);
+      .setOrigin(0.5).setStroke("#172943",8);
     this.introSubtitle = label(this,0,27,"",intro.bannerSubFontSize,"#ffe3a6",true)
       .setOrigin(0.5).setBackgroundColor("rgba(81,51,38,0.66)").setPadding(12,5);
     const rule = this.add.graphics();
@@ -430,6 +430,7 @@ class UIScene extends Phaser.Scene {
         opacity = slide*fade;
       }
     }
+    this.introBanner.setRotation(-0.04*(1-slide));
     this.introBanner.setVisible(opacity > 0).setAlpha(opacity);
     this.introBands.setVisible(opacity > 0 && !state?.light).setAlpha(opacity);
     const bandOffset = slide*V*intro.letterboxRatio;
@@ -453,7 +454,7 @@ class UIScene extends Phaser.Scene {
 
   eventBanner(words) {
     return label(this,W/2,252,words,26,"#fff6e6",true).setOrigin(0.5)
-      .setBackgroundColor("#775039").setPadding(15,8).setVisible(false);
+      .setBackgroundColor("#285369").setPadding(15,8).setVisible(false);
   }
 
   syncEventWarnings(world,warnings,rush) {
@@ -588,7 +589,7 @@ class UIScene extends Phaser.Scene {
       },{size:22});
       if (!world.rerolls) reroll.group.setAlpha(0.45);
       if (!world.exclusions) exclude.group.setAlpha(0.45);
-      this.centered(117,`レベルアップ！ Lv ${world.level}`,40,"#513326",true);
+      this.centered(117,`レベルアップ！ Lv ${world.level}`,40,"#172943",true);
       const prompt = this.centered(165,world.line,24);
       const build = makeBuild(this,67,216,28);
       this.overlay.add(build.root);
@@ -625,7 +626,7 @@ class UIScene extends Phaser.Scene {
         });
         const body = label(this,-205,0,rows.join("\n"),19).setLineSpacing(3).setWordWrapWidth(475);
         const synergy = offer.note?.startsWith("シナジー発動:");
-        const note = label(this,-205,0,offer.note ?? "",17,synergy ? "#ffe3a6" : "#513326",synergy)
+        const note = label(this,-205,0,offer.note ?? "",17,synergy ? "#ffe3a6" : "#172943",synergy)
           .setWordWrapWidth(475);
         if (synergy) note.setBackgroundColor("#62462d").setPadding(4,2);
         const height = Math.max(126,60+body.height+(offer.note ? note.height+8 : 0));
@@ -667,7 +668,7 @@ class UIScene extends Phaser.Scene {
       this.panel(645,594);
       const endless = world.mode === "endless";
       this.centered(417,endless ? "エンドレス 結果" : phase === "clear" ? "工房防衛クリア！" :
-        "ゲームオーバー",43,"#513326",true);
+        "ゲームオーバー",43,"#172943",true);
       const rank = endless ? (world.endlessPassed300 ? `${DATA.difficulty.duration}秒突破！` : "次はもっと遠くへ！")
         : world.bossDefeated ? "工房防衛成功！" : phase === "clear" ? "守りきった！" : "次は守る！";
       this.rank = this.centered(483,rank,38,"#a53e50",true)
@@ -701,7 +702,7 @@ class UIScene extends Phaser.Scene {
     this.panel(640,1060);
     const hint = this.centered(192,this.pairs(world),18,"#185c66",true);
     if (hint.height > 120) hint.setScale(120/hint.height);
-    this.centered(282,"ビルド詳細",38,"#513326",true);
+    this.centered(282,"ビルド詳細",38,"#172943",true);
     const number = H.displayNumber;
     const percent = value => `${number(value)}%`;
     const values = [
@@ -720,11 +721,11 @@ class UIScene extends Phaser.Scene {
       const x = 64+i%2*303, y = 326+Math.floor(i/2)*53;
       this.overlay.add([
         this.add.rectangle(x+145,y+20,290,45,0xf3e3cb),
-        label(this,x+10,y,name,19,"#513326",true),
+        label(this,x+10,y,name,19,"#172943",true),
         label(this,x+278,y+1,String(value),19).setOrigin(1,0)
       ]);
     });
-    this.overlay.add(label(this,64,553,"武器",24,"#513326",true));
+    this.overlay.add(label(this,64,553,"武器",24,"#172943",true));
     for (const [i,{id,level,evolved,damage,dps}] of stats.weapons.entries()) {
       const name = (evolved ? H.evolutionFor(world,id) : DATA.weapons[id]).name;
       const y = 596+i*43;
@@ -744,7 +745,7 @@ class UIScene extends Phaser.Scene {
     const wait = world.dash.ready-world.time;
     this.dashDial.setVisible(playing && !this.demoPanel?.expanded).setAlpha(wait > 0 ? 0.58 : 1);
     this.dashText.setText(wait > 0 ? wait.toFixed(1) : "ダッシュ");
-    this.chapterLabel.setVisible(playing && !this.gameplay.demo).setText(DATA.campaign.stages[world.stage]+"  ·  "+DATA.campaign.phases[world.chapter]);
+    this.chapterLabel.setVisible(playing && !this.gameplay.demo && !this.warning.visible && !this.midbossWarning.visible).setText(DATA.campaign.stages[world.stage]+"  ·  "+DATA.campaign.phases[world.chapter]);
     const x = 532, y = this.gameplay.demo && this.demoPanel?.expanded && !overview ? 469 : 933, size = 148;
     this.mapBackground.setVisible(!overview);
     this.mapField.setVisible(!overview);
@@ -865,7 +866,7 @@ class UIScene extends Phaser.Scene {
       const progress = age/P.cutin.life;
       const slide = Math.min(1,progress*5,(1-progress)*5);
       const ease = Phaser.Math.Easing.Cubic.Out(slide);
-      this.cutin.setX(W-W*P.cutin.widthRatio*ease).setAlpha(ease);
+      this.cutin.setX(W-W*P.cutin.widthRatio*ease).setAlpha(ease).setRotation(-0.06*ease).setScale(0.88+0.12*ease);
       this.cutinImage.setTint(paper.cutinTint);
     }
     if (world.mode === "endless" && world.endlessPassed300 && !this.passed300) {
@@ -1037,7 +1038,7 @@ class UIScene extends Phaser.Scene {
     this.remaining = remaining;
     this.clockPop = Math.max(0,(this.clockPop ?? 0)-elapsed);
     this.clock.setText(clock)
-      .setColor(urgent ? "#a53e50" : "#3a2f2a")
+      .setColor(urgent ? "#a53e50" : "#172943")
       .setScale(urgent ? 1+P.popScale*Math.sin(Math.PI*this.clockPop/P.popLife) : 1);
     if (this.hpWorld !== world) {
       this.displayHp = visual.displayHp;
@@ -1103,7 +1104,7 @@ class UIScene extends Phaser.Scene {
     this.syncMidbossBar(world);
     this.warning.setVisible(status.warning);
     this.rush.setVisible(status.rush);
-    this.boss.setVisible(status.boss);
+    this.boss.setText(world.boss?.enraged ? "大焦げゴーレム王・紅蓮" : DATA.enemies.boss.name).setVisible(status.boss);
     this.bossBar.clear().setVisible(status.boss);
     const boss = world.boss, bossData = DATA.enemies.boss;
     const dashWarning = world.phase === "playing" && status.boss &&

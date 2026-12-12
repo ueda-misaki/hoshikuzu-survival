@@ -112,7 +112,7 @@ class WorkshopLight {
       .setDepth(-6.5).setTint(color).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     const wick = this.scene.add.image(x,y,"workshop-light").setDisplaySize(width*light.wickScale,width*light.wickScale)
       .setDepth(-4.5).setTint(color).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
-    this.sources.push({pool,wick});
+    this.sources.push({pool,wick,color});
   }
 
   addShadow(x,y,w,h) {
@@ -147,11 +147,14 @@ class WorkshopLight {
     this.grade.cameraCue = quality === 0 ? cameraCue : 0;
     const night = H.clamp((light.phases[0].exposure-state.exposure)/
       (light.phases[0].exposure-light.phases.at(-1).exposure),0,1);
-    for (const [index,{pool,wick}] of this.sources.entries()) {
+    for (const [index,{pool,wick,color}] of this.sources.entries()) {
+      const tint = world.stage === 2 ? 0x829aff : world.stage === 1 ? 0xff893e : color;
+      pool.setTint(tint);
+      wick.setTint(tint);
       pool.setVisible(true);
       wick.setVisible(quality === 0);
       const flicker = Math.sin(world.time*light.flickerRate+index)*light.flicker;
-      const brightness = Phaser.Math.Linear(light.alphaMin,light.alphaMax,night)+flicker;
+      const brightness = Phaser.Math.Linear(light.alphaMin,light.alphaMax,night)+flicker+(world.heat ? 0.12 : 0);
       pool.setAlpha(H.clamp(brightness,light.alphaMin,light.alphaMax));
       wick.setAlpha(light.alphaMin+flicker);
     }

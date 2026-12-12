@@ -338,9 +338,9 @@ Hoshikuzu.DATA.graphics = {
     gemBase:0.7,gemPulse:0.3,ghostBloom:0.25,orbTrailWidth:9,orbTrailAlpha:0.22
   },
   paper:{
-    ink:0x442f32,sheet:0xffefce,edge:0xc59055,night:0x382737,
+    ink:0x172943,sheet:0xf1faf6,edge:0x285369,night:0x10253d,
     radius:15,inset:6,drop:5,opacity:0.98,edgeAlpha:0.85,innerAlpha:0.39,dropAlpha:0.25,
-    highlight:0xfff8e5,highlightAlpha:0.65,overlayAlpha:0.89,cutinTint:0xffe8ce,
+    highlight:0xffffff,highlightAlpha:0.65,overlayAlpha:0.89,cutinTint:0xe2fff8,
     sparkle:{x:258,y:135,driftX:12,driftY:-19,alpha:0.8},
     titlePeriod:4.8,titleGlow:{x:-140,y:38,toX:120,toY:-40,w:306,h:242,alpha:0.25,peak:0.5}
   }

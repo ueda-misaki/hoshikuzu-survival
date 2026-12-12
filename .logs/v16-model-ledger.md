@@ -17,3 +17,4 @@
 - 調査・企画詳細化 | Astra | v4 f63cf07、比較元 d4d0c5d。既存 Node、puppeteer-core と Chrome headless shell を利用。
 - 戦闘・ステージ・操作実装 | Astra | 固定刻みで効果処理。
 - ビルドと保存実装・調整 | Astra | 30走で初進化168.97秒、死亡281.35秒、23クリア。
+- 描画とUI実装 | Astra | 色光とモーション。画像生成・表示なし。

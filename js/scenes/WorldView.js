@@ -275,6 +275,9 @@ class WorldView {
     this.buildWeapons = [];
     this.g = scene.add.graphics().setDepth(1);
     this.glints = scene.add.graphics().setDepth(6.1);
+    this.air = scene.add.graphics().setDepth(-8.8);
+    this.screenLight = scene.add.rectangle(360,640,720,1280,0xffefc6,0)
+      .setScrollFactor(0).setDepth(13);
     this.warnings = scene.add.graphics().setDepth(16);
     this.midbossGlow = scene.add.graphics().setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
     this.over = scene.add.graphics().setDepth(9);
@@ -684,6 +687,36 @@ class WorldView {
     return variants[variant];
   }
 
+  stageLight(world) {
+    const {stage,time,heat,view} = world;
+    const {x,y,width,height} = this.overview || !view
+      ? {x:0,y:0,width:world.width,height:world.height} : view;
+    const air = this.air.clear();
+    const color = [0x40b9ae,0xff893e,0x334bb0][stage];
+    air.fillStyle(color,[0.15,0.22,0.39][stage]).fillRect(0,0,world.width,world.height);
+    if (heat) {
+      const t = 1-clamp((heat.at-time)/DATA.campaign.heat.warning,0,1);
+      air.fillStyle(0xff5e25,0.25+t*0.4).fillCircle(heat.x,heat.y,DATA.campaign.heat.radius);
+      air.fillStyle(0xfff4c7,0.65).fillCircle(heat.x,heat.y,DATA.campaign.heat.radius*t);
+    }
+    if (world.visual.reduced || this.qualityLevel > 1 || this.densityLod) return;
+    for (let i=0;i<18;i++) {
+      const u = (i*0.618+time*0.034)%1, v = i*0.423%1;
+      if (stage === 2) {
+        const period = DATA.campaign.flow.period;
+        const travel = period-Math.abs(time%(period*2)-period);
+        const px = x+(i*119+travel*DATA.campaign.flow.x)%width, py = y+height*v;
+        air.lineStyle(2,0xc1dcff,0.6).lineBetween(px-31*world.flow,py,px,py);
+        air.fillStyle(0xfffcdf,0.9).fillCircle(px,py,3);
+      } else if (stage === 1) {
+        air.fillStyle(0xffeb99,1-u).fillCircle(x+width*v+9*Math.sin(i+time*3),y+height*(1-u),3);
+      } else {
+        const px = x+u*width, py = y+height*v+8*Math.sin(i+time);
+        air.lineStyle(2,0xffffff,0.45).lineBetween(px,py,px+24,py-4);
+      }
+    }
+  }
+
   dangerRing(x,y,radius) {
     this.warnings.lineStyle(8,0xffffff).strokeCircle(x,y,radius)
       .lineStyle(4,0xe33827).strokeCircle(x,y,radius);
@@ -780,6 +813,9 @@ class WorldView {
     }
     const size = art.size*(enemy.elite ? DATA.events.elite.scale : 1);
     display(image,key,x,y,size,1,angle,scale,scale,frame);
+    if (enemy.second || enemy.enraged) {
+      ring(g,x,y,enemy.radius+9,enemy.second ? 0x78e1ff : 0xff5634,0.85,5);
+    }
     if (this.whiteout && !flash) {
       const frost = this.enemyTexture(pose,1);
       if (frost !== "__MISSING") {
@@ -803,7 +839,7 @@ class WorldView {
     const art = enemyArt[item.type];
     const pose = art.pose ?? (this.scene.textures.exists(item.spriteName) ? item.spriteName : Hoshikuzu.enemySpriteNames[item.type]);
     display(image,this.enemyTexture(pose,item.elite ? 2 : art.tint ? 3 : 0),item.x,item.y,
-      art.size*(item.elite ? DATA.events.elite.scale : 1),fade,0,1+0.28*squash,1-0.55*squash);
+      art.size*(item.elite ? DATA.events.elite.scale : 1),fade,progress*0.28,1+0.34*squash,1-0.65*squash);
   }
 
   burst(image,item,index) {
@@ -1382,6 +1418,7 @@ class WorldView {
   render(world,paletteOverride) {
     this.updateQuality(performance.now());
     this.world = world;
+    this.stageLight(world);
     this.warnings.clear();
     if (world.heat) this.dangerRing(world.heat.x,world.heat.y,DATA.campaign.heat.radius);
     this.glints.clear();
@@ -1424,11 +1461,17 @@ class WorldView {
     }
     this.target.setPosition(x,y);
     this.bg.setAlpha(world.boss?.active && !visual.reduced ? 0.25+0.13*Math.sin(world.time*4) : 0.18);
-    if (world.boss && this.boss !== world.boss && !visual.reduced) this.camera.fadeIn(520,73,37,41);
+    const arrival = world.boss && this.boss !== world.boss;
+    const rage = world.boss?.enraged && !this.raging;
+    this.raging = world.boss?.enraged;
     const bossFlash = world.bossDefeated && !this.killedBoss && !visual.reduced;
-    if (bossFlash) this.camera.flash(350,255,239,183,true);
+    if (arrival || rage || bossFlash || world.level > this.level) {
+      this.lightStart = this.scene.time.now;
+      this.screenLight.setFillStyle(rage ? 0xff6438 : arrival ? 0x172943 : 0xffefc6);
+    }
+    this.screenLight.setAlpha(visual.reduced ? 0 : 0.42*clamp(1-(this.scene.time.now-(this.lightStart ?? -Infinity))/350,0,1));
     if (world.level > this.level && !visual.reduced) {
-      if (!bossFlash && !this.camera.hasPostPipeline) this.camera.flash(280,255,243,194,true);
+
       this.emitParticles(this.particles,32,x,y-18);
     }
     if (world.shakeEnabled !== false && !visual.reduced &&
@@ -1499,7 +1542,7 @@ class WorldView {
     const pose = walk?.key ?? (attackPose ? "player-pose2" : "player");
     const frame = walk ? animationFrame(walk,this.playerWalkTime) : undefined;
     const {time,movingPlayer} = world;
-    const bob = this.motion && movingPlayer ? anim.playerBobPx*Math.sin(this.playerWalkTime*anim.playerBobHz*tau) : 0;
+    const bob = this.motion && movingPlayer ? anim.playerBobPx*(1-Math.cos(this.playerWalkTime*anim.playerBobHz*tau)) : 0;
     const {hairSway,hurtSquash,blinkInterval} = anim;
     const tilt = this.motion ? clamp(visual.tilt/P.dashTilt,-1,1)*anim.playerTiltMax : 0;
     const sway = this.motion && this.qualityLevel === 0
@@ -1520,7 +1563,16 @@ class WorldView {
     const blinkHz = invulnBlink.hz ?? 12;
     const alpha = time < player.invulnerableUntil && Math.floor(time*blinkHz*2)%2
       ? invulnBlink.minAlpha ?? invulnBlink.alphaMin ?? 0.35 : 1;
-    display(this.player,this.texture(pose),x,y-this.playerLift,56,alpha,this.playerLean,
+    const thrust = this.motion && attacking ? Math.sin(Math.PI*attackAge/P.poseInterval) : 0;
+    if (time < world.dash.end) {
+      const {x:dx,y:dy} = world.dash;
+      for (const d of [-13,0,13]) {
+        const sx = x-d*dy, sy = y+d*dx;
+        over.lineStyle(d ? 3 : 6,d ? 0x172943 : 0xfaffeb,0.86)
+          .lineBetween(sx-dx*77,sy-dy*77,sx-dx*20,sy-dy*20);
+      }
+    }
+    display(this.player,this.texture(pose),x+Math.cos(player.angle)*thrust*4,y-this.playerLift+hit*5,56,alpha,this.playerLean,
       1+0.12*hit,1+(hurtSquash.scaleY-1)*hit-0.07*blink*(1-hit),frame);
     over.fillStyle(0xae6579,alpha).fillCircle(x+Math.cos(player.angle+tilt)*29,
       y-this.playerLift+Math.sin(player.angle+tilt)*29,3);
